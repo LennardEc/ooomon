@@ -401,6 +401,26 @@ lift_definition oootail :: "'a oootrace ⇒ 'a oootrace" is
     by (smt (verit) filter.simps(2) sorted_wrt.elims(2) sorted_wrt_map tail.elims tail.simps(1) tail.simps(2))
   done
 
+(* Empty
+  ([],[])
+ 
+  [InfInterval(0,0)]
+*)
+
+(* Single element
+ ([({...}, 1)], [])
+
+ [Literal(0,1), InfInterval(1,1)]
+*)
+
+
+(*
+     0           1            2           3            4              5            6
+([({...}, 1), ({...}, 3), ({...}, 3), ({...}, 7)], [({}, None), ({...}, None), ({}, Some 11)])
+
+[Literal(0,1), Literal(1,3), Literal(2,3), Literal(3,7), Interval(4,5, 7,11), Literal(6,11), InfInterval(7,11)]
+*)
+
 definition is_empty_obs_seq :: "obs_seq ⇒ bool" where "is_empty_obs_seq os = (os = [InfInterval(0,0)])"
 lift_definition is_empty_oootrace :: "'a oootrace ⇒ bool" is
   "λ(complete, incomplete). (length complete = 0 ∧ (∀τ ∈ snd ` set incomplete. τ = None))".
@@ -408,14 +428,19 @@ lift_definition is_empty_oootrace :: "'a oootrace ⇒ bool" is
 lift_definition empty_obs_seq :: "obs_seq" is "[InfInterval(0,0)]".
 lift_definition empty_oootrace :: "'a oootrace" is "([],[])" by auto
 
-(*lift_definition ooolast_tp_with_known_ts :: "'a oootrace ⇒ nat option" is
- "λ(complete, incomplete). let T = snd ` set complete ∪ Option.these (snd ` set incomplete) 
-   in (if T={} then None else Some (Max T))".*)
-
 lift_definition ooolast_tp_with_known_ts :: "'a oootrace ⇒ nat option" is
  "λ(complete, incomplete). let T = {0 ..< length complete} ∪
   (λi. i + length complete) ` {i ∈ {0 ..< length incomplete}. snd (incomplete ! i) ≠ None}
    in (if T={} then None else Some (Max T))".
+
+(* get lower timestamp *)
+definition ooolower_pres :: "'a oootrace ⇒ nat ⇒ nat" where
+"ooolower_pres trace tp = Max (insert 0 (Option.these (oooτ trace ` {x. x ≤ tp})))"
+
+(* get upper timestamp *)
+definition oooupper_pres :: "'a oootrace ⇒ nat ⇒ enat" where
+"oooupper_pres trace tp = Min (insert ∞ (enat ` (Option.these (oooτ trace ` {x. x ≥ tp ∧ x < ooolength trace }))))"
+
 
 inductive invar_obs_seq_aux :: "tp ⇒ ts ⇒ obs_seq ⇒ 'a oootrace ⇒ bool" where
   empty:    "ooolast_tp_with_known_ts σ = None
@@ -435,52 +460,6 @@ fun returnIntervals_to_pair :: "ts ⇒ ReturnIntervals ⇒ (nat × enat)" where
       | ReturnLiteral(ts) ⇒ (ts, enat ts)
       | ReturnInterval(a,b) ⇒ (a, enat b))"
 
-lemma ooolower_empty_oootrace: "is_empty_oootrace σ ⟹ ooolower σ tp = 0"
-  unfolding ooolower_def Option.these_def
-  apply(transfer)
-  apply(auto simp: image_iff)
-  apply (smt (verit, best) Collect_empty_eq Max.singleton image_empty not_None_eq not_less0)
-  by (smt (verit, ccfv_SIG) Collect_empty_eq Max_singleton option.discI setcompr_eq_image)
-
-lemma oooupper_empty_oootrace: "is_empty_oootrace σ ⟹ oooupper σ tp = ∞"
-  unfolding oooupper_def Option.these_def
-  apply(transfer)
-  apply(auto simp: image_iff)
-  by (smt (verit, ccfv_SIG) Min_singleton empty_Collect_eq image_empty not_Some_eq)
-
-lemma empty_obs_seq_0_inf: "obs_seqs_look_up_ts tp empty_obs_seq = ReturnEmpty"
-  apply(auto) by (simp add: empty_obs_seq.rep_eq)
-
-
-lemma ooolower_too_large: "ooolength σ ≤ tp ⟹ ooolower σ (ooolength σ) = ooolower σ tp"
-  unfolding ooolower_def Option.these_def
-  apply(transfer)
-  apply(auto simp add: Let_def)
-  apply(erule notE)
-   apply(rule arg_cong[where f=Max])
-   apply(auto)[]
-  apply(rule arg_cong[where f=Max])
-   apply(auto)[]
-  done
-
-lemma oooupper_too_large: "ooolength σ ≤ tp ⟹ 0 < ooolength σ ⟹ oooupper σ tp = ∞"
-  unfolding oooupper_def Option.these_def
-  apply(transfer)
-  by (metis (no_types, lifting) Min_singleton empty_Collect_eq empty_iff image_empty leD le_trans)
-
-lemma ooolength_zero_implies_oooupper_inf: "ooolength σ = 0 ⟹ oooupper σ tp = ∞"
-  unfolding ooolength_def oooupper_def Option.these_def
-  apply(transfer)
-  apply(auto)
-  done
-
-lemma ooolength_zero_implies_ooolower_zero: "ooolength σ = 0 ⟹ ooolower σ tp = 0"
-  unfolding ooolength_def ooolower_def Option.these_def
-  apply(transfer)
-  apply(auto)
-  apply (smt (verit, best) Max.singleton empty_Collect_eq imageE image_empty less_nat_zero_code option.distinct(1))
-  apply (smt (verit) Max_singleton empty_Collect_eq image_empty image_iff option.distinct(1))
-  done
 
 lemma ooolast_None_ooolower_zero: "ooolast_tp_with_known_ts σ = None ⟹ ooolower σ tp = 0"
   unfolding ooolower_def
@@ -494,15 +473,6 @@ lemma ooolast_None_oooupper_inf: "ooolast_tp_with_known_ts σ = None ⟹ ooouppe
   apply(transfer)
   apply(auto simp add: Let_def image_iff split: if_splits)
   by (smt (verit, best) Min_singleton empty_Collect_eq image_is_empty option.discI)
-
-lemma x: "ooolast_tp_with_known_ts σ = None ⟹ oooτ σ tp = None"
-  by (metis infinity_ne_i0 not_Some_eq oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper ooolast_None_ooolower_zero ooolast_None_oooupper_inf zero_enat_def)
-
-lemma oooupper_with_in_bounds_tp_is_last_known: "ooolast_tp_with_known_ts σ = Some x
-     ⟹ oooτ σ x = Some ts ⟹ oooupper σ x = ts" by (auto simp add: oooτ_Some_eq_oooupper)
-
-lemma ooolower_with_in_bounds_tp_is_last_known: "ooolast_tp_with_known_ts σ = Some x
-     ⟹ oooτ σ x = Some ts ⟹ ooolower σ x = ts" by (auto simp add: oooτ_Some_eq_ooolower)
 
 lemma oooτ_with_tp_larger_ooolast: "ooolast_tp_with_known_ts σ = Some x ⟹ 
 Suc x ≤ tp ⟹ oooτ σ tp = None"
@@ -529,6 +499,9 @@ Suc x ≤ tp ⟹ oooτ σ tp = None"
     done
   done
 
+
+
+
 lemma simplified_ooolower_with_out_of_bounds_tp_is_last_known: "xb + length completed < tp ⟹ xa ≤ tp ⟹
     length completed ≤ xa ⟹ xb < length incomplete ⟹ xa - length completed < length incomplete ⟹
     snd (incomplete ! xb) = Some ts ⟹ Some tsa = snd (incomplete ! (xa - length completed)) ⟹
@@ -541,6 +514,7 @@ lemma sorted_nth_mono_options: "sorted (map (the ∘ snd) (filter (λx. ∃y. sn
   ⟹ snd (xs ! i) = Some tsa ⟹ snd (xs ! j) = Some tsb ⟹ tsa ≤ tsb"
   by (smt (verit, ccfv_threshold) comp_def filter_reindex length_map nth_map option.sel order_le_less_trans reindex_le_length reindex_mono sorted_iff_nth_mono)
 
+(* to indices on a sorted data structure*)
 lemma ooolower_with_out_of_bounds_tp_is_last_known: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp 
      ⟹ oooτ σ x = Some ts ⟹ ooolower σ tp = ts"
   unfolding ooolower_def Option.these_def
@@ -570,14 +544,13 @@ lemma ooolower_with_out_of_bounds_tp_is_last_known: "ooolast_tp_with_known_ts σ
     apply(simp add: sorted_append not_less le_diff_conv[symmetric])
     apply(auto)[]
     by (metis (mono_tags, lifting) option.sel sorted_nth_mono_options)
-  subgoal for complete incomplete tp ts xa tsa xb index tsb   
+  subgoal for complete incomplete tp ts xa tsa xb index tsb 
     apply(simp add: sorted_append not_less le_diff_conv[symmetric])
     apply(drule bspec[where x="xa"])
      apply(auto)[]
     using simplified_ooolower_with_out_of_bounds_tp_is_last_known apply blast
     by (metis (mono_tags, lifting) option.sel sorted_nth_mono_options)
   done
-
 
 lemma ooolast_ts_eq_oooupper: "ooolast_tp_with_known_ts σ = Some x ⟹ 
     oooτ σ x = Some ts ⟹ the_enat (oooupper σ x) = ts"
@@ -678,6 +651,79 @@ lemma ooolast_some_implies_oooτ_some: "ooolast_tp_with_known_ts σ = Some x ⟹
      done
    done
 
+lemma last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp  ⟹
+the_enat (oooupper σ x) = ooolower σ tp"
+  apply(transfer)
+  using ooolast_some_implies_oooτ_some ooolast_ts_eq_oooupper ooolower_with_out_of_bounds_tp_is_last_known by blast
+
+lemma last_case_upper_out_of_bounds: "
+ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp ⟹ ∞ = oooupper σ tp"
+  unfolding oooupper_def
+  apply(auto simp add: oooτ_with_tp_larger_ooolast Suc_le_eq Option.these_def Min_eq_iff image_iff)
+  by (smt (verit, del_insts) Collect_empty_eq Min_singleton image_is_empty option.discI)
+
+lemma obs_seq_look_up_ts_eqiv_ooolower_oooupper:
+  "invar_obs_seq_aux x l os σ ⟹ tp ≥ x ⟹ l = (if x=0 then 0 else the_enat (oooupper σ (x-1))) ⟹
+returnIntervals_to_pair l (obs_seqs_look_up_ts tp os) = (ooolower σ tp, oooupper σ tp)"
+proof(induction x l os σ arbitrary: tp rule: invar_obs_seq_aux.induct)
+  case (empty σ)
+  then show ?case 
+    by (auto simp add: ooolast_None_ooolower_zero 
+                       ooolast_None_oooupper_inf)
+next
+  case (last σ x l)
+  then show ?case
+    by (auto simp: last_case_upper_out_of_bounds 
+                   last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds)
+next
+  case (literal lb ts x obs σ)
+  then show ?case 
+    apply(auto simp add: oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper Suc_le_eq split: ReturnIntervals.splits)
+    apply (metis (no_types, lifting) Pair_inject ReturnIntervals.simps(9))
+    apply (metis (mono_tags) ReturnIntervals.simps(9) snd_conv)
+    apply (metis (mono_tags, lifting) Pair_inject ReturnIntervals.simps(9)  nat_less_le)
+    apply (metis (no_types, lifting) Pair_inject ReturnIntervals.simps(9) le_neq_implies_less)
+    using less_eq_Suc_le apply fastforce
+    apply (metis (mono_tags) ReturnIntervals.simps(10) old.prod.case snd_conv)
+    apply (metis (mono_tags) Pair_inject ReturnIntervals.simps(10) nat_less_le old.prod.case)
+    apply (metis (mono_tags) ReturnIntervals.simps(10) le_neq_implies_less old.prod.case snd_conv)
+    using less_eq_Suc_le apply fastforce
+    using less_eq_Suc_le apply fastforce
+    subgoal
+      apply(transfer)
+      apply(drule meta_spec[where x="tp"])
+      apply(auto simp: oooupper_def ooolower_def oooτ_def Option.these_def sorted_append split: if_splits)
+    sorry
+      by (metis (mono_tags) ReturnIntervals.simps(11) le_neq_implies_less snd_conv)
+  next
+  case (interval lb l y u obs σ x)
+  then show ?case 
+    apply(auto simp add: Suc_le_eq oooτ_with_tp_larger_ooolast)
+    subgoal
+      sorry
+
+    subgoal
+      apply(drule meta_spec[where x="Suc (Suc y)"])
+      apply(auto)
+      sorry
+
+    subgoal
+      sorry
+
+    subgoal
+      sorry
+
+    subgoal
+      apply(auto simp: not_le)
+      apply(drule meta_spec[where x="Suc (Suc y)"])
+      sorry
+
+    subgoal
+      apply(auto simp: not_le)
+      sorry
+    oops  
+  qed
+
 (*************************************** 
 lemma out_of_bounds_ooolower_is_le: " oooτ σ x = Some ts ⟹
     x ≤ tp ⟹ ts ≤ ooolower σ tp"
@@ -718,61 +764,30 @@ lemma tps_mono: "i < j ⟹ oooupper σ i ≠ ∞ ⟹ the_enat (oooupper σ i) �
     apply(auto simp: not_less sorted_append)
     sorry
   oops
-***************************************)
 
-lemma last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp  ⟹
-the_enat (oooupper σ x) = ooolower σ tp"
+(** new **)
+lemma ooolower_with_out_of_bounds_tp_le_last_known: "Suc x ≤ tp 
+     ⟹ oooτ σ x = Some ts ⟹ ts ≤ ooolower σ tp"
+  unfolding ooolower_def Option.these_def
   apply(transfer)
-  using ooolast_some_implies_oooτ_some ooolast_ts_eq_oooupper ooolower_with_out_of_bounds_tp_is_last_known by blast
+  apply(auto simp add: Let_def Suc_le_eq oooτ_Some_eq_ooolower 
+        ooolower_with_out_of_bounds_tp_is_last_known Max_eq_iff image_iff split: if_splits)
+  subgoal for index tp complete
+    apply(simp add: not_le)
+    apply(cases "Max (insert 0 (the `
+           {x. (∃xa. (xa < length complete ⟶
+                      xa ≤ tp ∧ x = Some (snd (complete ! xa))) ∧
+                     (xa < length complete ∨ xa ≤ tp ∧ x = None)) ∧
+               (∃y. x = Some y)}))")
+     apply(auto simp: Max_insert)
+     apply(rule bspec[where x="index"])
+      apply(auto)
 
-lemma last_case_upper_out_of_bounds: "
-ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp ⟹ ∞ = oooupper σ tp"
-  unfolding oooupper_def
-  apply(auto simp add: oooτ_with_tp_larger_ooolast Suc_le_eq Option.these_def Min_eq_iff image_iff)
-  by (smt (verit, del_insts) Collect_empty_eq Min_singleton image_is_empty option.discI)
+    
+    sorry
+  oops
+(** new  **)
 
-lemma obs_seq_look_up_ts_eqiv_ooolower_oooupper:
-  "invar_obs_seq_aux x l os σ ⟹ tp ≥ x ⟹ l = (if x=0 then 0 else the_enat (oooupper σ (x-1))) ⟹
-returnIntervals_to_pair l (obs_seqs_look_up_ts tp os) = (ooolower σ tp, oooupper σ tp)"
-proof(induction x l os σ arbitrary: tp rule: invar_obs_seq_aux.induct)
-  case (empty σ)
-  then show ?case 
-    by (auto simp add: ooolast_None_ooolower_zero 
-                       ooolast_None_oooupper_inf)
-next
-  case (last σ x l)
-  then show ?case
-    by (auto simp: last_case_upper_out_of_bounds 
-                   last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds)
-next
-  case (literal lb ts x obs σ)
-  then show ?case 
-    apply(auto simp add: oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper  Suc_le_eq split: ReturnIntervals.splits)
-    apply (metis (no_types, lifting) Pair_inject ReturnIntervals.simps(9))
-    apply (metis (mono_tags) ReturnIntervals.simps(9) snd_conv)
-    apply (metis (mono_tags, lifting) Pair_inject ReturnIntervals.simps(9)  nat_less_le)
-    apply (metis (no_types, lifting) Pair_inject ReturnIntervals.simps(9) le_neq_implies_less)
-    using less_eq_Suc_le apply fastforce
-    apply (metis (mono_tags) ReturnIntervals.simps(10) old.prod.case snd_conv)
-    apply (metis (mono_tags) Pair_inject ReturnIntervals.simps(10) nat_less_le old.prod.case)
-    apply (metis (mono_tags) ReturnIntervals.simps(10) le_neq_implies_less old.prod.case snd_conv)
-    using less_eq_Suc_le apply fastforce
-    using less_eq_Suc_le apply fastforce
-   (* subgoal
-      apply(transfer)
-      apply(drule meta_spec[where x="tp"])
-      apply(auto simp: oooupper_def ooolower_def)
-      apply (rule antisym[rotated])
-      apply(simp add: Let_def oooτ_def ooolength_def split: if_splits)
-       apply(auto simp: Option.these_def)
-    *)
-      by (metis (mono_tags) ReturnIntervals.simps(11) le_neq_implies_less snd_conv)
-  next
-  case (interval lb l y u obs σ x)
-  then show ?case 
-    apply(auto simp add: Suc_le_eq oooτ_with_tp_larger_ooolast)
-   
-    oops  
-qed
+***************************************)
   
 end
