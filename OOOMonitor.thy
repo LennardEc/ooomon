@@ -23,75 +23,17 @@ lift_definition ooolength_complete :: "'a oootrace \<Rightarrow> nat" is
 lift_definition ooolength_incomplete :: "'a oootrace \<Rightarrow> nat" is
   "\<lambda>(_, incomplete). length incomplete" .
 
-lemma sorted_last_greatest: "sorted xs \<Longrightarrow> last xs \<le> x \<Longrightarrow> a \<in> set xs \<Longrightarrow> a \<le> x"
-  by (induct xs arbitrary: x)
-    (fastforce split: if_splits dest: last_in_set)+
-
-fun fill where
-  "fill i [] = []"
-| "fill i ((X, Some j) # xs) = (X, j) # fill j xs"
-| "fill i ((X, None) # xs) = (X, i) # fill i xs"
-
-lemma length_fill[simp]: "length (fill i xs) = length xs"
-  by (induct i xs rule: fill.induct) auto
-
-lemma set_fill_le: "set (fill i xs) \<subseteq> fst ` set xs \<times> insert i (Option.these (snd ` set xs))"
-  by (induct i xs rule: fill.induct) auto
-
-lemma sorted_fill: "sorted (i # map (the o snd) (filter (\<lambda>x. snd x \<noteq> None) xs)) \<Longrightarrow>
-  sorted (map snd (fill i xs))"
-  apply (induct i xs rule: fill.induct)
-    apply (auto split: if_splits)
-   apply (smt (verit) empty_iff fill.elims insert_iff less_le_trans list.map(2) list.set(1) list.set(2) nle_le not_less option.sel set_zip_rightD snd_conv sorted_simps(2) zip_map_fst_snd)+
-  done
-
-lemma last_filter: "P (last xs) \<Longrightarrow> last (filter P xs) = last xs"
-  by (induct xs) (auto simp add: filter_empty_conv)
-
-lift_definition complete :: "'a oootrace \<Rightarrow> 'a trace" is "\<lambda>(complete, incomplete).
-  if complete = [] \<and> incomplete = []
-  then smap (\<lambda>i. ({}, i)) nats
-  else let i = if complete = [] then 0 else snd (last complete);
-           J = Option.these (set (map snd incomplete));
-           j = Max (insert i J) in
-    complete @- fill i incomplete @- smap (\<lambda>i. ({}, i)) (fromN j)"
-  apply (auto simp: stream.map_comp o_def stream.map_ident ssorted_shift sincreasing_shift
-      split_beta Let_def sorted_append)
-        apply (metis in_set_zipE last_map sorted_last_greatest zip_map_fst_snd)
-       apply (rule sorted_fill)
-       apply (auto simp: o_def) []
-  subgoal for incomplete Y j i
-    apply (drule set_mp[OF set_fill_le])
-    apply (auto simp: Option.these_def)
-    done
-  subgoal for complete incomplete
-    apply (rule sorted_fill)
-    apply (fastforce simp: o_def) []
-    done
-  subgoal for complete incomplete Y j i
-    apply (drule set_mp[OF set_fill_le])
-    apply (auto simp: Option.these_def)
-    done
-  subgoal for complete incomplete Y j X i
-    apply (drule set_mp[OF set_fill_le])
-    apply (auto simp: Option.these_def)
-     apply (metis order.refl last_map set_zip_rightD sorted_last_greatest zip_map_fst_snd)
-    apply fastforce
-    done
-  subgoal for complete incomplete Y j i
-    apply (auto simp: Option.these_def)
-     apply (metis last_map set_zip_rightD sorted_last_greatest zip_map_fst_snd)
-    done
-  done
-
-(* return all element for tp i *)
-definition ooo\<Gamma> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> 'a set" where
-   "ooo\<Gamma> \<pi> i = \<Gamma> (complete \<pi>) i"
+lift_definition ooo\<Gamma> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> 'a set" is 
+   "\<lambda>(complete, incomplete) i.
+    let w = length complete in
+    if i < w then fst (complete ! i) else
+    let j = i - w in
+    if j < length incomplete then fst (incomplete ! j)
+    else {}".
 
 fun isInInterval :: "(nat \<times> nat) \<Rightarrow> nat \<Rightarrow> bool" where
   "isInInterval tup alpha_ts = (if alpha_ts \<ge> (fst tup) \<and> alpha_ts \<le> (snd tup) then True else False)"
 
-(* get timestamp *)
 lift_definition ooo\<tau> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat option" is
    "\<lambda>(complete, incomplete) i.
     let w = length complete in
@@ -104,22 +46,15 @@ lift_definition ooo\<tau> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat op
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
 
-(* oootrace can be embeded into trace *)
 definition oooembed :: "'a oootrace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "oooembed \<pi> \<sigma> = (\<forall>i. (case ooo\<tau> \<pi> i of None \<Rightarrow> True | Some t \<Rightarrow> t = \<tau> \<sigma> i) \<and> (if i < wm_pred \<pi> then ooo\<Gamma> \<pi> i = \<Gamma> \<sigma> i else ooo\<Gamma> \<pi> i \<subseteq> \<Gamma> \<sigma> i))"
 
-(*definition ooooooembed :: "'a oootrace \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
-  "ooooooembed \<pi> \<sigma> = (wm_pred \<pi> \<le> wm_pred \<sigma> \<and> oooembed \<pi> (complete \<sigma>))"*)
-
-(* get lower timestamp *)
 definition ooolower :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat" where
 "ooolower trace tp = Max (insert 0 (Option.these (ooo\<tau> trace ` {x. x \<le> tp})))"
 
-(* get upper timestamp *)
 definition oooupper :: "'a oootrace \<Rightarrow> nat \<Rightarrow> enat" where
 "oooupper trace tp = Min (insert \<infinity> (enat ` (Option.these (ooo\<tau> trace ` {x. x \<ge> tp \<and> x < ooolength trace }))))"
 
-(* quantify the interval for any time point*)
 definition oooTsInterval :: "'a oootrace \<Rightarrow> nat \<Rightarrow> (nat \<times> enat)" where
  "oooTsInterval trace tp = (ooolower trace tp, oooupper trace tp)"
 
@@ -143,9 +78,6 @@ fun mfotl_of_tra where
 
 definition "ooosat \<sigma> v i \<alpha> = MFOTL.sat \<sigma> v i (mfotl_of_tra \<alpha>)"
 
-(* compute minimal watermark
-    either the wm_pred (length of complete trace) or wm_pred minus right bound of until
-    oootrace \<Rightarrow> formula \<Rightarrow> nat*)
 primrec wm where
   "wm \<pi> (Pred _ _) = wm_pred \<pi>"
 | "wm \<pi> (Eq _ _) = wm_pred \<pi>"
@@ -159,7 +91,6 @@ primrec wm where
   (\<forall>k \<tau>2. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<and>
    ooo\<tau> \<pi> k = Some \<tau>2 \<longrightarrow> \<tau>1 + right I \<ge> \<tau>2)}))"
 
-(* for a tp  below the length of the complete prefix the ooo\<tau> yields a result *)
 lemma nonzero_wm_pred_ooo\<tau>: "i < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> i \<noteq> None"
   by transfer auto
 
@@ -182,7 +113,6 @@ lemma reindex_le_length: "i < length xs \<Longrightarrow> P (xs ! i) \<Longright
 lemma reindex_mono: "j < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> P (xs ! j) \<Longrightarrow> i \<le> j \<Longrightarrow> reindex P xs i \<le> reindex P xs j"
   by (induct xs arbitrary: i j) (auto simp: reindex_Cons)
 
-(* if the ts for i and for j is defined and i \<le> j it follows that (ts for i) \<le> (ts for j)  *)
 lemma ooo\<tau>_Some_mono: "ooo\<tau> \<pi> i = Some \<tau>1 \<Longrightarrow> ooo\<tau> \<pi> j = Some \<tau>2 \<Longrightarrow> i \<le> j \<Longrightarrow> \<tau>1 \<le> \<tau>2"
   apply transfer
   apply (auto simp: Let_def sorted_append split: if_splits)
@@ -197,8 +127,6 @@ lemma ooo\<tau>_Some_mono: "ooo\<tau> \<pi> i = Some \<tau>1 \<Longrightarrow> o
     done
   done
 
-(* the watermark for a formula is less or equal to the length of the complete trace
-   since wm is either wm_pred or wm_pred-until_future_reach *)
 lemma wm_wm_pred: "wm \<pi> \<alpha> \<le> wm_pred \<pi>"
   apply (induct \<alpha>)
          apply (auto simp: Inf_le_iff)
@@ -228,37 +156,14 @@ primrec ooomon :: "(MFOTL.name \<times> 'a list) oootrace \<Rightarrow> 'a MFOTL
 
 definition "oooverdicts \<pi> \<alpha> = {(v, i). ooomon \<pi> v i \<alpha>}"
 
-lemma fst_fill_nth: "i < length xs \<Longrightarrow> fst (fill z xs ! i) = fst (xs ! i)"
-  by (induct z xs arbitrary: i rule: fill.induct)
-    (auto simp: nth_Cons')
-
-
-(* 
-   i: timepoint
-   x: event
-   \<sigma>: trace
-   \<pi>: oootrace
-
-   if event x is member of i and \<pi> is a prefix of \<sigma> then x in the table i of the trace
- *)
 lemma ooo\<Gamma>_oooembed: "x \<in> ooo\<Gamma> \<pi> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i"
   unfolding oooembed_def ooo\<Gamma>_def
   by (auto split: if_splits)
 
-(* if tp in the complete oootrace prefix, 
-   x in the trace, oootrace is prefix of trace 
-   then x is also a member in the oootrace and hence ooo\<Gamma> is true *)
 lemma wm_pred_oooembed_ooo\<Gamma>: "i < wm_pred \<pi> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> ooo\<Gamma> \<pi> i"
   unfolding oooembed_def ooo\<Gamma>_def
   by (auto split: if_splits)
 
-lemma nth_fill_keep: "i < length xs \<Longrightarrow> snd (xs ! i) = Some t \<Longrightarrow> fill z xs ! i = (fst (xs ! i), t)"
-  by (induct z xs arbitrary: i rule: fill.induct) (auto simp: nth_Cons')
-
-(* if the ts for tp i is defined
-   oootrace is a prefix of trace
-   then the of \<tau> on the trace is equivalent to ooo\<tau> 
-*)
 lemma ooo\<tau>_oooembed: "ooo\<tau> \<pi> i = Some t \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<tau> \<sigma> i = t"
   unfolding oooembed_def
   by (auto split: if_splits option.splits)
@@ -366,23 +271,6 @@ lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> 
   by(induct \<alpha> arbitrary: v i)
     (auto simp: ooosat_def sat_And ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau>)
 
-(* 
- oootail of the oootrace is either drop complete or if empty incomplete
-
-   invar :: 0 \<Rightarrow> os \<Rightarrow> oootace \<Rightarrow> bool   
-
-   inductive invar_aux :: ts \<Rightarrow> obs_seq \<Rightarrow> oootrace \<Rightarrow> bool
-                 "invar l [(l,inf)] empty_trace"
-                  invar u os (tail \<sigma>) \<Rightarrow> ooo\<tau> 0 \<sigma> = None    \<Rightarrow> "invar l [(l,u) # os] \<sigma>"
-   invar os (tail \<sigma>) \<Rightarrow> ooo\<tau> 0 \<sigma> = Some ts \<Rightarrow> "invar ts [(ts) # os]  \<sigma>"
-
-
-  pred invar::obs_seq \<Rightarrow> oootrace \<Rightarrow> bool
-  invar os \<sigma> \<Rightarrow> obs_seq.assoc_interval os t = (ooolower \<sigma> t, oooupper \<sigma> t)  
-
-  invar os \<sigma> \<Rightarrow> invar (add_tp_ts os (tp,ts)) (extend (tp,ts) \<sigma>)
-*)
-
 type_synonym ts = "nat"
 
 lift_definition oootail :: "'a oootrace \<Rightarrow> 'a oootrace" is
@@ -393,25 +281,6 @@ lift_definition oootail :: "'a oootrace \<Rightarrow> 'a oootrace" is
   using sorted_tl apply fastforce
   by (metis (no_types, lifting) filter.simps(2) list.collapse list.sel(3) map_tl sorted_tl)
 
-(* Empty
-  ([],[])
- 
-  [InfInterval(0,0)]
-*)
-
-(* Single element
- ([({...}, 1)], [])
-
- [Literal(0,1), InfInterval(1,1)]
-*)
-
-
-(*
-     0           1            2           3            4              5            6
-([({...}, 1), ({...}, 3), ({...}, 3), ({...}, 7)], [({}, None), ({...}, None), ({}, Some 11)])
-
-[Literal(0,1), Literal(1,3), Literal(2,3), Literal(3,7), Interval(4,5, 7,11), Literal(6,11), InfInterval(7,11)]
-*)
 
 definition is_empty_obs_seq :: "obs_seq \<Rightarrow> bool" where "is_empty_obs_seq os = (os = [InfInterval 0 0])"
 lift_definition is_empty_oootrace :: "'a oootrace \<Rightarrow> bool" is
@@ -425,15 +294,6 @@ lift_definition ooolast_tp_with_known_ts :: "'a oootrace \<Rightarrow> nat optio
   (\<lambda>i. i + length complete) ` {i \<in> {0 ..< length incomplete}. snd (incomplete ! i) \<noteq> None}
    in (if T={} then None else Some (Max T))".
 
-(* get lower timestamp *)
-definition ooolower_pres :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat" where
-"ooolower_pres trace tp = Max (insert 0 (Option.these (ooo\<tau> trace ` {x. x \<le> tp})))"
-
-(* get upper timestamp *)
-definition oooupper_pres :: "'a oootrace \<Rightarrow> nat \<Rightarrow> enat" where
-"oooupper_pres trace tp = Min (insert \<infinity> (enat ` (Option.these (ooo\<tau> trace ` {x. x \<ge> tp \<and> x < ooolength trace }))))"
-
-
 inductive invar_obs_seq_aux :: "tp \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
   empty:    "ooolast_tp_with_known_ts \<sigma> = None
                    \<Longrightarrow> invar_obs_seq_aux 0 0 [InfInterval 0 0] \<sigma>"
@@ -441,7 +301,7 @@ inductive invar_obs_seq_aux :: "tp \<Rightarrow> ts \<Rightarrow> obs_seq \<Righ
                    \<Longrightarrow> invar_obs_seq_aux (Suc x) l [InfInterval (Suc x) l] \<sigma>"
 | literal:  "lb\<ge>ts \<Longrightarrow> invar_obs_seq_aux (Suc x) ts obs \<sigma> \<Longrightarrow> ooo\<tau> \<sigma> x = Some ts
                    \<Longrightarrow> invar_obs_seq_aux x lb (Literal x ts # obs) \<sigma>"
-| interval: " lb=l \<Longrightarrow> invar_obs_seq_aux (Suc (Suc y)) u obs \<sigma> \<Longrightarrow> (\<forall>z \<in> {x .. y}. ooo\<tau> \<sigma> z = None) \<Longrightarrow> ooo\<tau> \<sigma> (Suc y) = Some u
+| interval: " lb=l \<Longrightarrow> x\<le>y \<Longrightarrow> l<u \<Longrightarrow> invar_obs_seq_aux (Suc (Suc y)) u obs \<sigma> \<Longrightarrow> (\<forall>z \<in> {x .. y}. ooo\<tau> \<sigma> z = None) \<Longrightarrow> ooo\<tau> \<sigma> (Suc y) = Some u
                   \<Longrightarrow> invar_obs_seq_aux x lb (Interval x l y u # Literal (Suc y) u # obs) \<sigma>"
 
 abbreviation invar_obs_seq :: "obs_seq \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
@@ -576,77 +436,12 @@ next
   then show ?case
     by (auto simp add: ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper)
 next
-  case (interval lb l y u obs \<sigma> x)
+  case (interval lb l x y u obs \<sigma>)
   then show ?case
     using ooolower_bounded_below[of \<sigma> "if x = 0 then 0 else x - 1" l tp]
           ooolower_bounded_above[of \<sigma> "Suc y" u tp]
     by(auto simp add: ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper gr0_conv_Suc split: if_splits)
 qed
+ 
 
-(*************************************** 
-lemma out_of_bounds_ooolower_is_le: " ooo\<tau> \<sigma> x = Some ts \<Longrightarrow>
-    x \<le> tp \<Longrightarrow> ts \<le> ooolower \<sigma> tp"
-  unfolding ooolower_def Option.these_def
-  apply(transfer)
-  apply(auto simp add: Let_def Suc_le_eq ooo\<tau>_Some_eq_ooolower Max_eq_iff image_iff split: if_splits)
-  subgoal for complete index tp
-    apply(cases "Max (insert 0 (the ` {x. (\<exists>xa. (xa < length complete \<longrightarrow> xa \<le> tp \<and> x = Some (snd (complete ! xa))) \<and> (xa < length complete \<or> xa \<le> tp \<and> x = None)) \<and> (\<exists>y. x = Some y)}))")
-     apply(auto)
-     apply(subst (asm) Max_eq_iff)
-    apply(rule finite_subset[where A="(insert 0 (the ` {x. (\<exists>xa. (xa < length complete \<longrightarrow> xa \<le> tp \<and> x = Some (snd (complete ! xa))) \<and>  (xa < length complete \<or> xa \<le> tp \<and> x = None)) \<and> (\<exists>y. x = Some y)}))"])
-     apply(auto)
-    sorry
-
-  subgoal for complete incomplete index tp
-    sorry
-
-  subgoal for complete incomplete index ts tp
-    apply(auto simp: not_less)
-    sorry
- oops
-
-lemma tps_mono: "i < j \<Longrightarrow> oooupper \<sigma> i \<noteq> \<infinity> \<Longrightarrow> the_enat (oooupper \<sigma> i) \<le> ooolower \<sigma> j"
-  unfolding oooupper_def ooolower_def
-  apply(transfer)
-  apply(auto simp: Let_def Option.these_def not_le split: if_split)
-  subgoal for lower upper complete
-    apply(simp add: not_less)
-    apply(cases "(Min (insert \<infinity> (enat ` the `  {x \<in> (\<lambda>x. Some (snd (complete ! x))) ` {x. lower \<le> x \<and> x < length complete}.  \<exists>y. x = Some y})))")
-     apply(auto)[]
-     apply(subst (asm) Min_eq_iff)
-       apply(auto)
-    apply(drule spec[where x="Some (snd (complete ! lower))"])
-    apply (smt (verit, del_insts) Int_def dual_order.strict_trans2 image_iff linorder_not_less mem_Collect_eq nat_le_linear)
-    done
-  
-  subgoal for lower upper complete incomplete ts
-    apply(auto simp: not_less sorted_append)
-    sorry
-  oops
-
-(** new **)
-lemma ooolower_with_out_of_bounds_tp_le_last_known: "Suc x \<le> tp 
-     \<Longrightarrow> ooo\<tau> \<sigma> x = Some ts \<Longrightarrow> ts \<le> ooolower \<sigma> tp"
-  unfolding ooolower_def Option.these_def
-  apply(transfer)
-  apply(auto simp add: Let_def Suc_le_eq ooo\<tau>_Some_eq_ooolower 
-        ooolower_with_out_of_bounds_tp_is_last_known Max_eq_iff image_iff split: if_splits)
-  subgoal for index tp complete
-    apply(simp add: not_le)
-    apply(cases "Max (insert 0 (the `
-           {x. (\<exists>xa. (xa < length complete \<longrightarrow>
-                      xa \<le> tp \<and> x = Some (snd (complete ! xa))) \<and>
-                     (xa < length complete \<or> xa \<le> tp \<and> x = None)) \<and>
-               (\<exists>y. x = Some y)}))")
-     apply(auto simp: Max_insert)
-     apply(rule bspec[where x="index"])
-      apply(auto)
-
-    
-    sorry
-  oops
-(** new  **)
-
-***************************************)
-  
 end
