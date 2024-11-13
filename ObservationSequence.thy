@@ -37,12 +37,6 @@ fun get_elem :: "nat \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" wher
 | "get_elem index pseq = (if index\<ge>(length pseq) then get_last pseq else get_at index pseq)"
 
 datatype order = less | equal | greater
-fun compare_tp :: "InternalIntervals \<Rightarrow> tp \<Rightarrow> order" where
- "compare_tp interval tp = (case interval of
-       Literal a x \<Rightarrow> if tp < a then less else if tp > a then greater else equal
-     | Interval a b x y \<Rightarrow> if tp < a then less else if tp > b then greater else equal
-     | InfInterval a x \<Rightarrow> if tp < a then less else equal)"
-
 fun compare_ts :: "InternalIntervals \<Rightarrow> tp \<Rightarrow> order" where
  "compare_ts interval ts = (case interval of
        Literal x a \<Rightarrow> if ts < a then less else if ts > a then greater else equal
@@ -118,19 +112,39 @@ fun search_highest :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> 
      else 
        iter_highest obs k low_ts up_ts False)"
 
-(* 
-  functions 
-*)
+(*   *)
 
-(*
-  obs_seq.associated_interval_tp
-  obs_seq.associated_interval_ts_exact
-  obs_seq.associated_interval_ts_inexact
-*)
+definition compare_tp :: "InternalIntervals \<Rightarrow> tp \<Rightarrow> order" where
+ "compare_tp interval tp = (case interval of
+       Literal a _ \<Rightarrow> if tp < a then less else if tp > a then greater else equal
+     | Interval a b _ _ \<Rightarrow> if tp < a then less else if tp > b then greater else equal
+     | InfInterval a _ \<Rightarrow> if tp < a then less else equal)"
+
+
+function bin_search :: "tp \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> nat" where
+ "bin_search tp start end obs = 
+      (if start < end then 
+        let mid = (start+end) div 2 in 
+          (case compare_tp (nth obs mid) tp of 
+                equal \<Rightarrow>  mid 
+              | greater \<Rightarrow> bin_search tp (mid+1) end obs
+              | less \<Rightarrow> bin_search tp start (mid-1) obs)
+      else end)"
+  by(auto)
+termination
+  apply(relation "measure (\<lambda>(tp, start, end, obs). end-start)")
+    apply(auto)
+  done
+
+
+fun actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where
+  "actual_look_up_ts_implementation tp obs = nth obs (bin_search tp 0 (length obs-1) obs)"
 
 fun obs_seqs_look_up_ts :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where 
  "obs_seqs_look_up_ts tp obs = the (find (\<lambda>i. (case i of
     Literal tp' _ \<Rightarrow> tp = tp' | Interval l _ u _ \<Rightarrow> tp \<in> {l .. u} | InfInterval l _ \<Rightarrow> tp \<ge> l)) obs)"
+qed
+
 
 (*
 (*invar os \<sigma> \<Rightarrow> look_up_ts os l u*)
