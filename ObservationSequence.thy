@@ -112,12 +112,12 @@ fun search_highest :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> 
      else 
        iter_highest obs k low_ts up_ts False)"
 
-(*   *)
+
 
 definition compare_tp :: "InternalIntervals \<Rightarrow> tp \<Rightarrow> order" where
  "compare_tp interval tp = (case interval of
        Literal a _ \<Rightarrow> if tp < a then less else if tp > a then greater else equal
-     | Interval a b _ _ \<Rightarrow> if tp < a then less else if tp > b then greater else equal
+     | Interval a _ b _ \<Rightarrow> if tp < a then less else if tp > b then greater else equal
      | InfInterval a _ \<Rightarrow> if tp < a then less else equal)"
 
 
@@ -136,14 +136,15 @@ termination
     apply(auto)
   done
 
+declare bin_search.simps[simp del]
 
-fun actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where
+
+definition actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where
   "actual_look_up_ts_implementation tp obs = nth obs (bin_search tp 0 (length obs-1) obs)"
 
-fun obs_seqs_look_up_ts :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where 
+definition obs_seqs_look_up_ts :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where 
  "obs_seqs_look_up_ts tp obs = the (find (\<lambda>i. (case i of
     Literal tp' _ \<Rightarrow> tp = tp' | Interval l _ u _ \<Rightarrow> tp \<in> {l .. u} | InfInterval l _ \<Rightarrow> tp \<ge> l)) obs)"
-qed
 
 
 (*
