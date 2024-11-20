@@ -31,9 +31,6 @@ lift_definition ooo\<Gamma> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> 'a s
     if j < length incomplete then fst (incomplete ! j)
     else {}".
 
-fun isInInterval :: "(nat \<times> nat) \<Rightarrow> nat \<Rightarrow> bool" where
-  "isInInterval tup alpha_ts = (if alpha_ts \<ge> (fst tup) \<and> alpha_ts \<le> (snd tup) then True else False)"
-
 lift_definition ooo\<tau> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat option" is
    "\<lambda>(complete, incomplete) i.
     let w = length complete in
@@ -41,7 +38,6 @@ lift_definition ooo\<tau> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat op
     let j = i - w in
     if j < length incomplete then snd (incomplete ! j)
     else None" .
-
 
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
@@ -295,21 +291,21 @@ lift_definition ooolast_tp_with_known_ts :: "'a oootrace \<Rightarrow> nat optio
    in (if T={} then None else Some (Max T))".
 
 inductive invar_obs_seq_aux :: "tp \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
-  empty:    "ooolast_tp_with_known_ts \<sigma> = None
-                   \<Longrightarrow> invar_obs_seq_aux 0 0 [InfInterval 0 0] \<sigma>"
-| last:     "ooolast_tp_with_known_ts \<sigma> = Some x 
-                   \<Longrightarrow> invar_obs_seq_aux (Suc x) l [InfInterval (Suc x) l] \<sigma>"
-| literal:  "lb\<le>ts \<Longrightarrow> invar_obs_seq_aux (Suc x) ts obs \<sigma> \<Longrightarrow> ooo\<tau> \<sigma> x = Some ts
-                   \<Longrightarrow> invar_obs_seq_aux x lb (Literal x ts # obs) \<sigma>"
-| interval: " lb=l \<Longrightarrow> x\<le>y \<Longrightarrow> l<u \<Longrightarrow> invar_obs_seq_aux (Suc (Suc y)) u obs \<sigma> \<Longrightarrow> (\<forall>z \<in> {x .. y}. ooo\<tau> \<sigma> z = None) \<Longrightarrow> ooo\<tau> \<sigma> (Suc y) = Some u
-                  \<Longrightarrow> invar_obs_seq_aux x lb (Interval x l y u # Literal (Suc y) u # obs) \<sigma>"
+  empty:    "ooolast_tp_with_known_ts \<sigma> = None \<Longrightarrow>
+    invar_obs_seq_aux 0 0 [InfInterval 0 0] \<sigma>"
+| last:     "ooolast_tp_with_known_ts \<sigma> = Some i \<Longrightarrow> ooo\<tau> \<sigma> i = Some ti \<Longrightarrow>
+    invar_obs_seq_aux (Suc i) ti [InfInterval (Suc i) ti] \<sigma>"
+| literal:  "t \<le> ti \<Longrightarrow> invar_obs_seq_aux (Suc i) ti obs \<sigma> \<Longrightarrow> ooo\<tau> \<sigma> i = Some ti \<Longrightarrow>
+    invar_obs_seq_aux i t (Literal i ti # obs) \<sigma>"
+| interval: "i \<le> j \<Longrightarrow> ti < tj \<Longrightarrow> invar_obs_seq_aux (Suc (Suc j)) tj obs \<sigma> \<Longrightarrow>
+    (\<forall>k \<in> {i .. j}. ooo\<tau> \<sigma> k = None) \<Longrightarrow> ooo\<tau> \<sigma> (Suc j) = Some tj \<Longrightarrow>
+    invar_obs_seq_aux i ti (Interval i ti j tj # Literal (Suc j) tj # obs) \<sigma>"
 
 abbreviation invar_obs_seq :: "obs_seq \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
   "invar_obs_seq obs \<sigma> \<equiv> invar_obs_seq_aux 0 0 obs \<sigma>"
 
-
-fun returnIntervals_to_pair :: "InternalIntervals \<Rightarrow> (nat \<times> enat)" where
-  "returnIntervals_to_pair x = (case x of InfInterval _ lb \<Rightarrow> (lb, \<infinity>) 
+definition decode_obs :: "obs \<Rightarrow> (nat \<times> enat)" where
+  "decode_obs x = (case x of InfInterval _ lb \<Rightarrow> (lb, \<infinity>) 
       | Literal _ ts \<Rightarrow> (ts, enat ts)
       | Interval _ a _ b \<Rightarrow> (a, enat b))"
 
@@ -420,28 +416,26 @@ lemma ooolower_bounded_above:
   done
 
 lemma obs_seq_look_up_ts_eqiv_ooolower_oooupper:
-  "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> tp \<ge> x \<Longrightarrow> if x=0 then l = 0 else ooo\<tau> \<sigma> (x - 1) = Some l \<Longrightarrow>
-   returnIntervals_to_pair (obs_seqs_look_up_ts tp os) = (ooolower \<sigma> tp, oooupper \<sigma> tp)"
-  unfolding obs_seqs_look_up_ts_def
-proof(induction x l os \<sigma> arbitrary: tp rule: invar_obs_seq_aux.induct)
+  "invar_obs_seq_aux i t os \<sigma> \<Longrightarrow> j \<ge> i \<Longrightarrow> if i = 0 then t = 0 else ooo\<tau> \<sigma> (i - 1) = Some t \<Longrightarrow>
+   decode_obs (lookup_obs j os) = (ooolower \<sigma> j, oooupper \<sigma> j)"
+  unfolding lookup_obs_def decode_obs_def
+proof(induction i t os \<sigma> arbitrary: j rule: invar_obs_seq_aux.induct)
   case (empty \<sigma>)
   then show ?case 
-    by (auto simp add: ooolast_None_ooolower_zero 
-                       ooolast_None_oooupper_inf)
+    by (auto simp add: ooolast_None_ooolower_zero ooolast_None_oooupper_inf)
 next
-  case (last \<sigma> x l)
+  case (last \<sigma> i ti)
   then show ?case
-    by (auto simp: last_case_upper_out_of_bounds 
-                   last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds)
+    by (auto simp: last_case_upper_out_of_bounds last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds)
 next
-  case (literal lb ts x obs \<sigma>)
+  case (literal t ti i obs \<sigma>)
   then show ?case
     by (auto simp add: ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper)
 next
-  case (interval lb l x y u obs \<sigma>)
+  case (interval i j ti tj obs \<sigma> l)
   then show ?case
-    using ooolower_bounded_below[of \<sigma> "if x = 0 then 0 else x - 1" l tp]
-          ooolower_bounded_above[of \<sigma> "Suc y" u tp]
+    using ooolower_bounded_below[of \<sigma> "i - 1" ti l]
+          ooolower_bounded_above[of \<sigma> "Suc j" tj l]
     by(auto simp add: ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper gr0_conv_Suc split: if_splits)
 qed
 
@@ -469,7 +463,7 @@ definition utp_of :: "obs_seq \<Rightarrow> nat \<Rightarrow> nat option" where
 lemma invar_obs_seq_aux_utp_of_None[simp]:
   "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> i < length os \<Longrightarrow> utp_of os i = None \<longleftrightarrow> i = length os - 1"
   by (induct x l os \<sigma> arbitrary: i pred: invar_obs_seq_aux)
-    (auto simp: utp_of_def nth_Cons' elim: invar_obs_seq_aux.cases split: InternalIntervals.splits)
+    (auto simp: utp_of_def nth_Cons' elim: invar_obs_seq_aux.cases split: obs.splits)
 
 lemma invar_obs_seq_aux_last:
   assumes "invar_obs_seq_aux x l os \<sigma>"
@@ -486,7 +480,7 @@ lemma "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> i \<le> j \<Longright
    (case utp_of os i of Some utp \<Rightarrow> utp \<le> tp | None \<Rightarrow> True)  \<Longrightarrow>
     os ! bin_search tp i j os =
     the (find
-          (case_InternalIntervals (\<lambda>tp' x. tp = tp')
+          (case_obs (\<lambda>tp' x. tp = tp')
             (\<lambda>l x u xa. tp \<in> {l..u}) (\<lambda>l x. l \<le> tp)) (take (j - i) (drop i os)))"
 proof (induct tp i j os rule: bin_search.induct)
   case (1 tp i j obs)
@@ -495,11 +489,11 @@ proof (induct tp i j os rule: bin_search.induct)
 
 
     apply (auto simp: Let_def compare_tp_def
-      split: InternalIntervals.splits order.splits option.splits)
+      split: obs.splits order.splits option.splits)
                         apply (erule invar_obs_seq_aux_last)
     find_theorems "_ + (_ - _)"
     apply auto []
-    apply (metis (no_types, lifting) InternalIntervals.distinct(3) Nat.add_0_right Suc_leI Suc_pred add_Suc_right add_is_0 add_self_div_2 bot_nat_0.extremum_unique div_if length_greater_0_conv list.size(3) nat.inject numeral_2_eq_2)
+    apply (metis (no_types, lifting) obs.distinct(3) Nat.add_0_right Suc_leI Suc_pred add_Suc_right add_is_0 add_self_div_2 bot_nat_0.extremum_unique div_if length_greater_0_conv list.size(3) nat.inject numeral_2_eq_2)
     sorry
 qed
 

@@ -5,45 +5,37 @@ begin
 type_synonym tp = "nat"
 type_synonym ts = "nat"
 
-datatype InternalIntervals = Literal tp ts | Interval tp ts tp ts | InfInterval tp ts
-(* timepoint range*)
-type_synonym obs_seq = "InternalIntervals list"
+datatype obs = Literal tp ts | Interval tp ts tp ts | InfInterval tp ts
+type_synonym obs_seq = "obs list"
 
-(* helper functions *) 
-fun contains :: "(tp \<times> ts) \<Rightarrow> obs_seq \<Rightarrow> bool" where 
-  "contains tup [] = False"
-| "contains (tp, ts) (x#xs) =
-    (case x of Literal i_tp i_ts \<Rightarrow> if tp=i_tp \<and> ts=i_ts then True else contains (tp,ts) xs
-    | _ \<Rightarrow> contains (tp,ts) xs)"
-
-fun inside_tp :: "tp \<Rightarrow> InternalIntervals \<Rightarrow> bool" where
+fun inside_tp :: "tp \<Rightarrow> obs \<Rightarrow> bool" where
   "inside_tp tp interval = (case interval of
           Literal a b \<Rightarrow> (a = tp)
         | Interval a b x y \<Rightarrow> (tp \<ge> a \<and> tp \<le> b)
         | InfInterval a b \<Rightarrow> (tp \<ge> a))"
 
-fun get_first :: "obs_seq \<Rightarrow> InternalIntervals" where 
+fun get_first :: "obs_seq \<Rightarrow> obs" where 
    "get_first [] = undefined"
  | "get_first (x#xs) = x"
-fun get_last :: "obs_seq \<Rightarrow> InternalIntervals" where 
+fun get_last :: "obs_seq \<Rightarrow> obs" where 
    "get_last [] = undefined"
  | "get_last (x#[]) = x"
  | "get_last (x#xs) = get_last xs"
-fun get_at :: "nat \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where
+fun get_at :: "nat \<Rightarrow> obs_seq \<Rightarrow> obs" where
   "get_at index [] = undefined" 
 | "get_at index (x#xs) = (if index=0 then x else get_at (index-1) xs)"
-fun get_elem :: "nat \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where
+fun get_elem :: "nat \<Rightarrow> obs_seq \<Rightarrow> obs" where
   "get_elem 0 pseq = get_first pseq"
 | "get_elem index pseq = (if index\<ge>(length pseq) then get_last pseq else get_at index pseq)"
 
 datatype order = less | equal | greater
-fun compare_ts :: "InternalIntervals \<Rightarrow> tp \<Rightarrow> order" where
+fun compare_ts :: "obs \<Rightarrow> tp \<Rightarrow> order" where
  "compare_ts interval ts = (case interval of
        Literal x a \<Rightarrow> if ts < a then less else if ts > a then greater else equal
      | Interval x y a b \<Rightarrow> if ts < a then less else if ts > b then greater else equal
      | InfInterval x a \<Rightarrow> if ts < a then less else equal)"
 
-type_synonym comp =  "InternalIntervals \<Rightarrow> tp \<Rightarrow> order"
+type_synonym comp =  "obs \<Rightarrow> tp \<Rightarrow> order"
 
 fun find_index_helper :: "nat \<Rightarrow> nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat option" where
   "find_index_helper tp index compare [] = None"
@@ -114,7 +106,7 @@ fun search_highest :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> 
 
 
 
-definition compare_tp :: "InternalIntervals \<Rightarrow> tp \<Rightarrow> order" where
+definition compare_tp :: "obs \<Rightarrow> tp \<Rightarrow> order" where
  "compare_tp interval tp = (case interval of
        Literal a _ \<Rightarrow> if tp < a then less else if tp > a then greater else equal
      | Interval a _ b _ \<Rightarrow> if tp < a then less else if tp > b then greater else equal
@@ -139,35 +131,11 @@ termination
 declare bin_search.simps[simp del]
 
 
-definition actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where
+definition actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Rightarrow> obs" where
   "actual_look_up_ts_implementation tp obs = nth obs (bin_search tp 0 (length obs-1) obs)"
 
-definition obs_seqs_look_up_ts :: "tp \<Rightarrow> obs_seq \<Rightarrow> InternalIntervals" where 
- "obs_seqs_look_up_ts tp obs = the (find (\<lambda>i. (case i of
+definition lookup_obs :: "tp \<Rightarrow> obs_seq \<Rightarrow> obs" where 
+ "lookup_obs tp obs = the (find (\<lambda>i. (case i of
     Literal tp' _ \<Rightarrow> tp = tp' | Interval l _ u _ \<Rightarrow> tp \<in> {l .. u} | InfInterval l _ \<Rightarrow> tp \<ge> l)) obs)"
 
-
-(*
-(*invar os \<sigma> \<Rightarrow> look_up_ts os l u*)
-fun obs_seq_look_up_tp :: "obs_seq \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> InternalIntervals" where
- "obs_seq_look_up_tp obs low_ts up_ts = (
-    let opt_ind_lower = find_index_obs low_ts compare_ts obs;
-        opt_ind_upper = find_index_obs up_ts compare_ts obs;
-        new_ind_lower = case opt_ind_lower of None \<Rightarrow> None | Some x \<Rightarrow> search_lowest obs x low_ts up_ts;
-        new_ind_upper = case opt_ind_upper of None \<Rightarrow> None | Some x \<Rightarrow> search_highest obs x low_ts up_ts in
-      (case (new_ind_lower, new_ind_upper) of
-          (Some(l_ind), Some(r_ind)) \<Rightarrow> (let lower = (case get_elem l_ind obs of Literal(a,b) \<Rightarrow> a | _ \<Rightarrow> 0);
-                                             upper = (case get_elem r_ind obs of Literal(a,b) \<Rightarrow> a | _ \<Rightarrow> 0) in
-                   if lower = upper then ReturnLiteral(lower) else ReturnInterval(lower,upper))
-         | (Some(l_ind), None) \<Rightarrow> (case get_elem l_ind obs of 
-                                    Literal (a,b) \<Rightarrow> ReturnLiteral(a)
-                                  | Interval (a,b,x,y) \<Rightarrow> ReturnInterval(a,b)
-                                  | _ \<Rightarrow> ReturnEmpty)
-        | (None, Some(r_ind)) \<Rightarrow> (case get_elem r_ind obs of 
-                                    Literal (a,b) \<Rightarrow> ReturnLiteral(a)
-                                  | Interval (a,b,x,y) \<Rightarrow> ReturnInterval(a,b)
-                                  | _ \<Rightarrow> ReturnEmpty)
-        | (None, None) \<Rightarrow> ReturnEmpty
-))"
-*)
 end
