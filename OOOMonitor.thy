@@ -2,7 +2,10 @@
 chapter \<open>Out-of-Order Monitor\<close>
 
 theory OOOMonitor
-  imports "MFOTL_Monitor.MFOTL" "List-Index.List_Index" "ObservationSequence"
+  imports "MFOTL_Monitor.Monitor" "List-Index.List_Index" "ObservationSequence"
+    "HOL-Library.Numeral_Type"
+    "HOL-Library.Code_Cardinality"
+    "HOL-Library.Code_Lazy"
 begin
 
 section \<open>Out-of-Order Traces\<close>
@@ -71,6 +74,8 @@ fun mfotl_of_tra where
 | "mfotl_of_tra (Exists \<alpha>) = MFOTL.Exists (mfotl_of_tra \<alpha>)"
 | "mfotl_of_tra (Since \<alpha> I \<beta>) = MFOTL.Since (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
 | "mfotl_of_tra (Until \<alpha> I \<beta>) = MFOTL.Until (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
+
+definition "fv_tra \<alpha> = sorted_list_of_set (fv (mfotl_of_tra \<alpha>))"
 
 definition "ooosat \<sigma> v i \<alpha> = MFOTL.sat \<sigma> v i (mfotl_of_tra \<alpha>)"
 
@@ -266,6 +271,128 @@ qed (auto simp: ooosat_def sat_And ooo\<Gamma>_oooembed ooo\<tau>_oooembed
 lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
   by(induct \<alpha> arbitrary: v i)
     (auto simp: ooosat_def sat_And ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau>)
+
+codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
+
+definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
+
+datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | TS (tp_of: tp) ts
+type_synonym 'a pinput = "(MFOTL.name, 'a) input"
+datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
+
+fun oi where
+  "oi k (output.Val i v) = input.Val k i v"
+| "oi k (output.Adv i) = input.Adv k i"
+
+type_synonym 'a poperator = "('a pinput, 'a output) op"
+type_synonym ('k, 'a) operator = "(('k, 'a) input, 'a output) op"
+type_synonym 'a unary_operator = "((1, 'a) input, 'a output) op"
+type_synonym 'a binary_operator = "((2, 'a) input, 'a output) op"
+
+primcorec comp_op :: "('k :: enum \<Rightarrow> 'a poperator) \<Rightarrow> ('k, 'a) operator \<Rightarrow> 'a poperator" where
+  "comp_op ops op = Op (\<lambda>input. let (vs, ops', op') = fold (\<lambda>k (vs, ops, op).
+     let (vsk, opk) = step (ops k) input;
+         (vs', op') = steps op (map (oi k) vsk)
+     in (vs @ vs', ops(k := opk), op')) Enum.enum ([], ops, op)
+     in (vs, comp_op ops' op'))"
+
+abbreviation match where
+  "match ts v \<equiv> (case Monitor.match ts v of None \<Rightarrow> [] | Some f \<Rightarrow> [map (the o f) (fv_tra (Pred '''' ts))])"
+
+primcorec pred_op where
+  "pred_op p ts = Op (\<lambda>input. case input of
+     input.Val q i v \<Rightarrow> (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
+   | input.Adv q i \<Rightarrow> (if p = q then [output.Adv i] else [], pred_op p ts)
+   | input.TS i t \<Rightarrow> ([], pred_op p ts))"
+
+primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> 'a binary_operator" where
+  "union_op f = Op (\<lambda>i. case i of
+     input.Val _ i v \<Rightarrow> ([output.Val i v], union_op f)
+   | input.Adv k i \<Rightarrow> (case f of
+       None \<Rightarrow> ([], union_op (Some (k, i)))
+     | Some (l, j) \<Rightarrow> if k = l then ([], union_op (Some (k, max i j)))
+        else if i < j then ([output.Adv i], union_op (Some (l, j)))
+        else if j < i then ([output.Adv j], union_op (Some (k, i)))
+        else ([output.Adv i], union_op None))
+   | input.TS i t \<Rightarrow> ([], union_op f))"
+
+fun build :: "'a tra \<Rightarrow> 'a poperator" where
+  "build (Pred p ts) = pred_op p ts"
+| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None)"
+| "build _ = undefined"
+
+definition ex1 :: "nat tra" where
+  "ex1 = Union (Union (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 2])
+      (Pred ''q'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 0, MFOTL.Var 2, MFOTL.Const 5]))
+    (Union (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 2, MFOTL.Var 1])
+      (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 0, MFOTL.Var 2]))"
+
+value "steps (build ex1)
+  [input.Val ''p'' 11 [1,2,3],
+   input.Val ''q'' 12 [1,2,3,4,5],
+   input.Val ''p'' 10 [1,2,3],
+   input.Adv ''p'' 10,
+   input.Adv ''q'' 10,
+   input.Adv ''p'' 11,
+   input.Val ''q'' 12 [1,2,1,4,5],
+   input.Val ''q'' 11 [1,2,1,4,5],
+   input.Adv ''q'' 12,
+   input.Adv ''p'' 13]"
+  
+(*
+type_synonym pred = "MFOTL.name \<times> nat"
+type_synonym 'a verdicts = "('a list \<times> tp) list"
+
+record ('s, 'a) input =
+  data :: "tp \<Rightarrow> 'a list \<Rightarrow> 's \<Rightarrow> 'a verdicts \<times> 's"
+  frontier :: "tp \<Rightarrow> 's \<Rightarrow> tp option \<times> 'a verdicts \<times> 's"
+
+definition dummy_input where
+  "dummy_input = \<lparr>data = (\<lambda>_ _ s. ([], s)), frontier = (\<lambda>_ s. (None, [], s))\<rparr>"
+
+record ('s, 'a) operator =
+  inputs :: "(pred, ('s, 'a) input) fmap"
+  time :: "(tp \<Rightarrow> ts \<Rightarrow> 's \<Rightarrow> 'a verdicts \<times> 's) option"
+  state :: 's
+
+definition step_data :: "MFOTL.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+  "step_data p tp v op =
+    (let (vs, st) = case fmlookup (inputs op) (p, length v) of
+         Some i \<Rightarrow> data i tp v (state op)
+       | None \<Rightarrow> ([], state op)
+     in (vs, op\<lparr>state := st\<rparr>))"
+
+definition steps_data :: "MFOTL.name \<Rightarrow> 'a verdicts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+  "steps_data p vs op = fold (\<lambda>(v, tp) (vs, op). let (vs', op') = step_data p tp v op in (vs @ vs', op)) vs ([], op)"
+
+definition step_time :: "tp \<Rightarrow> ts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+  "step_time tp ts op =
+    (let (vs, st) = case time op of Some f \<Rightarrow> f tp ts (state op) | None \<Rightarrow> ([], state op) in (vs, op\<lparr>state := st\<rparr>))"
+
+definition advance :: "pred \<Rightarrow> tp \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+  "advance p tp op = 
+    (let (_, vs, st) = case fmlookup (inputs op) p of Some i \<Rightarrow> frontier i tp (state op) | None \<Rightarrow> (None, [], state op) in (vs, op\<lparr>state := st\<rparr>))"
+
+datatype 's state = Comp "(pred, 's state) fmap" 's
+
+abbreviation "Basic s \<equiv> Comp fmempty s"
+
+definition "arity op = card (fmdom' (inputs op))"
+
+context includes fset.lifting and fmap.lifting begin
+lift_definition fbulkload :: "'a fset \<Rightarrow> ('a \<Rightarrow> 'b) \<Rightarrow> ('a, 'b) fmap" is
+  "\<lambda>X f x. if x \<in> X then Some (f x) else None"
+  by (auto simp: dom_def)
+
+definition compose :: "(pred, ('s state, 'a) operator) fmap \<Rightarrow> ('s, 'a) operator \<Rightarrow> ('s state, 'a) operator" where
+  "compose ops op =
+     (\<lparr>inputs = fbulkload (ffUnion (fimage (fmdom o inputs) (fmran ops))) (\<lambda>p.
+           ffold (\<lambda>op i. if p \<notin> fmdom' (inputs op) then i else 
+             i) dummy_input (fmran ops)),
+         time = if time op = None \<and> (\<forall>op \<in> fmran' ops. time op = None) then None
+            else Some undefined,
+         state = Comp (fmmap state ops) (state op)\<rparr>)"
+*)
 
 type_synonym ts = "nat"
 
