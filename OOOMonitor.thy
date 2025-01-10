@@ -278,11 +278,12 @@ definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i 
 
 datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | TS (tp_of: tp) ts
 type_synonym 'a pinput = "(MFOTL.name, 'a) input"
-datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
+datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp) | TS (tp_of: tp) ts
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
 | "oi k (output.Adv i) = input.Adv k i"
+| "oi k (output.TS i t) = input.TS i t"
 
 type_synonym 'a poperator = "('a pinput, 'a output) op"
 type_synonym ('k, 'a) operator = "(('k, 'a) input, 'a output) op"
@@ -303,27 +304,39 @@ primcorec pred_op where
   "pred_op p ts = Op (\<lambda>input. case input of
      input.Val q i v \<Rightarrow> (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
    | input.Adv q i \<Rightarrow> (if p = q then [output.Adv i] else [], pred_op p ts)
-   | input.TS i t \<Rightarrow> ([], pred_op p ts))"
+   | input.TS i t \<Rightarrow> ([output.TS i t], pred_op p ts))"
 
-definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> 'a output list \<times> (2 \<times> tp) option" where
+definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> tp option \<times> (2 \<times> tp) option" where
   "binary_frontier f k i = (case f of
-       None \<Rightarrow> ([], (Some (k, i)))
-     | Some (l, j) \<Rightarrow> if k = l then ([], (Some (k, max i j)))
-        else if i < j then ([output.Adv i], (Some (l, j)))
-        else if j < i then ([output.Adv j], (Some (k, i)))
-        else ([output.Adv i], None))"
+       None \<Rightarrow> (None, (Some (k, i)))
+     | Some (l, j) \<Rightarrow> if k = l then (None, (Some (k, max i j)))
+        else if i < j then (Some i, (Some (l, j)))
+        else if j < i then (Some j, (Some (k, i)))
+        else (Some i, None))"
 
-primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> 'a binary_operator" where
-  "union_op f = Op (\<lambda>i. case i of
-     input.Val _ i v \<Rightarrow> ([output.Val i v], union_op f)
-   | input.Adv k i \<Rightarrow> let (vs, f') = binary_frontier f k i in (vs, union_op f')
-   | input.TS i t \<Rightarrow> ([], union_op f))"
+primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+  "union_op f X = Op (\<lambda>i. case i of
+     input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> X | None \<Rightarrow> {})
+       then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> {v} \<union> X | None \<Rightarrow> {v}))))
+   | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (X(i \<mapsto> {})))
+   | input.TS i t \<Rightarrow> ([output.TS i t], union_op f X))"
+(*TODO: clean up things below i*)
+
+consts join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option"
+
+term fv_tra
+
+value "fv_tra (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 2, MFOTL.Var 0])"
+value "fv_tra (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7])"
+value "fv_tra (Join (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 2]) (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7]))"
 
 fun build :: "'a tra \<Rightarrow> 'a poperator" where
   "build (Pred p ts) = pred_op p ts"
-| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None)"
+| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
 | "build _ = undefined"
 
+(* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "nat tra" where
   "ex1 = Union (Union (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 2])
       (Pred ''q'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 0, MFOTL.Var 2, MFOTL.Const 5]))
@@ -332,6 +345,7 @@ definition ex1 :: "nat tra" where
 
 value "steps (build ex1)
   [input.Val ''p'' 11 [1,2,3],
+   input.Val ''p'' 11 [2,1,3],
    input.Val ''q'' 12 [1,2,3,4,5],
    input.Val ''p'' 10 [1,2,3],
    input.Adv ''p'' 10,
