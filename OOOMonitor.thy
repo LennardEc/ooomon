@@ -305,15 +305,18 @@ primcorec pred_op where
    | input.Adv q i \<Rightarrow> (if p = q then [output.Adv i] else [], pred_op p ts)
    | input.TS i t \<Rightarrow> ([], pred_op p ts))"
 
+definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> 'a output list \<times> (2 \<times> tp) option" where
+  "binary_frontier f k i = (case f of
+       None \<Rightarrow> ([], (Some (k, i)))
+     | Some (l, j) \<Rightarrow> if k = l then ([], (Some (k, max i j)))
+        else if i < j then ([output.Adv i], (Some (l, j)))
+        else if j < i then ([output.Adv j], (Some (k, i)))
+        else ([output.Adv i], None))"
+
 primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> 'a binary_operator" where
   "union_op f = Op (\<lambda>i. case i of
      input.Val _ i v \<Rightarrow> ([output.Val i v], union_op f)
-   | input.Adv k i \<Rightarrow> (case f of
-       None \<Rightarrow> ([], union_op (Some (k, i)))
-     | Some (l, j) \<Rightarrow> if k = l then ([], union_op (Some (k, max i j)))
-        else if i < j then ([output.Adv i], union_op (Some (l, j)))
-        else if j < i then ([output.Adv j], union_op (Some (k, i)))
-        else ([output.Adv i], union_op None))
+   | input.Adv k i \<Rightarrow> let (vs, f') = binary_frontier f k i in (vs, union_op f')
    | input.TS i t \<Rightarrow> ([], union_op f))"
 
 fun build :: "'a tra \<Rightarrow> 'a poperator" where
