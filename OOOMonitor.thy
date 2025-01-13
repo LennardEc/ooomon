@@ -314,18 +314,50 @@ definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarr
         else if j < i then (Some j, (Some (k, i)))
         else (Some i, None))"
 
+
+(* use dom to find relevant subset*)
+fun clean_up_buffer :: "(tp \<rightharpoonup> 'a list set) \<Rightarrow> tp \<Rightarrow> (tp \<rightharpoonup> 'a list set)" where
+  "clean_up_buffer buf 0  = (let (buf') = buf(0 \<mapsto> {}) in buf')"
+| "clean_up_buffer buf tp = (let (buf') = buf(tp \<mapsto> {}) in clean_up_buffer buf' (tp-1))"
+
 primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
   "union_op f X = Op (\<lambda>i. case i of
      input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> X | None \<Rightarrow> {})
        then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> {v} \<union> X | None \<Rightarrow> {v}))))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (X(i \<mapsto> {})))
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (clean_up_buffer X i))
    | input.TS i t \<Rightarrow> ([output.TS i t], union_op f X))"
-(*TODO: clean up things below i*)
 
 consts join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option"
 
-term fv_tra
+definition join_with_buffer :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list set \<Rightarrow> 'a list set" where 
+  "join_with_buffer a1 v1 a2 = Option.these o image (join_tuple a1 v1 a2)"
+
+definition add_to_buf :: "(tp \<rightharpoonup> 'a list set) \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (tp \<rightharpoonup> 'a list set)" where
+ "add_to_buf buf i v = buf(i \<mapsto> (case buf i of Some l_buf \<Rightarrow> {v} \<union> (l_buf) | None \<Rightarrow> {v}))"
+
+definition is_in_buf :: "(tp \<rightharpoonup> 'a list set) \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> bool" where
+  "is_in_buf buf i v = (case buf i of Some X \<Rightarrow> (v \<notin> X) | None \<Rightarrow> False)"
+
+term "case_option {} (join_with_buffer a1 v1 a2)"
+
+(* use fn buf k \<Rightarrow> lhs_buf or buf k' \<Rightarrow> rhs_buf    k' = if k=1 then 2 else 1*)
+(* use different type *)
+primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> nat list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> nat list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+  "join_op f lhs_attrs lhs_buf rhs_attrs rhs_buf dedup = Op (\<lambda>i. case i of 
+    input.Val 1 i v \<Rightarrow> (let (lhs_buf') = add_to_buf lhs_buf i v in 
+       let (res, dedup') = (case join_with_buffer lhs_attrs v rhs_attrs (rhs_buf i) of 
+           Some r \<Rightarrow> (case is_in_buf dedup i r of True \<Rightarrow> (None, dedup) | False \<Rightarrow> (Some r, add_to_buf dedup i r))  
+         | None \<Rightarrow> (None, dedup)) in 
+      (case res of Some val \<Rightarrow> [output.Val i val] | None \<Rightarrow> [] , join_op f lhs_attrs lhs_buf' rhs_attrs rhs_buf dedup'))
+   | input.Val 2 i v \<Rightarrow> (let (rhs_buf') = add_to_buf rhs_buf i v in 
+       let (res, dedup') = (case join_with_buffer lhs_attrs v rhs_attrs (lhs_buf i) of 
+           Some r \<Rightarrow> (case is_in_buf dedup i r of True \<Rightarrow> (None, dedup) | False \<Rightarrow> (Some r, add_to_buf dedup i r))  
+         | None \<Rightarrow> (None, dedup)) in 
+      (case res of Some val \<Rightarrow> [output.Val i val] | None \<Rightarrow> [] , join_op f lhs_attrs lhs_buf rhs_attrs rhs_buf' dedup'))
+   | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' lhs_attrs (clean_up_buffer lhs_buf i) rhs_attrs (rhs_buf(i \<mapsto> {})) (dedup(i  \<mapsto> {})))
+   | input.TS i t \<Rightarrow> ([output.TS i t], join_op f lhs_attrs lhs_buf rhs_attrs rhs_buf dedup))"
 
 value "fv_tra (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 2, MFOTL.Var 0])"
 value "fv_tra (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7])"
@@ -355,6 +387,7 @@ value "steps (build ex1)
    input.Val ''q'' 11 [1,2,1,4,5],
    input.Adv ''q'' 12,
    input.Adv ''p'' 13]"
+
   
 (*
 type_synonym pred = "MFOTL.name \<times> nat"
