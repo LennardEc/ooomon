@@ -75,7 +75,37 @@ fun mfotl_of_tra where
 | "mfotl_of_tra (Since \<alpha> I \<beta>) = MFOTL.Since (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
 | "mfotl_of_tra (Until \<alpha> I \<beta>) = MFOTL.Until (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
 
-definition "fv_tra \<alpha> = sorted_list_of_set (fv (mfotl_of_tra \<alpha>))"
+primrec fvi_trm :: "nat \<Rightarrow> 'a MFOTL.trm \<Rightarrow> nat list" where
+  "fvi_trm b (MFOTL.Var x) = (if b \<le> x then [x - b] else [])"
+| "fvi_trm b (MFOTL.Const _) = []"
+
+value "rev (remdups (rev [1,2,1,3,1::nat]))"
+value "rev (List.union ([2,3,6::nat]) (rev [1,3,5]))"
+
+definition "sane_remdups = rev o remdups o rev"
+definition "sane_union l r = rev (List.union r (rev l))"
+
+fun fvi_tra where
+  "fvi_tra i (Pred r ts) = sane_remdups (List.maps (fvi_trm i) ts)"
+| "fvi_tra i (Eq t1 t2) = sane_union (fvi_trm i t1) (fvi_trm i t2)"
+| "fvi_tra i (Union \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (Join \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (AntiJoin \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (Exists \<alpha>) = fvi_tra (i + 1) \<alpha>"
+| "fvi_tra i (Since \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (Until \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+
+definition "fv_tra \<alpha> = fvi_tra 0 \<alpha>"
+
+lemma set_fvi_trm[simp]: "set (fvi_trm i t) = MFOTL.fvi_trm i t"
+  by (cases t) auto
+
+lemma set_fvi_tra[simp]: "set (fvi_tra i \<alpha>) = MFOTL.fvi i (mfotl_of_tra \<alpha>)"
+  by (induct \<alpha> arbitrary: i) (auto simp: sane_remdups_def sane_union_def MFOTL.And_def List.maps_def)
+
+lemma set_fv_tra[simp]: "set (fv_tra \<alpha>) = MFOTL.fv (mfotl_of_tra \<alpha>)"
+  unfolding fv_tra_def by simp
+
 
 definition "ooosat \<sigma> v i \<alpha> = MFOTL.sat \<sigma> v i (mfotl_of_tra \<alpha>)"
 
@@ -314,50 +344,69 @@ definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarr
         else if j < i then (Some j, (Some (k, i)))
         else (Some i, None))"
 
+definition clean_up_buffer :: "(tp \<rightharpoonup> 'a) \<Rightarrow> tp \<Rightarrow> (tp \<rightharpoonup> 'a)" where 
+ "clean_up_buffer buf frontier = fold (\<lambda>k buf. buf(k := None)) [0 ..< Suc frontier] buf"
 
-(* use dom to find relevant subset*)
-fun clean_up_buffer :: "(tp \<rightharpoonup> 'a list set) \<Rightarrow> tp \<Rightarrow> (tp \<rightharpoonup> 'a list set)" where
-  "clean_up_buffer buf 0  = (let (buf') = buf(0 \<mapsto> {}) in buf')"
-| "clean_up_buffer buf tp = (let (buf') = buf(tp \<mapsto> {}) in clean_up_buffer buf' (tp-1))"
+definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
+ "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) frontier"
 
-primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+
+primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
   "union_op f X = Op (\<lambda>i. case i of
-     input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> X | None \<Rightarrow> {})
-       then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> {v} \<union> X | None \<Rightarrow> {v}))))
+     input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
+       then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
        (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (clean_up_buffer X i))
    | input.TS i t \<Rightarrow> ([output.TS i t], union_op f X))"
 
-consts join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option"
+primrec these :: "'a option list \<Rightarrow> 'a list" where
+"these [] = []" |
+"these (x # xs) = (case x of None \<Rightarrow> these xs| Some y \<Rightarrow> y # these xs)"
 
-definition join_with_buffer :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list set \<Rightarrow> 'a list set" where 
-  "join_with_buffer a1 v1 a2 = Option.these o image (join_tuple a1 v1 a2)"
+definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option" where
+  "join_tuple a1 v1 a2 v2 =
+     (let kvs = map_of (filter (\<lambda>(x, v). x \<in> set a2) (zip a1 v1));
+          rhs = fold (\<lambda>(x, c) s. case_option None (\<lambda>v.
+            case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)
+            (zip a2 v2) (Some [])
+     in map_option (\<lambda>v. v1 @ rev v) rhs)"
 
-definition add_to_buf :: "(tp \<rightharpoonup> 'a list set) \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (tp \<rightharpoonup> 'a list set)" where
- "add_to_buf buf i v = buf(i \<mapsto> (case buf i of Some l_buf \<Rightarrow> {v} \<union> (l_buf) | None \<Rightarrow> {v}))"
 
-definition is_in_buf :: "(tp \<rightharpoonup> 'a list set) \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> bool" where
-  "is_in_buf buf i v = (case buf i of Some X \<Rightarrow> (v \<notin> X) | None \<Rightarrow> False)"
 
-term "case_option {} (join_with_buffer a1 v1 a2)"
+(* join with buffer lhs and rhs *)
+definition join_with_buffer_lhs :: "nat list \<Rightarrow> 'a list list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list list" where 
+  "join_with_buffer_lhs a1 vs a2 v2 = these (map (\<lambda>v1. join_tuple a1 v1 a2 v2) vs)"
 
-(* use fn buf k \<Rightarrow> lhs_buf or buf k' \<Rightarrow> rhs_buf    k' = if k=1 then 2 else 1*)
-(* use different type *)
-primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> nat list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> nat list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "join_op f lhs_attrs lhs_buf rhs_attrs rhs_buf dedup = Op (\<lambda>i. case i of 
-    input.Val 1 i v \<Rightarrow> (let (lhs_buf') = add_to_buf lhs_buf i v in 
-       let (res, dedup') = (case join_with_buffer lhs_attrs v rhs_attrs (rhs_buf i) of 
-           Some r \<Rightarrow> (case is_in_buf dedup i r of True \<Rightarrow> (None, dedup) | False \<Rightarrow> (Some r, add_to_buf dedup i r))  
-         | None \<Rightarrow> (None, dedup)) in 
-      (case res of Some val \<Rightarrow> [output.Val i val] | None \<Rightarrow> [] , join_op f lhs_attrs lhs_buf' rhs_attrs rhs_buf dedup'))
-   | input.Val 2 i v \<Rightarrow> (let (rhs_buf') = add_to_buf rhs_buf i v in 
-       let (res, dedup') = (case join_with_buffer lhs_attrs v rhs_attrs (lhs_buf i) of 
-           Some r \<Rightarrow> (case is_in_buf dedup i r of True \<Rightarrow> (None, dedup) | False \<Rightarrow> (Some r, add_to_buf dedup i r))  
-         | None \<Rightarrow> (None, dedup)) in 
-      (case res of Some val \<Rightarrow> [output.Val i val] | None \<Rightarrow> [] , join_op f lhs_attrs lhs_buf rhs_attrs rhs_buf' dedup'))
+definition join_with_buffer_rhs :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list list \<Rightarrow> 'a list list" where 
+  "join_with_buffer_rhs a1 v1 a2 vs = these (map (\<lambda>v2. join_tuple a1 v1 a2 v2) vs)"
+
+
+
+definition add_to_buf :: "2 \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
+ "add_to_buf k i v buf = buf(k := (case buf k i of None \<Rightarrow> (buf k)(i \<mapsto> [v]) | Some y \<Rightarrow> (buf k)(i \<mapsto> List.insert v y)))"
+
+definition get_buf_epoch :: "2 \<Rightarrow> tp \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a list list" where
+ "get_buf_epoch k i buf = (case buf k i of None \<Rightarrow> [] | Some y \<Rightarrow> y)"
+
+definition deduplication :: "tp \<Rightarrow> 'a list list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a list list \<times> (tp \<rightharpoonup> 'a list set)" where
+ "deduplication i vs dedup = 
+  (let res = (case dedup i of None \<Rightarrow> vs | Some y \<Rightarrow> filter (\<lambda>x. x \<notin> y) vs)
+   in (res, dedup(i \<mapsto> (case dedup i of None \<Rightarrow> set res | Some y \<Rightarrow> set res \<union> y))))"                                          
+
+primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+  "join_op f attrs bufs dedup = Op (\<lambda>i. case i of 
+    input.Val k i v \<Rightarrow> (
+     let k' = (if k = 1 then 2 else 1);
+         buf' = add_to_buf k i v bufs;
+         join_res = if k=1
+           then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i buf')
+           else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i buf') (attrs k) v;
+         (dedup_res, dedup') = deduplication i join_res dedup
+     in
+      ((map (\<lambda>val. output.Val i val) dedup_res), join_op f attrs buf' dedup'))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' lhs_attrs (clean_up_buffer lhs_buf i) rhs_attrs (rhs_buf(i \<mapsto> {})) (dedup(i  \<mapsto> {})))
-   | input.TS i t \<Rightarrow> ([output.TS i t], join_op f lhs_attrs lhs_buf rhs_attrs rhs_buf dedup))"
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs i) (clean_up_buffer dedup i))
+   | input.TS i t \<Rightarrow> ([output.TS i t], join_op f attrs bufs dedup))"
 
 value "fv_tra (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 2, MFOTL.Var 0])"
 value "fv_tra (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7])"
@@ -366,6 +415,7 @@ value "fv_tra (Join (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 2]) (Pred '
 fun build :: "'a tra \<Rightarrow> 'a poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
+| "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty) Map.empty)"
 | "build _ = undefined"
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
@@ -387,6 +437,26 @@ value "steps (build ex1)
    input.Val ''q'' 11 [1,2,1,4,5],
    input.Adv ''q'' 12,
    input.Adv ''p'' 13]"
+
+definition ex21 :: "nat tra" where
+  "ex21 = (Join (Pred ''p''  [MFOTL.Var 0, MFOTL.Var 1]) (Pred ''q'' [MFOTL.Var 1, MFOTL.Var 2])) "
+value "fv_tra ((Pred ''p''  [MFOTL.Var 0, MFOTL.Var 1]))"
+value "fv_tra ((Pred ''q''  [MFOTL.Var 1, MFOTL.Var 2]))"
+value "join_with_buffer_lhs [1,2] [[2,3::nat]] [0,1] [1,2]"
+value "join_with_buffer_rhs [1,2] [2,3] [0,1] [[1,2::nat]]"
+
+(* (p(x,y) AND q(y,z)) AND (r(z,y,a) OR r(a,y,z))*)
+definition ex2 :: "nat tra" where
+  "ex2 = Join (Join (Pred ''p''  [MFOTL.Var 0, MFOTL.Var 1] ) (Pred ''q'' [MFOTL.Var 1, MFOTL.Var 2]))
+    (Union (Pred ''r'' [MFOTL.Var 2, MFOTL.Var 1, MFOTL.Var 3]) (Pred ''r'' [MFOTL.Var 3, MFOTL.Var 1, MFOTL.Var 2])) "
+
+value "steps (build ex21)
+[
+ input.Val ''q'' 11 [2,3],  
+ input.Val ''p'' 11 [1,2],
+ input.Val ''p'' 10 [2,1],
+ input.Val ''q'' 10 [1,2]     
+]"
 
   
 (*
