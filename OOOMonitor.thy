@@ -306,14 +306,17 @@ codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) o
 
 definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
-datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | TS (tp_of: tp) ts
+datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 type_synonym 'a pinput = "(MFOTL.name, 'a) input"
-datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp) | TS (tp_of: tp) ts
+datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
 | "oi k (output.Adv i) = input.Adv k i"
-| "oi k (output.TS i t) = input.TS i t"
+
+fun ii where
+  "ii (input.TS i t) = [input.TS i t]"
+| "ii _ = []"
 
 type_synonym 'a poperator = "('a pinput, 'a output) op"
 type_synonym ('k, 'a) operator = "(('k, 'a) input, 'a output) op"
@@ -323,7 +326,7 @@ type_synonym 'a binary_operator = "((2, 'a) input, 'a output) op"
 primcorec comp_op :: "('k :: enum \<Rightarrow> 'a poperator) \<Rightarrow> ('k, 'a) operator \<Rightarrow> 'a poperator" where
   "comp_op ops op = Op (\<lambda>input. let (vs, ops', op') = fold (\<lambda>k (vs, ops, op).
      let (vsk, opk) = step (ops k) input;
-         (vs', op') = steps op (map (oi k) vsk)
+         (vs', op') = steps op (ii input @ map (oi k) vsk)
      in (vs @ vs', ops(k := opk), op')) Enum.enum ([], ops, op)
      in (vs, comp_op ops' op'))"
 
@@ -334,7 +337,7 @@ primcorec pred_op where
   "pred_op p ts = Op (\<lambda>input. case input of
      input.Val q i v \<Rightarrow> (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
    | input.Adv q i \<Rightarrow> (if p = q then [output.Adv i] else [], pred_op p ts)
-   | input.TS i t \<Rightarrow> ([output.TS i t], pred_op p ts))"
+   | input.TS i t \<Rightarrow> ([], pred_op p ts))"
 
 definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> tp option \<times> (2 \<times> tp) option" where
   "binary_frontier f k i = (case f of
@@ -350,14 +353,13 @@ definition clean_up_buffer :: "(tp \<rightharpoonup> 'a) \<Rightarrow> tp \<Righ
 definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
  "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) frontier"
 
-
 primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
   "union_op f X = Op (\<lambda>i. case i of
      input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
        then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
        (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (clean_up_buffer X i))
-   | input.TS i t \<Rightarrow> ([output.TS i t], union_op f X))"
+   | input.TS i t \<Rightarrow> ([], union_op f X))"
 
 primrec these :: "'a option list \<Rightarrow> 'a list" where
 "these [] = []" |
@@ -371,16 +373,12 @@ definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list 
             (zip a2 v2) (Some [])
      in map_option (\<lambda>v. v1 @ rev v) rhs)"
 
-
-
 (* join with buffer lhs and rhs *)
 definition join_with_buffer_lhs :: "nat list \<Rightarrow> 'a list list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list list" where 
   "join_with_buffer_lhs a1 vs a2 v2 = these (map (\<lambda>v1. join_tuple a1 v1 a2 v2) vs)"
 
 definition join_with_buffer_rhs :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list list \<Rightarrow> 'a list list" where 
   "join_with_buffer_rhs a1 v1 a2 vs = these (map (\<lambda>v2. join_tuple a1 v1 a2 v2) vs)"
-
-
 
 definition add_to_buf :: "2 \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
  "add_to_buf k i v buf = buf(k := (case buf k i of None \<Rightarrow> (buf k)(i \<mapsto> [v]) | Some y \<Rightarrow> (buf k)(i \<mapsto> List.insert v y)))"
@@ -406,7 +404,7 @@ primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat 
       ((map (\<lambda>val. output.Val i val) dedup_res), join_op f attrs buf' dedup'))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
        (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs i) (clean_up_buffer dedup i))
-   | input.TS i t \<Rightarrow> ([output.TS i t], join_op f attrs bufs dedup))"
+   | input.TS i t \<Rightarrow> ([], join_op f attrs bufs dedup))"
 
 value "fv_tra (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 2, MFOTL.Var 0])"
 value "fv_tra (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7])"
@@ -452,10 +450,10 @@ definition ex2 :: "nat tra" where
 
 value "steps (build ex21)
 [
- input.Val ''q'' 11 [2,3],  
+ input.Val ''q'' 11 [2,3], 
  input.Val ''p'' 11 [1,2],
  input.Val ''p'' 10 [2,1],
- input.Val ''q'' 10 [1,2]     
+ input.Val ''q'' 10 [1,2]
 ]"
 
   
