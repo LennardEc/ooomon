@@ -2,11 +2,77 @@
 chapter \<open>Out-of-Order Monitor\<close>
 
 theory OOOMonitor
-  imports "MFOTL_Monitor.Monitor" "List-Index.List_Index" "ObservationSequence"
+  imports "MFODL_Monitor_Optimized.Monitor"
+    "List-Index.List_Index"
+    "ObservationSequence"
     "HOL-Library.Numeral_Type"
     "HOL-Library.Code_Cardinality"
-    "HOL-Library.Code_Lazy"
 begin
+
+ML \<open>
+if Real.precision <> 53 then
+  error "SML real type must be double precision for Eval code adaptation"
+else ();
+
+signature REALUTIL = sig
+  val nan : real
+  val iszero : real -> bool
+  val isinfinite : real -> bool
+  val copysign : real -> real -> real
+  val compare : real -> real -> int
+  val toInt : real -> int
+  val toTerm : real -> term
+end
+structure RealUtil : REALUTIL = struct
+  val nan = 1.0 / 0.0;
+  fun iszero x = (Real.class x = IEEEReal.ZERO);
+  fun isinfinite x = (Real.class x = IEEEReal.INF);
+  fun copysign x y = if Real.isNan y then nan else Real.copySign (x, y);
+
+  fun compare x y = (case Real.compare (x, y) of
+      LESS => ~1
+    | EQUAL => 0
+    | GREATER => 1);
+
+  fun toInt x = Real.toInt IEEEReal.TO_ZERO x;
+
+  fun toTerm x =
+    (case Real.class x of
+      IEEEReal.NAN => @{const nan}
+    | IEEEReal.INF => if Real.signBit x then @{term "- infinity"} else @{term "infinity"}
+    | IEEEReal.ZERO => if Real.signBit x then @{term "-0 :: double"} else @{term "0 :: double"}
+    | _ => case Real.toManExp x of {man = m, exp = e} =>
+      let
+        val i = Real.floor (m * Math.pow (2.0, 53.0));
+        val e = e - 53;
+      in
+        @{term abs_double} $ (@{term "of_finite_Float :: Float.float \<Rightarrow> (11, 52) float"} $
+          (@{term Float} $ HOLogic.mk_number @{typ int} i $ HOLogic.mk_number @{typ int} e))
+      end);
+end\<close>
+
+code_printing
+  type_constructor double \<rightharpoonup> (Eval) "real"
+  | constant "uminus :: double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.~"
+  | constant "(+) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.+ ((_), (_))"
+  | constant "(*) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.* ((_), (_))"
+  | constant "(/) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.'/ ((_), (_))"
+  | constant "(-) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.- ((_), (_))"
+  | constant "0 :: double" \<rightharpoonup> (Eval) "0.0"
+  | constant "1 :: double" \<rightharpoonup> (Eval) "1.0"
+  | constant "(\<le>) :: double \<Rightarrow> double \<Rightarrow> bool" \<rightharpoonup> (Eval) "Real.<= ((_), (_))"
+  | constant "(<) :: double \<Rightarrow> double \<Rightarrow> bool" \<rightharpoonup> (Eval) "Real.< ((_), (_))"
+  | constant "sqrt_double :: double \<Rightarrow> double" \<rightharpoonup> (Eval) "Math.sqrt"
+  | constant "Code_Double.infinity :: double" \<rightharpoonup> (Eval) "Real.posInf"
+  | constant "nan :: double" \<rightharpoonup> (Eval) "RealUtil.nan"
+  | constant "is_zero :: double \<Rightarrow> bool" \<rightharpoonup> (Eval) "RealUtil.iszero"
+  | constant "is_infinite :: double \<Rightarrow> bool" \<rightharpoonup> (Eval) "RealUtil.isinfinite"
+  | constant "is_nan :: double \<Rightarrow> bool" \<rightharpoonup> (Eval) "Real.isNan"
+  | constant "copysign_double :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "RealUtil.copysign"
+  | constant "compare_double :: double \<Rightarrow> double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.compare"
+  | constant "double_of_integer :: integer \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.fromInt"
+  | constant "integer_of_double :: double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.toInt"
+  | constant "Code_Evaluation.term_of :: double \<Rightarrow> term" \<rightharpoonup> (Eval) "RealUtil.toTerm"
 
 section \<open>Out-of-Order Traces\<close>
 
@@ -57,37 +123,49 @@ definition oooupper :: "'a oootrace \<Rightarrow> nat \<Rightarrow> enat" where
 definition oooTsInterval :: "'a oootrace \<Rightarrow> nat \<Rightarrow> (nat \<times> enat)" where
  "oooTsInterval trace tp = (ooolower trace tp, oooupper trace tp)"
 
-datatype (discs_sels) 'a tra = Pred MFOTL.name "'a MFOTL.trm list" | Eq "'a MFOTL.trm" "'a MFOTL.trm"
-  | Union "'a tra" "'a tra"
-  | Join "'a tra" "'a tra"
-  | AntiJoin "'a tra" "'a tra"
-  | Exists "'a tra"
-  | Since "'a tra" \<I> "'a tra"
-  | Until "'a tra" \<I> "'a tra"
+datatype (discs_sels) tra = Pred Formula.name "Formula.trm list"
+  | ExtendEq tra nat Formula.trm
+  | FilterEq tra bool Formula.trm Formula.trm
+  | Union tra tra
+  | Join tra tra
+  | AntiJoin tra tra
+  | Exists tra
+  | Since tra \<I> tra
+  | Until tra \<I> tra
 
 fun mfotl_of_tra where
-  "mfotl_of_tra (Pred r ts) = MFOTL.Pred r ts"
-| "mfotl_of_tra (Eq t1 t2) = MFOTL.Eq t1 t2"
-| "mfotl_of_tra (Union \<alpha> \<beta>) = MFOTL.Or (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
-| "mfotl_of_tra (Join \<alpha> \<beta>) = MFOTL.And (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
-| "mfotl_of_tra (AntiJoin \<alpha> \<beta>) = MFOTL.And (mfotl_of_tra \<alpha>) (MFOTL.Neg (mfotl_of_tra \<beta>))"
-| "mfotl_of_tra (Exists \<alpha>) = MFOTL.Exists (mfotl_of_tra \<alpha>)"
-| "mfotl_of_tra (Since \<alpha> I \<beta>) = MFOTL.Since (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
-| "mfotl_of_tra (Until \<alpha> I \<beta>) = MFOTL.Until (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
-
-primrec fvi_trm :: "nat \<Rightarrow> 'a MFOTL.trm \<Rightarrow> nat list" where
-  "fvi_trm b (MFOTL.Var x) = (if b \<le> x then [x - b] else [])"
-| "fvi_trm b (MFOTL.Const _) = []"
-
-value "rev (remdups (rev [1,2,1,3,1::nat]))"
-value "rev (List.union ([2,3,6::nat]) (rev [1,3,5]))"
+  "mfotl_of_tra (Pred r ts) = Formula.Pred r ts"
+| "mfotl_of_tra (ExtendEq \<alpha> x t) = Formula.And (mfotl_of_tra \<alpha>) (Formula.Eq (Formula.Var x) t)"
+| "mfotl_of_tra (FilterEq \<alpha> neg t1 t2) = Formula.And (mfotl_of_tra \<alpha>) ((if neg then Formula.Neg else id) (Formula.Eq t1 t2))"
+| "mfotl_of_tra (Union \<alpha> \<beta>) = Formula.Or (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (Join \<alpha> \<beta>) = Formula.And (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (AntiJoin \<alpha> \<beta>) = Formula.And (mfotl_of_tra \<alpha>) (Formula.Neg (mfotl_of_tra \<beta>))"
+| "mfotl_of_tra (Exists \<alpha>) = Formula.Exists (mfotl_of_tra \<alpha>)"
+| "mfotl_of_tra (Since \<alpha> I \<beta>) = Formula.Since (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (Until \<alpha> I \<beta>) = Formula.Until (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
 
 definition "sane_remdups = rev o remdups o rev"
 definition "sane_union l r = rev (List.union r (rev l))"
 
-fun fvi_tra where
+primrec fvi_trm :: "nat \<Rightarrow> Formula.trm \<Rightarrow> nat list" where
+  "fvi_trm b (Formula.Var x) = (if b \<le> x then [x - b] else [])"
+| "fvi_trm b (Formula.Const _) = []"
+| "fvi_trm b (Formula.Plus x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
+| "fvi_trm b (Formula.Minus x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
+| "fvi_trm b (Formula.UMinus x) = fvi_trm b x"
+| "fvi_trm b (Formula.Mult x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
+| "fvi_trm b (Formula.Div x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
+| "fvi_trm b (Formula.Mod x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
+| "fvi_trm b (Formula.F2i x) = fvi_trm b x"
+| "fvi_trm b (Formula.I2f x) = fvi_trm b x"
+
+value "rev (remdups (rev [1,2,1,3,1::nat]))"
+value "rev (List.union ([2,3,6::nat]) (rev [1,3,5]))"
+
+fun fvi_tra :: "nat \<Rightarrow> tra \<Rightarrow> nat list" where
   "fvi_tra i (Pred r ts) = sane_remdups (List.maps (fvi_trm i) ts)"
-| "fvi_tra i (Eq t1 t2) = sane_union (fvi_trm i t1) (fvi_trm i t2)"
+| "fvi_tra i (ExtendEq \<alpha> x t) = sane_union (fvi_tra i \<alpha>) (sane_union (fvi_trm i (Formula.Var x)) (fvi_trm i t))"
+| "fvi_tra i (FilterEq \<alpha> neg t1 t2) = sane_union (sane_union (fvi_tra i \<alpha>) (fvi_trm i t1)) (fvi_trm i t2)"
 | "fvi_tra i (Union \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (Join \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (AntiJoin \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
@@ -96,22 +174,37 @@ fun fvi_tra where
 | "fvi_tra i (Until \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 
 definition "fv_tra \<alpha> = fvi_tra 0 \<alpha>"
+abbreviation "FV_tra \<alpha> \<equiv> set (fv_tra \<alpha>)"
 
-lemma set_fvi_trm[simp]: "set (fvi_trm i t) = MFOTL.fvi_trm i t"
-  by (cases t) auto
+fun wf_tra where
+  "wf_tra (Pred r ts) = (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t)"
+| "wf_tra (ExtendEq \<alpha> x t) = (wf_tra \<alpha> \<and> Formula.fv_trm t \<subseteq> FV_tra \<alpha>)"
+| "wf_tra (FilterEq \<alpha> neg t1 t2) = (wf_tra \<alpha> \<and> Formula.fv_trm t1 \<subseteq> FV_tra \<alpha> \<and> Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>)"
+| "wf_tra (Union \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> = FV_tra \<beta>)"
+| "wf_tra (Join \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta>)"
+| "wf_tra (AntiJoin \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<beta> \<subseteq> FV_tra \<alpha>)"
+| "wf_tra (Exists \<alpha>) = wf_tra \<alpha>"
+| "wf_tra (Since \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
+| "wf_tra (Until \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
 
-lemma set_fvi_tra[simp]: "set (fvi_tra i \<alpha>) = MFOTL.fvi i (mfotl_of_tra \<alpha>)"
-  by (induct \<alpha> arbitrary: i) (auto simp: sane_remdups_def sane_union_def MFOTL.And_def List.maps_def)
+lemma set_fvi_trm[simp]: "set (fvi_trm i t) = Formula.fvi_trm i t"
+  by (induct t) (auto simp: sane_union_def)
 
-lemma set_fv_tra[simp]: "set (fv_tra \<alpha>) = MFOTL.fv (mfotl_of_tra \<alpha>)"
+lemma set_fvi_tra[simp]: "set (fvi_tra i \<alpha>) = Formula.fvi i (mfotl_of_tra \<alpha>)"
+  by (induct \<alpha> arbitrary: i) (auto simp: sane_remdups_def sane_union_def List.maps_def)
+
+lemma set_fv_tra[simp]: "set (fv_tra \<alpha>) = Formula.fv (mfotl_of_tra \<alpha>)"
   unfolding fv_tra_def by simp
 
+lemma wf_tra_safe_formula: "wf_tra \<alpha> \<Longrightarrow> safe_formula (mfotl_of_tra \<alpha>)"
+  by (induct \<alpha>) (auto simp: safe_assignment_def split: trm.splits)
 
-definition "ooosat \<sigma> v i \<alpha> = MFOTL.sat \<sigma> v i (mfotl_of_tra \<alpha>)"
+definition "ooosat \<sigma> v i \<alpha> = Formula.sat \<sigma> Map.empty v i (mfotl_of_tra \<alpha>)"
 
 primrec wm where
   "wm \<pi> (Pred _ _) = wm_pred \<pi>"
-| "wm \<pi> (Eq _ _) = wm_pred \<pi>"
+| "wm \<pi> (ExtendEq \<alpha> _ _) = wm \<pi> \<alpha>"
+| "wm \<pi> (FilterEq \<alpha> _ _ _) = wm \<pi> \<alpha>"
 | "wm \<pi> (Union \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (Join \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (AntiJoin \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
@@ -171,9 +264,10 @@ lemma wm_wm_pred: "wm \<pi> \<alpha> \<le> wm_pred \<pi>"
   done
 
 (* is the valuation satisfied for a given oootrace, environment, timepoint and formula?*)
-primrec ooomon :: "(MFOTL.name \<times> 'a list) oootrace \<Rightarrow> 'a MFOTL.env \<Rightarrow> nat \<Rightarrow> 'a tra \<Rightarrow> bool" where
-  "ooomon \<pi> v i (Pred r ts) = ((r, map (MFOTL.eval_trm v) ts) \<in> ooo\<Gamma> \<pi> i)"
-| "ooomon \<pi> v i (Eq t1 t2) = (ooo\<tau> \<pi> i \<noteq> None \<and> MFOTL.eval_trm v t1 = MFOTL.eval_trm v t2)"
+primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow> Formula.env \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "ooomon \<pi> v i (Pred r ts) = ((r, map (Formula.eval_trm v) ts) \<in> ooo\<Gamma> \<pi> i)"
+| "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> v ! x = Formula.eval_trm v t)"
+| "ooomon \<pi> v i (FilterEq \<alpha> neg t1 t2) = (ooomon \<pi> v i \<alpha> \<and> (if neg then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2))"
 | "ooomon \<pi> v i (Union \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<or> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (Join \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta> \<and> wm \<pi> \<beta> > i)"
@@ -228,7 +322,7 @@ lemma le_wm_ooomon_ooosat:
 proof (induct \<alpha> arbitrary: i v)
   case (Since \<alpha> I \<beta>)
   show ?case
-    unfolding ooosat_def sat_And ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
+    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
   proof (intro ex_cong, goal_cases eq)
     case (eq j)
     with Since(4)
@@ -241,7 +335,7 @@ proof (induct \<alpha> arbitrary: i v)
 next
   case (Until \<alpha> I \<beta>)
   show ?case
-    unfolding ooosat_def sat_And ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
+    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
   proof (intro ex_cong, goal_cases eq)
     case (eq j)
     with Until(4)
@@ -289,25 +383,25 @@ next
       with * Until(1-3) \<tau>1 eq show ?thesis
         unfolding ooosat_def
         apply(auto simp add: ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower ooo\<tau>_oooembed enat_flip ooo\<tau>_Some_mono)
-       apply (metis (no_types, opaque_lifting) atLeastLessThan_iff order.strict_trans ooo\<tau>_oooembed)
-        apply (metis (no_types, opaque_lifting) atLeastLessThan_iff order.strict_trans ooo\<tau>_oooembed)
+        apply (metis atLeastLessThan_iff ooo\<tau>_oooembed order_less_trans)
+        apply (metis atLeastLessThan_iff ooo\<tau>_oooembed order_less_trans)
         done
     qed
   qed
-qed (auto simp: ooosat_def sat_And ooo\<Gamma>_oooembed ooo\<tau>_oooembed
+qed (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed
   wm_pred_oooembed_ooo\<Gamma> nonzero_wm_pred_ooo\<tau> split: if_splits cong: if_cong)
 
   
 lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
   by(induct \<alpha> arbitrary: v i)
-    (auto simp: ooosat_def sat_And ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau>)
+    (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau>)
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
 
 definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
 datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
-type_synonym 'a pinput = "(MFOTL.name, 'a) input"
+type_synonym 'a pinput = "(Formula.name, 'a) input"
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
 fun oi where
@@ -331,7 +425,7 @@ primcorec comp_op :: "('k :: enum \<Rightarrow> 'a poperator) \<Rightarrow> ('k,
      in (vs, comp_op ops' op'))"
 
 abbreviation match where
-  "match ts v \<equiv> (case Monitor.match ts v of None \<Rightarrow> [] | Some f \<Rightarrow> [map (the o f) (fv_tra (Pred '''' ts))])"
+  "match ts v \<equiv> (case Monitor.match ts v of None \<Rightarrow> [] | Some f \<Rightarrow> [map (the o f) (fv_tra (Pred STR '''' ts))])"
 
 primcorec pred_op where
   "pred_op p ts = Op (\<lambda>input. case input of
@@ -406,59 +500,59 @@ primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat 
        (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs i) (clean_up_buffer dedup i))
    | input.TS i t \<Rightarrow> ([], join_op f attrs bufs dedup))"
 
-value "fv_tra (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 2, MFOTL.Var 0])"
-value "fv_tra (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7])"
-value "fv_tra (Join (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 2]) (Pred ''p'' [MFOTL.Var 2, MFOTL.Var 5, MFOTL.Var 7]))"
+value "fv_tra (Pred STR ''p'' [Formula.Var 1, Formula.Var 2, Formula.Var 0])"
+value "fv_tra (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7])"
+value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2]) (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7]))"
 
-fun build :: "'a tra \<Rightarrow> 'a poperator" where
+fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty) Map.empty)"
 | "build _ = undefined"
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
-definition ex1 :: "nat tra" where
-  "ex1 = Union (Union (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 2])
-      (Pred ''q'' [MFOTL.Var 0, MFOTL.Var 1, MFOTL.Var 0, MFOTL.Var 2, MFOTL.Const 5]))
-    (Union (Pred ''p'' [MFOTL.Var 0, MFOTL.Var 2, MFOTL.Var 1])
-      (Pred ''p'' [MFOTL.Var 1, MFOTL.Var 0, MFOTL.Var 2]))"
+definition ex1 :: "tra" where
+  "ex1 = Union (Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2])
+      (Pred STR ''q'' [Formula.Var 0, Formula.Var 1, Formula.Var 0, Formula.Var 2, Formula.Const (EInt 5)]))
+    (Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 2, Formula.Var 1])
+      (Pred STR ''p'' [Formula.Var 1, Formula.Var 0, Formula.Var 2]))"
 
 value "steps (build ex1)
-  [input.Val ''p'' 11 [1,2,3],
-   input.Val ''p'' 11 [2,1,3],
-   input.Val ''q'' 12 [1,2,3,4,5],
-   input.Val ''p'' 10 [1,2,3],
-   input.Adv ''p'' 10,
-   input.Adv ''q'' 10,
-   input.Adv ''p'' 11,
-   input.Val ''q'' 12 [1,2,1,4,5],
-   input.Val ''q'' 11 [1,2,1,4,5],
-   input.Adv ''q'' 12,
-   input.Adv ''p'' 13]"
+  [input.Val STR ''p'' 11 (map EInt [1,2,3]),
+   input.Val STR ''p'' 11 (map EInt [2,1,3]),
+   input.Val STR ''q'' 12 (map EInt [1,2,3,4,5]),
+   input.Val STR ''p'' 10 (map EInt [1,2,3]),
+   input.Adv STR ''p'' 10,
+   input.Adv STR ''q'' 10,
+   input.Adv STR ''p'' 11,
+   input.Val STR ''q'' 12 (map EInt [1,2,1,4,5]),
+   input.Val STR ''q'' 11 (map EInt [1,2,1,4,5]),
+   input.Adv STR ''q'' 12,
+   input.Adv STR ''p'' 13]"
 
-definition ex21 :: "nat tra" where
-  "ex21 = (Join (Pred ''p''  [MFOTL.Var 0, MFOTL.Var 1]) (Pred ''q'' [MFOTL.Var 1, MFOTL.Var 2])) "
-value "fv_tra ((Pred ''p''  [MFOTL.Var 0, MFOTL.Var 1]))"
-value "fv_tra ((Pred ''q''  [MFOTL.Var 1, MFOTL.Var 2]))"
+definition ex21 :: "tra" where
+  "ex21 = (Join (Pred STR ''p''  [Formula.Var 0, Formula.Var 1]) (Pred STR ''q'' [Formula.Var 1, Formula.Var 2])) "
+value "fv_tra ((Pred STR ''p''  [Formula.Var 0, Formula.Var 1]))"
+value "fv_tra ((Pred STR ''q''  [Formula.Var 1, Formula.Var 2]))"
 value "join_with_buffer_lhs [1,2] [[2,3::nat]] [0,1] [1,2]"
 value "join_with_buffer_rhs [1,2] [2,3] [0,1] [[1,2::nat]]"
 
 (* (p(x,y) AND q(y,z)) AND (r(z,y,a) OR r(a,y,z))*)
-definition ex2 :: "nat tra" where
-  "ex2 = Join (Join (Pred ''p''  [MFOTL.Var 0, MFOTL.Var 1] ) (Pred ''q'' [MFOTL.Var 1, MFOTL.Var 2]))
-    (Union (Pred ''r'' [MFOTL.Var 2, MFOTL.Var 1, MFOTL.Var 3]) (Pred ''r'' [MFOTL.Var 3, MFOTL.Var 1, MFOTL.Var 2])) "
+definition ex2 :: "tra" where
+  "ex2 = Join (Join (Pred STR ''p''  [Formula.Var 0, Formula.Var 1] ) (Pred STR ''q'' [Formula.Var 1, Formula.Var 2]))
+    (Union (Pred STR ''r'' [Formula.Var 2, Formula.Var 1, Formula.Var 3]) (Pred STR ''r'' [Formula.Var 3, Formula.Var 1, Formula.Var 2])) "
 
 value "steps (build ex21)
 [
- input.Val ''q'' 11 [2,3], 
- input.Val ''p'' 11 [1,2],
- input.Val ''p'' 10 [2,1],
- input.Val ''q'' 10 [1,2]
+ input.Val STR ''q'' 11 (map EInt [2,3]), 
+ input.Val STR ''p'' 11 (map EInt [1,2]),
+ input.Val STR ''p'' 10 (map EInt [2,1]),
+ input.Val STR ''q'' 10 (map EInt [1,2])
 ]"
 
   
 (*
-type_synonym pred = "MFOTL.name \<times> nat"
+type_synonym pred = "Formula.name \<times> nat"
 type_synonym 'a verdicts = "('a list \<times> tp) list"
 
 record ('s, 'a) input =
@@ -473,14 +567,14 @@ record ('s, 'a) operator =
   time :: "(tp \<Rightarrow> ts \<Rightarrow> 's \<Rightarrow> 'a verdicts \<times> 's) option"
   state :: 's
 
-definition step_data :: "MFOTL.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+definition step_data :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
   "step_data p tp v op =
     (let (vs, st) = case fmlookup (inputs op) (p, length v) of
          Some i \<Rightarrow> data i tp v (state op)
        | None \<Rightarrow> ([], state op)
      in (vs, op\<lparr>state := st\<rparr>))"
 
-definition steps_data :: "MFOTL.name \<Rightarrow> 'a verdicts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+definition steps_data :: "Formula.name \<Rightarrow> 'a verdicts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
   "steps_data p vs op = fold (\<lambda>(v, tp) (vs, op). let (vs', op') = step_data p tp v op in (vs @ vs', op)) vs ([], op)"
 
 definition step_time :: "tp \<Rightarrow> ts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
