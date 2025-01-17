@@ -9,6 +9,7 @@ theory OOOMonitor
     "HOL-Library.Code_Cardinality"
 begin
 
+(*Eval setup for double: stolen from VeriMon devel*)
 ML \<open>
 if Real.precision <> 53 then
   error "SML real type must be double precision for Eval code adaptation"
