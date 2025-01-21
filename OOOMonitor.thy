@@ -7,6 +7,7 @@ theory OOOMonitor
     "ObservationSequence"
     "HOL-Library.Numeral_Type"
     "HOL-Library.Code_Cardinality"
+    "HOL-Library.Debug"
 begin
 
 (*Eval setup for double: stolen from VeriMon devel*)
@@ -454,8 +455,8 @@ definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarr
 definition clean_up_buffer :: "(tp \<rightharpoonup> 'a) \<Rightarrow> tp \<Rightarrow> (tp \<rightharpoonup> 'a)" where 
  "clean_up_buffer buf frontier = fold (\<lambda>k buf. buf(k := None)) [0 ..< Suc frontier] buf"
 
-definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
- "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) frontier"
+definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> nat) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
+ "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) (frontier k)"
 
 primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
   "union_op f X = Op (\<lambda>i. case i of
@@ -507,17 +508,40 @@ primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat 
      in
       ((map (\<lambda>val. output.Val i val) dedup_res), join_op f attrs buf' dedup'))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs i) (clean_up_buffer dedup i))
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>_. i)) (clean_up_buffer dedup i))
    | input.TS i t \<Rightarrow> ([], join_op f attrs bufs dedup))"
+
+fun proj_antijoin where
+  "proj_antijoin [] ys ds = []"
+| "proj_antijoin (x # xs) ys ds = ds ! find_index (\<lambda>y. x = y) ys # proj_antijoin xs ys ds"
+
+primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
+  "antijoin_op f proj bufs = Op (\<lambda>i. case i of 
+    input.Val k i v \<Rightarrow> (if k = 1 \<and> i \<le> f 2
+      then if proj v \<in> set (get_buf_epoch 2 i bufs)
+        then ([], antijoin_op f proj bufs)
+        else ([output.Val i v], antijoin_op f proj bufs)
+      else ([], antijoin_op f proj
+        (if k = 1 then if proj v \<in> set (get_buf_epoch 2 i bufs) then bufs else add_to_buf k i v bufs
+        else (add_to_buf k i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v])))))
+   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
+       out = if f 2 < f' 2 then concat (map (\<lambda>i. map (output.Val i) (get_buf_epoch 1 i bufs)) [f 2 ..< Suc (f' 2)]) else [];
+       adv = if min (f 1) (f 2) < m then [output.Adv m] else []
+       in (out @ adv,
+         antijoin_op f' proj (clean_up_buffer2 bufs (\<lambda>k. if k = 1 then f' 2 else m)))
+   | input.TS i t \<Rightarrow> ([], antijoin_op f proj bufs))"
 
 value "fv_tra (Pred STR ''p'' [Formula.Var 1, Formula.Var 2, Formula.Var 0])"
 value "fv_tra (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7])"
 value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2]) (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7]))"
 
+
+
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty) Map.empty)"
+| "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_antijoin (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build _ = undefined"
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
@@ -557,6 +581,23 @@ value "steps (build ex21)
  pinput.Val STR ''p'' 11 (map EInt [1,2]),
  pinput.Val STR ''p'' 10 (map EInt [2,1]),
  pinput.Val STR ''q'' 10 (map EInt [1,2])
+]"
+
+(* (p(x,y,z) AND NOT q(z,x,x)*)
+definition ex3 :: "tra" where
+  "ex3 = AntiJoin (Pred STR ''p''  [Formula.Var 0, Formula.Var 1, Formula.Var 2] ) (Pred STR ''q'' [Formula.Var 2, Formula.Var 0, Formula.Var 0])"
+
+value "proj_antijoin [Formula.Var 2, Formula.Var 0] [Formula.Var 0, Formula.Var 1, Formula.Var 2] [1,2,3 :: nat]"
+value "steps (build ex3)
+[
+ pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
+ pinput.Val STR ''p'' 11 (map EInt [2,2,3]),
+ pinput.Val STR ''q'' 11 (map EInt [3,1,1]),
+ pinput.Val STR ''q'' 12 (map EInt [3,1,1]),
+ pinput.Val STR ''q'' 12 (map EInt [3,2,2]),
+ pinput.Adv 11,
+ pinput.Val STR ''p'' 12 (map EInt [2,2,3]),
+ pinput.Adv 12
 ]"
 
   
