@@ -402,15 +402,24 @@ codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) o
 definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
 datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
-type_synonym 'a pinput = "(Formula.name, 'a) input"
+datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
+
+fun valid_pinput where
+  "valid_pinput (pinput.Val p i v) \<pi> = (i \<ge> wm_pred \<pi>)"
+| "valid_pinput (pinput.Adv i) \<pi> = (i \<ge> wm_pred \<pi> \<and> (\<forall>k \<in> {wm_pred \<pi> ..< i}. ooo\<tau> \<pi> k \<noteq> None))"
+| "valid_pinput (pinput.TS i t) \<pi> = (i \<ge> wm_pred \<pi> \<and> (case ooo\<tau> \<pi> i of None \<Rightarrow> True | Some u \<Rightarrow> t = u))"
+
+lift_definition extend_pinput :: "'a pinput \<Rightarrow> 'a oootrace \<Rightarrow> 'a oootrace" is
+  "\<lambda>input (complete, incomplete). (complete, incomplete)"
+  by auto
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
 | "oi k (output.Adv i) = input.Adv k i"
 
 fun ii where
-  "ii (input.TS i t) = [input.TS i t]"
+  "ii (pinput.TS i t) = [input.TS i t]"
 | "ii _ = []"
 
 type_synonym 'a poperator = "('a pinput, 'a output) op"
@@ -430,9 +439,9 @@ abbreviation match where
 
 primcorec pred_op where
   "pred_op p ts = Op (\<lambda>input. case input of
-     input.Val q i v \<Rightarrow> (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
-   | input.Adv q i \<Rightarrow> (if p = q then [output.Adv i] else [], pred_op p ts)
-   | input.TS i t \<Rightarrow> ([], pred_op p ts))"
+     pinput.Val q i v \<Rightarrow> (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
+   | pinput.Adv i \<Rightarrow> ([output.Adv i], pred_op p ts)
+   | pinput.TS i t \<Rightarrow> ([], pred_op p ts))"
 
 definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> tp option \<times> (2 \<times> tp) option" where
   "binary_frontier f k i = (case f of
@@ -519,17 +528,16 @@ definition ex1 :: "tra" where
       (Pred STR ''p'' [Formula.Var 1, Formula.Var 0, Formula.Var 2]))"
 
 value "steps (build ex1)
-  [input.Val STR ''p'' 11 (map EInt [1,2,3]),
-   input.Val STR ''p'' 11 (map EInt [2,1,3]),
-   input.Val STR ''q'' 12 (map EInt [1,2,3,4,5]),
-   input.Val STR ''p'' 10 (map EInt [1,2,3]),
-   input.Adv STR ''p'' 10,
-   input.Adv STR ''q'' 10,
-   input.Adv STR ''p'' 11,
-   input.Val STR ''q'' 12 (map EInt [1,2,1,4,5]),
-   input.Val STR ''q'' 11 (map EInt [1,2,1,4,5]),
-   input.Adv STR ''q'' 12,
-   input.Adv STR ''p'' 13]"
+  [pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
+   pinput.Val STR ''p'' 11 (map EInt [2,1,3]),
+   pinput.Val STR ''q'' 12 (map EInt [1,2,3,4,5]),
+   pinput.Val STR ''p'' 10 (map EInt [1,2,3]),
+   pinput.Adv 10,
+   pinput.Adv 11,
+   pinput.Val STR ''q'' 12 (map EInt [1,2,1,4,5]),
+   pinput.Val STR ''q'' 11 (map EInt [1,2,1,4,5]),
+   pinput.Adv 12,
+   pinput.Adv 13]"
 
 definition ex21 :: "tra" where
   "ex21 = (Join (Pred STR ''p''  [Formula.Var 0, Formula.Var 1]) (Pred STR ''q'' [Formula.Var 1, Formula.Var 2])) "
@@ -545,10 +553,10 @@ definition ex2 :: "tra" where
 
 value "steps (build ex21)
 [
- input.Val STR ''q'' 11 (map EInt [2,3]), 
- input.Val STR ''p'' 11 (map EInt [1,2]),
- input.Val STR ''p'' 10 (map EInt [2,1]),
- input.Val STR ''q'' 10 (map EInt [1,2])
+ pinput.Val STR ''q'' 11 (map EInt [2,3]), 
+ pinput.Val STR ''p'' 11 (map EInt [1,2]),
+ pinput.Val STR ''p'' 10 (map EInt [2,1]),
+ pinput.Val STR ''q'' 10 (map EInt [1,2])
 ]"
 
   
