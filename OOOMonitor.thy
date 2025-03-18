@@ -134,6 +134,8 @@ datatype (discs_sels) tra = Pred Formula.name "Formula.trm list"
   | Exists tra
   | Since tra \<I> tra
   | Until tra \<I> tra
+(*  | Rel bool
+constant relation \<Rightarrow> True and False*)
 
 fun mfotl_of_tra where
   "mfotl_of_tra (Pred r ts) = Formula.Pred r ts"
@@ -188,6 +190,7 @@ fun wf_tra where
 | "wf_tra (Exists \<alpha>) = wf_tra \<alpha>"
 | "wf_tra (Since \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
 | "wf_tra (Until \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
+(*| "wf_tra (Rel b) = True"*)
 
 lemma set_fvi_trm[simp]: "set (fvi_trm i t) = Formula.fvi_trm i t"
   by (induct t) (auto simp: sane_union_def)
@@ -511,9 +514,10 @@ primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat 
        (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>_. i)) (clean_up_buffer dedup i))
    | input.TS i t \<Rightarrow> ([], join_op f attrs bufs dedup))"
 
-fun proj_antijoin where
-  "proj_antijoin [] ys ds = []"
-| "proj_antijoin (x # xs) ys ds = ds ! find_index (\<lambda>y. x = y) ys # proj_antijoin xs ys ds"
+(* rename proj_tuple *)
+fun proj_tuple where
+  "proj_tuple [] ys ds = []"
+| "proj_tuple (x # xs) ys ds = ds ! find_index (\<lambda>y. x = y) ys # proj_tuple xs ys ds"
 
 primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
   "antijoin_op f proj bufs = Op (\<lambda>i. case i of 
@@ -537,12 +541,424 @@ value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2
 
 
 
+
+(*  Since and Until logic *)
+datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (lowest_seq: nat) (highest_seq: nat) (lowest_out: nat) (highest_out: nat) (init: bool)
+datatype Sats = Sats (active: "Sat list") (parked: "Sat list") 
+
+type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list \<rightharpoonup> Sats) \<times> nat list))"
+
+definition back_index_add_\<alpha> :: "'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<times> 'a list list) list" where
+  "back_index_add_\<alpha> \<alpha> back_index = (case find (\<lambda>(val, _). val = \<alpha>) back_index of None \<Rightarrow> [(\<alpha>, [])]@back_index | Some x \<Rightarrow> back_index)"
+
+definition back_index_add_\<beta> :: "'a list \<Rightarrow> 'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<times> 'a list list) list" where
+  "back_index_add_\<beta> \<alpha> \<beta> back_index = (case find (\<lambda>(val, _). val=\<alpha>) back_index of 
+      None \<Rightarrow> [(\<alpha>, [\<beta>])]@back_index | Some x \<Rightarrow> map (\<lambda>(val, vals). if val=\<alpha> then (val, List.insert \<beta> vals) else (val, vals)) back_index)"
+
+definition back_index_all_\<alpha> :: "('a list \<times> 'a list list) list \<Rightarrow> 'a list list" where
+  "back_index_all_\<alpha> back_index = map (\<lambda>(val, _). val) back_index"
+
+definition back_index_all_\<beta> :: "'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a list list" where
+  "back_index_all_\<beta> \<alpha> back_index = (case find (\<lambda>(val, _). val = \<alpha>) back_index of None \<Rightarrow> [] | Some (_, vals) \<Rightarrow> vals)"
+
+definition get_since_seq :: "tp \<Rightarrow> nat list \<Rightarrow> tp list" where
+ "get_since_seq tp sats = (if sats=[] then [tp] else 
+  (let all_elems = map nat [(int (tp+1)) .. (int (last (sort sats)))] in
+   fst (fold (\<lambda>tp' (res, guard). if guard \<and> tp' \<in> set sats then (res @ [tp'], True) else (res, False)) all_elems ([tp], True))
+))"
+
+fun get_until_seq :: "tp \<Rightarrow> nat list \<Rightarrow> tp list" where
+  "get_until_seq 0 sats = (if 0 \<in> set sats then [0] else [])"
+| "get_until_seq tp sats = (if tp \<in> set sats then get_until_seq (tp-1) sats @ [tp] else [])"
+
+
+definition compute_sat_until ::  "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat" where
+ "compute_sat_until tp I obs seq = (
+  let 
+    seqs = List.insert tp (get_until_seq tp seq);
+    (low_seq, up_seq) = (last (rev seqs), last seqs);
+    default = Sat tp tp low_seq up_seq tp tp False;
+    a = left I
+  in
+   (case right I of
+      enat b \<Rightarrow> (case actual_look_up_ts_implementation tp obs of
+         Literal _ y \<Rightarrow> (case ts_to_tp (y-b) (y-a) obs of
+             Literal _ b \<Rightarrow> (if a \<ge> low_seq
+                            then Sat tp tp low_seq up_seq b b True 
+                            else default)
+           | Interval _ a _ b \<Rightarrow> (if a \<ge> low_seq \<and> b \<ge> low_seq 
+                                 then Sat tp tp low_seq up_seq a b True 
+                                 else if a < low_seq \<and> b \<ge> low_seq
+                                      then Sat tp tp low_seq up_seq low_seq b True 
+                                      else default)
+           | InfInterval _ b \<Rightarrow> default)
+       | Interval x _ y _ \<Rightarrow> (if y-b \<ge> x-a  then default 
+           else (case ts_to_tp (y-b) (x-a) obs of
+            Literal _ b \<Rightarrow> (if a \<ge> low_seq
+                            then Sat tp tp low_seq up_seq b b True 
+                            else default)
+           | Interval _ a _ b \<Rightarrow> (if a \<ge> low_seq \<and> b \<ge> low_seq 
+                                 then Sat tp tp low_seq up_seq a b True 
+                                 else if a < low_seq \<and> b \<ge> low_seq
+                                      then Sat tp tp low_seq up_seq low_seq b True 
+                                      else default)
+           | InfInterval _ b \<Rightarrow> default))
+       | InfInterval _ _ \<Rightarrow> default)
+     | \<infinity> \<Rightarrow> (if a=0 then Sat tp tp low_seq up_seq low_seq tp True else
+       case actual_look_up_ts_implementation tp obs of
+         Literal _ y \<Rightarrow> (case ts_to_tp (y-a) (y-a) obs of
+             Literal a _ \<Rightarrow> (if a \<ge> low_seq
+                            then Sat tp tp low_seq up_seq low_seq a True
+                            else default)
+           | Interval _ _ a _ \<Rightarrow> (if a \<ge> low_seq
+                                  then Sat tp tp low_seq up_seq low_seq a True
+                                  else default)
+           | InfInterval _ _ \<Rightarrow> default)
+       | Interval _ x _ _ \<Rightarrow> (case ts_to_tp (x-a) (x-a) obs of
+             Literal a _ \<Rightarrow> (if a \<ge> low_seq then Sat tp tp low_seq up_seq low_seq a True else default)
+           | Interval  _ _ a _ \<Rightarrow>  (if a \<ge> low_seq then Sat tp tp low_seq up_seq low_seq a True else default)
+           | InfInterval _ _ \<Rightarrow> default)
+       | InfInterval _ y \<Rightarrow> default)))"
+
+definition compute_sat_since :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat" where
+ "compute_sat_since tp I obs seq = (
+  let 
+    seqs = List.insert tp (get_since_seq tp seq);
+    (low_seq, up_seq) = (last (rev seqs), last seqs);
+    a = left I
+  in
+    (case right I of
+        enat b \<Rightarrow> (case actual_look_up_ts_implementation tp obs of
+          Literal _ y \<Rightarrow> (case ts_to_tp (y+a) (y+b) obs of 
+                            Literal x _ \<Rightarrow> (if b \<le> up_seq 
+                                           then Sat tp tp low_seq up_seq x x True 
+                                           else Sat tp tp low_seq up_seq tp tp (a=0))
+                          | Interval a _ b _ \<Rightarrow> (if a \<le> up_seq \<and> b \<le> up_seq 
+                                                then Sat tp tp low_seq up_seq a b True
+                                                else if a \<le> up_seq \<and> b > up_seq 
+                                                     then Sat tp tp low_seq up_seq a up_seq True 
+                                                     else Sat tp tp low_seq up_seq tp tp False )
+                          | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp (a=0)
+                         )
+          | Interval _ x _ y \<Rightarrow> (case ts_to_tp (x+a) (y+b) obs of 
+                            Literal x _ \<Rightarrow> (if b \<le> up_seq 
+                                           then Sat tp tp low_seq up_seq x x True 
+                                           else Sat tp tp low_seq up_seq tp tp False)
+                          | Interval a _ b _ \<Rightarrow> (if a \<le> up_seq \<and> b \<le> up_seq 
+                                                then Sat tp tp low_seq up_seq a b True
+                                                else if a \<le> up_seq \<and> b > up_seq 
+                                                     then Sat tp tp low_seq up_seq a up_seq True 
+                                                     else Sat tp tp low_seq up_seq tp tp False )
+                          | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False
+                         )
+          | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp (a=0))
+      | \<infinity> \<Rightarrow> (if a = 0 then Sat tp tp low_seq up_seq tp up_seq True else 
+        (case actual_look_up_ts_implementation tp obs of
+          Literal _ x \<Rightarrow> (case ts_to_tp (x+a) (x+a) obs of 
+                                Literal b _ \<Rightarrow> (if b \<le> up_seq 
+                                                then Sat tp tp low_seq up_seq x up_seq True 
+                                                else Sat tp tp low_seq up_seq tp tp False)
+                              | Interval b _ _ _ \<Rightarrow> (if b \<le> up_seq 
+                                                    then Sat tp tp low_seq up_seq x up_seq True 
+                                                    else Sat tp tp low_seq up_seq tp tp False)
+                              | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False )
+          | Interval _ _ _ y \<Rightarrow> (case ts_to_tp (y+a) (y+a)obs  of 
+                                Literal b _ \<Rightarrow> (if b \<le> up_seq 
+                                                then Sat tp tp low_seq up_seq b up_seq True 
+                                                else Sat tp tp low_seq up_seq tp tp False)
+                              | Interval b _ _ _ \<Rightarrow> (if b \<le> up_seq 
+                                                    then Sat tp tp low_seq up_seq b up_seq True 
+                                                    else Sat tp tp low_seq up_seq tp tp False)
+                              | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False )
+          | InfInterval _ y \<Rightarrow> Sat tp tp low_seq up_seq tp tp False))))"
+
+value "compute_sat_since 0 (interval 0 5) [Literal 0 0, Literal 1 1, Interval 2 2 4 4 , Literal 5 5, InfInterval 6 5] [0,1,2,3,4]"
+
+definition is_connected :: "Sat \<Rightarrow> Sat \<Rightarrow> bool" where
+ "is_connected new old = ((lowest_out new) \<le> (highest_out old) \<or> (highest_out old)+(nat 1) = lowest_out new \<or> highest_out new \<ge> lowest_out old \<or> (highest_out new)+(nat 1) = lowest_out old)"
+
+definition merge_sat :: "Sat \<Rightarrow> Sat \<Rightarrow> Sat" where
+ "merge_sat a b = Sat (min (lowest_tp a) (lowest_tp b)) (max (highest_tp a) (highest_tp b)) 
+   (min (lowest_seq a) (lowest_seq b)) (max (highest_seq a) (highest_seq b))
+   (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b))
+   True"
+
+definition insert_into_parked :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
+ "insert_into_parked sats sat = (let parked' = sort_key highest_tp (parked sats @ [sat]) in (Sats (active sats) (parked'), []))"
+
+definition merge_sat_into_active :: "Sat \<Rightarrow> bool list \<Rightarrow> Sat list \<Rightarrow> Sat list" where 
+ "merge_sat_into_active sat connects sats = (
+  let 
+    prefix = takeWhile (\<lambda>(b, sats). b=True) (zip connects sats);
+    both'  = dropWhile (\<lambda>(b, sats). b=True) prefix;
+    middle = takeWhile (\<lambda>(b, sats). b=False) both';
+    suffix = map (\<lambda>(b, sat). sat) (dropWhile (\<lambda>(b, sats). b=False) middle);
+    prefix' = map (\<lambda>(b, sat). sat) prefix;
+    middle' = map (\<lambda>(b, sat). sat) middle;
+    new_middle = (
+      if length middle' > 1 
+      then merge_sat sat (merge_sat (last (rev middle')) (last middle'))
+      else merge_sat sat (last (rev middle')))
+  in
+    prefix' @ [new_middle] @ suffix)"
+
+definition insert_into_active :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
+ "insert_into_active sats sat = (
+   let connecting = map (\<lambda>sa. is_connected sat sa) (active sats);
+       no_overlap = Option.is_none (find (\<lambda>f. f=False) connecting);
+       active' = (if \<not>no_overlap 
+        then merge_sat_into_active sat connecting (active sats) 
+        else sort_key highest_tp (active sats @ [sat]))
+   in (Sats active' (parked sats), map nat [(lowest_out sat)..(highest_out sat)]))"
+
+definition insert_beta_in_sats :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
+ "insert_beta_in_sats sats sat = (if init sat then insert_into_active sats sat else insert_into_parked sats sat)"
+
+definition insert_beta :: "'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat) 
+\<Rightarrow> (tp \<Rightarrow> nat list \<Rightarrow> tp list) \<Rightarrow> 'a \<alpha>_\<beta>_mapping 
+\<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> nat list" where
+  "insert_beta \<alpha>_key \<beta>_key tp I obs_seq compute_sat get_seq mapping = (
+   case  mapping \<alpha>_key of Some (inner_map, pseq) \<Rightarrow> let
+     sats = (case inner_map \<beta>_key of Some sats \<Rightarrow> sats | None \<Rightarrow> Sats [] []);
+     (sats', output) = insert_beta_in_sats sats (compute_sat tp I obs_seq pseq);
+     new_mapping = mapping(\<alpha>_key \<mapsto> (inner_map(\<beta>_key \<mapsto> sats'), pseq))
+   in
+     (new_mapping, output)
+  | None \<Rightarrow> let
+     (sats', output) = insert_beta_in_sats (Sats [] []) (compute_sat tp I obs_seq []);
+     new_mapping = mapping(\<alpha>_key \<mapsto> ((Map.empty)(\<beta>_key \<mapsto> sats'), []))
+   in (new_mapping, output)
+)"
+
+
+value "let 
+  mapping = (Map.empty)([(0::nat)] \<mapsto> (Map.empty, [0,1,2]));
+  I = interval 0 2;
+  tp = 0;
+  obs = [Literal 0 0, Literal 1 1, InfInterval 2 1];
+  (m, res) = insert_beta [(0::nat)] [(0::nat), (5::nat)] tp I obs compute_sat_since get_since_seq mapping
+in
+  res
+"
+(*  insert_beta \<alpha>_key v i I obs compute_sat_since get_since_seq sats_seqs; *)
+
+
+
+
+fun split_on_opt :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list \<Rightarrow> (Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> Sat option) \<Rightarrow>  (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list)" where 
+  "split_on_opt [] x y f fn obs_seq I = (x,y)"
+| "split_on_opt (x#xs) old new f fn obs_seq I = (if Option.is_none (f x obs_seq I fn) 
+    then split_on_opt xs (x#old) new f fn obs_seq I 
+    else split_on_opt xs old ((the (f x obs_seq I fn)) # new) f fn obs_seq I)"
+
+fun apply_updates :: "Sats \<Rightarrow> Sat list \<Rightarrow> nat list \<Rightarrow> (Sats \<times> nat list)" where
+  "apply_updates sats [] res = (sats, res)"
+| "apply_updates sats (x#xs) res = (let (sats', res') = insert_into_active sats x in apply_updates sats' xs (res @ res'))"
+
+definition update_time_sats :: "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> Sat option"  where 
+ "update_time_sats sat obs I fn = (
+   let 
+    new = (if lowest_tp sat = highest_tp sat 
+    then fn (highest_tp sat) obs I
+    else (let low_opt = fn (lowest_tp sat) obs I;  up_opt = fn (highest_tp sat) obs I 
+          in case (low_opt, up_opt) of
+                (Some (low, _), Some(_, up)) \<Rightarrow> Some (low, up) | (None, Some (low, up)) \<Rightarrow> Some (low, up)
+              | (Some (low, up), None) \<Rightarrow> Some (low, up) | (None, None) \<Rightarrow> None))
+   in
+    ( case new of 
+        Some (new_low, new_up) \<Rightarrow> 
+          (let
+            (b, new_low) = (if (min (lowest_seq sat) new_low) < lowest_seq sat then (True, (min (lowest_seq sat) new_low)) else (False, lowest_out sat));
+            (b',new_up) = (if (max (highest_seq sat) new_up) > highest_seq sat then (True, (max (highest_seq sat) new_up)) else (False, highest_out sat))
+           in
+            if b \<or> b' 
+            then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat \<or> b \<or> b'))
+            else Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) (lowest_out sat) (highest_out sat) (init sat))
+          ) | None \<Rightarrow> None ))"
+
+(* since and until update lowest/highest seq*)
+definition update_seqs_since :: "Sat \<Rightarrow> nat list \<Rightarrow> Sat" where
+ "update_seqs_since sat pseq = (
+    let 
+      tmp_sats = get_since_seq (lowest_tp sat) pseq; 
+      tps = (if tmp_sats = [] then None else Some ((last (rev tmp_sats)), last tmp_sats)) 
+    in
+     case tps of None \<Rightarrow> sat
+     | Some (low, up) \<Rightarrow> (if (lowest_seq sat)+1 = low \<or> (lowest_seq sat) \<ge> low then Sat (lowest_tp sat) (highest_tp sat) (min (lowest_seq sat) low) (max (highest_seq sat) up ) (lowest_out sat) (highest_out sat) (init sat) else sat)
+)"
+
+definition update_seqs_until :: "Sat \<Rightarrow> nat list \<Rightarrow> Sat" where
+ "update_seqs_until sat pseq = (
+  let
+    tmp_sats = get_until_seq (highest_tp sat) pseq; 
+    tps = (if tmp_sats = [] then None else Some ((last (rev tmp_sats)), last tmp_sats)) 
+  in
+    case tps of None \<Rightarrow> sat
+     | Some (low, up) \<Rightarrow> (if low+1 = (lowest_seq sat) \<or> low \<ge> (lowest_seq sat) 
+                         then Sat (lowest_tp sat) (highest_tp sat) (min (lowest_seq sat) low) (max (highest_seq sat) up ) (lowest_out sat) (highest_out sat) (init sat) 
+                         else sat)
+)"
+
+(* use update_time_sats *)
+definition update_alpha_sats :: "Sats \<Rightarrow> nat list \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
+ (Sat \<Rightarrow> nat list \<Rightarrow> Sat) \<Rightarrow>
+ (Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> Sat option) \<Rightarrow>
+ (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)
+ \<Rightarrow> (Sats \<times> nat list)" where
+ "update_alpha_sats sats pseq obs_seq I pseq_fn update_fn fn  = (
+    let 
+      parked' = map (\<lambda>sat. pseq_fn sat pseq) (parked sats);
+      active' = map (\<lambda>sat. pseq_fn sat pseq) (active sats);
+      (parked'', new_parked) = split_on_opt parked' [] [] update_fn fn obs_seq I;
+      (active'', new_active) = split_on_opt active' [] [] update_fn fn obs_seq I
+    in
+      apply_updates (Sats parked'' active'') (new_parked @ new_active) []
+  )"
+
+definition insert_alpha :: "'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
+ ('a list \<times> 'a list list) list \<Rightarrow>
+ (Sat \<Rightarrow> nat list \<Rightarrow> Sat) \<Rightarrow> 
+ (Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> Sat option) \<Rightarrow>
+ (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> 'a \<alpha>_\<beta>_mapping 
+ \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> ('a list \<times> nat list) list" where
+  "insert_alpha \<alpha>_key tp obs_seq I back_index pseq_upd upd upd_time mapping = (
+    case mapping \<alpha>_key of Some (inner_map, pseq) \<Rightarrow> let
+      pseq' = List.insert tp pseq;
+      all_\<beta> = back_index_all_\<beta> \<alpha>_key back_index;
+      \<beta>_sats_output = map (\<lambda>\<beta>. let sats = case inner_map \<beta> of None \<Rightarrow> (Sats [] []) | Some x \<Rightarrow> x ; 
+                                   (sats, output) = update_alpha_sats sats pseq' obs_seq I pseq_upd upd upd_time  
+                                in (\<beta>, sats, output)) all_\<beta>;
+      output = map (\<lambda>(\<beta>, _, outs). (\<beta>, outs)) \<beta>_sats_output;
+      satss = map (\<lambda>(\<beta>, sats, _). (\<beta>, sats)) \<beta>_sats_output
+    in
+     (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
+   | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), [])
+)"
+
+
+
+(* Insert Time Since/Until  *)
+fun split_on_opt_time :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list)" where 
+  "split_on_opt_time [] x y f obs_seq I = (x,y)"
+| "split_on_opt_time (x#xs) old new f obs_seq I = (if Option.is_none (update_time_sats x obs_seq I f) 
+    then split_on_opt_time xs (x#old) new f obs_seq I 
+    else split_on_opt_time xs old ((the (update_time_sats x obs_seq I f)) # new) f obs_seq I)"
+
+definition since_single_tp_update :: "tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option" where
+ "since_single_tp_update tp obs_seq I = (
+   let beta_ts = (case actual_look_up_ts_implementation tp obs_seq of Literal _ y \<Rightarrow> Some (y, y) | Interval _ x _ y \<Rightarrow> Some (x, y) | InfInterval _ _ \<Rightarrow> None);
+       tps = (case beta_ts of Some (low, up) \<Rightarrow> (let a = left I in case right I of  enat b \<Rightarrow> ts_to_tp (a + low) (up + b) obs_seq | \<infinity> \<Rightarrow> ts_to_tp (a + low) (a + low) obs_seq) | None \<Rightarrow> InfInterval 0 0)
+   in (case tps of Literal x _ \<Rightarrow> Some (x,x) | Interval x _ y _ \<Rightarrow> Some (x,y) | InfInterval _ _ \<Rightarrow> None)
+)"
+
+definition until_single_tp_update :: "tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option" where
+ "until_single_tp_update tp obs_seq I = (
+   let 
+      tps_opt = (                           
+       let a = left I; beta_tss = actual_look_up_ts_implementation tp obs_seq in (case right I of
+          enat b \<Rightarrow> (case beta_tss of 
+               Literal _ x \<Rightarrow> (if x < a then None else Some (ts_to_tp (x-b) (x-a) obs_seq))
+             | Interval _ x _ y \<Rightarrow> (if x-b \<ge> x-a then None else Some (ts_to_tp (x-b) (x-a) obs_seq))
+             | InfInterval _ _ \<Rightarrow> None)
+          | \<infinity> \<Rightarrow> (case beta_tss of
+               Literal _ x \<Rightarrow> (if x < a then None else Some (ts_to_tp (x-a) (x-a) obs_seq))
+             | Interval _ x _ _ \<Rightarrow> (if x < a then None else Some (ts_to_tp (x-a) (x-a) obs_seq))
+             | InfInterval _ _ \<Rightarrow> None)))
+   in (case tps_opt of None \<Rightarrow> None | Some tps \<Rightarrow> (case tps of Literal x _ \<Rightarrow> Some (x,x) | Interval x _ y _ \<Rightarrow> Some (x,y) | InfInterval _ _ \<Rightarrow> None)))"
+
+definition update_sats_time :: "Sats \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> (Sats \<times> nat list)" where 
+ "update_sats_time sats obs_seq I f = (
+  let 
+    (old_park, new_park) = split_on_opt_time (parked sats) [] [] f obs_seq I;
+    (old_act, new_act)   = split_on_opt_time (active sats) [] [] f obs_seq I
+  in
+    apply_updates (Sats old_park old_act) (new_park @ new_act) []
+)"
+
+(* call update_sats_time for each beta *)
+definition insert_time :: "tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> (tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)
+ \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> ('a list \<times> nat list) list" where 
+  "insert_time tp obs_seq I back_index fn_single_update mapping = (
+   let
+    \<alpha>s = back_index_all_\<alpha> back_index;
+    res = map (\<lambda>\<alpha>. case mapping \<alpha> of None \<Rightarrow> undefined | Some (inner, pseq) \<Rightarrow> (let 
+          \<beta>s = back_index_all_\<beta> \<alpha> back_index; 
+          new_inner = map (\<lambda>\<beta>. (case inner \<beta> of None \<Rightarrow> (Sats [] [], []) | Some x \<Rightarrow> update_sats_time x obs_seq I fn_single_update)) \<beta>s;
+          new_sats = map fst new_inner;          
+          outputs = zip \<beta>s (map snd new_inner);
+          mapping' = map_of (zip \<beta>s new_sats)
+         in  ((mapping', pseq), outputs))) \<alpha>s;
+    new_mappings = map fst res;
+    aggr_output  = concat (map snd res)
+   in
+    ((map_of (zip \<alpha>s new_mappings)), aggr_output))"
+
+
+definition into_output :: "('a list \<times> tp list) list \<Rightarrow> ('a list \<times> tp) list" where
+ "into_output xs = concat (map (\<lambda>x. map (\<lambda>tp. (fst x, tp)) (snd x)) xs)"
+
+(*todo eager clean-up*)
+definition clean_up_temporal :: "tp \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping " where
+ "clean_up_temporal f_tp back_index mapping = mapping"
+
+definition temporal_deduplication :: "('a list \<times> tp) list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> ('a list \<times> tp) list \<times> (tp \<rightharpoonup> 'a list set) " where
+ "temporal_deduplication inputs dedup = fold (\<lambda>(tup, tp) (res, dedup) .
+      let 
+       (verdict, dedup') = case dedup tp of None \<Rightarrow> (True, dedup(tp \<mapsto> {tup}))
+       | Some s \<Rightarrow> (if tup \<in> s then False else True, dedup(tp \<mapsto> Set.insert tup s))
+      in (if verdict then res @ [(tup, tp)] else res, dedup')) inputs ([], dedup)"
+
+primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+  "since_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
+     input.Val k i v \<Rightarrow> (if k=1 
+      then (let back_index = back_index_add_\<alpha> v back_index;
+                (sats_seq', output) = insert_alpha v i obs I back_index update_seqs_since update_time_sats since_single_tp_update sats_seqs;
+                (output, dedup) = temporal_deduplication (into_output output) dedup 
+             in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)) 
+      else (let \<alpha>_key = proj v;
+                back_index = back_index_add_\<beta> \<alpha>_key v back_index;
+                (sats_seq', output) = insert_beta \<alpha>_key v i I obs compute_sat_since get_since_seq sats_seqs;
+                (output, dedup) = temporal_deduplication (map (\<lambda>i. (v, i)) output) dedup 
+             in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)))
+   | input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
+                         (sats_seq', output) = insert_time i obs' I back_index since_single_tp_update sats_seqs;
+                         (output, dedup) = temporal_deduplication (into_output output) dedup 
+                      in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs' attrs back_index sats_seq' dedup))
+   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
+       adv = if min (f 1) (f 2) < m then [output.Adv m] else []
+      in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs) dedup))"
+
+
+(*primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<Rightarrow> (('a list \<rightharpoonup> Sats) \<times> nat set)) \<Rightarrow> 'a binary_operator" where
+  "until_op f proj I obs attrs back_index sats_seqs = Op (\<lambda>i. case i of 
+     input.Val k i v \<Rightarrow> (if k=1 
+      then (let back_index = back_index_add_\<alpha> v back_index;
+                (sats_seq', output) = insert_alpha v i obs I back_index update_seqs_until update_time_sats until_single_tp_update sats_seqs
+             in (map (\<lambda>(v, i). output.Val i v) (into_output output), until_op f proj I obs attrs back_index sats_seqs')) 
+      else (let \<alpha>_key = proj v;
+                back_index = back_index_add_\<beta> \<alpha>_key v back_index;
+                (sats_seq', output) = insert_beta \<alpha>_key v i I obs compute_sat_until get_until_seq sats_seqs
+             in (map (\<lambda>i. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs')))
+   |  input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
+                         (sats_seq', output) = insert_time i obs' I back_index since_single_tp_update sats_seqs
+                      in (map (\<lambda>(v, i). output.Val i v) (into_output output), until_op f proj I obs' attrs back_index sats_seq'))
+   | input.Adv k i   \<Rightarrow> ...
+)"*)
+
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty) Map.empty)"
-| "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_antijoin (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
+| "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
+| "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
+              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
+
+(*
+Since/Until
+Next/Previous
+(last) Once/eventually
+*)
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "tra" where
@@ -599,6 +1015,79 @@ value "steps (build ex3)
  pinput.Val STR ''p'' 12 (map EInt [2,2,3]),
  pinput.Adv 12
 ]"
+
+definition simple_since :: "tra" where
+  "simple_since = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 10) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+value "steps (build simple_since)
+[
+ pinput.TS 0 0,
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''b'' 0 (map EInt [4,5]),
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''b'' 1 (map EInt [4,5]),
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''b'' 3 (map EInt [4,6]),
+ pinput.Val STR ''a'' 3 (map EInt [4]),
+ pinput.Val STR ''a'' 4 (map EInt [4])
+]"
+
+definition simple_since_overlap :: "tra" where
+  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 3) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+value "steps (build simple_since_overlap)
+[
+ pinput.TS 0 0,
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''b'' 1 (map EInt [4,5]),
+ pinput.Val STR ''b'' 3 (map EInt [4,6]),
+ pinput.Val STR ''a'' 3 (map EInt [4]),
+ pinput.Val STR ''a'' 4 (map EInt [4]),
+ pinput.Val STR ''b'' 0 (map EInt [4,5])
+]"
+
+value "steps (build simple_since_overlap)
+[
+ pinput.TS 0 0,
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''b'' 1 (map EInt [4,5]),
+ pinput.Val STR ''b'' 3 (map EInt [4,6]),
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''a'' 3 (map EInt [4]),
+ pinput.Val STR ''a'' 4 (map EInt [4]),
+ pinput.Val STR ''b'' 0 (map EInt [4,5])
+]"
+
+value "steps (build simple_since_overlap)
+[
+ pinput.TS 0 0,
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''b'' 1 (map EInt [4,5]),
+ pinput.Val STR ''b'' 3 (map EInt [4,6]),
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''a'' 3 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''a'' 4 (map EInt [4]),
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.Val STR ''b'' 0 (map EInt [4,5])
+]"
+
 
   
 (*

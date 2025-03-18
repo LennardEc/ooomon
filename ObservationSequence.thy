@@ -1,5 +1,5 @@
 theory ObservationSequence
-  imports Main "HOL.List"
+  imports Main "HOL.List" "HOL-Library.Code_Target_Nat"
 begin
 
 type_synonym tp = "nat"
@@ -14,20 +14,6 @@ fun inside_tp :: "tp \<Rightarrow> obs \<Rightarrow> bool" where
         | Interval a b x y \<Rightarrow> (tp \<ge> a \<and> tp \<le> b)
         | InfInterval a b \<Rightarrow> (tp \<ge> a))"
 
-fun get_first :: "obs_seq \<Rightarrow> obs" where 
-   "get_first [] = undefined"
- | "get_first (x#xs) = x"
-fun get_last :: "obs_seq \<Rightarrow> obs" where 
-   "get_last [] = undefined"
- | "get_last (x#[]) = x"
- | "get_last (x#xs) = get_last xs"
-fun get_at :: "nat \<Rightarrow> obs_seq \<Rightarrow> obs" where
-  "get_at index [] = undefined" 
-| "get_at index (x#xs) = (if index=0 then x else get_at (index-1) xs)"
-fun get_elem :: "nat \<Rightarrow> obs_seq \<Rightarrow> obs" where
-  "get_elem 0 pseq = get_first pseq"
-| "get_elem index pseq = (if index\<ge>(length pseq) then get_last pseq else get_at index pseq)"
-
 datatype order = less | equal | greater
 fun compare_ts :: "obs \<Rightarrow> tp \<Rightarrow> order" where
  "compare_ts interval ts = (case interval of
@@ -37,72 +23,13 @@ fun compare_ts :: "obs \<Rightarrow> tp \<Rightarrow> order" where
 
 type_synonym comp =  "obs \<Rightarrow> tp \<Rightarrow> order"
 
-fun find_index_helper :: "nat \<Rightarrow> nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat option" where
-  "find_index_helper tp index compare [] = None"
-| "find_index_helper tp index compare (x#[]) = (if compare x tp = greater then Some (index+1) else Some index)"
+fun find_index_helper :: "nat \<Rightarrow> nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat" where
+  "find_index_helper tp index compare [] = index"
+| "find_index_helper tp index compare (x#[]) = (if compare x tp = greater then index+1 else index)"
 | "find_index_helper tp index compare (x#xs) = (let comp = compare x tp in 
-    if comp = greater then find_index_helper tp (index+1) compare xs else if comp=less then Some (index-1) else Some index)"
-fun find_index_obs :: "nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat option" where
+    if comp = greater then find_index_helper tp (index+1) compare xs else if comp=less then index-1 else index)"
+fun find_index_obs :: "nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat" where
   "find_index_obs tp compare pseq = find_index_helper tp 0 compare pseq"
-
-fun linear_search_helper :: "nat \<Rightarrow> nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat option" where
-  "linear_search_helper tp index compare [] = None"
-| "linear_search_helper tp index compare (x#[]) = (if compare x tp = greater then None else Some index)"
-| "linear_search_helper tp index compare (x#xs) = (let comp = compare x tp in 
-    if comp = greater then linear_search_helper tp (index+1) compare xs else if comp=less then Some (index-1) else Some index)"
-fun linear_search :: "nat \<Rightarrow> comp \<Rightarrow> obs_seq \<Rightarrow> nat option" where
-  "linear_search tp compare pseq = linear_search_helper tp 0 compare pseq"
-
-fun iter_lowest_inner :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> nat \<Rightarrow> bool \<Rightarrow> (nat \<times> bool)" where
-  "iter_lowest_inner [] ind low_ts up_ts last_literal last_set = (last_literal, last_set)"
-| "iter_lowest_inner (x#xs) ind low_ts up_ts last_literal last_set = 
-    (let comp = compare_ts x low_ts in (
-      if comp = less \<or> comp = equal then 
-       (let (new_lit, new_set) = (case x of 
-          Literal x tmp_ts \<Rightarrow> (if tmp_ts \<ge> low_ts \<and> tmp_ts \<le> up_ts then (ind,True) else (last_literal, last_set))
-        | _ => (last_literal, last_set)) in iter_lowest_inner xs (ind-1) low_ts up_ts new_lit new_set)
-      else 
-       (last_literal, last_set)))"
-
-fun iter_lowest ::  "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> ts option" where
-  "iter_lowest [] index low_ts up_ts = None"
-| "iter_lowest obs j low_ts up_ts = 
-     (let k = (if j+3 < length obs then j+2 else j+1); rev_obs = rev (take k obs);
-     (last_literal, last_set) = iter_lowest_inner rev_obs k low_ts up_ts 0 False 
-     in if last_set then Some last_literal else None)"
-
-fun search_lowest :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> ts  \<Rightarrow> ts option" where
- "search_lowest obs index low_ts up_ts = (if index=0 then
-    ((case (get_first obs) of 
-         Literal x y \<Rightarrow> (let comp = (compare_ts (Literal x y) low_ts) in 
-           if comp = equal \<or> comp = less then Some 0 else None)
-      |  Interval x y a b \<Rightarrow> (if b \<ge> low_ts \<and> b \<le> up_ts then Some 1 else None)
-      |  _ \<Rightarrow> None) )
-   else iter_lowest obs index low_ts up_ts)"
-
-fun iter_higest_inner :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> bool \<Rightarrow>  nat \<Rightarrow> bool \<Rightarrow>(nat \<times> bool)" where
-  "iter_higest_inner [] ind low_ts up_ts flag last_literal last_set = (last_literal, last_set)"
-| "iter_higest_inner (x#xs) ind low_ts up_ts flag last_literal last_set = 
-    (let comp = compare_ts x up_ts in (
-      if comp = greater \<or> comp = equal then 
-       (let (new_lit, new_set) = (case x of 
-          Literal x tmp_ts \<Rightarrow> (if tmp_ts \<ge> low_ts \<and> tmp_ts \<le> up_ts then (ind,True) else (last_literal, last_set))
-        | _ => (last_literal, last_set)) in if last_set \<and> flag  then (last_literal, last_set) else iter_higest_inner xs (ind-1) low_ts up_ts flag new_lit new_set )
-      else 
-       (last_literal, last_set)))"
-
-fun iter_highest :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> bool \<Rightarrow> ts option" where
-  "iter_highest [] index low_ts up_ts flag= None"
-| "iter_highest obs j low_ts up_ts flag = (let rev_obs = rev (take (j+1) obs);
-        (last_literal, last_set) = iter_higest_inner rev_obs (j+1) low_ts up_ts flag 0 False
-        in if last_set then Some last_literal else None)"
-
-fun search_highest :: "obs_seq \<Rightarrow> nat \<Rightarrow> ts \<Rightarrow> ts \<Rightarrow> ts option" where
- "search_highest obs k low_ts up_ts =
-    (if length obs = k+1 then  
-       iter_highest obs k low_ts up_ts True
-     else 
-       iter_highest obs k low_ts up_ts False)"
 
 
 
@@ -137,5 +64,86 @@ definition actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Right
 definition lookup_obs :: "tp \<Rightarrow> obs_seq \<Rightarrow> obs" where 
  "lookup_obs tp obs = the (find (\<lambda>i. (case i of
     Literal tp' _ \<Rightarrow> tp = tp' | Interval l _ u _ \<Rightarrow> tp \<in> {l .. u} | InfInterval l _ \<Rightarrow> tp \<ge> l)) obs)"
+
+(* 
+   find the first literal below or equal low_ts 
+   find the last literal greater or equal
+*)
+
+fun find_and_break_lower :: "ts \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> tp option" where
+  "find_and_break_lower low up [] = None"
+| "find_and_break_lower low up (x#xs) = (
+    case x of
+      Literal tp ts \<Rightarrow> (if ts \<ge> low \<and> ts \<le> up then Some tp else find_and_break_lower low up xs)
+    | Interval a b c d \<Rightarrow> find_and_break_lower low up xs
+    | e \<Rightarrow> None
+)"
+
+fun find_and_break_upper :: "ts \<Rightarrow> ts \<Rightarrow> tp option \<Rightarrow> obs_seq \<Rightarrow> tp option" where
+  "find_and_break_upper low up opt [] = opt"
+| "find_and_break_upper low up opt (x#xs) = (
+   case x of 
+      Literal tp ts \<Rightarrow> (if ts \<ge> low \<and> ts \<le> up then find_and_break_upper low up (Some tp) xs else find_and_break_upper low up opt xs)
+    | Interval _ _ _ _ \<Rightarrow> find_and_break_upper low up opt xs
+    | _ \<Rightarrow> opt
+)"
+
+
+definition ts_to_tp :: "ts \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> obs" where 
+ "ts_to_tp low up obs_seq = (
+    case (find_and_break_lower low up obs_seq, find_and_break_upper low up None obs_seq) of
+      (Some (l_tp), Some (u_tp)) \<Rightarrow> (if l_tp = u_tp then Literal l_tp l_tp else Interval l_tp l_tp u_tp u_tp)
+    | (Some (l_tp), None) \<Rightarrow> Literal l_tp l_tp
+    | (None, Some (l_tp)) \<Rightarrow> Literal l_tp l_tp
+    | (None, None) \<Rightarrow> InfInterval 0 0
+)"
+
+value "ts_to_tp 0 3 [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, InfInterval 4 3]"
+value "ts_to_tp 3 3 [Literal 0 0, Interval 1 0 2 3, Literal 3 3, InfInterval 4 3]"
+
+value "(let 
+ obs =  [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, InfInterval 4 4];
+ lower = find_and_break_lower 0 3 obs;
+ upper = find_and_break_upper 0 4 None obs
+in
+ (lower, upper))"
+
+definition has_tp :: "tp \<Rightarrow> obs_seq \<Rightarrow> bool" where
+ "has_tp tp obs = (\<not>(Option.is_none (find (\<lambda>ob. case ob of Literal tp' _ \<Rightarrow> tp'=tp | _ \<Rightarrow> False) obs)))"
+
+definition is_literal :: "nat \<Rightarrow> obs_seq \<Rightarrow> bool" where
+ "is_literal index obs = (case obs ! index of Literal _ _ \<Rightarrow> True | _ \<Rightarrow> False)"
+
+definition insert_into_obsseq :: "tp \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> obs_seq" where
+ "insert_into_obsseq tp ts obs = (if has_tp tp obs then obs else
+    (if tp=0 then 
+     (let elems = (case (obs ! 0) of
+         Literal tp ts \<Rightarrow> [Literal tp ts] 
+       | Interval tp' ts' tp'' ts'' \<Rightarrow> [Literal tp ts, Interval (tp+1) ts tp'' ts'']
+       | InfInterval tp' ts' \<Rightarrow> [Literal tp ts, InfInterval (tp+1) ts] )
+     in
+      elems @ (if length obs > 1 then rev (butlast (rev obs)) else []))
+    else
+     (let index = find_index_obs tp compare_tp obs; 
+        elems = case nth obs index of
+        Literal tp' ts' \<Rightarrow> (if tp'< tp then [Literal tp' ts', Literal tp ts] else [Literal tp ts, Literal tp' ts']) 
+      | Interval tp' ts' tp'' ts'' \<Rightarrow> (if tp'=tp then if tp'=tp'' then [Literal tp ts] else [Literal tp ts, Interval (tp+1) ts tp'' ts''] 
+                                     else if tp''=tp+1 then [Interval tp' ts' (tp-1) ts, Literal tp ts, Interval (tp+1) ts tp'' ts'']
+                                     else if tp''=tp then [Interval tp' ts' (tp-1) ts , Literal tp ts]
+                                     else [Interval tp' ts' (tp-1) ts, Literal tp ts, Interval (tp+1) ts tp'' ts''])
+      | InfInterval tp' ts' \<Rightarrow> (if tp'=tp then [Literal tp ts, InfInterval (tp+1) ts] else [Interval tp' ts' (tp-1) ts, Literal tp ts, InfInterval (tp+1) ts]);
+      prefix = take index obs;
+      suffix = (if index+1 = length obs then [] else  rev (take (length obs - index -1) (rev obs)))
+     in 
+      prefix @ elems @ suffix
+)))"
+
+value "insert_into_obsseq 1 1 [InfInterval 0 0]"
+value "insert_into_obsseq 4 5 [InfInterval 0 0]"
+value "insert_into_obsseq 0 0 [InfInterval 0 0]"
+value "insert_into_obsseq 4 4 [Literal 0 0, Interval 1 0 4 5, Literal 5 5, InfInterval 6 5]"
+value "insert_into_obsseq 2 2 [Literal 0 0, Interval 1 0 3 4, Literal 4 4, Literal 5 5, InfInterval 6 5]"
+value "insert_into_obsseq 3 3 [Literal 0 0, Interval 1 0 1 2, Literal 2 2, Interval 3 2 3 4, Literal 4 4, Literal 5 5, InfInterval 6 5]"
+
 
 end
