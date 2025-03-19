@@ -852,40 +852,6 @@ definition since_single_tp_update :: "tp \<Rightarrow> nat \<Rightarrow> obs_seq
     else case tps of Literal x _ \<Rightarrow> Some (x,x) | Interval x _ y _ \<Rightarrow> Some (x,y) | InfInterval _ _ \<Rightarrow> None))
 )"
 
-value "let 
-    obs =  [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, InfInterval 4 3];
-    I = (interval 1 \<infinity>);
-    sat = Sat 0 0 0 3 1 2 True;
-    new = (if lowest_tp sat = highest_tp sat 
-    then since_single_tp_update (highest_tp sat) (highest_seq sat) obs I
-    else (let low_opt = since_single_tp_update (lowest_tp sat) (highest_seq sat) obs I; up_opt = since_single_tp_update (highest_tp sat) (highest_seq sat) obs I 
-          in case (low_opt, up_opt) of
-                (Some (low, _), Some(_, up)) \<Rightarrow> Some (low, up) | (None, Some (low, up)) \<Rightarrow> Some (low, up)
-              | (Some (low, up), None) \<Rightarrow> Some (low, up) | (None, None) \<Rightarrow> None))
-   in
-(new,
- ( case new of 
-        Some (new_low, new_up) \<Rightarrow> 
-          (let
-            (b, new_low) = (if new_low < lowest_out sat 
-                     then (if new_low \<ge> lowest_seq sat 
-                           then (True, new_low) 
-                           else (if lowest_seq sat < lowest_out sat 
-                                 then (True, lowest_seq sat) 
-                                 else (False, new_low))) 
-                     else (False, new_low));
-            (b', new_up) = (if new_up > highest_out sat 
-                            then (if new_up \<le> highest_seq sat 
-                                  then (True, new_up)
-                                  else (if highest_out sat < highest_seq sat 
-                                        then (True, highest_seq sat)
-                                        else (False, new_up))) 
-                            else (False, new_up))
-           in
-             ((b, new_low), (b', new_up))
-          ) | None \<Rightarrow> undefined ))
-"
-
 definition until_single_tp_update :: "tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option" where
  "until_single_tp_update tp low_seq obs_seq I = (
    let 
