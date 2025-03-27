@@ -575,7 +575,7 @@ fun get_until_seq :: "tp \<Rightarrow> nat list \<Rightarrow> tp list" where
 definition compute_sat_until ::  "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat" where
  "compute_sat_until tp I obs seq = (
   let 
-    seqs = List.insert tp (get_until_seq tp seq);
+    seqs = sort (get_until_seq tp (List.insert tp seq));
     (low_seq, up_seq) = (last (rev seqs), last seqs);
     default = Sat tp tp low_seq up_seq tp tp False;
     a = left I
@@ -672,8 +672,6 @@ definition compute_sat_since :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> ob
                               | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False )
           | InfInterval _ y \<Rightarrow> Sat tp tp low_seq up_seq tp tp False))))"
 
-value "compute_sat_since 0 (interval 1 5) [Literal 0 0, Literal 1 1, InfInterval 2 1] [0,1,2]"
-value "[Literal 0 0, Literal 1 1, Interval 2 2 4 4 , Literal 5 5, InfInterval 6 5]"
 
 definition is_connected :: "Sat \<Rightarrow> Sat \<Rightarrow> bool" where
  "is_connected new old = ((lowest_out new) \<le> (highest_out old) \<or> (highest_out old)+(nat 1) = lowest_out new \<or> highest_out new \<ge> lowest_out old \<or> (highest_out new)+(nat 1) = lowest_out old)"
@@ -730,6 +728,19 @@ definition insert_beta :: "'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Righ
      new_mapping = mapping(\<alpha>_key \<mapsto> ((Map.empty)(\<beta>_key \<mapsto> sats'), []))
    in (new_mapping, output)
 )"
+
+value "
+let 
+  a = [0::nat];
+  b = [0::nat,1::nat];
+  t = 3::nat;
+  I = interval 0 5;
+  obs = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, Literal 4 4, InfInterval 5 4];
+  mapping = (Map.empty)(a \<mapsto> (Map.empty, [1,2]));
+  (sats, out) = insert_beta a b t I obs compute_sat_until get_until_seq mapping
+in
+ (case sats a of Some (x, _) \<Rightarrow> x b, out)
+"
 
 fun split_on_opt :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list \<Rightarrow> (Sat \<Rightarrow> nat) \<Rightarrow> (Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat \<Rightarrow> nat) \<Rightarrow> (tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> Sat option) \<Rightarrow> (tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option) \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list)" where 
   "split_on_opt [] x y selector f fn obs_seq I = (x,y)"
@@ -931,21 +942,24 @@ primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
       in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs) dedup))"
 
 
-(*primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<Rightarrow> (('a list \<rightharpoonup> Sats) \<times> nat set)) \<Rightarrow> 'a binary_operator" where
-  "until_op f proj I obs attrs back_index sats_seqs = Op (\<lambda>i. case i of 
+primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+  "until_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
      input.Val k i v \<Rightarrow> (if k=1 
       then (let back_index = back_index_add_\<alpha> v back_index;
-                (sats_seq', output) = insert_alpha v i obs I back_index update_seqs_until update_time_sats until_single_tp_update sats_seqs
-             in (map (\<lambda>(v, i). output.Val i v) (into_output output), until_op f proj I obs attrs back_index sats_seqs')) 
+                (sats_seqs, output) = insert_alpha v i obs I back_index update_seqs_until until_single_tp_update lowest_seq sats_seqs;
+                (outputs, dedup) = temporal_deduplication (into_output output) dedup 
+             in (map (\<lambda>(v, i). output.Val i v) outputs, until_op f proj I obs attrs back_index sats_seqs dedup)) 
       else (let \<alpha>_key = proj v;
                 back_index = back_index_add_\<beta> \<alpha>_key v back_index;
-                (sats_seq', output) = insert_beta \<alpha>_key v i I obs compute_sat_until get_until_seq sats_seqs
-             in (map (\<lambda>i. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs')))
+                (sats_seqs, output) = insert_beta \<alpha>_key v i I obs compute_sat_until get_until_seq sats_seqs;
+                (output', dedup) = temporal_deduplication (map (\<lambda>i. (v, i)) output) dedup 
+             in (map (\<lambda>i. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs dedup)))
    |  input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
-                         (sats_seq', output) = insert_time i obs' I back_index since_single_tp_update sats_seqs
-                      in (map (\<lambda>(v, i). output.Val i v) (into_output output), until_op f proj I obs' attrs back_index sats_seq'))
-   | input.Adv k i   \<Rightarrow> ...
-)"*)
+                         (sats_seqs, output) = insert_time i obs' I back_index until_single_tp_update lowest_seq sats_seqs;
+                         (outputs, dedup) = temporal_deduplication (into_output output) dedup 
+                      in (map (\<lambda>(v, i). output.Val i v) outputs, until_op f proj I obs' attrs back_index sats_seqs dedup))
+   | input.Adv k i  \<Rightarrow> ([], until_op f proj I obs attrs back_index sats_seqs dedup)
+)"
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
@@ -953,6 +967,8 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty) Map.empty)"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
+              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
+| "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
@@ -1036,6 +1052,24 @@ value "steps (build simple_since)
  pinput.Val STR ''a'' 3 (map EInt [4]),
  pinput.Val STR ''a'' 4 (map EInt [4])
 ]"
+
+definition simple_until :: "tra" where
+  "simple_until = Until (Pred STR ''a'' [Formula.Var 0] ) (interval 0 10) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+value "steps (build simple_until)
+[
+ pinput.TS 0 0,
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''b'' 3 (map EInt [4,6]),
+ pinput.Val STR ''a'' 3 (map EInt [4]),
+ pinput.Val STR ''a'' 4 (map EInt [4])
+]"
+
 
 definition simple_since_overlap :: "tra" where
   "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 1 \<infinity>) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
