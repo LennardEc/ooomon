@@ -410,13 +410,20 @@ datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | 
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
 fun valid_pinput where
-  "valid_pinput (pinput.Val p i v) \<pi> = (i \<ge> wm_pred \<pi>)"
-| "valid_pinput (pinput.Adv i) \<pi> = (i \<ge> wm_pred \<pi> \<and> (\<forall>k \<in> {wm_pred \<pi> ..< i}. ooo\<tau> \<pi> k \<noteq> None))"
-| "valid_pinput (pinput.TS i t) \<pi> = (i \<ge> wm_pred \<pi> \<and> (case ooo\<tau> \<pi> i of None \<Rightarrow> True | Some u \<Rightarrow> t = u))"
+  "valid_pinput (pinput.Val p i v) (cs, is) = (i \<ge> length cs)"
+| "valid_pinput (pinput.Adv i) (cs, is) = (i \<ge> length cs \<and> (\<forall>k \<in> {length cs ..< i}. snd (is ! (k - length cs)) \<noteq> None))"
+| "valid_pinput (pinput.TS i t) (cs, is) = (i \<ge> length cs \<and> (case snd (is ! (i - length cs)) of None \<Rightarrow> True | Some u \<Rightarrow> t = u))"
 
-lift_definition extend_pinput :: "'a pinput \<Rightarrow> 'a oootrace \<Rightarrow> 'a oootrace" is
-  "\<lambda>input (complete, incomplete). (complete, incomplete)"
-  by auto
+definition "safe_list_update xs i f =
+  (if i < length xs then xs[i := f (xs ! i)] else xs @ replicate (i - length xs) ({}, None)) @ [f ({}, None)]"
+
+lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
+  "\<lambda>input (complete, incomplete). if valid_pinput input (complete, incomplete) then let j = pinput.tp_of input - length complete in case input of
+    pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
+  | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
+  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some))) else (complete, incomplete)"
+  apply (auto simp: Let_def safe_list_update_def split: pinput.splits if_splits option.splits)
+  sorry
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
@@ -972,6 +979,23 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
+definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<longleftrightarrow>
+  (f = None \<longrightarrow> wm \<pi> \<alpha> = wm \<pi> \<beta>) \<and>
+  (\<forall>x. f = Some (1, x) \<longrightarrow> wm \<pi> \<alpha> > wm \<pi> \<beta> \<and> x = wm \<pi> \<alpha>) \<and>
+  (\<forall>x. f = Some (2, x) \<longrightarrow> wm \<pi> \<alpha> < wm \<pi> \<beta> \<and> x = wm \<pi> \<beta>) \<and>
+  attrs 1 = fv_tra \<alpha> \<and>
+  attrs 2 = fv_tra \<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<alpha>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<beta>} \<and>
+  {(v, tp). v \<in> case_option {} id (dedup tp)} = {(v, tp) \<in> oooverdicts \<pi> (Join \<alpha> \<beta>). tp \<ge> wm \<pi> (Join \<alpha> \<beta>)}"
+
+inductive wf_state where
+  "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
+| "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs dedup) \<Longrightarrow>
+   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+   wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+   wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
+   wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
 (*
 Since/Until
 Next/Previous
