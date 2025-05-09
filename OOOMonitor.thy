@@ -740,7 +740,6 @@ definition insert_beta :: "'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Righ
 )"
 
 type_synonym update_time_sats = "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"
-(*f = update_time_sats; fn = until_single_tp_update*)
 fun split_on_opt :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list  \<Rightarrow> update_time_sats \<Rightarrow> update_sat_fn \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list)" where 
   "split_on_opt [] x y f fn obs_seq I = (x,y)"
 | "split_on_opt (x#xs) old new f fn obs_seq I = (if Option.is_none (f x obs_seq I fn) 
@@ -751,8 +750,6 @@ fun apply_updates :: "Sats \<Rightarrow> Sat list \<Rightarrow> nat list \<Right
   "apply_updates sats [] res = (sats, res)"
 | "apply_updates sats (x#xs) res = (let (sats', res') = if init x then  insert_into_active sats x else insert_into_parked sats x in apply_updates sats' xs (res @ res'))"
 
-(* the creation of Sat for until is very strange
-   possibly needs one update_time_sats per operator*)
 definition update_time_sats_since :: "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"  where 
  "update_time_sats_since sat obs I fn = (
    let 
@@ -786,12 +783,7 @@ definition update_time_sats_since :: "Sat \<Rightarrow> obs_seq \<Rightarrow> In
             else Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) (lowest_out sat) (highest_out sat) (init sat))
           ) | None \<Rightarrow> None ))"
 
-(*
-use lowest tp to find new additions to the right
-selector must be the relevant end of the sequence i.e lowest_seq for until and highest_seq for since
 
-correct sequences should be handled by the caller of this function not the function!
-*)
 definition update_time_sats_until :: "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I>  \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"  where 
  "update_time_sats_until sat obs I fn = (
    let 
@@ -824,42 +816,6 @@ definition update_time_sats_until :: "Sat \<Rightarrow> obs_seq \<Rightarrow> In
             then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat \<or> b \<or> b'))
             else Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) (lowest_out sat) (highest_out sat) (init sat))
           ) | None \<Rightarrow> None ))"
-
-
-
-definition update_time_sats_until_t :: "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I>  \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"  where 
- "update_time_sats_until_t sat obs I fn = (
-   let 
-    new = (if lowest_tp sat = highest_tp sat 
-    then fn (lowest_tp sat) (lowest_seq sat) obs I
-    else (let low_opt = fn (lowest_tp sat) (lowest_seq sat) obs I; up_opt = fn (highest_tp sat) (lowest_seq sat) obs I 
-          in case (low_opt, up_opt) of
-                (Some (low, _), Some(_, up)) \<Rightarrow> Some (low, up) | (None, Some (low, up)) \<Rightarrow> Some (low, up)
-              | (Some (low, up), None) \<Rightarrow> Some (low, up) | (None, None) \<Rightarrow> None))
-   in
-    ( case new of 
-        Some (new_low, new_up) \<Rightarrow> 
-          (let
-            (b, new_low) = (if new_low < lowest_out sat 
-                     then (if new_low \<ge> lowest_seq sat 
-                           then (True, new_low) 
-                           else (if lowest_seq sat < lowest_out sat 
-                                 then (True, lowest_seq sat) 
-                                 else (False, new_low))) 
-                     else (False, new_low));
-            (b', new_up) = (if new_up > highest_out sat 
-                            then (if new_up \<le> highest_seq sat 
-                                  then (True, new_up)
-                                  else (if highest_out sat < highest_seq sat 
-                                        then (True, highest_seq sat)
-                                        else (False, new_up))) 
-                            else (False, new_up))
-           in
-            if b \<or> b' 
-            then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat \<or> b \<or> b'))
-            else Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) (lowest_out sat) (highest_out sat) (init sat))
-          ) | None \<Rightarrow> None ))"
-
 
 
 (* since and until update lowest/highest seq*)
@@ -898,21 +854,6 @@ definition update_alpha_sats :: "Sats \<Rightarrow> nat list \<Rightarrow> obs_s
       (active'', new_active) = split_on_opt active' [] [] update_time_sats fn obs_seq I
    in                           
       apply_updates (Sats parked'' active'') (new_active @ new_parked) []
-  )"
-
-definition update_alpha_sats_test :: "Sats \<Rightarrow> nat list \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> 
- (Sat \<Rightarrow> nat list \<Rightarrow> Sat) \<Rightarrow>
- update_time_sats \<Rightarrow>
- update_sat_fn 
- \<Rightarrow> _" where
- "update_alpha_sats_test sats pseq obs_seq I pseq_fn update_time_sats fn  = (
-    let 
-      parked' = map (\<lambda>sat. pseq_fn sat pseq) (parked sats);
-      active' = map (\<lambda>sat. pseq_fn sat pseq) (active sats);
-      (parked'', new_parked) = split_on_opt parked' [] [] update_time_sats fn obs_seq I;
-      (active'', new_active) = split_on_opt active' [] [] update_time_sats fn obs_seq I
-    in                           
-      (parked'', new_parked,active'', new_active ,apply_updates (Sats parked'' active'') (new_parked @ new_active) [])
   )"
 
 definition insert_alpha :: "'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
