@@ -410,12 +410,21 @@ datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | 
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
 fun valid_pinput where
-  "valid_pinput (pinput.Val p i v) (cs, is) = (i \<ge> length cs)"
-| "valid_pinput (pinput.Adv i) (cs, is) = (i \<ge> length cs \<and> (\<forall>k \<in> {length cs ..< i}. snd (is ! (k - length cs)) \<noteq> None))"
-| "valid_pinput (pinput.TS i t) (cs, is) = (i \<ge> length cs \<and> (case snd (is ! (i - length cs)) of None \<Rightarrow> True | Some u \<Rightarrow> t = u))"
+  "valid_pinput (pinput.Val p i v) \<pi> = (i \<ge> wm_pred \<pi>)"
+| "valid_pinput (pinput.Adv i) \<pi> = (i \<ge> wm_pred \<pi> \<and> i < ooolength \<pi> \<and> (\<forall>k \<in> {wm_pred \<pi> ..< i}. ooo\<tau> \<pi> k \<noteq> None))"
+| "valid_pinput (pinput.TS i t) \<pi> = (i \<ge> wm_pred \<pi> \<and> (case ooo\<tau> \<pi> i of None \<Rightarrow> ooolower \<pi> i \<le> t \<and> t \<le> oooupper \<pi> i | Some u \<Rightarrow> t = u))"
 
 definition "safe_list_update xs i f =
   (if i < length xs then xs[i := f (xs ! i)] else xs @ replicate (i - length xs) ({}, None)) @ [f ({}, None)]"
+
+lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
+  "\<lambda>p i v (complete, incomplete). (complete, safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id))"
+  apply (auto simp: safe_list_update_def sorted_append map_prod_def split_beta map_filter_alt split: if_splits)
+   apply (metis (no_types, lifting) ext list_update_id comp_def map_update snd_conv)
+  apply (smt (verit, best) Int_Collect List.list_update_id insert_iff
+      option.sel set_update_memI set_update_subset_insert snd_conv
+      subsetD)
+  done
 
 lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
   "\<lambda>input (complete, incomplete). if valid_pinput input (complete, incomplete) then let j = pinput.tp_of input - length complete in case input of
