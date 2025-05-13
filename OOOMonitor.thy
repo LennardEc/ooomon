@@ -284,6 +284,64 @@ primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow
 (\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
  ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>))"
 
+inductive pos_formula where
+  "pos_formula (Pred r ts)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula (ExtendEq \<alpha> x t)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula (FilterEq \<alpha> neg t1 t2)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Union \<alpha> \<beta>)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Join \<alpha> \<beta>)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula (Exists \<alpha>)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Since \<alpha> I \<beta>)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Until \<alpha> I \<beta>)"
+
+lemma ooo\<Gamma>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<Gamma> \<pi> i = {}"
+  by (transfer) (auto simp: Let_def split: if_splits)
+lemma ooo\<tau>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<tau> \<pi> i = None"
+  by (transfer) (auto simp: Let_def split: if_splits)
+lemma last_nontrivial:
+  "ooolength \<pi> = Suc n \<Longrightarrow> ooo\<Gamma> \<pi> n = {} \<Longrightarrow> ooo\<tau> \<pi> n = None \<Longrightarrow> False"
+  apply (transfer)
+  apply (auto simp: Let_def last_conv_nth split: if_splits)
+  apply (metis Suc_diff_diff add_diff_cancel_left' diff_zero
+      surjective_pairing)
+  apply simp
+  done
+
+lemma ooolength_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolength \<pi> = ooolength \<pi>'"
+  apply (rule linorder_cases[rotated], assumption)
+   apply (rule FalseE)
+   apply (drule spec[of _ "ooolength \<pi> - 1"])+
+  apply (cases "ooolength \<pi>")
+     apply (auto simp: ooo\<Gamma>_ooolength ooo\<tau>_ooolength dest:last_nontrivial) [2]
+   apply (rule FalseE)
+   apply (drule spec[of _ "ooolength \<pi>' - 1"])+
+  apply (cases "ooolength \<pi>'")
+     apply (auto simp: ooo\<Gamma>_ooolength ooo\<tau>_ooolength dest:last_nontrivial) [2]
+  done
+lemma oooupper_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> oooupper \<pi> i = oooupper \<pi>' i"
+  unfolding oooupper_def
+  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
+lemma ooolower_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolower \<pi> i = ooolower \<pi>' i"
+  unfolding ooolower_def
+  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
+
+lemma ooomon_pos_formula_cong: 
+  "pos_formula \<alpha> \<Longrightarrow> \<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow>
+  ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>"
+  by (induct \<alpha> arbitrary: v i pred: pos_formula)
+    (simp_all add: oooupper_cong[of \<pi> \<pi>'] ooolower_cong[of \<pi> \<pi>'])
+
+lift_definition ooono_progress :: "'a oootrace \<Rightarrow> 'a oootrace" is
+  "\<lambda>(complete, incomplete). ([], map (apsnd Some) complete @ incomplete)"
+  by (auto simp: last_map apsnd_def map_prod_def split_beta comp_def last_append)
+
+lemma ooomon_pos_formula_ooono_progress:
+  "pos_formula \<alpha> \<Longrightarrow> ooomon (ooono_progress \<pi>) v i \<alpha> = ooomon \<pi> v i \<alpha>"
+  apply (erule ooomon_pos_formula_cong)
+  subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
+  subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
+  done
+
 definition "oooverdicts \<pi> \<alpha> = {(v, i). ooomon \<pi> v i \<alpha>}"
 
 lemma ooo\<Gamma>_oooembed: "x \<in> ooo\<Gamma> \<pi> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i"
