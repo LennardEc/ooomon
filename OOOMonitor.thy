@@ -89,6 +89,8 @@ setup_lifting type_definition_oootrace
 lift_definition wm_pred :: "'a oootrace \<Rightarrow> nat" is "\<lambda>(complete, _). length complete" .
 lift_definition ooolength :: "'a oootrace \<Rightarrow> nat" is
   "\<lambda>(complete, incomplete). length complete + length incomplete" .
+lift_definition ooocomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat) list" is "fst" .
+lift_definition oooincomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat option) list" is "snd" .
 lift_definition ooolength_complete :: "'a oootrace \<Rightarrow> nat" is
   "\<lambda>(complete, _). length complete" .
 lift_definition ooolength_incomplete :: "'a oootrace \<Rightarrow> nat" is
@@ -473,7 +475,24 @@ fun valid_pinput where
 | "valid_pinput (pinput.TS i t) \<pi> = (i \<ge> wm_pred \<pi> \<and> (case ooo\<tau> \<pi> i of None \<Rightarrow> ooolower \<pi> i \<le> t \<and> t \<le> oooupper \<pi> i | Some u \<Rightarrow> t = u))"
 
 definition "safe_list_update xs i f =
-  (if i < length xs then xs[i := f (xs ! i)] else xs @ replicate (i - length xs) ({}, None)) @ [f ({}, None)]"
+  (if i < length xs then xs[i := f (xs ! i)] else (xs @ replicate (i - length xs) ({}, None)) @ [f ({}, None)])"
+
+(*
+lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
+  "\<lambda>p i v (complete, incomplete). (complete, safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id))"
+  apply (auto simp: safe_list_update_def sorted_append map_prod_def split_beta map_filter_alt split: if_splits)
+  sledgehammer
+   apply (metis (no_types, lifting) ext list_update_id comp_def map_update snd_conv)
+  apply (smt (verit, best) Int_Collect List.list_update_id insert_iff
+      option.sel set_update_memI set_update_subset_insert snd_conv
+      subsetD)
+  done
+*)
+
+lemma map_filter_list_update: "i < length xs \<Longrightarrow> g x = g (xs ! i) \<Longrightarrow> P x = P (xs ! i) \<Longrightarrow> map g (filter P (list_update xs i x)) = map g (filter P xs)"
+  apply (induct xs arbitrary: i)
+   apply (auto simp: nth_Cons' split: if_splits nat.splits)
+  done
 
 lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
   "\<lambda>p i v (complete, incomplete). (complete, safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id))"
@@ -485,12 +504,40 @@ lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \
   done
 
 lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
-  "\<lambda>input (complete, incomplete). if valid_pinput input (complete, incomplete) then let j = pinput.tp_of input - length complete in case input of
+  "\<lambda>input \<pi>. let complete = ooocomplete \<pi>; incomplete = oooincomplete \<pi> in if valid_pinput input \<pi> then let j = pinput.tp_of input - wm_pred \<pi> in case input of
     pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
   | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
   | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some))) else (complete, incomplete)"
-  apply (auto simp: Let_def safe_list_update_def split: pinput.splits if_splits option.splits)
-  sorry
+  subgoal for input \<pi>
+    apply (cases input; hypsubst_thin)
+      apply simp_all
+    subgoal for p i v
+      apply (transfer fixing: p i v)
+      apply (auto simp: Let_def safe_list_update_def map_filter_list_update)
+      apply (metis (no_types, lifting) fst_conv insert_not_empty last_list_update map_prod_simp prod.collapse)
+      done
+    subgoal for i
+      apply (transfer fixing: i)
+      apply (auto simp: Let_def)
+      subgoal for complete incomplete
+        apply (subst (asm) append_take_drop_id[symmetric, of incomplete "i - length complete"])
+        apply (unfold filter_append)
+        apply (subgoal_tac "filter (\<lambda>x. \<exists>y. snd x = Some y) (take (i - length complete) incomplete) = take (i - length complete) incomplete")
+         apply simp
+        apply (auto simp: filter_id_conv in_set_conv_nth split: if_splits)
+        subgoal for _ _ j
+          apply (drule bspec[where x = "j + length complete"])
+           apply auto
+          done
+        done
+      done
+    subgoal for i t
+      unfolding ooolower_def oooupper_def
+      apply (transfer fixing: i t)
+      apply (auto simp: Let_def safe_list_update_def map_filter_list_update split: option.splits)
+      sorry
+    done
+  done
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
