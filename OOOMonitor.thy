@@ -344,6 +344,7 @@ lemma ooomon_pos_formula_ooono_progress:
   subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
   done
 
+
 definition "oooverdicts \<pi> \<alpha> = {(v, i). ooomon \<pi> v i \<alpha>}"
 
 lemma ooo\<Gamma>_oooembed: "x \<in> ooo\<Gamma> \<pi> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i"
@@ -533,11 +534,89 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
       done
     subgoal for i t
       unfolding ooolower_def oooupper_def
-      apply (transfer fixing: i t)
+      apply (transfer fixing: i t) (* i is tp and t is ts*)
       apply (auto simp: Let_def safe_list_update_def map_filter_list_update split: option.splits)
-      sorry
+      subgoal for complete
+        apply(auto simp add: Option.these_def sorted_append in_set_conv_nth)
+        by (metis (no_types, lifting) Collect_conj_eq dual_order.strict_trans imageI less_le_not_le mem_Collect_eq nat_le_linear option.sel snd_conv)
+      subgoal for complete incomplete
+        by (smt (verit, del_insts) id_apply last_conv_nth last_list_update map_prod_simp prod.collapse snd_conv)
+      subgoal for complete incomplete
+        apply(auto simp add: sorted_append)
+        subgoal
+          apply (subst upd_conv_take_nth_drop; simp)
+          apply (rotate_tac -2)
+          apply (subst (asm) id_take_nth_drop[of "i - length complete" incomplete]; simp)
+          apply (auto simp: Option.these_def sorted_append in_set_conv_nth)
+          subgoal premises prems for V j u
+            using prems(7)[rule_format, of "Some u"] prems(1-5,8-)
+            apply (auto simp: image_iff)
+            apply (drule meta_mp)
+             apply (rule bexI[where x="Suc (i + j)"])
+              apply auto
+            apply (metis Nat.add_diff_assoc2 add_Suc_right snd_conv)
+            done
+          subgoal premises prems for V j u
+            using prems(6)[rule_format, of "Some u"] prems(1-5,8-)
+            apply (auto simp: image_iff)
+            apply (drule meta_mp)
+             apply (rule disjI2)
+             apply (rule bexI[where x="j + length complete"])
+              apply auto
+            done
+          subgoal premises prems for V j u V' j' u'
+            using prems(11)[rule_format, of V "Some u" V' "Some u'"] prems(1-5,8-10,12-)
+            apply (auto simp: image_iff)
+            apply (drule meta_mp)
+             apply (rule exI[where x=j]; simp)
+            apply (erule meta_mp)
+            apply (rule exI[where x=j']; simp)
+            done
+          done
+        apply (auto simp: in_set_conv_nth nth_list_update_alt map_prod_def Option.these_def split: if_splits option.splits prod.splits)
+        subgoal premises prems for V u V' j
+          using prems(6)[rule_format, of "Some u"] prems(1-5,8-)
+          apply (auto simp: image_iff)
+          apply (metis (no_types, lifting) Int_Collect linorder_not_less mem_Collect_eq nat_le_linear order_le_less_trans split_pairs)
+          done
+        subgoal premises prems for V u V' u' j' j
+          using prems(1-6,9-10,12-13) prems(11)[rule_format, of "(V, u)" V' "Some u'"]
+          apply (auto simp: in_set_conv_nth)
+          done
+        subgoal premises prems for V u V' u' j' j
+          using prems(1-6,9-10,12-13) prems(11)[rule_format, of "(V, u)" V' "Some u'"]
+          apply (auto simp: in_set_conv_nth)
+          done
+        done
+      subgoal for complete incomplete
+        apply (auto simp: sorted_append Option.these_def image_iff in_set_conv_nth)
+        subgoal premises prems for V j u
+          using prems(1-3,6-) prems(4)[rule_format, of "Some u"]
+          apply (auto)
+          apply (erule meta_mp)
+          apply (rule disjI2)
+          apply (rule bexI[where x = "j + length complete"])
+           apply auto
+          done
+        subgoal premises prems for V u j
+          using prems(1-3,6-) prems(4)[rule_format, of "Some u"]
+          apply (auto)
+          apply (erule meta_mp)
+          apply (rule disjI1)
+          apply (rule bexI[where x = "j"])
+           apply auto
+          done
+        subgoal premises prems for V u V' j' u' j
+          using prems(1-3,6,7,9-) prems(8)[rule_format, of "(V, u)" V' "Some u'"]
+          apply (auto simp: in_set_conv_nth)
+          done
+        done
+      subgoal
+        by (metis (no_types, lifting) List.list_update_id id_apply map_prod_simp option.simps(5) prod.collapse)
+      done
     done
   done
+
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
@@ -1427,7 +1506,7 @@ lemma sorted_nth_mono_options: "sorted (map (the \<circ> snd) (filter (\<lambda>
   \<Longrightarrow> snd (xs ! i) = Some tsa \<Longrightarrow> snd (xs ! j) = Some tsb \<Longrightarrow> tsa \<le> tsb"
   by (smt (verit, ccfv_threshold) comp_def filter_reindex length_map nth_map option.sel order_le_less_trans reindex_le_length reindex_mono sorted_iff_nth_mono)
 
-(* to indices on a sorted data structure*)
+(* two indices on a sorted data structure*)
 lemma ooolower_with_out_of_bounds_tp_is_last_known: "ooolast_tp_with_known_ts \<sigma> = Some x \<Longrightarrow> Suc x \<le> tp
      \<Longrightarrow> ooo\<tau> \<sigma> x = Some ts \<Longrightarrow> ooolower \<sigma> tp = ts"
   unfolding ooolower_def Option.these_def using ooo\<tau>_with_tp_larger_ooolast[of \<sigma> x] ooo\<tau>_Some_mono[of \<sigma> _ _ x ts]
