@@ -270,7 +270,6 @@ lemma wm_wm_pred: "wm \<pi> \<alpha> \<le> wm_pred \<pi>"
   apply (simp add: add_increasing2)
   done
 
-(* is the valuation satisfied for a given oootrace, environment, timepoint and formula?*)
 primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow> Formula.env \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
   "ooomon \<pi> v i (Pred r ts) = ((r, map (Formula.eval_trm v) ts) \<in> ooo\<Gamma> \<pi> i)"
 | "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> v ! x = Formula.eval_trm v t)"
@@ -471,8 +470,8 @@ datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | 
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
 fun valid_pinput where
-  "valid_pinput (pinput.Val p i v) \<pi> = (i \<ge> wm_pred \<pi>)"
-| "valid_pinput (pinput.Adv i) \<pi> = (i \<ge> wm_pred \<pi> \<and> i < ooolength \<pi> \<and> (\<forall>k \<in> {wm_pred \<pi> ..< i}. ooo\<tau> \<pi> k \<noteq> None))"
+  "valid_pinput (pinput.Val p i v) \<pi> = (i \<ge> wm_pred \<pi> \<and> (p, v) \<notin> ooo\<Gamma> \<pi> i)"
+| "valid_pinput (pinput.Adv i) \<pi> = (i > wm_pred \<pi> \<and> i < ooolength \<pi> \<and> (\<forall>k \<in> {wm_pred \<pi> ..< i}. ooo\<tau> \<pi> k \<noteq> None))"
 | "valid_pinput (pinput.TS i t) \<pi> = (i \<ge> wm_pred \<pi> \<and> (case ooo\<tau> \<pi> i of None \<Rightarrow> ooolower \<pi> i \<le> t \<and> t \<le> oooupper \<pi> i | Some u \<Rightarrow> t = u))"
 
 definition "safe_list_update xs i f =
@@ -495,20 +494,11 @@ lemma map_filter_list_update: "i < length xs \<Longrightarrow> g x = g (xs ! i) 
    apply (auto simp: nth_Cons' split: if_splits nat.splits)
   done
 
-lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
-  "\<lambda>p i v (complete, incomplete). (complete, safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id))"
-  apply (auto simp: safe_list_update_def sorted_append map_prod_def split_beta map_filter_alt split: if_splits)
-   apply (metis (no_types, lifting) ext list_update_id comp_def map_update snd_conv)
-  apply (smt (verit, best) Int_Collect List.list_update_id insert_iff
-      option.sel set_update_memI set_update_subset_insert snd_conv
-      subsetD)
-  done
-
-lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
-  "\<lambda>input \<pi>. let complete = ooocomplete \<pi>; incomplete = oooincomplete \<pi> in if valid_pinput input \<pi> then let j = pinput.tp_of input - wm_pred \<pi> in case input of
+lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace option" is
+  "\<lambda>input \<pi>. let complete = ooocomplete \<pi>; incomplete = oooincomplete \<pi> in if valid_pinput input \<pi> then Some (let j = pinput.tp_of input - wm_pred \<pi> in case input of
     pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
   | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
-  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some))) else (complete, incomplete)"
+  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some)))) else None"
   subgoal for input \<pi>
     apply (cases input; hypsubst_thin)
       apply simp_all
@@ -671,7 +661,7 @@ primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup
 
 primrec these :: "'a option list \<Rightarrow> 'a list" where
 "these [] = []" |
-"these (x # xs) = (case x of None \<Rightarrow> these xs| Some y \<Rightarrow> y # these xs)"
+"these (x # xs) = (case x of None \<Rightarrow> these xs | Some y \<Rightarrow> y # these xs)"
 
 definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option" where
   "join_tuple a1 v1 a2 v2 =
@@ -1195,6 +1185,7 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
+
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<longleftrightarrow>
   (f = None \<longrightarrow> wm \<pi> \<alpha> = wm \<pi> \<beta>) \<and>
   (\<forall>x. f = Some (1, x) \<longrightarrow> wm \<pi> \<alpha> > wm \<pi> \<beta> \<and> x = wm \<pi> \<alpha>) \<and>
@@ -1206,17 +1197,100 @@ definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<longleftrightarr
   {(v, tp). v \<in> case_option {} id (dedup tp)} = {(v, tp) \<in> oooverdicts \<pi> (Join \<alpha> \<beta>). tp \<ge> wm \<pi> (Join \<alpha> \<beta>)}"
 
 inductive wf_state where
-  "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
-| "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs dedup) \<Longrightarrow>
+  wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
+| wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs dedup) \<Longrightarrow>
    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
    wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
+
+lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
+  apply transfer'
+  apply (auto simp: Let_def split: if_splits)
+  apply transfer
+  apply auto
+  done
+
+lemma extend_pinput_TS_wm_pred: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
+  apply transfer'
+  apply (auto simp: Let_def oooupper_def ooolower_def split: if_splits option.splits)
+  apply (transfer; auto)+
+  done
+
+lemma extend_pinput_Adv_wm_pred: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = i"
+  apply transfer'
+  apply (auto simp: Let_def split: if_splits)
+  apply transfer
+  apply auto
+  done
+
+lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> = None"
+  apply transfer'
+  apply (auto)
+  done
+
+lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(p, v)} else ooo\<Gamma> \<pi> j)"
+  apply transfer'
+  apply (auto simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def
+                    ooocomplete_def oooincomplete_def split: if_splits option.splits)
+                   apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
+  using all_not_in_conv by fastforce
+
+lemma extend_pinput_Adv_ooo\<Gamma>: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
+  apply transfer'
+  apply (auto simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def ooolength_def
+                    ooocomplete_def oooincomplete_def ooo\<tau>_def split: if_splits option.splits)
+  apply (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
+  apply (smt (verit) add.commute add_diff_cancel_left' add_diff_inverse_nat add_mono_thms_linordered_field(5) case_prod_beta less_diff_conv min.absorb4 min_add_distrib_right min_pm)
+  apply (smt (verit, del_insts) add_diff_cancel_left' add_diff_inverse_nat fst_map_prod id_apply length_take less_or_eq_imp_le min.absorb4 nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
+  apply (smt (verit, ccfv_threshold) add_mono_thms_linordered_field(5) case_prod_beta empty_iff less_diff_conv)
+  apply (simp add: split_beta)
+  by (smt (verit) add.commute add_diff_inverse_nat case_prod_beta empty_iff min.absorb4 min_add_distrib_right min_pm nat_add_left_cancel_less trans_less_add1)
+
+lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
+  apply transfer'
+  apply (auto simp: Let_def ooo\<Gamma>_def ooolength_def ooocomplete_def oooincomplete_def case_prod_app 
+              safe_list_update_def Option.these_def nth_append
+             split: if_splits option.splits)
+  subgoal
+    apply(auto simp: ooolower_def oooupper_def wm_pred_def)
+    by (metis (no_types, lifting) fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
+  subgoal 
+    apply(auto simp: ooolower_def oooupper_def wm_pred_def)
+    by (metis (no_types, opaque_lifting) eq_id_iff fst_map_prod nth_list_update_eq nth_list_update_neq)
+  subgoal 
+    apply(auto simp: ooolower_def oooupper_def wm_pred_def)
+    by (metis fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
+  subgoal 
+    apply(auto simp: ooolower_def oooupper_def wm_pred_def)
+    by (metis fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
+ done
+ 
+lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
+  wf_state \<pi>' M' \<phi> \<and>
+  {(v, i). Val i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi> \<and>
+  {i. Adv i \<in> set out} = {wm \<pi>' \<phi>} - {wm \<pi> \<phi>}"
+proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induct)
+  case (wf_Pred M_Pred pred terms \<pi>)
+  then show ?case
+    apply (cases input)
+      apply (auto simp: oooverdicts_def extend_pinput_Val_wm_pred extend_pinput_TS_wm_pred extend_pinput_Adv_wm_pred
+        extend_pinput_Adv_same
+        extend_pinput_Val_ooo\<Gamma> extend_pinput_Adv_ooo\<Gamma> extend_pinput_TS_ooo\<Gamma> split: if_splits option.splits intro!: wf_state.wf_Pred)
+      
+    sorry
+next
+  case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs dedup \<pi> \<alpha> \<beta>)
+  then show ?case sorry
+qed
+
 (*
-Since/Until
-Next/Previous
-(last) Once/eventually
+invar \<pi> \<phi> M
+monitorable \<phi> \<Rightarrow> wf_state \<pi> (snd (steps M [p])) \<Rightarrow> invar (extend_input p \<pi>) \<phi> (snd (step M [p])) 
+
+oooverdict \<pi>' \<phi> - oooverdict \<pi> \<phi> = set (fst (step M [p]))
 *)
+consts ooomon_invar :: "'a oootrace \<Rightarrow> tra \<Rightarrow> event_data poperator \<Rightarrow> bool"
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "tra" where
