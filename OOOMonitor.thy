@@ -270,7 +270,17 @@ lemma wm_wm_pred: "wm \<pi> \<alpha> \<le> wm_pred \<pi>"
   apply (simp add: add_increasing2)
   done
 
-definition "eval_trm f t = (case t of trm.Var x \<Rightarrow> the (f x) | trm.Const d \<Rightarrow> d | _ \<Rightarrow> undefined)"
+primrec eval_trm :: "_ \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
+  "eval_trm v (Formula.Var x) = the (v x)"
+| "eval_trm v (Formula.Const x) = x"
+| "eval_trm v (Formula.Plus x y) = eval_trm v x + eval_trm v y"
+| "eval_trm v (Formula.Minus x y) = eval_trm v x - eval_trm v y"
+| "eval_trm v (Formula.UMinus x) = - eval_trm v x"
+| "eval_trm v (Formula.Mult x y) = eval_trm v x * eval_trm v y"
+| "eval_trm v (Formula.Div x y) = eval_trm v x div eval_trm v y"
+| "eval_trm v (Formula.Mod x y) = eval_trm v x mod eval_trm v y"
+| "eval_trm v (Formula.F2i x) = EInt (integer_of_event_data (eval_trm v x))"
+| "eval_trm v (Formula.I2f x) = EFloat (double_of_event_data (eval_trm v x))"
 
 primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
   "ooomon \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> ooo\<Gamma> \<pi> i)"
@@ -279,7 +289,7 @@ primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow
 | "ooomon \<pi> v i (Union \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<or> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (Join \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta> \<and> wm \<pi> \<beta> > i)"
-| "ooomon \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon \<pi> (v(0 \<mapsto> z)) i \<alpha>)"
+| "ooomon \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon \<pi> (case_nat (Some z) v) i \<alpha>)"
 | "ooomon \<pi> v i (Since \<alpha> I \<beta>) = (\<exists>j\<le>i. 
 (\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau> - \<tau>') I) \<and>
  ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. ooomon \<pi> v k \<alpha>))"
@@ -384,9 +394,33 @@ lemma ooo\<tau>_Some_eq_ooolower : "ooo\<tau> \<pi> i = Some y \<Longrightarrow>
   unfolding ooolower_def Option.these_def
   by (auto simp add: Max_eq_iff image_iff dest: ooo\<tau>_Some_mono[OF sym])
 
+lemma eval_trm_alt: 
+  "\<forall>x \<in> fv_trm t. v x = Some (w ! x) \<Longrightarrow> eval_trm v t = Formula.eval_trm w t"
+  by (induct t) auto
+
 lemma le_wm_ooomon_ooosat:
-  "oooembed \<pi> \<sigma> \<Longrightarrow> i < wm \<pi> \<alpha> \<Longrightarrow> (\<forall>x < Formula.nfv (mfotl_of_tra \<alpha>). v x = Some (w ! x)) \<Longrightarrow> ooomon \<pi> v i \<alpha> = ooosat \<sigma> w i \<alpha>"
+  "oooembed \<pi> \<sigma> \<Longrightarrow> i < wm \<pi> \<alpha> \<Longrightarrow> \<forall>x \<in> Formula.fv (mfotl_of_tra \<alpha>). v x = Some (w ! x) \<Longrightarrow> ooomon \<pi> v i \<alpha> = ooosat \<sigma> w i \<alpha>"
 proof (induct \<alpha> arbitrary: i v w)
+  case (Pred p ts)
+  then show ?case
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
+      wm_pred_oooembed_ooo\<Gamma>[rotated 2]
+      map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
+next
+  case (ExtendEq \<alpha> x t)
+  then show ?case
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
+next
+  case (FilterEq \<alpha> b t1 t2)
+  then show ?case 
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
+next
+  case (Exists \<alpha>)
+  from Exists(2-) show ?case
+    unfolding ooosat_def ooomon.simps Formula.sat.simps mfotl_of_tra.simps
+    by (intro ex_cong1 Exists(1)[unfolded ooosat_def])
+      (auto simp: Ball_def fvi_Suc split: nat.splits)
+next
   case (Since \<alpha> I \<beta>)
   show ?case
     unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
@@ -397,11 +431,13 @@ proof (induct \<alpha> arbitrary: i v w)
       unfolding wm.simps
       by (auto elim!: order.strict_trans2 order.strict_trans1 intro: wm_wm_pred)
     with Since(1-3,5) show ?case
-      apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed less_max_iff_disj all_conj_distrib dest!: nonzero_wm_pred_ooo\<tau>)
+      apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un dest!: nonzero_wm_pred_ooo\<tau>)
       subgoal by blast
-      subgoal by (meson dual_order.strict_trans2 greaterThanAtMost_iff)
+      subgoal
+        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
       subgoal by blast
-      subgoal by (meson dual_order.strict_trans2 greaterThanAtMost_iff)
+      subgoal
+        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
       done
   qed
 next
@@ -454,23 +490,51 @@ next
     next
       case (Some \<tau>2)
       with * Until(1-3, 5) \<tau>1 eq show ?thesis
-        apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed less_max_iff_disj all_conj_distrib enat_flip ooo\<tau>_Some_mono dest!: nonzero_wm_pred_ooo\<tau>)
+        apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un enat_flip ooo\<tau>_Some_mono dest!: nonzero_wm_pred_ooo\<tau>)
         using ooo\<tau>_oooembed apply blast
         apply (smt (verit, best) atLeastLessThan_iff less_or_eq_imp_le ooo\<tau>_oooembed order_less_le_trans)
         using ooo\<tau>_oooembed apply blast
-        subgoal
-          
-          sorry
+        apply (smt (verit, ccfv_SIG) atLeastLessThan_iff dual_order.strict_trans ooo\<tau>_oooembed)
        done
     qed
   qed
-qed (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed
+qed (auto 6 0 simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed ball_Un
   wm_pred_oooembed_ooo\<Gamma> nonzero_wm_pred_ooo\<tau> split: if_splits cong: if_cong)
 
-  
-lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
-  by(induct \<alpha> arbitrary: v i)
-    (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau>)
+lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<forall>x \<in> Formula.fv (mfotl_of_tra \<alpha>). v x = Some (w ! x) \<Longrightarrow> ooosat \<sigma> w i \<alpha>"
+proof (induct \<alpha> arbitrary: v w i)
+  case (Pred p ts)
+  then show ?case
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
+      wm_pred_oooembed_ooo\<Gamma>[rotated 2]
+      map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
+next
+  case (ExtendEq \<alpha> x t)
+  then show ?case
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
+next
+  case (FilterEq \<alpha> b t1 t2)
+  then show ?case
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
+next
+  case (AntiJoin \<alpha> \<beta>)
+  from AntiJoin(1,2)[of v i w] AntiJoin(3-) le_wm_ooomon_ooosat[of \<pi> \<sigma> i \<beta> v w] show ?case
+    by (auto simp: ball_Un ooosat_def)
+next
+  case (Exists \<alpha>)
+  from Exists(2-) show ?case
+    unfolding ooosat_def ooomon.simps Formula.sat.simps mfotl_of_tra.simps
+    by (elim ex_forward Exists(1)[unfolded ooosat_def])
+      (auto simp: Ball_def fvi_Suc split: nat.splits)
+next
+  case (Since \<alpha> I \<beta>)
+  from Since(1,2)[of v _ w] Since(3-) show ?case
+    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+next
+  case (Until \<alpha> I \<beta>)
+  from Until(1,2)[of v _ w] Until(3-) show ?case
+    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+qed (auto simp: ooosat_def)
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
 
@@ -1240,6 +1304,11 @@ lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> 
   apply (auto)
   done
 
+lemma extend_pinput_Val_ooo\<Gamma>_new: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> (p, v) \<notin> ooo\<Gamma> \<pi> i"
+  apply transfer'
+  apply auto
+  done
+
 lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(p, v)} else ooo\<Gamma> \<pi> j)"
   apply transfer'
   apply (auto simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def
@@ -1292,16 +1361,18 @@ lemma fv_tra_Const[simp]: "fv_tra (Pred STR '''' (trm.Const x # ts)) = fv_tra (P
 
 lemma match_SomeD: "Monitor.match ts v = Some f \<Longrightarrow>
   \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
-  length ts = length v \<and> dom f = FV_tra (Pred STR '''' ts) \<and> map (\<lambda>t. case t of trm.Var x \<Rightarrow> the (f x) | trm.Const d \<Rightarrow> d | _ \<Rightarrow> undefined) ts = v"
+  length ts = length v \<and> dom f = FV_tra (Pred STR '''' ts) \<and> map (eval_trm f) ts = v"
   apply (induction ts v arbitrary: f rule: match.induct)
   apply (auto split: if_splits option.splits trm.splits)
-  apply blast
-  apply (metis Formula.fvi_trm.simps(1) diff_zero insert_iff match_fvi_trm_Some zero_le)
+   apply blast
+  apply (smt (verit) Formula.fvi_trm.simps(1) OOOMonitor.eval_trm.simps(1,2) bot_least diff_zero
+      fun_upd_apply le_neq_implies_less match_fvi_trm_Some singletonI trm.is_Const_def
+      trm.is_Var_def zero_order(3))
   done
 
 lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
   \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
-  length ts \<noteq> length v \<or> (\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (\<lambda>t. case t of trm.Var x \<Rightarrow> the (f x) | trm.Const d \<Rightarrow> d | _ \<Rightarrow> undefined) ts \<noteq> v)"
+  length ts \<noteq> length v \<or> (\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> v)"
   apply (induction ts v rule: match.induct)
   apply (auto split: if_splits option.splits)
   apply (drule match_SomeD)
@@ -1314,6 +1385,9 @@ lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
       by (cases t; auto)
     done
   done
+
+lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
+  by (induct t) auto
  
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
@@ -1329,15 +1403,36 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
     subgoal for v i
       apply (drule match_NoneD)
        apply fastforce
-      sorry
-    subgoal for t
-      sorry
-    subgoal for v f i
+      apply auto
+      apply metis
+      done
+    subgoal for i v f
+      apply (drule match_SomeD)
+       apply (auto intro!: exI[of _ f])
+      apply (auto simp: fv_tra_def)
+      done
+    subgoal for i v f f'
+      apply (drule match_SomeD)
+      apply auto
+      apply (drule extend_pinput_Val_ooo\<Gamma>_new)
+      apply (subgoal_tac "map (eval_trm f) terms = map (eval_trm f') terms")
+       apply simp
+      apply (rule map_cong[OF refl])
+      apply (rule eval_trm_cong)
+      apply (auto simp add: fv_tra_def sane_remdups_def maps_def)
+      using trm.is_Const_def trm.is_Var_def apply force
+      done
+    subgoal for f f' i
+      apply (drule spec[of _ f'])
+      apply auto
       apply (drule match_SomeD)
        apply auto
-      sorry
-    subgoal for t sledgehammer sorry
-    sorry               
+      apply (erule notE)
+      apply (rule map_cong)
+      apply (auto simp add: fv_tra_def sane_remdups_def maps_def)
+      using trm.is_Const_def trm.is_Var_def apply force
+      done
+    done             
 next
   case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs dedup \<pi> \<alpha> \<beta>)
   then show ?case 
