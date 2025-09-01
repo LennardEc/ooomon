@@ -535,7 +535,7 @@ qed (auto simp: ooosat_def)
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
 
-definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) (rev is) ([], op)"
+definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
 datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | is_TS: TS (tp_of: tp) ts
@@ -1390,14 +1390,28 @@ lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
   apply (smt (verit, best) of_int_0 of_int_1)
   done
 
-lemma steps_Nil[simp]: 
-  "steps op [] = ([], op)"
-  by (auto simp: steps_def)
+lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
 
-lemma steps_Cons: 
+lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
+
+lemma  "(fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs \<circ> (\<lambda>(vs, op). case step op x of (vs', x) \<Rightarrow> (vs @ vs', x))) ([], op) 
+         =
+       (case step op x of (out, op') \<Rightarrow> case fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs ([], op') of (out', x) \<Rightarrow> (out @ out', x))"
+  apply(induction xs arbitrary: op vs0)
+   apply(auto)
+  oops
+
+lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
-  apply (auto simp: steps_def split_beta)
+  unfolding steps_def Let_def fold.simps
+  apply(induction xs arbitrary: op x)
+   apply (auto split: prod.splits)
   sorry
+
+
+primcorec cp where "cp (n :: nat) = Op (\<lambda>i. ([(i, n)], cp (n+1)))"
+
+value "steps (cp 0) [1,2,3::nat]"
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
@@ -1492,20 +1506,8 @@ next
     sorry
   ultimately show "?case"
     by blast
-    (*
-
-      apply (auto simp: oooverdicts_def steps_def split: if_splits option.splits)
-      *)
-      sorry
 qed
 
-(*
-invar \<pi> \<phi> M
-monitorable \<phi> \<Rightarrow> wf_state \<pi> (snd (steps M [p])) \<Rightarrow> invar (extend_input p \<pi>) \<phi> (snd (step M [p])) 
-
-oooverdict \<pi>' \<phi> - oooverdict \<pi> \<phi> = set (fst (step M [p]))
-*)
-consts ooomon_invar :: "'a oootrace \<Rightarrow> tra \<Rightarrow> event_data poperator \<Rightarrow> bool"
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "tra" where
