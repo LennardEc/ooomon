@@ -1394,18 +1394,14 @@ lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
 
 lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
 
-lemma xx: "(fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs \<circ> (\<lambda>(vs, op). case step op x of (vs', x) \<Rightarrow> (vs @ vs', x))) (vs0, op) 
-         =
-       (case step op x of (out, op') \<Rightarrow> case fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (vs0 @ out, op') of (out', x) \<Rightarrow> (out', x))"
-  apply(induction xs arbitrary: op vs0)
-  by (auto split: prod.splits)
+lemma fold_step_prefix:
+  \<open>fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (vs, op') = (out', op'') \<Longrightarrow>
+  fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (out @ vs, op') = (out @ out', op'')\<close>
+  by (induction xs arbitrary: op' vs) (auto split: prod.splits)
 
 lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
-  unfolding steps_def Let_def fold.simps
-  using xx
-  sorry
-
+  using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
 
 primcorec cp where "cp (n :: nat) = Op (\<lambda>i. ([(i, n)], cp (n+1)))"
 
