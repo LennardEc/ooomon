@@ -1394,18 +1394,16 @@ lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
 
 lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
 
-lemma  "(fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs \<circ> (\<lambda>(vs, op). case step op x of (vs', x) \<Rightarrow> (vs @ vs', x))) ([], op) 
+lemma xx: "(fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs \<circ> (\<lambda>(vs, op). case step op x of (vs', x) \<Rightarrow> (vs @ vs', x))) (vs0, op) 
          =
-       (case step op x of (out, op') \<Rightarrow> case fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs ([], op') of (out', x) \<Rightarrow> (out @ out', x))"
+       (case step op x of (out, op') \<Rightarrow> case fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (vs0 @ out, op') of (out', x) \<Rightarrow> (out', x))"
   apply(induction xs arbitrary: op vs0)
-   apply(auto)
-  oops
+  by (auto split: prod.splits)
 
 lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
   unfolding steps_def Let_def fold.simps
-  apply(induction xs arbitrary: op x)
-   apply (auto split: prod.splits)
+  using xx
   sorry
 
 
