@@ -1256,6 +1256,16 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
+definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<longleftrightarrow>
+  (f = None \<longrightarrow> wm_\<alpha> = wm_\<beta>) \<and>
+  (\<forall>x. f = Some (1, x) \<longrightarrow> wm_\<alpha> > wm_\<beta> \<and> x = wm_\<alpha>) \<and>
+  (\<forall>x. f = Some (2, x) \<longrightarrow> wm_\<alpha> < wm_\<beta> \<and> x = wm_\<beta>) \<and>
+  attrs 1 = fv_tra \<alpha> \<and>
+  attrs 2 = fv_tra \<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<alpha>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<beta>} \<and>
+  {(v, tp). v \<in> case_option {} id (dedup tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+
 
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<longleftrightarrow>
   (f = None \<longrightarrow> wm \<pi> \<alpha> = wm \<pi> \<beta>) \<and>
@@ -1300,11 +1310,6 @@ lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> 
 
 lemma extend_pinput_Val_ooo\<Gamma>_new: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> (p, v) \<notin> ooo\<Gamma> \<pi> i"
   by (transfer') (auto)
-
-lemma extend_pinput_Val_ooo\<Gamma>_new: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> (p, v) \<notin> ooo\<Gamma> \<pi> i"
-  apply transfer'
-  apply auto
-  done
 
 lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(p, v)} else ooo\<Gamma> \<pi> j)"
   apply transfer'
@@ -1408,6 +1413,47 @@ lemma steps_Cons[code]:
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
   using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
 
+lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
+  wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) (oooverdicts \<pi> (Join \<alpha> \<beta>)) \<alpha> \<beta> f attrs bufs dedup"
+  unfolding wf_joini_def wf_join_def by auto
+
+lemma add_to_buf_alt: 
+  "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
+  by (auto simp: add_to_buf_def split: option.splits)
+
+lemma join_op_correct:
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
+   step (join_op f attrs bufs dedup) (input.Val 1 i v) = (out, M) \<Longrightarrow>
+   \<exists>f' bufs' dedup'. M = join_op f' attrs bufs' dedup' \<and>
+     wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> (ooov \<union> A) \<alpha> \<beta> f' attrs bufs' dedup'"
+  unfolding join_op.simps input.case if_True simp_thms prod.inject
+  apply (erule conjE)
+  apply hypsubst_thin
+  apply (rule exI conjI refl)+
+  apply (unfold wf_joini_def)
+  apply (erule conjE)+
+  apply (intro conjI)
+         apply simp
+        apply blast
+       apply blast
+      apply blast
+     apply blast
+  subgoal premises prems
+    using prems(1,7)
+    unfolding add_to_buf_alt
+    apply simp
+    apply (rule set_eqI)
+    subgoal for vi
+      apply (cases vi; cases "snd vi = i")
+       apply (auto simp: set_eq_iff)
+      apply (metis (lifting) option.simps(5))
+      apply (metis empty_iff not_None_eq option.simps(4,5))
+      done
+    done
+  subgoal sorry
+  subgoal sorry
+  done
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   {(v, i). Val i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi> \<and>
@@ -1472,7 +1518,7 @@ next
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
   have "\<exists>f'' bufs'' dedup''. snd out_M'' = join_op f'' attrs bufs'' dedup'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs'' dedup''"
-    unfolding out_M'_def out_M''_def
+    unfolding out_M'_def out_M''_def using wf_Join(6)
     
     sorry
 
