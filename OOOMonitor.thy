@@ -535,7 +535,7 @@ qed (auto simp: ooosat_def)
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
 
-definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) (rev is) ([], op)"
+definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
 datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | is_TS: TS (tp_of: tp) ts
@@ -1395,14 +1395,18 @@ lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
   apply (smt (verit, best) of_int_0 of_int_1)
   done
 
-lemma steps_Nil[simp]: 
-  "steps op [] = ([], op)"
-  by (auto simp: steps_def)
+lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
 
-lemma steps_Cons: 
+lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
+
+lemma fold_step_prefix:
+  \<open>fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (vs, op') = (out', op'') \<Longrightarrow>
+   fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (out @ vs, op') = (out @ out', op'')\<close>
+  by (induction xs arbitrary: op' vs) (auto split: prod.splits)
+
+lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
-  apply (auto simp: steps_def split_beta)
-  sorry
+  using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
@@ -1469,6 +1473,7 @@ next
   have "\<exists>f'' bufs'' dedup''. snd out_M'' = join_op f'' attrs bufs'' dedup'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs'' dedup''"
     unfolding out_M'_def out_M''_def
+    
     sorry
 
   then obtain f'' bufs'' dedup'' where
@@ -1497,20 +1502,8 @@ next
     sorry
   ultimately show "?case"
     by blast
-    (*
-
-      apply (auto simp: oooverdicts_def steps_def split: if_splits option.splits)
-      *)
-      sorry
 qed
 
-(*
-invar \<pi> \<phi> M
-monitorable \<phi> \<Rightarrow> wf_state \<pi> (snd (steps M [p])) \<Rightarrow> invar (extend_input p \<pi>) \<phi> (snd (step M [p])) 
-
-oooverdict \<pi>' \<phi> - oooverdict \<pi> \<phi> = set (fst (step M [p]))
-*)
-consts ooomon_invar :: "'a oootrace \<Rightarrow> tra \<Rightarrow> event_data poperator \<Rightarrow> bool"
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "tra" where
