@@ -1421,6 +1421,14 @@ lemma add_to_buf_alt:
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
   by (auto simp: add_to_buf_def split: option.splits)
 
+definition "A_alt" :: " 'a list \<Rightarrow> nat \<Rightarrow>  (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
+ "A_alt v i attrs ooov\<beta> = (\<lambda>(v', i'). (the (join_tuple (attrs 1) v (attrs 2) v'), i')) ` 
+     {(v', i') \<in> ooov\<beta>. i'=i \<and> join_tuple (attrs 1) v (attrs 2) v' \<noteq> None}"
+
+(* how to define A, the output of the Join after a single \<alpha>-event step*)
+(* A = {(v i)} JOIN {(v', i') \<in> ooov\<beta>} and (i' = i) and (join_tuple = Some)
+  A_alt v i attrs ooov\<beta>
+ *)
 lemma join_op_correct:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
    step (join_op f attrs bufs dedup) (input.Val 1 i v) = (out, M) \<Longrightarrow>
@@ -1450,8 +1458,12 @@ lemma join_op_correct:
       apply (metis empty_iff not_None_eq option.simps(4,5))
       done
     done
-  subgoal sorry
-  subgoal sorry
+  subgoal
+    unfolding add_to_buf_alt
+    by simp
+  subgoal 
+    
+    sorry
   done
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
