@@ -1396,16 +1396,12 @@ lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
 
 lemma fold_step_prefix:
   \<open>fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (vs, op') = (out', op'') \<Longrightarrow>
-  fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (out @ vs, op') = (out @ out', op'')\<close>
+   fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (out @ vs, op') = (out @ out', op'')\<close>
   by (induction xs arbitrary: op' vs) (auto split: prod.splits)
 
 lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
   using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
-
-primcorec cp where "cp (n :: nat) = Op (\<lambda>i. ([(i, n)], cp (n+1)))"
-
-value "steps (cp 0) [1,2,3::nat]"
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
@@ -1472,6 +1468,7 @@ next
   have "\<exists>f'' bufs'' dedup''. snd out_M'' = join_op f'' attrs bufs'' dedup'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs'' dedup''"
     unfolding out_M'_def out_M''_def
+    
     sorry
 
   then obtain f'' bufs'' dedup'' where
