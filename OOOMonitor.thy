@@ -1421,9 +1421,10 @@ lemma add_to_buf_alt:
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
   by (auto simp: add_to_buf_def split: option.splits)
 
-definition "A_alt" :: " 'a list \<Rightarrow> nat \<Rightarrow>  (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
- "A_alt v i attrs ooov\<beta> = (\<lambda>(v', i'). (the (join_tuple (attrs 1) v (attrs 2) v'), i')) ` 
-     {(v', i') \<in> ooov\<beta>. i'=i \<and> join_tuple (attrs 1) v (attrs 2) v' \<noteq> None}"
+
+definition "A_\<alpha>" :: " 'a list \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
+ "A_\<alpha> v i attrs ooov\<beta> = (\<lambda>(v', i'). (the (join_tuple (attrs 1) v (attrs 2) v'), i')) ` {(v', i') \<in> ooov\<beta>. i'=i \<and> join_tuple (attrs 1) v (attrs 2) v' \<noteq> None}"
+
 
 (* how to define A, the output of the Join after a single \<alpha>-event step*)
 (* A = {(v i)} JOIN {(v', i') \<in> ooov\<beta>} and (i' = i) and (join_tuple = Some)
@@ -1433,7 +1434,7 @@ lemma join_op_correct:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
    step (join_op f attrs bufs dedup) (input.Val 1 i v) = (out, M) \<Longrightarrow>
    \<exists>f' bufs' dedup'. M = join_op f' attrs bufs' dedup' \<and>
-     wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> (ooov \<union> A) \<alpha> \<beta> f' attrs bufs' dedup'"
+     wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> (ooov \<union> A_\<alpha> v i attrs ooov\<beta>) \<alpha> \<beta> f' attrs bufs' dedup'"
   unfolding join_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1461,8 +1462,8 @@ lemma join_op_correct:
   subgoal
     unfolding add_to_buf_alt
     by simp
-  subgoal 
-    
+  subgoal
+
     sorry
   done
 
