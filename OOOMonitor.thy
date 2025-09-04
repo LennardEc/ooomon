@@ -1462,14 +1462,8 @@ lemma join_op_correct:
   subgoal
     unfolding add_to_buf_alt
     by simp
-  subgoal premises prems
-    using prems(7,8,9)
-    unfolding A_\<alpha>_def join_with_buffer_rhs_def get_buf_epoch_def Option.these_def
-    apply (auto)
-    subgoal   sorry
-    subgoal   sorry
-    subgoal   sorry
-    subgoal   sorry
+  subgoal 
+    
     sorry
   done
 
