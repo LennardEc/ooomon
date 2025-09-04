@@ -1426,10 +1426,6 @@ definition "A_\<alpha>" :: " 'a list \<Rightarrow> nat \<Rightarrow> (2 \<Righta
  "A_\<alpha> v i attrs ooov\<beta> = (\<lambda>(v', i'). (the (join_tuple (attrs 1) v (attrs 2) v'), i')) `
      {(v', i') \<in> ooov\<beta>. i'=i \<and> join_tuple (attrs 1) v (attrs 2) v' \<noteq> None}"
 
-(* how to define A, the output of the Join after a single \<alpha>-event step*)
-(* A = {(v i)} JOIN {(v', i') \<in> ooov\<beta>} and (i' = i) and (join_tuple = Some)
-  A_alt v i attrs ooov\<beta>
- *)
 lemma join_op_correct:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
    step (join_op f attrs bufs dedup) (input.Val 1 i v) = (out, M) \<Longrightarrow>
