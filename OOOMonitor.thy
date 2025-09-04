@@ -1426,7 +1426,6 @@ definition "A_\<alpha>" :: " 'a list \<Rightarrow> nat \<Rightarrow> (2 \<Righta
  "A_\<alpha> v i attrs ooov\<beta> = (\<lambda>(v', i'). (the (join_tuple (attrs 1) v (attrs 2) v'), i')) `
      {(v', i') \<in> ooov\<beta>. i'=i \<and> join_tuple (attrs 1) v (attrs 2) v' \<noteq> None}"
 
-
 (* how to define A, the output of the Join after a single \<alpha>-event step*)
 (* A = {(v i)} JOIN {(v', i') \<in> ooov\<beta>} and (i' = i) and (join_tuple = Some)
   A_alt v i attrs ooov\<beta>
@@ -1463,26 +1462,23 @@ lemma join_op_correct:
   subgoal
     unfolding add_to_buf_alt
     by simp
-  subgoal
-    unfolding A_\<alpha>_def join_with_buffer_rhs_def
-    
+  subgoal premises prems
+    using prems(7,8,9)
+    unfolding A_\<alpha>_def join_with_buffer_rhs_def get_buf_epoch_def Option.these_def
+    apply (auto)
+    subgoal   sorry
+    subgoal   sorry
+    subgoal   sorry
+    subgoal   sorry
     sorry
   done
 
 lemma join_op_correct_ts:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow> wm_\<beta> \<le> i \<Longrightarrow>
-   step (join_op f attrs bufs dedup) (input.TS tp ts) = (out, M) \<Longrightarrow>
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
+   step (join_op f attrs bufs dedup) (input.TS i ts) = (out, M) \<Longrightarrow>
    \<exists>f' bufs' dedup'. M = join_op f' attrs bufs' dedup' \<and>
      wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f' attrs bufs' dedup'"
-  unfolding join_op.simps input.case if_True simp_thms prod.inject
-  apply (erule conjE)
-  apply hypsubst_thin
-  apply (rule exI conjI refl)+
-  apply (unfold wf_joini_def)
-  apply (erule conjE)+
-  apply (intro conjI)
-  apply blast+
-  done
+  unfolding join_op.simps input.case by blast
 
 
 
