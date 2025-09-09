@@ -1498,6 +1498,7 @@ lemma join_op_correct:
   subgoal
     unfolding A_def
     apply (auto simp: unpack_epoch[of "2" "1"])
+
     subgoal
       apply (auto simp: deduplication_def Let_def Option.these_def image_iff
         split: option.splits if_splits)
