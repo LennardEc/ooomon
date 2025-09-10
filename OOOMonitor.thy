@@ -8,6 +8,7 @@ theory OOOMonitor
     "HOL-Library.Numeral_Type"
     "HOL-Library.Code_Cardinality"
     "HOL-Library.Debug"
+    "HOL-ex.Sketch_and_Explore"
 begin
 
 (*Eval setup for double: stolen from VeriMon devel*)
@@ -717,7 +718,7 @@ definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarr
         else (Some i, None))"
 
 definition clean_up_buffer :: "(tp \<rightharpoonup> 'a) \<Rightarrow> tp \<Rightarrow> (tp \<rightharpoonup> 'a)" where 
- "clean_up_buffer buf frontier = fold (\<lambda>k buf. buf(k := None)) [0 ..< Suc frontier] buf"
+ "clean_up_buffer buf frontier = fold (\<lambda>k buf. buf(k := None)) [0 ..< frontier] buf"
 
 definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> nat) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
  "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) (frontier k)"
@@ -763,20 +764,19 @@ definition deduplication :: "tp \<Rightarrow> 'a list list \<Rightarrow> (tp \<r
   (let res = (case dedup i of None \<Rightarrow> vs | Some y \<Rightarrow> filter (\<lambda>x. x \<notin> y) vs)
    in (res, dedup(i \<mapsto> (case dedup i of None \<Rightarrow> set res | Some y \<Rightarrow> set res \<union> y))))"                                          
 
-primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "join_op f attrs bufs dedup = Op (\<lambda>i. case i of 
+primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
+  "join_op f attrs bufs = Op (\<lambda>i. case i of 
     input.Val k i v \<Rightarrow> (
      let k' = (if k = 1 then 2 else 1);
          buf' = add_to_buf k i v bufs;
          join_res = if k=1
            then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i buf')
-           else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i buf') (attrs k) v;
-         (dedup_res, dedup') = deduplication i join_res dedup
+           else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i buf') (attrs k) v
      in
-      ((map (\<lambda>val. output.Val i val) dedup_res), join_op f attrs buf' dedup'))
+      ((map (\<lambda>val. output.Val i val) join_res), join_op f attrs buf'))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>_. i)) (clean_up_buffer dedup i))
-   | input.TS i t \<Rightarrow> ([], join_op f attrs bufs dedup))"
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>_. i)))
+   | input.TS i t \<Rightarrow> ([], join_op f attrs bufs))"
 
 fun proj_tuple where
   "proj_tuple [] ys ds = []"
@@ -1251,7 +1251,7 @@ primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
-| "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty) Map.empty)"
+| "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
@@ -1259,33 +1259,31 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
-definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<longleftrightarrow>
+definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   (f = None \<longrightarrow> wm_\<alpha> = wm_\<beta>) \<and>
   (\<forall>x. f = Some (1, x) \<longrightarrow> wm_\<alpha> > wm_\<beta> \<and> x = wm_\<alpha>) \<and>
   (\<forall>x. f = Some (2, x) \<longrightarrow> wm_\<alpha> < wm_\<beta> \<and> x = wm_\<beta>) \<and>
   attrs 1 = fv_tra \<alpha> \<and>
   attrs 2 = fv_tra \<beta> \<and>
   {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<alpha>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<beta>} \<and>
-  {(v, tp). v \<in> case_option {} id (dedup tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<beta>}"
 
 
-definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<longleftrightarrow>
+definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   (f = None \<longrightarrow> wm \<pi> \<alpha> = wm \<pi> \<beta>) \<and>
   (\<forall>x. f = Some (1, x) \<longrightarrow> wm \<pi> \<alpha> > wm \<pi> \<beta> \<and> x = wm \<pi> \<alpha>) \<and>
   (\<forall>x. f = Some (2, x) \<longrightarrow> wm \<pi> \<alpha> < wm \<pi> \<beta> \<and> x = wm \<pi> \<beta>) \<and>
   attrs 1 = fv_tra \<alpha> \<and>
   attrs 2 = fv_tra \<beta> \<and>
   {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<alpha>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<beta>} \<and>
-  {(v, tp). v \<in> case_option {} id (dedup tp)} = {(v, tp) \<in> oooverdicts \<pi> (Join \<alpha> \<beta>). tp \<ge> wm \<pi> (Join \<alpha> \<beta>)}"
+  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<beta>}"
 
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
-| wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs dedup) \<Longrightarrow>
+| wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs) \<Longrightarrow>
    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
+   wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
@@ -1321,16 +1319,88 @@ lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = S
   apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
   using all_not_in_conv by fastforce
 
+hide_const (open) complete
+
 lemma extend_pinput_Adv_ooo\<Gamma>: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
-  apply transfer'
-  apply (auto simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def ooolength_def
-         ooocomplete_def oooincomplete_def ooo\<tau>_def split: if_splits option.splits)
-  apply (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
-  apply (smt (verit) add.commute add_diff_cancel_left' add_diff_inverse_nat add_mono_thms_linordered_field(5) case_prod_beta less_diff_conv min.absorb4 min_add_distrib_right min_pm)
-  apply (smt (verit, del_insts) add_diff_cancel_left' add_diff_inverse_nat fst_map_prod id_apply length_take less_or_eq_imp_le min.absorb4 nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
-  apply (smt (verit, ccfv_threshold) add_mono_thms_linordered_field(5) case_prod_beta empty_iff less_diff_conv)
-  apply (simp add: split_beta)
-  by (smt (verit) add.commute add_diff_inverse_nat case_prod_beta empty_iff min.absorb4 min_add_distrib_right min_pm nat_add_left_cancel_less trans_less_add1)
+proof -
+  have "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
+    if "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
+      and "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
+      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
+      and "j < length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))"
+      and "(a, b) \<in> fst ((fst (Rep_oootrace \<pi>) @ map (map_prod id the) (take (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)) (snd (Rep_oootrace \<pi>)))) ! j)"
+    for i :: nat
+      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
+      and j :: nat
+      and a :: String.literal
+      and b :: "'a list"
+    using that by (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
+  moreover have "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
+    if "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
+      and "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
+      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
+      and "\<not> j < length (fst (Rep_oootrace \<pi>)) + i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
+      and "j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
+      and "(a, b) \<in> fst (snd (Rep_oootrace \<pi>) ! (j - length (fst (Rep_oootrace \<pi>))))"
+    for i :: nat
+      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
+      and j :: nat
+      and a :: String.literal
+      and b :: "'a list"
+    using that by (smt (verit) add.commute add_diff_cancel_left' add_diff_inverse_nat add_mono_thms_linordered_field(5) case_prod_beta less_diff_conv min.absorb4 min_add_distrib_right min_pm)
+  moreover have "(a, b) \<in> fst ((fst (Rep_oootrace \<pi>) @ map (map_prod id the) (take (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)) (snd (Rep_oootrace \<pi>)))) ! j)"
+    if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
+      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
+      and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
+      and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
+      and "j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
+      and "j < length (fst (Rep_oootrace \<pi>)) + i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
+    for i :: nat
+      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
+      and j :: nat
+      and a :: String.literal
+      and b :: "'a list"
+    using that by (smt (verit, del_insts) add_diff_cancel_left' add_diff_inverse_nat fst_map_prod id_apply length_take less_or_eq_imp_le min.absorb4 nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
+  moreover have "(a, b) \<in> fst (snd (Rep_oootrace \<pi>) ! (j - length (fst (Rep_oootrace \<pi>))))"
+    if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
+      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
+      and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
+      and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
+      and "j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
+      and "\<not> j < length (fst (Rep_oootrace \<pi>)) + i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
+    for i :: nat
+      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
+      and j :: nat
+      and a :: String.literal
+      and b :: "'a list"
+    using that by (smt (verit, ccfv_threshold) add_mono_thms_linordered_field(5) case_prod_beta empty_iff less_diff_conv)
+  moreover have "(a, b) \<in> fst ((fst (Rep_oootrace \<pi>) @ map (map_prod id the) (snd (Rep_oootrace \<pi>))) ! j)"
+    if "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
+      and "\<not> i < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
+      and "j < length (fst (Rep_oootrace \<pi>)) + length (snd (Rep_oootrace \<pi>))"
+    for i :: nat
+      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
+      and j :: nat
+      and a :: String.literal
+      and b :: "'a list"
+    using that by (simp add: split_beta)
+  moreover have "j < length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))"
+    if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
+      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
+      and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
+      and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
+      and "\<not> j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
+    for i :: nat
+      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
+      and j :: nat
+      and a :: String.literal
+      and b :: "'a list"
+    using that by (smt (verit) add.commute add_diff_inverse_nat case_prod_beta empty_iff min.absorb4 min_add_distrib_right min_pm nat_add_left_cancel_less trans_less_add1)
+  note * = calculation this
+  assume "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>'"
+  then show ?thesis
+    by transfer' (auto 0 3 elim: * simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def ooolength_def ooocomplete_def oooincomplete_def ooo\<tau>_def split: if_splits option.splits)
+qed
 
 lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
   apply transfer'
@@ -1403,6 +1473,9 @@ lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
   apply (smt (verit, best) of_int_0 of_int_1)
   done
 
+lemma exhaust_2': "x = 1 \<or> (x :: 2) = 2"
+  using exhaust_2 by force
+
 lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
 
 lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
@@ -1416,8 +1489,8 @@ lemma steps_Cons[code]:
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
   using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
 
-lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
-  wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) (oooverdicts \<pi> (Join \<alpha> \<beta>)) \<alpha> \<beta> f attrs bufs dedup"
+lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+  wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs"
   unfolding wf_joini_def wf_join_def by auto
 
 lemma add_to_buf_alt: 
@@ -1426,8 +1499,6 @@ lemma add_to_buf_alt:
 
 definition "A" :: "'a list \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
   "A v i attrs ooov\<beta> = (\<lambda>v. Pair v i) ` Option.these (join_tuple (attrs 1) v (attrs 2) ` {v. (v, i) \<in> ooov\<beta>})"
-
-
 
 lemma join_with_buffer_Nil[simp]:
   "join_with_buffer_rhs a v b [] = []" "join_with_buffer_lhs a [] b v = []"
@@ -1466,11 +1537,12 @@ lemma "tps = (tps_of_output {(v, tp). v \<in> (case dedup tp of None \<Rightarro
 (* i \<notin> tps_of_output \<Longrightarrow> v v' = Some x \<Longrightarrow> x \<notin> dedup i (since dedup i = {}) \<Longrightarrow> v,i \<in> A_\<alpha>*)
 
 
-lemma join_op_correct:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
-   step (join_op f attrs bufs dedup) (input.Val 1 i v) = (out, M) \<Longrightarrow>
-   \<exists>f' bufs' dedup'. M = join_op f' attrs bufs' dedup' \<and>
-     wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> (ooov \<union> A v i attrs ooov\<beta>) \<alpha> \<beta> f' attrs bufs' dedup'"
+lemma join_op_step_Val:
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow>
+   step (join_op f attrs bufs) (input.Val k i v) = (out, M) \<Longrightarrow>
+   \<exists>bufs'. M = join_op f attrs bufs' \<and>
+     wf_joini wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
+       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs'"
   unfolding join_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1482,11 +1554,12 @@ lemma join_op_correct:
         apply blast
        apply blast
       apply blast
-     apply blast
+    apply blast
   subgoal premises prems
     using prems(1,7)
     unfolding add_to_buf_alt
     apply simp
+    apply (intro conjI impI)
     apply (rule set_eqI)
     subgoal for vi
       apply (cases vi; cases "snd vi = i")
@@ -1495,9 +1568,49 @@ lemma join_op_correct:
       apply (metis empty_iff not_None_eq option.simps(4,5))
       done
     done
-  subgoal    
+  subgoal premises prems
+    using prems(1,8)
     unfolding add_to_buf_alt
-    by simp
+    apply simp
+    apply (intro conjI impI)
+    apply (rule set_eqI)
+    subgoal for vi
+      apply (cases vi; cases "snd vi = i")
+       apply (auto simp: set_eq_iff intro: exhaust_2'[THEN disjE, of k])
+        apply (metis (lifting) option.simps(5))
+       apply (metis empty_iff not_None_eq option.simps(4,5))
+      done
+    done
+  done
+
+lemma join_op_step_TS:
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+   step (join_op f attrs bufs) (input.TS i ts) = (out, M) \<Longrightarrow>
+   M = join_op f attrs bufs \<and> wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<and> out = []"
+  unfolding join_op.simps input.case by blast
+
+lemma join_op_step_Adv:
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+   step (join_op f attrs bufs) (input.Adv k i) = (out, M) \<Longrightarrow>
+   \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
+     wf_joini (if k = 1 then max i wm_\<alpha> else wm_\<alpha>) (if k \<noteq> 1 then max i wm_\<beta> else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 1 \<longrightarrow> j > i}
+       {(v,j) \<in> ooov\<beta>. k = 2 \<longrightarrow> j > i} \<alpha> \<beta> f' attrs bufs'"
+  unfolding join_op.simps input.case simp_thms prod.inject
+  apply (erule conjE)
+  apply hypsubst_thin
+  apply (rule exI conjI refl)+
+  apply (unfold wf_joini_def)
+  apply (erule conjE)+
+  apply (intro conjI)
+         apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
+
+
+lemma join_op_steps:
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
+   steps (join_op f attrs bufs) (input.Val 1 i v) = (out, M) \<Longrightarrow>
+   \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
+     wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f' attrs bufs'"
+(*
   subgoal
     unfolding A_def
     apply (auto simp: unpack_epoch[of "2" "1"])
@@ -1510,21 +1623,19 @@ lemma join_op_correct:
     subgoal
       apply (auto simp: deduplication_def Let_def Option.these_def image_iff
         split: option.splits if_splits)
+*)
 
-      sorry
-
-    
-    
-    sorry
-  done
-
-lemma join_op_correct_ts:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f attrs bufs dedup \<Longrightarrow>
-   step (join_op f attrs bufs dedup) (input.TS i ts) = (out, M) \<Longrightarrow>
-   \<exists>f' bufs' dedup'. M = join_op f' attrs bufs' dedup' \<and>
-     wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> ooov \<alpha> \<beta> f' attrs bufs' dedup'"
-  unfolding join_op.simps input.case by blast
-
+lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
+  i \<ge> wm \<pi> \<alpha>"
+  apply (induct \<alpha> arbitrary: i)
+          apply (auto simp: min_def not_le)
+  subgoal sorry
+  apply (meson nat_less_le order.trans)
+  apply (meson nat_less_le order.trans)
+  apply (meson nat_less_le order.trans)
+  apply (meson nat_less_le order.trans)
+  apply (meson nat_less_le order.trans)
+  sledgehammer
 
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
@@ -1572,7 +1683,7 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
       done
     done             
 next
-  case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs dedup \<pi> \<alpha> \<beta>)
+  case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs \<pi> \<alpha> \<beta>)
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
@@ -1587,10 +1698,10 @@ next
    "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
-  define out_M' where "out_M' = steps (join_op f attrs bufs dedup) (map (oi 0) out_\<beta>)"
+  define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 0) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
-  have "\<exists>f'' bufs'' dedup''. snd out_M'' = join_op f'' attrs bufs'' dedup'' \<and>
-      wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs'' dedup''"
+  have "\<exists>f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' \<and>
+      wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
     unfolding out_M'_def out_M''_def using wf_Join(6)
     
     sorry
