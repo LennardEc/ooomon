@@ -1421,6 +1421,7 @@ lemma distinct_sane_union[simp]: "distinct xs \<Longrightarrow> distinct (sane_u
 
 lemma distinct_fvi_tra: "distinct (fvi_tra i \<alpha>)"
   by (induct \<alpha> arbitrary: i) auto
+
 lemma distinct_fv_tra[simp]: "distinct (fv_tra \<alpha>)"
   by (auto simp: fv_tra_def distinct_fvi_tra)
 
@@ -1510,32 +1511,6 @@ lemma get_buf_epoch_unchanged: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k
 lemma unpack_epoch: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k i (add_to_buf k' i v bufs)) = (case bufs k i of None \<Rightarrow> [] | Some x \<Rightarrow> x)"
   using get_buf_epoch_unchanged[of "k" "k'"] unfolding get_buf_epoch_def by (simp add: add_to_buf_alt)
 
-lemma dedup_no_output: "fst (deduplication i (join_with_buffer_rhs (attrs 1) v (attrs 2) []) dedup) = []"
-  apply (auto simp: deduplication_def)
-  apply (subst filter.simps(1))
-  by (metis fst_conv not_Some_eq option.simps(4) option.simps(5))
-
-definition tps_of_output where "tps_of_output xss = snd ` xss"
-lemma tps_of_output_: "{(v, tp). v \<in> (case dedup tp of None \<Rightarrow> {} | Some x \<Rightarrow> id x)} = {(v, tp). (v, tp) \<in> ooov \<and> min wm_\<alpha> wm_\<beta> \<le> tp}
-\<Longrightarrow> tps_of_output {(v, tp). v \<in> (case dedup tp of None \<Rightarrow> {} | Some x \<Rightarrow> id x)} = tps_of_output {(v, tp). (v, tp) \<in> ooov \<and> min wm_\<alpha> wm_\<beta> \<le> tp}" 
-  by auto
-
-lemma dedup_no_output_: "i \<in> (tps_of_output {(v, tp). v \<in> (case dedup tp of None \<Rightarrow> {} | Some x \<Rightarrow> id x)}) \<Longrightarrow> deduplication i (join_with_buffer_rhs (attrs 1) v (attrs 2) []) dedup = ([], dedup)"
-  unfolding tps_of_output_def
-  apply (auto simp: deduplication_def)
-  by (metis (no_types, lifting) Un_empty_left empty_iff filter.simps(1) fun_upd_triv option.exhaust option.simps(4) option.simps(5) set_empty)
-
-lemma "tps = (tps_of_output {(v, tp). v \<in> (case dedup tp of None \<Rightarrow> {} | Some x \<Rightarrow> id x)})
- \<Longrightarrow> \<forall>tp. tp \<in> tps \<longrightarrow> dedup tp \<noteq> None" 
-  unfolding tps_of_output_def using image_iff by fastforce
-
-
-
-(* i \<in> tps_of_output \<or> i \<notin> tps_of_output \<Longrightarrow> v v' = None *)
-(* i \<in> tps_of_output \<Longrightarrow> v v' = Some x \<Longrightarrow> x \<in> dedup i \<Longrightarrow> v,i \<in> ooov*)
-(* i \<in> tps_of_output \<Longrightarrow> v v' = Some x \<Longrightarrow> x \<notin> dedup i \<Longrightarrow> v,i \<in> A_\<alpha>*)
-(* i \<notin> tps_of_output \<Longrightarrow> v v' = Some x \<Longrightarrow> x \<notin> dedup i (since dedup i = {}) \<Longrightarrow> v,i \<in> A_\<alpha>*)
-
 
 lemma join_op_step_Val:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow>
@@ -1602,40 +1577,39 @@ lemma join_op_step_Adv:
   apply (unfold wf_joini_def)
   apply (erule conjE)+
   apply (intro conjI)
-         apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
-
+        apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
+  sorry
 
 lemma join_op_steps:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
    steps (join_op f attrs bufs) (input.Val 1 i v) = (out, M) \<Longrightarrow>
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
      wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f' attrs bufs'"
+  sorry
 (*
   subgoal
     unfolding A_def
     apply (auto simp: unpack_epoch[of "2" "1"])
 
     subgoal
-      apply (auto simp: deduplication_def Let_def Option.these_def image_iff
-        split: option.splits if_splits)
+      apply (auto simp: deduplication_def Let_def Option.these_def image_iff split: option.splits if_splits)
       by (metis diff_numeral_simps(1) exhaust_2 numeral_One semiring_norm(26) sub_num_simps(1) sub_num_simps(4))+
 
     subgoal
-      apply (auto simp: deduplication_def Let_def Option.these_def image_iff
-        split: option.splits if_splits)
+      apply (auto simp: deduplication_def Let_def Option.these_def image_iff split: option.splits if_splits)
 *)
 
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
   i \<ge> wm \<pi> \<alpha>"
   apply (induct \<alpha> arbitrary: i)
           apply (auto simp: min_def not_le)
-  subgoal sorry
+  subgoal   sorry
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
-  sledgehammer
+  oops
 
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
@@ -1703,12 +1677,11 @@ next
   have "\<exists>f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
     unfolding out_M'_def out_M''_def using wf_Join(6)
-    
     sorry
 
-  then obtain f'' bufs'' dedup'' where
-    join_op: "snd out_M'' = join_op f'' attrs bufs'' dedup''" and
-    wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs'' dedup''"
+  then obtain f'' bufs'' where
+    join_op: "snd out_M'' = join_op f'' attrs bufs''" and
+    wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
     by blast
 
   have "wf_state \<pi>' M' (Join \<alpha> \<beta>)"
