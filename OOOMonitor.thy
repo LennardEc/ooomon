@@ -1546,25 +1546,67 @@ lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrigh
   apply (metis (no_types, lifting) dual_order.refl fst_conv option.distinct(1) option.inject pinput.simps(10))
   apply (metis ooolength_complete_def wm_pred_def adv_geq_length)
   apply (simp add: extend_pinput_TS_wm_pred)
- done
+  done
+
+
+lemma finite_ooo\<tau>: "finite {i. ooo\<tau> \<pi> i \<noteq> None}"
+  by (rule finite_subset[of _ "{0..< ooolength \<pi>}"])
+     (auto simp: ooo\<tau>_Some_le_ooolength)
+
+
+lemma ooo\<tau>_wm_pred_some: "0 < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
+proof - 
+  assume somes: "0 < wm_pred \<pi>"
+  from somes have has_somes: "\<exists>i. ooo\<tau> \<pi> i \<noteq> None"
+    apply (auto simp: wm_pred_def ooo\<tau>_def)
+    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq)
+  from has_somes have non_empty: "{i. ooo\<tau> \<pi> i \<noteq> None} \<noteq> {}" by simp
+  from non_empty have "\<exists>j. j = (Max {i. ooo\<tau> \<pi> i \<noteq> None})" by simp
+  then obtain j where j_def: "j = (Max {i. ooo\<tau> \<pi> i \<noteq> None})"  by force
+  then have "ooo\<tau> \<pi> j \<noteq> None" using Max_in[OF finite_ooo\<tau> non_empty] by auto  
+  then show "ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
+    unfolding j_def .
+qed
+
+lemma ooo\<tau>_wm_pred_leq: "0 < wm_pred \<pi>' \<Longrightarrow> k < wm_pred \<pi>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>2
+ \<Longrightarrow> enat \<tau>2  \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
+proof -
+  assume as1: "0 < wm_pred \<pi>'" and as2: "k < wm_pred \<pi>'" and as3: "ooo\<tau> \<pi>' k = Some \<tau>2"
+  then have I_pos: "right x2 \<ge> 0" by simp
+  from as1 as2 as3 have k_in: "k \<in> {i. ooo\<tau> \<pi>' i \<noteq>  None}" by simp
+  then have k_leq_max: "k \<le> (Max {i. ooo\<tau> \<pi>' i \<noteq>  None})" using Max_ge[OF finite_ooo\<tau> k_in] by auto
+  from as3 k_leq_max have r2_leq: "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None})))" 
+    by (metis (no_types, lifting) Collect_cong as1 enat_ord_simps(1) ooo\<tau>_Some_mono ooo\<tau>_wm_pred_some option.collapse)
+  from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
+    by auto (simp add: add.commute add_increasing)
+qed
 
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
-  apply (auto simp: wm_def extend_pinput_wm_pred)
+  apply (auto simp: extend_pinput_wm_pred)
   apply (metis extend_pinput_wm_pred linorder_not_less)
 
-  
-  
-  
-
-  
-  (*using extend_pinput_wm_pred apply force
   apply (rule cInf_mono)
-    apply auto
-   apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
-   apply (rule exI[of _ "the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq> None}))"])
+  apply auto
+  apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
+  apply (rule exI[of _ "the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq> None}))"])
    apply (intro conjI allI impI)
+
+  subgoal premises prems
+    using prems(5)
+    by (metis ooo\<tau>_wm_pred_some option.collapse)
+
+  subgoal premises prems
+    using prems(5,8,9)
+    using ooo\<tau>_wm_pred_leq by blast
+  
+  subgoal
+    sledgehammer  
+    sorry
+
+  (*using extend_pinput_wm_pred apply force
+ 
   subgoal premises prems
     using prems(5)
     apply transfer
@@ -1587,10 +1629,6 @@ lemma extend_pinput_ooomon: "extend_pinput input \<pi> = Some \<pi>' \<Longright
   apply (induct \<alpha> arbitrary: i v)
   apply (auto simp: extend_pinput_def)
       apply (cases input)
-  sledgehammer
-  
-
-  
 
   sorry
 
