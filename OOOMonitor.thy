@@ -1386,7 +1386,6 @@ proof -
     using that by (simp add: split_beta)
   moreover have "j < length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))"
     if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
-      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
       and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
       and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
       and "\<not> j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
@@ -1625,18 +1624,63 @@ lemma join_op_steps:
         split: option.splits if_splits)
 *)
 
+lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow>
+    wm_pred \<pi> \<le> wm_pred \<pi>'"
+  sorry
+
+lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
+  apply (induct \<alpha>)
+          apply (auto simp: extend_pinput_wm_pred)
+  using extend_pinput_wm_pred apply force
+  apply (rule cInf_mono)
+    apply auto
+  term last_ts
+   apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
+   apply (rule exI[of _ "the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq> None}))"])
+   apply (intro conjI allI impI)
+  subgoal premises prems
+    using prems(5)
+    apply transfer
+    apply (auto simp: Let_def)
+    done
+  subgoal premises prems
+    using prems(4,5,8,9)
+    apply transfer
+    apply (auto simp: not_le split: if_splits)
+    sledgehammer
+  thm cInf_mono
+  find_theorems "\<Sqinter>_ \<le> \<Sqinter>_"
+  thm cINF_mono
+  print_classes
+  sorry
+
+lemma extend_pinput_ooomon: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>"
+  sorry
+
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
   i \<ge> wm \<pi> \<alpha>"
-  apply (induct \<alpha> arbitrary: i)
-          apply (auto simp: min_def not_le)
-  subgoal sorry
+  apply (induct \<alpha> arbitrary: i v)
+          apply (auto simp: min_def not_le extend_pinput_ooomon)
+  subgoal for i ts j
+    apply (cases input)
+      apply (transfer fixing: \<pi> v i j \<alpha>; simp add: Let_def split_beta split: if_splits)
+       apply transfer apply auto []
+       apply transfer apply auto []
+      apply (transfer fixing: \<pi> v i j \<alpha>; simp add: Let_def split_beta split: if_splits)
+      apply transfer apply (auto simp: Let_def nth_append split: if_splits) []
+       apply transfer apply auto []
+    apply (transfer fixing: \<pi> v i j \<alpha>; simp add: Let_def split_beta ooolower_def oooupper_def split: if_splits option.splits)
+       apply transfer apply auto []
+      apply transfer apply auto []
+     apply transfer apply auto []
+    apply transfer apply auto []
+    done
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
-  apply (meson nat_less_le order.trans)
+      apply (meson nat_less_le order.trans)
   sledgehammer
-
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
