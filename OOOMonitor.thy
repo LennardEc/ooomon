@@ -592,14 +592,12 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
     subgoal for i t complete incomplete
       unfolding ooolower_def oooupper_def
       apply (auto simp: Let_def safe_list_update_def map_filter_list_update eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: option.splits)
-     
       subgoal
         apply(auto simp add: Option.these_def sorted_append in_set_conv_nth)
         by (metis (no_types, lifting) Collect_conj_eq dual_order.strict_trans imageI less_le_not_le mem_Collect_eq nat_le_linear option.sel snd_conv)
        subgoal
         apply(auto simp add: Option.these_def sorted_append in_set_conv_nth)
         by (metis (no_types, lifting) Collect_conj_eq dual_order.strict_trans imageI less_le_not_le mem_Collect_eq nat_le_linear option.sel snd_conv)
-     
       subgoal
         by (smt (verit, del_insts) id_apply last_conv_nth last_list_update map_prod_simp prod.collapse snd_conv)
       subgoal 
@@ -1311,19 +1309,13 @@ inductive wf_state where
    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
-  apply transfer
-  apply (auto simp: Let_def split: if_splits)
-  done
+  by transfer (auto simp: Let_def split: if_splits)
 
 lemma extend_pinput_TS_wm_pred: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
-  apply transfer
-  apply (auto simp: Let_def oooupper_def ooolower_def split: if_splits option.splits)
-  done
+  by transfer (auto simp: Let_def oooupper_def ooolower_def split: if_splits option.splits)
 
 lemma extend_pinput_Adv_wm_pred: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = i"
-  apply transfer
-  apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: if_splits)
-  done
+  by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: if_splits)
 
 lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> = None"
   by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
@@ -1335,7 +1327,7 @@ lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = S
   apply transfer
   apply (auto simp: Let_def oooupper_def ooolower_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
          split: if_splits option.splits)
-                      apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
+  apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
   done
 
 hide_const (open) complete
@@ -1529,6 +1521,7 @@ lemma join_op_step_Adv:
   apply (erule conjE)+
   apply (intro conjI)
         apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
+
   sorry
 
 lemma join_op_steps:
@@ -1539,9 +1532,22 @@ lemma join_op_steps:
   sorry
 
 
-lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow>
-    wm_pred \<pi> \<le> wm_pred \<pi>'"
-  sorry
+lemma adv_geq_length: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooolength_complete \<pi> \<le> ooolength_complete \<pi>'"
+  apply transfer
+  by (smt (verit, del_insts) append.right_neutral append_eq_append_conv_if append_is_Nil_conv fst_conv nat_le_linear
+      option.discI option.sel pinput.simps(11) split_beta)
+
+lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
+  apply (cases input)
+  apply transfer
+  apply auto
+  apply (metis dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
+  apply (metis (lifting) dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
+  apply (metis (lifting) dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
+  apply (metis (no_types, lifting) dual_order.refl fst_conv option.distinct(1) option.inject pinput.simps(10))
+  apply (metis ooolength_complete_def wm_pred_def adv_geq_length)
+  apply (simp add: extend_pinput_TS_wm_pred)
+ done
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
