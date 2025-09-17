@@ -1586,29 +1586,22 @@ lemma join_op_steps:
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
      wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f' attrs bufs'"
   sorry
-(*
-  subgoal
-    unfolding A_def
-    apply (auto simp: unpack_epoch[of "2" "1"])
 
-    subgoal
-      apply (auto simp: deduplication_def Let_def Option.these_def image_iff split: option.splits if_splits)
-      by (metis diff_numeral_simps(1) exhaust_2 numeral_One semiring_norm(26) sub_num_simps(1) sub_num_simps(4))+
-
-    subgoal
-      apply (auto simp: deduplication_def Let_def Option.these_def image_iff split: option.splits if_splits)
-*)
 
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
   i \<ge> wm \<pi> \<alpha>"
   apply (induct \<alpha> arbitrary: i)
-          apply (auto simp: min_def not_le)
-  subgoal   sorry
+    apply (auto simp: min_def not_le)
+
+  subgoal 
+    
+    sorry
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
   apply (meson nat_less_le order.trans)
-  apply (meson nat_less_le order.trans)
+         apply (meson nat_less_le order.trans)
+
   oops
 
 
