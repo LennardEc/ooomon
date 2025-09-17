@@ -1370,10 +1370,6 @@ lemma distinct_fv_tra[simp]: "distinct (fv_tra \<alpha>)"
 
 lemma length_fv_tra[simp]: "length (fv_tra \<alpha>) = card (fv (mfotl_of_tra \<alpha>))"
   by (metis distinct_card distinct_fv_tra set_fv_tra)
-(*
-lemma fv_tra_Var[simp]: "fv_tra (Pred STR '''' (trm.Var x # ts)) = x # filter ((\<noteq>) x) (fv_tra (Pred STR '''' ts))"
-  by (auto simp: fv_tra_def maps_def sane_remdups_def )
-*)
 
 lemma fv_tra_Const[simp]: "fv_tra (Pred STR '''' (trm.Const x # ts)) = fv_tra (Pred STR '''' ts)"
   by (auto simp: fv_tra_def maps_def)
@@ -1520,9 +1516,12 @@ lemma join_op_step_Adv:
   apply (unfold wf_joini_def)
   apply (erule conjE)+
   apply (intro conjI)
-        apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
+  
+  apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
 
+  
   sorry
+
 
 lemma join_op_steps:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
@@ -1549,58 +1548,75 @@ lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrigh
   apply (simp add: extend_pinput_TS_wm_pred)
  done
 
+
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
-          apply (auto simp: extend_pinput_wm_pred)
-  using extend_pinput_wm_pred apply force
+  apply (auto simp: wm_def extend_pinput_wm_pred)
+  apply (metis extend_pinput_wm_pred linorder_not_less)
+
+  
+  
+  
+
+  
+  (*using extend_pinput_wm_pred apply force
   apply (rule cInf_mono)
     apply auto
-  term last_ts
    apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
    apply (rule exI[of _ "the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq> None}))"])
    apply (intro conjI allI impI)
   subgoal premises prems
     using prems(5)
     apply transfer
-    apply (auto simp: Let_def)
-    done
+    apply (auto simp: ooo\<tau>_def  Let_def)
+    
+    sorry
   subgoal premises prems
     using prems(4,5,8,9)
     apply transfer
     apply (auto simp: not_le split: if_splits)
-    sledgehammer
   thm cInf_mono
   find_theorems "\<Sqinter>_ \<le> \<Sqinter>_"
   thm cINF_mono
-  print_classes
+  print_classes*)
   sorry
 
+
+
 lemma extend_pinput_ooomon: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>"
+  apply (induct \<alpha> arbitrary: i v)
+  apply (auto simp: extend_pinput_def)
+      apply (cases input)
+  sledgehammer
+  
+
+  
+
   sorry
 
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
   i \<ge> wm \<pi> \<alpha>"
   apply (induct \<alpha> arbitrary: i v)
-          apply (auto simp: min_def not_le extend_pinput_ooomon)
-  subgoal for i ts j
+   apply (auto simp: min_def not_le extend_pinput_ooomon)
+   subgoal for i ts j
     apply (cases input)
-      apply (transfer fixing: \<pi> v i j \<alpha>; simp add: Let_def split_beta split: if_splits)
-       apply transfer apply auto []
-       apply transfer apply auto []
-      apply (transfer fixing: \<pi> v i j \<alpha>; simp add: Let_def split_beta split: if_splits)
-      apply transfer apply (auto simp: Let_def nth_append split: if_splits) []
-       apply transfer apply auto []
-    apply (transfer fixing: \<pi> v i j \<alpha>; simp add: Let_def split_beta ooolower_def oooupper_def split: if_splits option.splits)
-       apply transfer apply auto []
-      apply transfer apply auto []
      apply transfer apply auto []
-    apply transfer apply auto []
-    done
-  apply (meson nat_less_le order.trans)
-  apply (meson nat_less_le order.trans)
-  apply (meson nat_less_le order.trans)
-  apply (meson nat_less_le order.trans)
-      apply (meson nat_less_le order.trans)
+     apply (smt (verit, best) fst_conv nat_le_linear nat_less_le option.distinct(1) option.inject pinput.simps(10))
+     apply (smt (verit, best) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
+     apply (smt (verit, best) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
+     apply (smt (z3) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
+     apply (simp add: extend_pinput_Adv_ooo\<Gamma>)
+     apply (simp add: extend_pinput_TS_ooo\<Gamma>)
+   done
+
+   apply (meson le_trans nat_less_le)
+   using le_trans apply blast
+   apply (meson le_trans nat_less_le)
+   using dual_order.trans apply blast
+   apply (meson le_trans nat_less_le)
+
+
+  
   sorry
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
