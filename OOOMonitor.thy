@@ -566,22 +566,19 @@ lemma map_filter_list_update: "i < length xs \<Longrightarrow> g x = g (xs ! i) 
   by (induct xs arbitrary: i) (auto simp: nth_Cons' split: if_splits nat.splits)
 
 lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace option" is
-  "\<lambda>input \<pi>. let complete = ooocomplete \<pi>; incomplete = oooincomplete \<pi> in if valid_pinput input \<pi> then Some (let j = pinput.tp_of input - wm_pred \<pi> in case input of
+  "\<lambda>input (complete, incomplete). if valid_pinput input (Abs_oootrace (complete, incomplete)) then Some (let j = pinput.tp_of input - length complete in case input of
     pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
   | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
   | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some)))) else None"
   subgoal for input \<pi>
-    apply (cases input; hypsubst_thin)
-      apply simp_all
+    apply (cases input; cases \<pi>; hypsubst_thin)
+      apply (simp_all add: Let_def)
     subgoal for p i v
-      apply (transfer fixing: p i v)
       apply (auto simp: Let_def safe_list_update_def map_filter_list_update)
       apply (metis (no_types, lifting) fst_conv insert_not_empty last_list_update map_prod_simp prod.collapse)
       done
-    subgoal for i
-      apply (transfer fixing: i)
-      apply (auto simp: Let_def)
-      subgoal for complete incomplete
+    subgoal for i complete incomplete
+      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
         apply (subst (asm) append_take_drop_id[symmetric, of incomplete "i - length complete"])
         apply (unfold filter_append)
         apply (subgoal_tac "filter (\<lambda>x. \<exists>y. snd x = Some y) (take (i - length complete) incomplete) = take (i - length complete) incomplete")
@@ -590,19 +587,22 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
         subgoal for _ _ j
           apply (drule bspec[where x = "j + length complete"])
            apply auto
-          done
         done
       done
-    subgoal for i t
+    subgoal for i t complete incomplete
       unfolding ooolower_def oooupper_def
-      apply (transfer fixing: i t) (* i is tp and t is ts*)
-      apply (auto simp: Let_def safe_list_update_def map_filter_list_update split: option.splits)
-      subgoal for complete
+      apply (auto simp: Let_def safe_list_update_def map_filter_list_update eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: option.splits)
+     
+      subgoal
         apply(auto simp add: Option.these_def sorted_append in_set_conv_nth)
         by (metis (no_types, lifting) Collect_conj_eq dual_order.strict_trans imageI less_le_not_le mem_Collect_eq nat_le_linear option.sel snd_conv)
-      subgoal for complete incomplete
+       subgoal
+        apply(auto simp add: Option.these_def sorted_append in_set_conv_nth)
+        by (metis (no_types, lifting) Collect_conj_eq dual_order.strict_trans imageI less_le_not_le mem_Collect_eq nat_le_linear option.sel snd_conv)
+     
+      subgoal
         by (smt (verit, del_insts) id_apply last_conv_nth last_list_update map_prod_simp prod.collapse snd_conv)
-      subgoal for complete incomplete
+      subgoal 
         apply(auto simp add: sorted_append)
         subgoal
           apply (subst upd_conv_take_nth_drop; simp)
@@ -615,7 +615,7 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
             apply (drule meta_mp)
              apply (rule bexI[where x="Suc (i + j)"])
               apply auto
-            apply (metis Nat.add_diff_assoc2 add_Suc_right snd_conv)
+            apply (metis Suc_diff_le leI snd_conv trans_le_add1)
             done
           subgoal premises prems for V j u
             using prems(6)[rule_format, of "Some u"] prems(1-5,8-)
@@ -649,10 +649,11 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
           apply (auto simp: in_set_conv_nth)
           done
         done
-      subgoal for complete incomplete
+      subgoal
         apply (auto simp: sorted_append Option.these_def image_iff in_set_conv_nth)
         subgoal premises prems for V j u
-          using prems(1-3,6-) prems(4)[rule_format, of "Some u"]
+          thm prems
+          using prems(1-4,7-) prems(5)[rule_format, of "Some u"]
           apply (auto)
           apply (erule meta_mp)
           apply (rule disjI2)
@@ -660,7 +661,7 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
            apply auto
           done
         subgoal premises prems for V u j
-          using prems(1-3,6-) prems(4)[rule_format, of "Some u"]
+          using prems(1-4,7-) prems(5)[rule_format, of "Some u"]
           apply (auto)
           apply (erule meta_mp)
           apply (rule disjI1)
@@ -668,16 +669,39 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
            apply auto
           done
         subgoal premises prems for V u V' j' u' j
-          using prems(1-3,6,7,9-) prems(8)[rule_format, of "(V, u)" V' "Some u'"]
+          using prems(1-4,7,8,10-) prems(9)[rule_format, of "(V, u)" V' "Some u'"]
           apply (auto simp: in_set_conv_nth)
           done
         done
       subgoal
         by (metis (no_types, lifting) List.list_update_id id_apply map_prod_simp option.simps(5) prod.collapse)
+      subgoal
+        apply (auto simp: sorted_append Option.these_def image_iff in_set_conv_nth)
+        subgoal premises prems for V j u
+          thm prems
+          using prems(1-4,7-) prems(5)[rule_format, of "Some u"]
+          apply (auto)
+          apply (erule meta_mp)
+          apply (rule disjI2)
+          apply (rule bexI[where x = "j + length complete"])
+           apply auto
+          done
+        subgoal premises prems for V u j
+          using prems(1-4,7-) prems(5)[rule_format, of "Some u"]
+          apply (auto)
+          apply (erule meta_mp)
+          apply (rule disjI1)
+          apply (rule bexI[where x = "j"])
+           apply auto
+          done
+        subgoal premises prems for V u V' j' u' j
+          using prems(1-4,7,8,10-) prems(9)[rule_format, of "(V, u)" V' "Some u'"]
+          apply (auto simp: in_set_conv_nth)
+          done
+        done
       done
     done
   done
-
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
@@ -1287,119 +1311,46 @@ inductive wf_state where
    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
-  apply transfer'
-  apply (auto simp: Let_def split: if_splits)
   apply transfer
-  apply auto
+  apply (auto simp: Let_def split: if_splits)
   done
 
 lemma extend_pinput_TS_wm_pred: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
-  apply transfer'
+  apply transfer
   apply (auto simp: Let_def oooupper_def ooolower_def split: if_splits option.splits)
-  apply (transfer; auto)+
   done
 
 lemma extend_pinput_Adv_wm_pred: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = i"
-  apply transfer'
-  apply (auto simp: Let_def split: if_splits)
   apply transfer
-  apply auto
+  apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: if_splits)
   done
 
 lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> = None"
-  by (transfer') (auto)
+  by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
 
 lemma extend_pinput_Val_ooo\<Gamma>_new: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> (p, v) \<notin> ooo\<Gamma> \<pi> i"
-  by (transfer') (auto)
+  by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq)
 
 lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(p, v)} else ooo\<Gamma> \<pi> j)"
-  apply transfer'
-  apply (auto simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def
-         ooocomplete_def oooincomplete_def split: if_splits option.splits)
-  apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
-  using all_not_in_conv by fastforce
+  apply transfer
+  apply (auto simp: Let_def oooupper_def ooolower_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+         split: if_splits option.splits)
+                      apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
+  done
 
 hide_const (open) complete
 
 lemma extend_pinput_Adv_ooo\<Gamma>: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
-proof -
-  have "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
-    if "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
-      and "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
-      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
-      and "j < length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))"
-      and "(a, b) \<in> fst ((fst (Rep_oootrace \<pi>) @ map (map_prod id the) (take (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)) (snd (Rep_oootrace \<pi>)))) ! j)"
-    for i :: nat
-      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
-      and j :: nat
-      and a :: String.literal
-      and b :: "'a list"
-    using that by (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
-  moreover have "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
-    if "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
-      and "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
-      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
-      and "\<not> j < length (fst (Rep_oootrace \<pi>)) + i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
-      and "j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
-      and "(a, b) \<in> fst (snd (Rep_oootrace \<pi>) ! (j - length (fst (Rep_oootrace \<pi>))))"
-    for i :: nat
-      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
-      and j :: nat
-      and a :: String.literal
-      and b :: "'a list"
-    using that by (smt (verit) add.commute add_diff_cancel_left' add_diff_inverse_nat add_mono_thms_linordered_field(5) case_prod_beta less_diff_conv min.absorb4 min_add_distrib_right min_pm)
-  moreover have "(a, b) \<in> fst ((fst (Rep_oootrace \<pi>) @ map (map_prod id the) (take (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)) (snd (Rep_oootrace \<pi>)))) ! j)"
-    if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
-      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
-      and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
-      and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
-      and "j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
-      and "j < length (fst (Rep_oootrace \<pi>)) + i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
-    for i :: nat
-      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
-      and j :: nat
-      and a :: String.literal
-      and b :: "'a list"
-    using that by (smt (verit, del_insts) add_diff_cancel_left' add_diff_inverse_nat fst_map_prod id_apply length_take less_or_eq_imp_le min.absorb4 nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
-  moreover have "(a, b) \<in> fst (snd (Rep_oootrace \<pi>) ! (j - length (fst (Rep_oootrace \<pi>))))"
-    if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
-      and "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
-      and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
-      and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
-      and "j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
-      and "\<not> j < length (fst (Rep_oootrace \<pi>)) + i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
-    for i :: nat
-      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
-      and j :: nat
-      and a :: String.literal
-      and b :: "'a list"
-    using that by (smt (verit, ccfv_threshold) add_mono_thms_linordered_field(5) case_prod_beta empty_iff less_diff_conv)
-  moreover have "(a, b) \<in> fst ((fst (Rep_oootrace \<pi>) @ map (map_prod id the) (snd (Rep_oootrace \<pi>))) ! j)"
-    if "i < (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> length complete + length incomplete)"
-      and "\<not> i < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete)"
-      and "j < length (fst (Rep_oootrace \<pi>)) + length (snd (Rep_oootrace \<pi>))"
-    for i :: nat
-      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
-      and j :: nat
-      and a :: String.literal
-      and b :: "'a list"
-    using that by (simp add: split_beta)
-  moreover have "j < length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))"
-    if "(case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) < i"
-      and "\<forall>k\<in>{case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete ..<i}. \<exists>y. (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then Some (snd (complete ! i)) else let j = i - length complete in if j < length incomplete then snd (incomplete ! j) else None) k = Some y"
-      and "(a, b) \<in> (case Rep_oootrace \<pi> of (complete, incomplete) \<Rightarrow> \<lambda>i. if i < length complete then fst (complete ! i) else let j = i - length complete in if j < length incomplete then fst (incomplete ! j) else {}) j"
-      and "\<not> j - (length (fst (Rep_oootrace \<pi>)) + min (length (snd (Rep_oootrace \<pi>))) (i - (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete))) < length (snd (Rep_oootrace \<pi>)) + (case Rep_oootrace \<pi> of (complete, uu_) \<Rightarrow> length complete) - i"
-    for i :: nat
-      and \<pi> :: "(String.literal \<times> 'a list) oootrace"
-      and j :: nat
-      and a :: String.literal
-      and b :: "'a list"
-    using that by (smt (verit) add.commute add_diff_inverse_nat case_prod_beta empty_iff min.absorb4 min_add_distrib_right min_pm nat_add_left_cancel_less trans_less_add1)
-  note * = calculation this
-  assume "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>'"
-  then show ?thesis
-    by transfer' (auto 0 3 elim: * simp: Let_def oooupper_def ooolower_def ooo\<Gamma>_def wm_pred_def ooolength_def ooocomplete_def oooincomplete_def ooo\<tau>_def split: if_splits option.splits)
-qed
+  apply transfer
+  apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq split: if_splits option.splits)
+  apply (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
+  apply (smt (verit) fst_map_prod id_apply leI le_add_diff_inverse less_or_eq_imp_le nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans take_map)
+  apply linarith
+  apply linarith
+  apply (simp add: nth_append)
+  apply (simp add: nth_append)
+  apply auto
+  done
 
 lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
   apply transfer'
@@ -1408,8 +1359,9 @@ lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some 
          split: if_splits option.splits)
   apply(auto simp: ooolower_def oooupper_def wm_pred_def)
   apply (metis (no_types, lifting) fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
-  apply (metis (no_types, opaque_lifting) eq_id_iff fst_map_prod nth_list_update_eq nth_list_update_neq) 
-  apply (metis fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)+
+    apply (metis (no_types, opaque_lifting) eq_id_iff fst_map_prod nth_list_update_eq nth_list_update_neq) 
+   apply (simp add: nth_list_update)
+  apply (metis (no_types, opaque_lifting) fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
   done
 
 lemma distinct_sane_remdups[simp]: "distinct (sane_remdups xs)"
