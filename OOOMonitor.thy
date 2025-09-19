@@ -1518,7 +1518,7 @@ lemma join_op_step_Adv:
   apply (intro conjI)
   
   apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
-
+  
   
   sorry
 
@@ -1582,6 +1582,31 @@ proof -
 qed
 
 
+
+lemma x: "extend_pinput input \<pi> = Some \<pi>'
+       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
+       \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<longrightarrow> ooo\<tau> \<pi>' i \<noteq> None"
+  unfolding ooo\<tau>_def
+  apply auto
+  by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq)
+
+lemma xx: "extend_pinput input \<pi> = Some \<pi>'
+       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
+      \<exists>i ts.  ooo\<tau> \<pi> i = Some ts \<longrightarrow> ooo\<tau> \<pi>' i = Some ts"
+  by (auto simp: ooo\<tau>_def) (metis (lifting) nat.simps(3) option.inject)
+
+lemma xxx: "extend_pinput input \<pi> = Some \<pi>'
+       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
+       \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<longrightarrow> ooo\<tau> \<pi>' i \<noteq> None 
+\<longrightarrow> the (ooo\<tau> \<pi> i) \<le> the (ooo\<tau> \<pi>' i)"
+  using ooo\<tau>_ooolength by blast
+
+lemma test: "0 < wm_pred \<pi> \<Longrightarrow> \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<and> i < wm_pred \<pi> \<and> i \<le> wm \<pi> \<alpha>1 \<and> i \<le> wm \<pi> \<alpha>2"
+  apply (auto simp: wm_pred_def ooolength_complete_def)
+  by (metis nonzero_wm_pred_ooo\<tau> option.exhaust wm_pred.rep_eq zero_le)
+ 
+
+
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
   apply (auto simp: extend_pinput_wm_pred)
@@ -1600,27 +1625,11 @@ lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarro
   subgoal premises prems
     using prems(5,8,9)
     using ooo\<tau>_wm_pred_leq by blast
-  
-  subgoal
-    sledgehammer  
-    sorry
 
-  (*using extend_pinput_wm_pred apply force
- 
-  subgoal premises prems
-    using prems(5)
-    apply transfer
-    apply (auto simp: ooo\<tau>_def  Let_def)
+  subgoal 
     
     sorry
-  subgoal premises prems
-    using prems(4,5,8,9)
-    apply transfer
-    apply (auto simp: not_le split: if_splits)
-  thm cInf_mono
-  find_theorems "\<Sqinter>_ \<le> \<Sqinter>_"
-  thm cINF_mono
-  print_classes*)
+
   sorry
 
 
@@ -1631,6 +1640,7 @@ lemma extend_pinput_ooomon: "extend_pinput input \<pi> = Some \<pi>' \<Longright
       apply (cases input)
 
   sorry
+
 
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
   i \<ge> wm \<pi> \<alpha>"
@@ -1653,8 +1663,6 @@ lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v
    using dual_order.trans apply blast
    apply (meson le_trans nat_less_le)
 
-
-  
   sorry
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
