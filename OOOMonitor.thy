@@ -92,10 +92,6 @@ lift_definition ooolength :: "'a oootrace \<Rightarrow> nat" is
   "\<lambda>(complete, incomplete). length complete + length incomplete" .
 lift_definition ooocomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat) list" is "fst" .
 lift_definition oooincomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat option) list" is "snd" .
-lift_definition ooolength_complete :: "'a oootrace \<Rightarrow> nat" is
-  "\<lambda>(complete, _). length complete" .
-lift_definition ooolength_incomplete :: "'a oootrace \<Rightarrow> nat" is
-  "\<lambda>(_, incomplete). length incomplete" .
 
 lift_definition ooo\<Gamma> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> 'a set" is 
    "\<lambda>(complete, incomplete) i.
@@ -745,6 +741,22 @@ definition clean_up_buffer :: "(tp \<rightharpoonup> 'a) \<Rightarrow> tp \<Righ
 definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> nat) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
  "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) (frontier k)"
 
+lemma clean_up_buffer_Some_alt[simp]: "clean_up_buffer buf i j = Some a \<longleftrightarrow> (buf j = Some a \<and> j \<ge> i)"
+  unfolding clean_up_buffer_def
+  by (induct i) auto
+
+lemma clean_up_buffer_None_alt[simp]: "clean_up_buffer buf i j = None \<longleftrightarrow> (buf j = None \<or> j < i)"
+  unfolding clean_up_buffer_def
+  by (induct i) auto
+
+lemma clean_up_buffer2_Some_alt[simp]: "clean_up_buffer2 buf i k j = Some a \<longleftrightarrow> (buf k j = Some a \<and> j \<ge> i k)"
+  unfolding clean_up_buffer2_def
+  by auto
+
+lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<longleftrightarrow> (buf k j = None \<or> j < i k)"
+  unfolding clean_up_buffer2_def
+  by auto
+
 primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
   "union_op f X = Op (\<lambda>i. case i of
      input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
@@ -797,7 +809,7 @@ primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat 
      in
       ((map (\<lambda>val. output.Val i val) join_res), join_op f attrs buf'))
    | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>_. i)))
+       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>k'. if k = k' then i else 0)))
    | input.TS i t \<Rightarrow> ([], join_op f attrs bufs))"
 
 fun proj_tuple where
@@ -1503,12 +1515,18 @@ lemma join_op_step_TS:
    M = join_op f attrs bufs \<and> wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<and> out = []"
   unfolding join_op.simps input.case by blast
 
+lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
+  using exhaust_2' by auto
+
+lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
+  using exhaust_2' by auto
+
 lemma join_op_step_Adv:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
    step (join_op f attrs bufs) (input.Adv k i) = (out, M) \<Longrightarrow>
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
-     wf_joini (if k = 1 then max i wm_\<alpha> else wm_\<alpha>) (if k \<noteq> 1 then max i wm_\<beta> else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 1 \<longrightarrow> j > i}
-       {(v,j) \<in> ooov\<beta>. k = 2 \<longrightarrow> j > i} \<alpha> \<beta> f' attrs bufs'"
+     wf_joini (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 1 \<longrightarrow> j \<ge> i}
+       {(v,j) \<in> ooov\<beta>. k = 2 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs'"
   unfolding join_op.simps input.case simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1516,36 +1534,41 @@ lemma join_op_step_Adv:
   apply (unfold wf_joini_def)
   apply (erule conjE)+
   apply (intro conjI)
-  
-  apply (auto simp add: binary_frontier_def split: option.splits intro: exhaust_2'[THEN disjE]) [2]
-  
-  
-  sorry
+        apply (auto simp add: binary_frontier_def split: option.splits dest!: not1_2_eq_2 not2_2_eq_1)
+             apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+            apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+           apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+          apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+         apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+        apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+       apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+      apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+     apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+    apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+   apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+  apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+  done
 
-
+(*
 lemma join_op_steps:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
    steps (join_op f attrs bufs) (input.Val 1 i v) = (out, M) \<Longrightarrow>
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
      wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f' attrs bufs'"
   sorry
-
-
-lemma adv_geq_length: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooolength_complete \<pi> \<le> ooolength_complete \<pi>'"
-  apply transfer
-  by (smt (verit, del_insts) append.right_neutral append_eq_append_conv_if append_is_Nil_conv fst_conv nat_le_linear
-      option.discI option.sel pinput.simps(11) split_beta)
+*)
 
 lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
+  apply (transfer fixing: input)
   apply (cases input)
-  apply transfer
-  apply auto
+  apply auto []
   apply (metis dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
   apply (metis (lifting) dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
   apply (metis (lifting) dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
   apply (metis (no_types, lifting) dual_order.refl fst_conv option.distinct(1) option.inject pinput.simps(10))
-  apply (metis ooolength_complete_def wm_pred_def adv_geq_length)
-  apply (simp add: extend_pinput_TS_wm_pred)
+  apply (smt (verit, del_insts) append.right_neutral append_eq_append_conv_if append_is_Nil_conv fst_conv nat_le_linear
+      option.discI option.sel pinput.simps(11) split_beta)
+  apply (auto simp add: extend_pinput_TS_wm_pred split: if_splits)
   done
 
 
@@ -1602,10 +1625,51 @@ lemma xxx: "extend_pinput input \<pi> = Some \<pi>'
   using ooo\<tau>_ooolength by blast
 
 lemma test: "0 < wm_pred \<pi> \<Longrightarrow> \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<and> i < wm_pred \<pi> \<and> i \<le> wm \<pi> \<alpha>1 \<and> i \<le> wm \<pi> \<alpha>2"
-  apply (auto simp: wm_pred_def ooolength_complete_def)
+  apply auto
   by (metis nonzero_wm_pred_ooo\<tau> option.exhaust wm_pred.rep_eq zero_le)
- 
 
+lemma extend_pinput_TS_wm_pred: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
+  by transfer (auto simp: Let_def split: if_splits)
+
+lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
+proof (induct \<alpha>)
+  case (Pred p ts)
+  then show ?case
+    by (simp add: extend_pinput_TS_wm_pred)
+next
+  case (Until \<alpha> I \<beta>)
+  then have wm_pred: "wm_pred \<pi>' = wm_pred \<pi>"
+    by (simp add: extend_pinput_TS_wm_pred)
+  define wm_\<alpha> and wm_\<beta>  where "wm_\<alpha> = wm \<pi> \<alpha>" "wm_\<beta> = wm \<pi> \<beta>"
+  with Until have *: "wm \<pi>' \<alpha> = wm_\<alpha>" "wm \<pi>' \<beta> = wm_\<beta>" "wm \<pi> \<alpha> = wm_\<alpha>" "wm \<pi> \<beta> = wm_\<beta>"
+    by auto
+  have **: "ooo\<tau> \<pi>' j = Some u \<longleftrightarrow> (ooo\<tau> \<pi> j = Some u \<or> j = i \<and> t = u)" for j u
+    sorry
+  show ?case
+    unfolding * wm.simps wm_pred
+    apply (intro if_cong; simp add: **)+
+    sorry
+qed auto
+ 
+lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
+proof (induct \<alpha>)
+  case (Until \<alpha> I \<beta>)
+  define wm_\<alpha> and wm_\<beta>  where "wm_\<alpha> = wm \<pi> \<alpha>" "wm_\<beta> = wm \<pi> \<beta>"
+  with Until have *: "wm \<pi>' \<alpha> = wm_\<alpha>" "wm \<pi>' \<beta> = wm_\<beta>" "wm \<pi> \<alpha> = wm_\<alpha>" "wm \<pi> \<beta> = wm_\<beta>"
+    by auto
+  from Until.prems show ?case
+    unfolding * wm.simps
+    apply (intro if_cong arg_cong[where f = "\<lambda>X. \<Sqinter> X"] set_eqI; simp)+
+    apply transfer
+    apply (auto 0 0 simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+      split: if_splits pinput.splits)
+    sorry
+qed auto
+          apply auto
+  subgoal premises prems for \<alpha> I \<beta>
+    apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
+
+  
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
@@ -1626,16 +1690,76 @@ lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarro
     using prems(5,8,9)
     using ooo\<tau>_wm_pred_leq by blast
 
-  subgoal 
+  subgoal premises prems for \<alpha> I \<beta> i \<tau>
+    using prems
     
     sorry
 
   sorry
 
+lemma extend_pinput_ooo\<Gamma>: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi> i \<subseteq> ooo\<Gamma> \<pi>' i"
+  by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+    safe_list_update_def nth_append nth_list_update_alt
+    split: if_splits pinput.splits)
 
-
-lemma extend_pinput_ooomon: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>"
-  apply (induct \<alpha> arbitrary: i v)
+lemma extend_pinput_ooomon:
+  assumes "extend_pinput input \<pi> = Some \<pi>'"
+  shows "ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>" "ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
+  i \<ge> wm \<pi> \<alpha>"
+  using assms
+proof (induct \<alpha> arbitrary: i v)
+  case (Pred p ts)
+  {
+    case 1
+    then show ?case by (auto dest: extend_pinput_ooo\<Gamma>)
+  next
+    case 2
+    then show ?case
+      unfolding wm.simps ooomon.simps
+      apply transfer
+      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+    safe_list_update_def nth_append nth_list_update_alt
+    split: if_splits pinput.splits)
+      done
+  }
+next
+  case (AntiJoin \<alpha>1 \<alpha>2)
+  {
+    case 1
+    then show ?case sorry
+  next
+    case 2
+    then show ?case sorry
+  }
+next
+  case (Exists \<alpha>)
+  {
+    case 1
+    then show ?case sorry
+  next
+    case 2
+    then show ?case sorry
+  }
+next
+  case (Since \<alpha>1 x2 \<alpha>2)
+  {
+    case 1
+    then show ?case sorry
+  next
+    case 2
+    then show ?case sorry
+  }
+next
+  case (Until \<alpha>1 x2 \<alpha>2)
+  {
+    case 1
+    then show ?case sorry
+  next
+    case 2
+    then show ?case sorry
+  }
+qed fastforce+
+          apply (auto dest: extend_pinput_ooo\<Gamma>)
   apply (auto simp: extend_pinput_def)
       apply (cases input)
 
