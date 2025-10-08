@@ -769,6 +769,9 @@ primrec these :: "'a option list \<Rightarrow> 'a list" where
 "these [] = []" |
 "these (x # xs) = (case x of None \<Rightarrow> these xs | Some y \<Rightarrow> y # these xs)"
 
+lemma set_these[simp]: "set (these xs) = Option.these (set xs)"
+  by (induct xs) (auto split: option.splits)
+
 definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option" where
   "join_tuple a1 v1 a2 v2 =
      (let kvs = map_of (filter (\<lambda>(x, v). x \<in> set a2) (zip a1 v1));
@@ -776,6 +779,9 @@ definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list 
             case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)
             (zip a2 v2) (Some [])
      in map_option (\<lambda>v. v1 @ rev v) rhs)"
+
+value "join_tuple [1,2] [''a'', ''b''] [2,3] [''b'', ''c'']"
+value "join_tuple [2,3] [''b'', ''c''] [1,2] [''a'', ''b'']"
 
 (* join with buffer lhs and rhs *)
 definition join_with_buffer_lhs :: "nat list \<Rightarrow> 'a list list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list list" where 
@@ -1462,13 +1468,29 @@ lemma get_buf_epoch_unchanged: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k
 lemma unpack_epoch: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k i (add_to_buf k' i v bufs)) = (case bufs k i of None \<Rightarrow> [] | Some x \<Rightarrow> x)"
   using get_buf_epoch_unchanged[of "k" "k'"] unfolding get_buf_epoch_def by (simp add: add_to_buf_alt)
 
+lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
+  using exhaust_2' by auto
+
+lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
+  using exhaust_2' by auto
+
+lemma "length a = length v \<Longrightarrow> length b = length w \<Longrightarrow>
+  join_tuple a v b w = Some u \<Longrightarrow>
+  Map.empty(a [\<mapsto>] v) = (Map.empty(sane_union a b [\<mapsto>] u) |` set a) \<and>
+  Map.empty(b [\<mapsto>] w) = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)"
+  unfolding join_tuple_def
+  sorry (*TODO Lennard*)
 
 lemma join_op_step_Val:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow>
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
    step (join_op f attrs bufs) (input.Val k i v) = (out, M) \<Longrightarrow>
    \<exists>bufs'. M = join_op f attrs bufs' \<and>
      wf_joini wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
-       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs'"
+       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs' \<and>
+     set out = {output.Val i u | u. \<exists>w. (w, i) \<in> (if k = 1 then ooov\<beta> else ooov\<alpha>) \<and>
+       (let k' = (if k = 1 then 2 else 1) in
+       Map.empty(attrs k [\<mapsto>] v) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs k)) \<and>
+       Map.empty(attrs k' [\<mapsto>] w) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs k')))}"
   unfolding join_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1482,7 +1504,7 @@ lemma join_op_step_Val:
       apply blast
     apply blast
   subgoal premises prems
-    using prems(1,7)
+    using prems(1,8)
     unfolding add_to_buf_alt
     apply simp
     apply (intro conjI impI)
@@ -1495,7 +1517,7 @@ lemma join_op_step_Val:
       done
     done
   subgoal premises prems
-    using prems(1,8)
+    using prems(1,9)
     unfolding add_to_buf_alt
     apply simp
     apply (intro conjI impI)
@@ -1507,6 +1529,13 @@ lemma join_op_step_Val:
        apply (metis empty_iff not_None_eq option.simps(4,5))
       done
     done
+  subgoal premises prems
+    using prems(1)
+    apply (auto simp: join_with_buffer_rhs_def get_buf_epoch_def add_to_buf_def Option.these_def dest!: not1_2_eq_2 not2_2_eq_1)
+(*TODO Dmitriy*)
+    apply (metis (mono_tags, lifting) mem_Collect_eq old.prod.case option.simps(5))
+    apply (metis (mono_tags, lifting) mem_Collect_eq old.prod.case option.simps(5))
+    apply (meson exhaust_2')
   done
 
 lemma join_op_step_TS:
@@ -1514,12 +1543,6 @@ lemma join_op_step_TS:
    step (join_op f attrs bufs) (input.TS i ts) = (out, M) \<Longrightarrow>
    M = join_op f attrs bufs \<and> wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<and> out = []"
   unfolding join_op.simps input.case by blast
-
-lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
-  using exhaust_2' by auto
-
-lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
-  using exhaust_2' by auto
 
 lemma join_op_step_Adv:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
@@ -1602,7 +1625,7 @@ proof -
   from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
     by auto (simp add: add.commute add_increasing)
 qed
-
+(*
 lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
 proof (induct \<alpha>)
   case (Pred p ts)
@@ -1619,10 +1642,10 @@ next
     sorry
   show ?case
     unfolding * wm.simps wm_pred
-    apply (intro if_cong; simp add: **)+
+    apply (intro if_cong; simp add: ** )+
     sorry
 qed auto
-
+*)
 (*
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
 proof (induct \<alpha>)
@@ -1665,7 +1688,7 @@ lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarro
 
   subgoal premises prems for \<alpha> I \<beta> i \<tau>
     using prems
-    
+    (*TODO Lennard*)
     sorry
 
   sorry
@@ -1710,16 +1733,17 @@ next
       by (fastforce simp: min_def)
   }
 next
-  case (Since \<alpha>1 x2 \<alpha>2)
+  case (Since \<alpha> I \<beta>)
   {
     case 1
     then show ?case sorry
+    (*TODO Lennard*)
   next
     case 2
     then show ?case sorry
   }
 next
-  case (Until \<alpha>1 x2 \<alpha>2)
+  case (Until \<alpha> I \<beta>)
   {
     case 1
     then show ?case sorry
@@ -1728,31 +1752,6 @@ next
     then show ?case sorry
   }
 qed fastforce+
-
-
-lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
-  i \<ge> wm \<pi> \<alpha>"
-  apply (induct \<alpha> arbitrary: i v)
-   apply (auto simp: min_def not_le extend_pinput_ooomon)
-   subgoal for i ts j
-    apply (cases input)
-     apply transfer apply auto []
-     apply (smt (verit, best) fst_conv nat_le_linear nat_less_le option.distinct(1) option.inject pinput.simps(10))
-     apply (smt (verit, best) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
-     apply (smt (verit, best) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
-     apply (smt (z3) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
-     apply (simp add: extend_pinput_Adv_ooo\<Gamma>)
-     apply (simp add: extend_pinput_TS_ooo\<Gamma>)
-     done
-   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
-   apply (meson dual_order.trans extend_pinput_ooomon(2))
-   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
-   using extend_pinput_ooomon(2) le_trans apply blast
-   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
-
-   
-
-  sorry
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
