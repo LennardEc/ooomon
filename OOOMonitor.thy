@@ -1,5 +1,5 @@
 
-chapter \<open>Out-of-Order Monitor\<close>
+chapter ‹Out-of-Order Monitor›
 
 theory OOOMonitor
   imports "MFODL_Monitor_Optimized.Monitor"
@@ -12,7 +12,7 @@ theory OOOMonitor
 begin
 
 (*Eval setup for double: stolen from VeriMon devel*)
-ML \<open>
+ML ‹
 if Real.precision <> 53 then
   error "SML real type must be double precision for Eval code adaptation"
 else ();
@@ -49,79 +49,79 @@ structure RealUtil : REALUTIL = struct
         val i = Real.floor (m * Math.pow (2.0, 53.0));
         val e = e - 53;
       in
-        @{term abs_double} $ (@{term "of_finite_Float :: Float.float \<Rightarrow> (11, 52) float"} $
+        @{term abs_double} $ (@{term "of_finite_Float :: Float.float ⇒ (11, 52) float"} $
           (@{term Float} $ HOLogic.mk_number @{typ int} i $ HOLogic.mk_number @{typ int} e))
       end);
-end\<close>
+end›
 
 code_printing
-  type_constructor double \<rightharpoonup> (Eval) "real"
-  | constant "uminus :: double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.~"
-  | constant "(+) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.+ ((_), (_))"
-  | constant "(*) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.* ((_), (_))"
-  | constant "(/) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.'/ ((_), (_))"
-  | constant "(-) :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.- ((_), (_))"
-  | constant "0 :: double" \<rightharpoonup> (Eval) "0.0"
-  | constant "1 :: double" \<rightharpoonup> (Eval) "1.0"
-  | constant "(\<le>) :: double \<Rightarrow> double \<Rightarrow> bool" \<rightharpoonup> (Eval) "Real.<= ((_), (_))"
-  | constant "(<) :: double \<Rightarrow> double \<Rightarrow> bool" \<rightharpoonup> (Eval) "Real.< ((_), (_))"
-  | constant "sqrt_double :: double \<Rightarrow> double" \<rightharpoonup> (Eval) "Math.sqrt"
-  | constant "Code_Double.infinity :: double" \<rightharpoonup> (Eval) "Real.posInf"
-  | constant "nan :: double" \<rightharpoonup> (Eval) "RealUtil.nan"
-  | constant "is_zero :: double \<Rightarrow> bool" \<rightharpoonup> (Eval) "RealUtil.iszero"
-  | constant "is_infinite :: double \<Rightarrow> bool" \<rightharpoonup> (Eval) "RealUtil.isinfinite"
-  | constant "is_nan :: double \<Rightarrow> bool" \<rightharpoonup> (Eval) "Real.isNan"
-  | constant "copysign_double :: double \<Rightarrow> double \<Rightarrow> double" \<rightharpoonup> (Eval) "RealUtil.copysign"
-  | constant "compare_double :: double \<Rightarrow> double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.compare"
-  | constant "double_of_integer :: integer \<Rightarrow> double" \<rightharpoonup> (Eval) "Real.fromInt"
-  | constant "integer_of_double :: double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.toInt"
-  | constant "Code_Evaluation.term_of :: double \<Rightarrow> term" \<rightharpoonup> (Eval) "RealUtil.toTerm"
+  type_constructor double ⇀ (Eval) "real"
+  | constant "uminus :: double ⇒ double" ⇀ (Eval) "Real.~"
+  | constant "(+) :: double ⇒ double ⇒ double" ⇀ (Eval) "Real.+ ((_), (_))"
+  | constant "(*) :: double ⇒ double ⇒ double" ⇀ (Eval) "Real.* ((_), (_))"
+  | constant "(/) :: double ⇒ double ⇒ double" ⇀ (Eval) "Real.'/ ((_), (_))"
+  | constant "(-) :: double ⇒ double ⇒ double" ⇀ (Eval) "Real.- ((_), (_))"
+  | constant "0 :: double" ⇀ (Eval) "0.0"
+  | constant "1 :: double" ⇀ (Eval) "1.0"
+  | constant "(≤) :: double ⇒ double ⇒ bool" ⇀ (Eval) "Real.<= ((_), (_))"
+  | constant "(<) :: double ⇒ double ⇒ bool" ⇀ (Eval) "Real.< ((_), (_))"
+  | constant "sqrt_double :: double ⇒ double" ⇀ (Eval) "Math.sqrt"
+  | constant "Code_Double.infinity :: double" ⇀ (Eval) "Real.posInf"
+  | constant "nan :: double" ⇀ (Eval) "RealUtil.nan"
+  | constant "is_zero :: double ⇒ bool" ⇀ (Eval) "RealUtil.iszero"
+  | constant "is_infinite :: double ⇒ bool" ⇀ (Eval) "RealUtil.isinfinite"
+  | constant "is_nan :: double ⇒ bool" ⇀ (Eval) "Real.isNan"
+  | constant "copysign_double :: double ⇒ double ⇒ double" ⇀ (Eval) "RealUtil.copysign"
+  | constant "compare_double :: double ⇒ double ⇒ integer" ⇀ (Eval) "RealUtil.compare"
+  | constant "double_of_integer :: integer ⇒ double" ⇀ (Eval) "Real.fromInt"
+  | constant "integer_of_double :: double ⇒ integer" ⇀ (Eval) "RealUtil.toInt"
+  | constant "Code_Evaluation.term_of :: double ⇒ term" ⇀ (Eval) "RealUtil.toTerm"
 
-section \<open>Out-of-Order Traces\<close>
+section ‹Out-of-Order Traces›
 
-typedef 'a oootrace = "{(complete :: ('a set \<times> nat) list, incomplete :: ('a set \<times> nat option) list).
-  (incomplete \<noteq> [] \<longrightarrow> last incomplete \<noteq> ({}, None)) \<and>
-  sorted (map snd complete @ map (the o snd) (filter (\<lambda>x. snd x \<noteq> None) incomplete))}"
+typedef 'a oootrace = "{(complete :: ('a set × nat) list, incomplete :: ('a set × nat option) list).
+  (incomplete ≠ [] ⟶ last incomplete ≠ ({}, None)) ∧
+  sorted (map snd complete @ map (the o snd) (filter (λx. snd x ≠ None) incomplete))}"
   by (rule exI[of _ "([], [])"]) auto
 
 setup_lifting type_definition_oootrace
 
 (* wm_pred is the length of the complete part of the trace*)
-lift_definition wm_pred :: "'a oootrace \<Rightarrow> nat" is "\<lambda>(complete, _). length complete" .
-lift_definition ooolength :: "'a oootrace \<Rightarrow> nat" is
-  "\<lambda>(complete, incomplete). length complete + length incomplete" .
-lift_definition ooocomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat) list" is "fst" .
-lift_definition oooincomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat option) list" is "snd" .
+lift_definition wm_pred :: "'a oootrace ⇒ nat" is "λ(complete, _). length complete" .
+lift_definition ooolength :: "'a oootrace ⇒ nat" is
+  "λ(complete, incomplete). length complete + length incomplete" .
+lift_definition ooocomplete :: "'a oootrace ⇒ ('a set × nat) list" is "fst" .
+lift_definition oooincomplete :: "'a oootrace ⇒ ('a set × nat option) list" is "snd" .
 
-lift_definition ooo\<Gamma> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> 'a set" is 
-   "\<lambda>(complete, incomplete) i.
+lift_definition oooΓ :: "'a oootrace ⇒ nat ⇒ 'a set" is 
+   "λ(complete, incomplete) i.
     let w = length complete in
     if i < w then fst (complete ! i) else
     let j = i - w in
     if j < length incomplete then fst (incomplete ! j)
     else {}".
 
-lift_definition ooo\<tau> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat option" is
-   "\<lambda>(complete, incomplete) i.
+lift_definition oooτ :: "'a oootrace ⇒ nat ⇒ nat option" is
+   "λ(complete, incomplete) i.
     let w = length complete in
     if i < w then Some (snd (complete ! i)) else
     let j = i - w in
     if j < length incomplete then snd (incomplete ! j)
     else None" .
 
-definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
-"embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
+definition embed :: "nat ⇒ 'a trace ⇒ 'a trace ⇒ bool" where
+"embed wm s1 s2 = (∀i. τ s1 i = τ s2 i ∧ (if i < wm then Γ s1 i = Γ s2 i else Γ s1 i ⊆ Γ s2 i))"
 
-definition oooembed :: "'a oootrace \<Rightarrow> 'a trace \<Rightarrow> bool" where
-"oooembed \<pi> \<sigma> = (\<forall>i. (case ooo\<tau> \<pi> i of None \<Rightarrow> True | Some t \<Rightarrow> t = \<tau> \<sigma> i) \<and> (if i < wm_pred \<pi> then ooo\<Gamma> \<pi> i = \<Gamma> \<sigma> i else ooo\<Gamma> \<pi> i \<subseteq> \<Gamma> \<sigma> i))"
+definition oooembed :: "'a oootrace ⇒ 'a trace ⇒ bool" where
+"oooembed π σ = (∀i. (case oooτ π i of None ⇒ True | Some t ⇒ t = τ σ i) ∧ (if i < wm_pred π then oooΓ π i = Γ σ i else oooΓ π i ⊆ Γ σ i))"
 
-definition ooolower :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat" where
-"ooolower trace tp = Max (insert 0 (Option.these (ooo\<tau> trace ` {x. x \<le> tp})))"
+definition ooolower :: "'a oootrace ⇒ nat ⇒ nat" where
+"ooolower trace tp = Max (insert 0 (Option.these (oooτ trace ` {x. x ≤ tp})))"
 
-definition oooupper :: "'a oootrace \<Rightarrow> nat \<Rightarrow> enat" where
-"oooupper trace tp = Min (insert \<infinity> (enat ` (Option.these (ooo\<tau> trace ` {x. x \<ge> tp \<and> x < ooolength trace }))))"
+definition oooupper :: "'a oootrace ⇒ nat ⇒ enat" where
+"oooupper trace tp = Min (insert ∞ (enat ` (Option.these (oooτ trace ` {x. x ≥ tp ∧ x < ooolength trace }))))"
 
-definition oooTsInterval :: "'a oootrace \<Rightarrow> nat \<Rightarrow> (nat \<times> enat)" where
+definition oooTsInterval :: "'a oootrace ⇒ nat ⇒ (nat × enat)" where
  "oooTsInterval trace tp = (ooolower trace tp, oooupper trace tp)"
 
 datatype (discs_sels) tra = Pred Formula.name "Formula.trm list"
@@ -131,26 +131,26 @@ datatype (discs_sels) tra = Pred Formula.name "Formula.trm list"
   | Join tra tra
   | AntiJoin tra tra
   | Exists tra
-  | Since tra \<I> tra
-  | Until tra \<I> tra
-(*  | Rel bool constant relation \<Rightarrow> True and False*)
+  | Since tra ℐ tra
+  | Until tra ℐ tra
+(*  | Rel bool constant relation ⇒ True and False*)
 
 fun mfotl_of_tra where
   "mfotl_of_tra (Pred r ts) = Formula.Pred r ts"
-| "mfotl_of_tra (ExtendEq \<alpha> x t) = Formula.And (mfotl_of_tra \<alpha>) (Formula.Eq (Formula.Var x) t)"
-| "mfotl_of_tra (FilterEq \<alpha> neg t1 t2) = Formula.And (mfotl_of_tra \<alpha>) ((if neg then Formula.Neg else id) (Formula.Eq t1 t2))"
-| "mfotl_of_tra (Union \<alpha> \<beta>) = Formula.Or (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
-| "mfotl_of_tra (Join \<alpha> \<beta>) = Formula.And (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
-| "mfotl_of_tra (AntiJoin \<alpha> \<beta>) = Formula.And (mfotl_of_tra \<alpha>) (Formula.Neg (mfotl_of_tra \<beta>))"
-| "mfotl_of_tra (Exists \<alpha>) = Formula.Exists (mfotl_of_tra \<alpha>)"
-| "mfotl_of_tra (Since \<alpha> I \<beta>) = Formula.Since (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
-| "mfotl_of_tra (Until \<alpha> I \<beta>) = Formula.Until (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (ExtendEq α x t) = Formula.And (mfotl_of_tra α) (Formula.Eq (Formula.Var x) t)"
+| "mfotl_of_tra (FilterEq α neg t1 t2) = Formula.And (mfotl_of_tra α) ((if neg then Formula.Neg else id) (Formula.Eq t1 t2))"
+| "mfotl_of_tra (Union α β) = Formula.Or (mfotl_of_tra α) (mfotl_of_tra β)"
+| "mfotl_of_tra (Join α β) = Formula.And (mfotl_of_tra α) (mfotl_of_tra β)"
+| "mfotl_of_tra (AntiJoin α β) = Formula.And (mfotl_of_tra α) (Formula.Neg (mfotl_of_tra β))"
+| "mfotl_of_tra (Exists α) = Formula.Exists (mfotl_of_tra α)"
+| "mfotl_of_tra (Since α I β) = Formula.Since (mfotl_of_tra α) I (mfotl_of_tra β)"
+| "mfotl_of_tra (Until α I β) = Formula.Until (mfotl_of_tra α) I (mfotl_of_tra β)"
 
 definition "sane_remdups = rev o remdups o rev"
 definition "sane_union l r = rev (List.union r (rev l))"
 
-primrec fvi_trm :: "nat \<Rightarrow> Formula.trm \<Rightarrow> nat list" where
-  "fvi_trm b (Formula.Var x) = (if b \<le> x then [x - b] else [])"
+primrec fvi_trm :: "nat ⇒ Formula.trm ⇒ nat list" where
+  "fvi_trm b (Formula.Var x) = (if b ≤ x then [x - b] else [])"
 | "fvi_trm b (Formula.Const _) = []"
 | "fvi_trm b (Formula.Plus x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
 | "fvi_trm b (Formula.Minus x y) = sane_union (fvi_trm b x) (fvi_trm b y)"
@@ -162,109 +162,109 @@ primrec fvi_trm :: "nat \<Rightarrow> Formula.trm \<Rightarrow> nat list" where
 | "fvi_trm b (Formula.I2f x) = fvi_trm b x"
 
 
-fun fvi_tra :: "nat \<Rightarrow> tra \<Rightarrow> nat list" where
+fun fvi_tra :: "nat ⇒ tra ⇒ nat list" where
   "fvi_tra i (Pred r ts) = sane_remdups (List.maps (fvi_trm i) ts)"
-| "fvi_tra i (ExtendEq \<alpha> x t) = sane_union (fvi_tra i \<alpha>) (sane_union (fvi_trm i (Formula.Var x)) (fvi_trm i t))"
-| "fvi_tra i (FilterEq \<alpha> neg t1 t2) = sane_union (sane_union (fvi_tra i \<alpha>) (fvi_trm i t1)) (fvi_trm i t2)"
-| "fvi_tra i (Union \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
-| "fvi_tra i (Join \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
-| "fvi_tra i (AntiJoin \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
-| "fvi_tra i (Exists \<alpha>) = fvi_tra (i + 1) \<alpha>"
-| "fvi_tra i (Since \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
-| "fvi_tra i (Until \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (ExtendEq α x t) = sane_union (fvi_tra i α) (sane_union (fvi_trm i (Formula.Var x)) (fvi_trm i t))"
+| "fvi_tra i (FilterEq α neg t1 t2) = sane_union (sane_union (fvi_tra i α) (fvi_trm i t1)) (fvi_trm i t2)"
+| "fvi_tra i (Union α β) = sane_union (fvi_tra i α) (fvi_tra i β)"
+| "fvi_tra i (Join α β) = sane_union (fvi_tra i α) (fvi_tra i β)"
+| "fvi_tra i (AntiJoin α β) = sane_union (fvi_tra i α) (fvi_tra i β)"
+| "fvi_tra i (Exists α) = fvi_tra (i + 1) α"
+| "fvi_tra i (Since α I β) = sane_union (fvi_tra i α) (fvi_tra i β)"
+| "fvi_tra i (Until α I β) = sane_union (fvi_tra i α) (fvi_tra i β)"
 
-definition "fv_tra \<alpha> = fvi_tra 0 \<alpha>"
-abbreviation "FV_tra \<alpha> \<equiv> set (fv_tra \<alpha>)"
+definition "fv_tra α = fvi_tra 0 α"
+abbreviation "FV_tra α ≡ set (fv_tra α)"
 
 fun wf_tra where
-  "wf_tra (Pred r ts) = (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t)"
-| "wf_tra (ExtendEq \<alpha> x t) = (wf_tra \<alpha> \<and> Formula.fv_trm t \<subseteq> FV_tra \<alpha>)"
-| "wf_tra (FilterEq \<alpha> neg t1 t2) = (wf_tra \<alpha> \<and> Formula.fv_trm t1 \<subseteq> FV_tra \<alpha> \<and> Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>)"
-| "wf_tra (Union \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> = FV_tra \<beta>)"
-| "wf_tra (Join \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta>)"
-| "wf_tra (AntiJoin \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<beta> \<subseteq> FV_tra \<alpha>)"
-| "wf_tra (Exists \<alpha>) = wf_tra \<alpha>"
-| "wf_tra (Since \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
-| "wf_tra (Until \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
+  "wf_tra (Pred r ts) = (∀t ∈ set ts. Formula.is_Const t ∨ Formula.is_Var t)"
+| "wf_tra (ExtendEq α x t) = (wf_tra α ∧ Formula.fv_trm t ⊆ FV_tra α)"
+| "wf_tra (FilterEq α neg t1 t2) = (wf_tra α ∧ Formula.fv_trm t1 ⊆ FV_tra α ∧ Formula.fv_trm t2 ⊆ FV_tra α)"
+| "wf_tra (Union α β) = (wf_tra α ∧ wf_tra β ∧ FV_tra α = FV_tra β)"
+| "wf_tra (Join α β) = (wf_tra α ∧ wf_tra β)"
+| "wf_tra (AntiJoin α β) = (wf_tra α ∧ wf_tra β ∧ FV_tra β ⊆ FV_tra α)"
+| "wf_tra (Exists α) = wf_tra α"
+| "wf_tra (Since α I β) = (wf_tra α ∧ wf_tra β ∧ FV_tra α ⊆ FV_tra β)"
+| "wf_tra (Until α I β) = (wf_tra α ∧ wf_tra β ∧ FV_tra α ⊆ FV_tra β)"
 (*| "wf_tra (Rel b) = True"*)
 
 lemma set_fvi_trm[simp]: "set (fvi_trm i t) = Formula.fvi_trm i t"
   by (induct t) (auto simp: sane_union_def)
 
-lemma set_fvi_tra[simp]: "set (fvi_tra i \<alpha>) = Formula.fvi i (mfotl_of_tra \<alpha>)"
-  by (induct \<alpha> arbitrary: i) (auto simp: sane_remdups_def sane_union_def List.maps_def)
+lemma set_fvi_tra[simp]: "set (fvi_tra i α) = Formula.fvi i (mfotl_of_tra α)"
+  by (induct α arbitrary: i) (auto simp: sane_remdups_def sane_union_def List.maps_def)
 
-lemma set_fv_tra[simp]: "set (fv_tra \<alpha>) = Formula.fv (mfotl_of_tra \<alpha>)"
+lemma set_fv_tra[simp]: "set (fv_tra α) = Formula.fv (mfotl_of_tra α)"
   unfolding fv_tra_def by simp
 
-lemma wf_tra_safe_formula: "wf_tra \<alpha> \<Longrightarrow> safe_formula (mfotl_of_tra \<alpha>)"
-  by (induct \<alpha>) (auto simp: safe_assignment_def split: trm.splits)
+lemma wf_tra_safe_formula: "wf_tra α ⟹ safe_formula (mfotl_of_tra α)"
+  by (induct α) (auto simp: safe_assignment_def split: trm.splits)
 
-definition "ooosat \<sigma> v i \<alpha> = Formula.sat \<sigma> Map.empty v i (mfotl_of_tra \<alpha>)"
+definition "ooosat σ v i α = Formula.sat σ Map.empty v i (mfotl_of_tra α)"
 
 primrec wm where
-  "wm \<pi> (Pred _ _) = wm_pred \<pi>"
-| "wm \<pi> (ExtendEq \<alpha> _ _) = wm \<pi> \<alpha>"
-| "wm \<pi> (FilterEq \<alpha> _ _ _) = wm \<pi> \<alpha>"
-| "wm \<pi> (Union \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
-| "wm \<pi> (Join \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
-| "wm \<pi> (AntiJoin \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
-| "wm \<pi> (Exists \<alpha>) = wm \<pi> \<alpha>"
-| "wm \<pi> (Since \<alpha> I \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
-| "wm \<pi> (Until \<alpha> I \<beta>) = (if wm_pred \<pi> = 0 then 0 else
-    Inf ({i. \<exists>\<tau>1. ooo\<tau> \<pi> i = Some \<tau>1 \<and> 
-  (\<forall>k \<tau>2. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<and>
-   ooo\<tau> \<pi> k = Some \<tau>2 \<longrightarrow> \<tau>1 + right I \<ge> \<tau>2)}))"
+  "wm π (Pred _ _) = wm_pred π"
+| "wm π (ExtendEq α _ _) = wm π α"
+| "wm π (FilterEq α _ _ _) = wm π α"
+| "wm π (Union α β) = min (wm π α) (wm π β)"
+| "wm π (Join α β) = min (wm π α) (wm π β)"
+| "wm π (AntiJoin α β) = min (wm π α) (wm π β)"
+| "wm π (Exists α) = wm π α"
+| "wm π (Since α I β) = min (wm π α) (wm π β)"
+| "wm π (Until α I β) = (if wm_pred π = 0 then 0 else
+    Inf ({i. ∃τ1. oooτ π i = Some τ1 ∧ 
+  (∀k τ2. k < wm_pred π ∧ k ≤ min (wm π α) (wm π β) ∧
+   oooτ π k = Some τ2 ⟶ τ1 + right I ≥ τ2)}))"
 
-lemma nonzero_wm_pred_ooo\<tau>: "i < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> i \<noteq> None"
+lemma nonzero_wm_pred_oooτ: "i < wm_pred π ⟹ oooτ π i ≠ None"
   by transfer auto
 
-definition "reindex P xs i = find_index (\<lambda>(x, j). i = j) (filter (P o fst) (zip xs [0 ..< length xs]))"
+definition "reindex P xs i = find_index (λ(x, j). i = j) (filter (P o fst) (zip xs [0 ..< length xs]))"
 
 lemma find_index_map[simp]: "find_index P (map f xs) = find_index (P o f) xs"
   by (induct xs) auto
 
-lemma reindex_Cons: "i \<le> length xs \<Longrightarrow> P ((x # xs) ! i) \<Longrightarrow>
+lemma reindex_Cons: "i ≤ length xs ⟹ P ((x # xs) ! i) ⟹
   reindex P (x # xs) i = (if i = 0 then 0 else if P x then Suc (reindex P xs (i - 1)) else reindex P xs (i - 1))"
   by (auto simp: reindex_def upt_conv_Cons gr0_conv_Suc zip_map2 filter_map o_def split_beta
     simp del: upt_Suc simp flip: map_Suc_upt intro!: arg_cong2[where f=find_index])
 
-lemma filter_reindex: "i < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> filter P xs ! reindex P xs i = xs ! i"
+lemma filter_reindex: "i < length xs ⟹ P (xs ! i) ⟹ filter P xs ! reindex P xs i = xs ! i"
   by (induct xs arbitrary: i) (auto simp: reindex_Cons)
 
-lemma reindex_le_length: "i < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> reindex P xs i < length (filter P xs)"
+lemma reindex_le_length: "i < length xs ⟹ P (xs ! i) ⟹ reindex P xs i < length (filter P xs)"
   by (induct xs arbitrary: i) (auto simp: reindex_Cons)
 
-lemma reindex_mono: "j < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> P (xs ! j) \<Longrightarrow> i \<le> j \<Longrightarrow> reindex P xs i \<le> reindex P xs j"
+lemma reindex_mono: "j < length xs ⟹ P (xs ! i) ⟹ P (xs ! j) ⟹ i ≤ j ⟹ reindex P xs i ≤ reindex P xs j"
   by (induct xs arbitrary: i j) (auto simp: reindex_Cons)
 
-lemma ooo\<tau>_Some_mono: "ooo\<tau> \<pi> i = Some \<tau>1 \<Longrightarrow> ooo\<tau> \<pi> j = Some \<tau>2 \<Longrightarrow> i \<le> j \<Longrightarrow> \<tau>1 \<le> \<tau>2"
+lemma oooτ_Some_mono: "oooτ π i = Some τ1 ⟹ oooτ π j = Some τ2 ⟹ i ≤ j ⟹ τ1 ≤ τ2"
   apply transfer
   apply (auto simp: Let_def sorted_append split: if_splits)
   using sorted_nth_mono apply fastforce
   using sorted_nth_mono apply fastforce
   apply (metis (no_types, opaque_lifting) nth_mem option.sel snd_conv surj_pair)
   apply (auto simp: sorted_iff_nth_mono[of "map (the o snd) _"])
-  subgoal for complete incomplete i \<tau>1 j \<tau>2
-    apply (drule spec2[of _ "reindex (\<lambda>x. snd x \<noteq> None) incomplete (i - length complete)"
-                            "reindex (\<lambda>x. snd x \<noteq> None) incomplete (j - length complete)"])
+  subgoal for complete incomplete i τ1 j τ2
+    apply (drule spec2[of _ "reindex (λx. snd x ≠ None) incomplete (i - length complete)"
+                            "reindex (λx. snd x ≠ None) incomplete (j - length complete)"])
     apply (auto simp: reindex_mono filter_reindex reindex_le_length)
     done
   done
 
-lemma wm_wm_pred: "wm \<pi> \<alpha> \<le> wm_pred \<pi>"
-  apply (induct \<alpha>)
+lemma wm_wm_pred: "wm π α ≤ wm_pred π"
+  apply (induct α)
          apply (auto simp: Inf_le_iff)
-  apply (rule cInf_lower2[of "wm_pred \<pi> - 1"])
-  apply (insert nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" \<pi>])
+  apply (rule cInf_lower2[of "wm_pred π - 1"])
+  apply (insert nonzero_wm_pred_oooτ[of "wm_pred π - 1" π])
     apply (auto simp: gr0_conv_Suc less_Suc_eq)
   apply (rotate_tac 4)
-  apply (drule ooo\<tau>_Some_mono, assumption)
+  apply (drule oooτ_Some_mono, assumption)
     apply (auto simp: less_Suc_eq)
   apply (simp add: add_increasing2)
   done
 
-primrec eval_trm :: "_ \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
+primrec eval_trm :: "_ ⇒ Formula.trm ⇒ event_data" where
   "eval_trm v (Formula.Var x) = the (v x)"
 | "eval_trm v (Formula.Const x) = x"
 | "eval_trm v (Formula.Plus x y) = eval_trm v x + eval_trm v y"
@@ -276,37 +276,37 @@ primrec eval_trm :: "_ \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
 | "eval_trm v (Formula.F2i x) = EInt (integer_of_event_data (eval_trm v x))"
 | "eval_trm v (Formula.I2f x) = EFloat (double_of_event_data (eval_trm v x))"
 
-primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
-  "ooomon \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> ooo\<Gamma> \<pi> i)"
-| "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
-| "ooomon \<pi> v i (FilterEq \<alpha> neg t1 t2) = (ooomon \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
-| "ooomon \<pi> v i (Union \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<or> ooomon \<pi> v i \<beta>)"
-| "ooomon \<pi> v i (Join \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> ooomon \<pi> v i \<beta>)"
-| "ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta> \<and> wm \<pi> \<beta> > i)"
-| "ooomon \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon \<pi> (case_nat (Some z) v) i \<alpha>)"
-| "ooomon \<pi> v i (Since \<alpha> I \<beta>) = (\<exists>j\<le>i. 
-(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau> - \<tau>') I) \<and>
- ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. ooomon \<pi> v k \<alpha>))"
-| "ooomon \<pi> v i (Until \<alpha> I \<beta>) = (\<exists>j\<ge>i. 
-(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
- ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>))"
+primrec ooomon :: "(Formula.name × event_data list) oootrace ⇒ (nat ⇀ event_data) ⇒ nat ⇒ tra ⇒ bool" where
+  "ooomon π v i (Pred r ts) = ((r, map (eval_trm v) ts) ∈ oooΓ π i)"
+| "ooomon π v i (ExtendEq α x t) = (ooomon π v i α ∧ the (v x) = eval_trm v t)"
+| "ooomon π v i (FilterEq α neg t1 t2) = (ooomon π v i α ∧ (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
+| "ooomon π v i (Union α β) = (ooomon π v i α ∨ ooomon π v i β)"
+| "ooomon π v i (Join α β) = (ooomon π v i α ∧ ooomon π v i β)"
+| "ooomon π v i (AntiJoin α β) = (ooomon π v i α ∧ ¬ ooomon π v i β ∧ wm π β > i)"
+| "ooomon π v i (Exists α) = (∃z. ooomon π (case_nat (Some z) v) i α)"
+| "ooomon π v i (Since α I β) = (∃j≤i. 
+(∀τ τ'. ooolower π i ≤ τ ⟶ enat τ ≤ oooupper π i ⟶ ooolower π j ≤ τ' ⟶ enat τ' ≤ oooupper π j ⟶ mem(τ - τ') I) ∧
+ ooomon π v j β ∧ (∀k ∈ {j <.. i}. ooomon π v k α))"
+| "ooomon π v i (Until α I β) = (∃j≥i. 
+(∀τ τ'. ooolower π i ≤ τ ⟶ enat τ ≤ oooupper π i ⟶ ooolower π j ≤ τ' ⟶ enat τ' ≤ oooupper π j ⟶ mem(τ' - τ) I) ∧
+ ooomon π v j β ∧ (∀k ∈ {i ..< j}. ooomon π v k α))"
 
 inductive pos_formula where
   "pos_formula (Pred r ts)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula (ExtendEq \<alpha> x t)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula (FilterEq \<alpha> neg t1 t2)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Union \<alpha> \<beta>)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Join \<alpha> \<beta>)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula (Exists \<alpha>)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Since \<alpha> I \<beta>)"
-| "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Until \<alpha> I \<beta>)"
+| "pos_formula α ⟹ pos_formula (ExtendEq α x t)"
+| "pos_formula α ⟹ pos_formula (FilterEq α neg t1 t2)"
+| "pos_formula α ⟹ pos_formula β ⟹ pos_formula (Union α β)"
+| "pos_formula α ⟹ pos_formula β ⟹ pos_formula (Join α β)"
+| "pos_formula α ⟹ pos_formula (Exists α)"
+| "pos_formula α ⟹ pos_formula β ⟹ pos_formula (Since α I β)"
+| "pos_formula α ⟹ pos_formula β ⟹ pos_formula (Until α I β)"
 
-lemma ooo\<Gamma>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<Gamma> \<pi> i = {}"
+lemma oooΓ_ooolength: "i ≥ ooolength π ⟹ oooΓ π i = {}"
   by (transfer) (auto simp: Let_def split: if_splits)
-lemma ooo\<tau>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<tau> \<pi> i = None"
+lemma oooτ_ooolength: "i ≥ ooolength π ⟹ oooτ π i = None"
   by (transfer) (auto simp: Let_def split: if_splits)
 lemma last_nontrivial:
-  "ooolength \<pi> = Suc n \<Longrightarrow> ooo\<Gamma> \<pi> n = {} \<Longrightarrow> ooo\<tau> \<pi> n = None \<Longrightarrow> False"
+  "ooolength π = Suc n ⟹ oooΓ π n = {} ⟹ oooτ π n = None ⟹ False"
   apply (transfer)
   apply (auto simp: Let_def last_conv_nth split: if_splits)
   apply (metis Suc_diff_diff add_diff_cancel_left' diff_zero
@@ -314,118 +314,118 @@ lemma last_nontrivial:
   apply simp
   done
 
-lemma ooolength_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolength \<pi> = ooolength \<pi>'"
+lemma ooolength_cong: "∀i. oooΓ π i = oooΓ π' i ⟹ ∀i. oooτ π i = oooτ π' i ⟹ ooolength π = ooolength π'"
   apply (rule linorder_cases[rotated], assumption)
    apply (rule FalseE)
-   apply (drule spec[of _ "ooolength \<pi> - 1"])+
-  apply (cases "ooolength \<pi>")
-     apply (auto simp: ooo\<Gamma>_ooolength ooo\<tau>_ooolength dest:last_nontrivial) [2]
+   apply (drule spec[of _ "ooolength π - 1"])+
+  apply (cases "ooolength π")
+     apply (auto simp: oooΓ_ooolength oooτ_ooolength dest:last_nontrivial) [2]
    apply (rule FalseE)
-   apply (drule spec[of _ "ooolength \<pi>' - 1"])+
-  apply (cases "ooolength \<pi>'")
-     apply (auto simp: ooo\<Gamma>_ooolength ooo\<tau>_ooolength dest:last_nontrivial) [2]
+   apply (drule spec[of _ "ooolength π' - 1"])+
+  apply (cases "ooolength π'")
+     apply (auto simp: oooΓ_ooolength oooτ_ooolength dest:last_nontrivial) [2]
   done
-lemma oooupper_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> oooupper \<pi> i = oooupper \<pi>' i"
+lemma oooupper_cong: "∀i. oooΓ π i = oooΓ π' i ⟹ ∀i. oooτ π i = oooτ π' i ⟹ oooupper π i = oooupper π' i"
   unfolding oooupper_def
-  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
-lemma ooolower_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolower \<pi> i = ooolower \<pi>' i"
+  by (auto simp: ooolength_cong[of π π'])
+lemma ooolower_cong: "∀i. oooΓ π i = oooΓ π' i ⟹ ∀i. oooτ π i = oooτ π' i ⟹ ooolower π i = ooolower π' i"
   unfolding ooolower_def
-  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
+  by (auto simp: ooolength_cong[of π π'])
 
 lemma ooomon_pos_formula_cong: 
-  "pos_formula \<alpha> \<Longrightarrow> \<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow>
-  ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>"
-  by (induct \<alpha> arbitrary: v i pred: pos_formula)
-    (simp_all add: oooupper_cong[of \<pi> \<pi>'] ooolower_cong[of \<pi> \<pi>'])
+  "pos_formula α ⟹ ∀i. oooΓ π i = oooΓ π' i ⟹ ∀i. oooτ π i = oooτ π' i ⟹
+  ooomon π v i α = ooomon π' v i α"
+  by (induct α arbitrary: v i pred: pos_formula)
+    (simp_all add: oooupper_cong[of π π'] ooolower_cong[of π π'])
 
-lift_definition ooono_progress :: "'a oootrace \<Rightarrow> 'a oootrace" is
-  "\<lambda>(complete, incomplete). ([], map (apsnd Some) complete @ incomplete)"
+lift_definition ooono_progress :: "'a oootrace ⇒ 'a oootrace" is
+  "λ(complete, incomplete). ([], map (apsnd Some) complete @ incomplete)"
   by (auto simp: last_map apsnd_def map_prod_def split_beta comp_def last_append)
 
 lemma ooomon_pos_formula_ooono_progress:
-  "pos_formula \<alpha> \<Longrightarrow> ooomon (ooono_progress \<pi>) v i \<alpha> = ooomon \<pi> v i \<alpha>"
+  "pos_formula α ⟹ ooomon (ooono_progress π) v i α = ooomon π v i α"
   apply (erule ooomon_pos_formula_cong)
   subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
   subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
   done
 
 
-definition "oooverdicts \<pi> \<alpha> = {(map (the o v) (fv_tra \<alpha>), i) | v i. ooomon \<pi> v i \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
+definition "oooverdicts π α = {(map (the o v) (fv_tra α), i) | v i. ooomon π v i α ∧ FV_tra α ⊆ dom v}"
 
-lemma ooo\<Gamma>_oooembed: "x \<in> ooo\<Gamma> \<pi> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i"
-  unfolding oooembed_def ooo\<Gamma>_def
+lemma oooΓ_oooembed: "x ∈ oooΓ π i ⟹ oooembed π σ ⟹ x ∈ Γ σ i"
+  unfolding oooembed_def oooΓ_def
   by (auto split: if_splits)
 
-lemma wm_pred_oooembed_ooo\<Gamma>: "i < wm_pred \<pi> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> ooo\<Gamma> \<pi> i"
-  unfolding oooembed_def ooo\<Gamma>_def
+lemma wm_pred_oooembed_oooΓ: "i < wm_pred π ⟹ x ∈ Γ σ i ⟹ oooembed π σ ⟹ x ∈ oooΓ π i"
+  unfolding oooembed_def oooΓ_def
   by (auto split: if_splits)
 
-lemma ooo\<tau>_oooembed: "ooo\<tau> \<pi> i = Some t \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<tau> \<sigma> i = t"
+lemma oooτ_oooembed: "oooτ π i = Some t ⟹ oooembed π σ ⟹ τ σ i = t"
   unfolding oooembed_def
   by (auto split: if_splits option.splits)
 
-lemma enat_flip: "y \<le> x \<Longrightarrow> enat (x - y) \<le> e \<longleftrightarrow> enat x \<le> enat y + e"
+lemma enat_flip: "y ≤ x ⟹ enat (x - y) ≤ e ⟷ enat x ≤ enat y + e"
   by (metis enat.simps(3) enat_add_left_cancel_le le_add_diff_inverse plus_enat_simps(1))
 
-lemma oooupper_ge_\<tau>:  "oooembed \<pi> \<sigma> \<Longrightarrow> oooupper \<pi> i \<ge> \<tau> \<sigma> i"
+lemma oooupper_ge_τ:  "oooembed π σ ⟹ oooupper π i ≥ τ σ i"
   unfolding oooupper_def oooembed_def Option.these_def
   by (fastforce split: option.splits intro!: Min.boundedI)
 
-lemma ooolower_le_\<tau>: "oooembed \<pi> \<sigma> \<Longrightarrow> ooolower \<pi> i \<le> \<tau> \<sigma> i"
+lemma ooolower_le_τ: "oooembed π σ ⟹ ooolower π i ≤ τ σ i"
   unfolding ooolower_def oooembed_def Option.these_def
   by (fastforce split: option.splits intro!: Max.boundedI)
 
-lemma ooo\<tau>_Some_le_ooolength: "ooo\<tau> \<pi> i = Some y \<Longrightarrow> i < ooolength \<pi>" 
+lemma oooτ_Some_le_ooolength: "oooτ π i = Some y ⟹ i < ooolength π" 
   by(transfer)(auto simp: Let_def split: if_splits)
 
-lemma ooo\<tau>_Some_eq_oooupper: "ooo\<tau> \<pi> i = Some y \<Longrightarrow> oooupper \<pi> i = enat y" 
+lemma oooτ_Some_eq_oooupper: "oooτ π i = Some y ⟹ oooupper π i = enat y" 
    unfolding oooupper_def Option.these_def
-   by(auto 0 4 simp add: image_image image_iff intro!: ooo\<tau>_Some_le_ooolength
-       Min_eq_iff[THEN iffD2] finite_surj[where A="{0 ..< ooolength \<pi>}" and f="ooo\<tau> \<pi>"]
-     dest: ooo\<tau>_Some_mono sym)
+   by(auto 0 4 simp add: image_image image_iff intro!: oooτ_Some_le_ooolength
+       Min_eq_iff[THEN iffD2] finite_surj[where A="{0 ..< ooolength π}" and f="oooτ π"]
+     dest: oooτ_Some_mono sym)
 
-lemma ooo\<tau>_Some_eq_ooolower : "ooo\<tau> \<pi> i = Some y \<Longrightarrow> ooolower \<pi> i = y" 
+lemma oooτ_Some_eq_ooolower : "oooτ π i = Some y ⟹ ooolower π i = y" 
   unfolding ooolower_def Option.these_def
-  by (auto simp add: Max_eq_iff image_iff dest: ooo\<tau>_Some_mono[OF sym])
+  by (auto simp add: Max_eq_iff image_iff dest: oooτ_Some_mono[OF sym])
 
 lemma eval_trm_alt: 
-  "\<forall>x \<in> fv_trm t. v x = Some (w ! x) \<Longrightarrow> eval_trm v t = Formula.eval_trm w t"
+  "∀x ∈ fv_trm t. v x = Some (w ! x) ⟹ eval_trm v t = Formula.eval_trm w t"
   by (induct t) auto
 
 lemma le_wm_ooomon_ooosat:
-  "oooembed \<pi> \<sigma> \<Longrightarrow> i < wm \<pi> \<alpha> \<Longrightarrow> \<forall>x \<in> Formula.fv (mfotl_of_tra \<alpha>). v x = Some (w ! x) \<Longrightarrow> ooomon \<pi> v i \<alpha> = ooosat \<sigma> w i \<alpha>"
-proof (induct \<alpha> arbitrary: i v w)
+  "oooembed π σ ⟹ i < wm π α ⟹ ∀x ∈ Formula.fv (mfotl_of_tra α). v x = Some (w ! x) ⟹ ooomon π v i α = ooosat σ w i α"
+proof (induct α arbitrary: i v w)
   case (Pred p ts)
   then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
-      wm_pred_oooembed_ooo\<Gamma>[rotated 2]
-      map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: oooΓ_oooembed[rotated]
+      wm_pred_oooembed_oooΓ[rotated 2]
+      map_cong[THEN arg_cong[where f = "λx. (p, x) ∈ _"], THEN iffD1, rotated -1])
 next
-  case (ExtendEq \<alpha> x t)
+  case (ExtendEq α x t)
   then show ?case
     by (auto simp: ooosat_def eval_trm_alt[of _ v w])
 next
-  case (FilterEq \<alpha> b t1 t2)
+  case (FilterEq α b t1 t2)
   then show ?case 
     by (auto simp: ooosat_def eval_trm_alt[of _ v w])
 next
-  case (Exists \<alpha>)
+  case (Exists α)
   from Exists(2-) show ?case
     unfolding ooosat_def ooomon.simps Formula.sat.simps mfotl_of_tra.simps
     by (intro ex_cong1 Exists(1)[unfolded ooosat_def])
       (auto simp: Ball_def fvi_Suc split: nat.splits)
 next
-  case (Since \<alpha> I \<beta>)
+  case (Since α I β)
   show ?case
     unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
   proof (intro ex_cong, goal_cases eq)
     case (eq j)
     with Since(4)
-    have "i < wm_pred \<pi>" "j < wm_pred \<pi>" "i < wm \<pi> \<alpha>" "i < wm \<pi> \<beta>" "j < wm \<pi> \<alpha>" "j < wm \<pi> \<beta>"
+    have "i < wm_pred π" "j < wm_pred π" "i < wm π α" "i < wm π β" "j < wm π α" "j < wm π β"
       unfolding wm.simps
       by (auto elim!: order.strict_trans2 order.strict_trans1 intro: wm_wm_pred)
     with Since(1-3,5) show ?case
-      apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un dest!: nonzero_wm_pred_ooo\<tau>)
+      apply(auto simp: ooosat_def ooolower_le_τ  oooupper_ge_τ oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper oooτ_oooembed ball_Un dest!: nonzero_wm_pred_oooτ)
       subgoal by blast
       subgoal
         by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
@@ -435,120 +435,120 @@ next
       done
   qed
 next
-  case (Until \<alpha> I \<beta>)
+  case (Until α I β)
   show ?case
     unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
   proof (intro ex_cong, goal_cases eq)
     case (eq j)
     with Until(4)
-    have "i < wm_pred \<pi>"
+    have "i < wm_pred π"
       by (auto elim!: order.strict_trans2 intro: wm_wm_pred simp del: wm.simps)
-    then obtain \<tau>1 where \<tau>1: "ooo\<tau> \<pi> i = Some \<tau>1"
-      using nonzero_wm_pred_ooo\<tau> by auto
+    then obtain τ1 where τ1: "oooτ π i = Some τ1"
+      using nonzero_wm_pred_oooτ by auto
     moreover
     { fix k
-      assume "\<tau> \<sigma> k \<le> \<tau> \<sigma> i + right I"
-      with Until(4) have "k < wm \<pi> \<alpha> \<and> k < wm \<pi> \<beta>"
+      assume "τ σ k ≤ τ σ i + right I"
+      with Until(4) have "k < wm π α ∧ k < wm π β"
         apply (simp add: less_eq_Suc_le[of i] split: if_splits)
         apply (subst (asm) le_cInf_iff)
           apply simp
-          apply (rule exI[of _ "wm_pred \<pi> - 1"])
-        using nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" "\<pi>"]
+          apply (rule exI[of _ "wm_pred π - 1"])
+        using nonzero_wm_pred_oooτ[of "wm_pred π - 1" "π"]
           apply simp
           apply (erule exE)
           apply (rule exI)
           apply (rule conjI)
            apply assumption
           apply (rule allI impI)+
-          apply (cases "wm_pred \<pi>")
+          apply (cases "wm_pred π")
            apply (simp_all add: less_Suc_eq_le)
-         apply (metis (mono_tags, lifting) add_increasing2 enat_ord_simps(1) ooo\<tau>_Some_mono zero_le)
+         apply (metis (mono_tags, lifting) add_increasing2 enat_ord_simps(1) oooτ_Some_mono zero_le)
         apply (drule spec[of _ "i"])
-        apply (auto simp: \<tau>1)
-         apply (metis (no_types) Until(3) \<tau>_mono calculation enat_ord_simps(1) leI ooo\<tau>_oooembed order.trans)+
+        apply (auto simp: τ1)
+         apply (metis (no_types) Until(3) τ_mono calculation enat_ord_simps(1) leI oooτ_oooembed order.trans)+
         done
     } note * = this
     show ?case
-    proof (cases "ooo\<tau> \<pi> j")
+    proof (cases "oooτ π j")
       case None
-      with *[of j] Until(1-3) \<tau>1 eq show ?thesis
+      with *[of j] Until(1-3) τ1 eq show ?thesis
         unfolding ooosat_def
-        apply (auto simp add: ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower ooo\<tau>_oooembed enat_flip ooo\<tau>_Some_mono ooolower_le_\<tau> oooupper_ge_\<tau>)
-        apply (smt (verit, ccfv_SIG) \<tau>_mono enat_flip linorder_not_less nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order.strict_trans1 wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
+        apply (auto simp add: oooτ_Some_eq_oooupper oooτ_Some_eq_ooolower oooτ_oooembed enat_flip oooτ_Some_mono ooolower_le_τ oooupper_ge_τ)
+        apply (smt (verit, ccfv_SIG) τ_mono enat_flip linorder_not_less nonzero_wm_pred_oooτ oooτ_oooembed ooolower_le_τ oooupper_ge_τ order.strict_trans1 wm_wm_pred)
+        apply (metis τ_mono enat_flip eq nonzero_wm_pred_oooτ oooτ_oooembed ooolower_le_τ oooupper_ge_τ order_less_le_trans wm_wm_pred)
+        apply (metis τ_mono enat_flip nonzero_wm_pred_oooτ oooτ_oooembed order_less_le_trans wm_wm_pred)
+        apply (metis τ_mono enat_flip nonzero_wm_pred_oooτ oooτ_oooembed order_less_le_trans wm_wm_pred)
+        apply (metis τ_mono enat_flip nonzero_wm_pred_oooτ oooτ_oooembed order_less_le_trans wm_wm_pred)
+        apply (metis τ_mono enat_flip eq nonzero_wm_pred_oooτ oooτ_oooembed order_less_le_trans wm_wm_pred)
        done
     next
-      case (Some \<tau>2)
-      with * Until(1-3, 5) \<tau>1 eq show ?thesis
-        apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un enat_flip ooo\<tau>_Some_mono dest!: nonzero_wm_pred_ooo\<tau>)
-        using ooo\<tau>_oooembed apply blast
-        apply (smt (verit, best) atLeastLessThan_iff less_or_eq_imp_le ooo\<tau>_oooembed order_less_le_trans)
-        using ooo\<tau>_oooembed apply blast
-        apply (smt (verit, ccfv_SIG) atLeastLessThan_iff dual_order.strict_trans ooo\<tau>_oooembed)
+      case (Some τ2)
+      with * Until(1-3, 5) τ1 eq show ?thesis
+        apply(auto simp: ooosat_def ooolower_le_τ  oooupper_ge_τ oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper oooτ_oooembed ball_Un enat_flip oooτ_Some_mono dest!: nonzero_wm_pred_oooτ)
+        using oooτ_oooembed apply blast
+        apply (smt (verit, best) atLeastLessThan_iff less_or_eq_imp_le oooτ_oooembed order_less_le_trans)
+        using oooτ_oooembed apply blast
+        apply (smt (verit, ccfv_SIG) atLeastLessThan_iff dual_order.strict_trans oooτ_oooembed)
        done
     qed
   qed
-qed (auto 6 0 simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed ball_Un
-  wm_pred_oooembed_ooo\<Gamma> nonzero_wm_pred_ooo\<tau> split: if_splits cong: if_cong)
+qed (auto 6 0 simp: ooosat_def oooΓ_oooembed oooτ_oooembed ball_Un
+  wm_pred_oooembed_oooΓ nonzero_wm_pred_oooτ split: if_splits cong: if_cong)
 
-lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<forall>x \<in> Formula.fv (mfotl_of_tra \<alpha>). v x = Some (w ! x) \<Longrightarrow> ooosat \<sigma> w i \<alpha>"
-proof (induct \<alpha> arbitrary: v w i)
+lemma ooomon_sound: "ooomon π v i α ⟹ oooembed π σ ⟹ ∀x ∈ Formula.fv (mfotl_of_tra α). v x = Some (w ! x) ⟹ ooosat σ w i α"
+proof (induct α arbitrary: v w i)
   case (Pred p ts)
   then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
-      wm_pred_oooembed_ooo\<Gamma>[rotated 2]
-      map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
+    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: oooΓ_oooembed[rotated]
+      wm_pred_oooembed_oooΓ[rotated 2]
+      map_cong[THEN arg_cong[where f = "λx. (p, x) ∈ _"], THEN iffD1, rotated -1])
 next
-  case (ExtendEq \<alpha> x t)
+  case (ExtendEq α x t)
   then show ?case
     by (auto simp: ooosat_def eval_trm_alt[of _ v w])
 next
-  case (FilterEq \<alpha> b t1 t2)
+  case (FilterEq α b t1 t2)
   then show ?case
     by (auto simp: ooosat_def eval_trm_alt[of _ v w])
 next
-  case (AntiJoin \<alpha> \<beta>)
-  from AntiJoin(1,2)[of v i w] AntiJoin(3-) le_wm_ooomon_ooosat[of \<pi> \<sigma> i \<beta> v w] show ?case
+  case (AntiJoin α β)
+  from AntiJoin(1,2)[of v i w] AntiJoin(3-) le_wm_ooomon_ooosat[of π σ i β v w] show ?case
     by (auto simp: ball_Un ooosat_def)
 next
-  case (Exists \<alpha>)
+  case (Exists α)
   from Exists(2-) show ?case
     unfolding ooosat_def ooomon.simps Formula.sat.simps mfotl_of_tra.simps
     by (elim ex_forward Exists(1)[unfolded ooosat_def])
       (auto simp: Ball_def fvi_Suc split: nat.splits)
 next
-  case (Since \<alpha> I \<beta>)
+  case (Since α I β)
   from Since(1,2)[of v _ w] Since(3-) show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+    by (auto simp: ooosat_def oooΓ_oooembed oooτ_oooembed le_wm_ooomon_ooosat ooolower_le_τ oooupper_ge_τ ball_Un)
 next
-  case (Until \<alpha> I \<beta>)
+  case (Until α I β)
   from Until(1,2)[of v _ w] Until(3-) show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+    by (auto simp: ooosat_def oooΓ_oooembed oooτ_oooembed le_wm_ooomon_ooosat ooolower_le_τ oooupper_ge_τ ball_Un)
 qed (auto simp: ooosat_def)
 
-codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
+codatatype ('i, 'o) op = Op (step: "'i ⇒ 'o list × ('i, 'o) op")
 
-definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
+definition "steps op is = fold (λi (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
 datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
 fun valid_pinput where
-  "valid_pinput (pinput.Val p i v) \<pi> = (i \<ge> wm_pred \<pi> \<and> (p, v) \<notin> ooo\<Gamma> \<pi> i)"
-| "valid_pinput (pinput.Adv i) \<pi> = (i > wm_pred \<pi> \<and> i < ooolength \<pi> \<and> (\<forall>k \<in> {wm_pred \<pi> ..< i}. ooo\<tau> \<pi> k \<noteq> None))"
-| "valid_pinput (pinput.TS i t) \<pi> = (i \<ge> wm_pred \<pi> \<and> (case ooo\<tau> \<pi> i of None \<Rightarrow> ooolower \<pi> i \<le> t \<and> t \<le> oooupper \<pi> i | Some u \<Rightarrow> t = u))"
+  "valid_pinput (pinput.Val p i v) π = (i ≥ wm_pred π ∧ (p, v) ∉ oooΓ π i)"
+| "valid_pinput (pinput.Adv i) π = (i > wm_pred π ∧ i < ooolength π ∧ (∀k ∈ {wm_pred π ..< i}. oooτ π k ≠ None))"
+| "valid_pinput (pinput.TS i t) π = (i ≥ wm_pred π ∧ (case oooτ π i of None ⇒ ooolower π i ≤ t ∧ t ≤ oooupper π i | Some u ⇒ t = u))"
 
 definition "safe_list_update xs i f =
   (if i < length xs then xs[i := f (xs ! i)] else (xs @ replicate (i - length xs) ({}, None)) @ [f ({}, None)])"
 
 (*
-lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace" is
-  "\<lambda>p i v (complete, incomplete). (complete, safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id))"
+lift_definition oooadd :: "Formula.name ⇒ tp ⇒ 'a list ⇒ (Formula.name × 'a list) oootrace ⇒ (Formula.name × 'a list) oootrace" is
+  "λp i v (complete, incomplete). (complete, safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id))"
   apply (auto simp: safe_list_update_def sorted_append map_prod_def split_beta map_filter_alt split: if_splits)
   sledgehammer
    apply (metis (no_types, lifting) ext list_update_id comp_def map_update snd_conv)
@@ -558,26 +558,26 @@ lift_definition oooadd :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \
   done
 *)
 
-lemma map_filter_list_update: "i < length xs \<Longrightarrow> g x = g (xs ! i) \<Longrightarrow> P x = P (xs ! i) \<Longrightarrow> map g (filter P (list_update xs i x)) = map g (filter P xs)"
+lemma map_filter_list_update: "i < length xs ⟹ g x = g (xs ! i) ⟹ P x = P (xs ! i) ⟹ map g (filter P (list_update xs i x)) = map g (filter P xs)"
   by (induct xs arbitrary: i) (auto simp: nth_Cons' split: if_splits nat.splits)
 
-lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) oootrace \<Rightarrow> (Formula.name \<times> 'a list) oootrace option" is
-  "\<lambda>input (complete, incomplete). if valid_pinput input (Abs_oootrace (complete, incomplete)) then Some (let j = pinput.tp_of input - length complete in case input of
-    pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
-  | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
-  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some)))) else None"
-  subgoal for input \<pi>
-    apply (cases input; cases \<pi>; hypsubst_thin)
+lift_definition extend_pinput :: "'a pinput ⇒ (Formula.name × 'a list) oootrace ⇒ (Formula.name × 'a list) oootrace option" is
+  "λinput (complete, incomplete). if valid_pinput input (Abs_oootrace (complete, incomplete)) then Some (let j = pinput.tp_of input - length complete in case input of
+    pinput.Val p i v ⇒ (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
+  | pinput.Adv i ⇒ (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
+  | pinput.TS i t ⇒ (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some)))) else None"
+  subgoal for input π
+    apply (cases input; cases π; hypsubst_thin)
       apply (simp_all add: Let_def)
     subgoal for p i v
       apply (auto simp: Let_def safe_list_update_def map_filter_list_update)
       apply (metis (no_types, lifting) fst_conv insert_not_empty last_list_update map_prod_simp prod.collapse)
       done
     subgoal for i complete incomplete
-      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
+      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq)
         apply (subst (asm) append_take_drop_id[symmetric, of incomplete "i - length complete"])
         apply (unfold filter_append)
-        apply (subgoal_tac "filter (\<lambda>x. \<exists>y. snd x = Some y) (take (i - length complete) incomplete) = take (i - length complete) incomplete")
+        apply (subgoal_tac "filter (λx. ∃y. snd x = Some y) (take (i - length complete) incomplete) = take (i - length complete) incomplete")
          apply simp
         apply (auto simp: filter_id_conv in_set_conv_nth split: if_splits)
         subgoal for _ _ j
@@ -587,7 +587,7 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
       done
     subgoal for i t complete incomplete
       unfolding ooolower_def oooupper_def
-      apply (auto simp: Let_def safe_list_update_def map_filter_list_update eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: option.splits)
+      apply (auto simp: Let_def safe_list_update_def map_filter_list_update eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq split: option.splits)
       subgoal
         apply(auto simp add: Option.these_def sorted_append in_set_conv_nth)
         by (metis (no_types, lifting) Collect_conj_eq dual_order.strict_trans imageI less_le_not_le mem_Collect_eq nat_le_linear option.sel snd_conv)
@@ -710,127 +710,127 @@ type_synonym ('k, 'a) operator = "(('k, 'a) input, 'a output) op"
 type_synonym 'a unary_operator = "((1, 'a) input, 'a output) op"
 type_synonym 'a binary_operator = "((2, 'a) input, 'a output) op"
 
-primcorec comp_op :: "('k :: enum \<Rightarrow> 'a poperator) \<Rightarrow> ('k, 'a) operator \<Rightarrow> 'a poperator" where
-  "comp_op ops op = Op (\<lambda>input. let (vsi, opi) = steps op (ii input);
-     (vs, ops', op') = fold (\<lambda>k (vs, ops, op).
+primcorec comp_op :: "('k :: enum ⇒ 'a poperator) ⇒ ('k, 'a) operator ⇒ 'a poperator" where
+  "comp_op ops op = Op (λinput. let (vsi, opi) = steps op (ii input);
+     (vs, ops', op') = fold (λk (vs, ops, op).
      let (vsk, opk) = step (ops k) input;
          (vs', op') = steps op (map (oi k) vsk)
      in (vs @ vs', ops(k := opk), op')) Enum.enum (vsi, ops, opi)
      in (vs, comp_op ops' op'))"
 
 abbreviation match where
-  "match ts v \<equiv> (case Monitor.match ts v of None \<Rightarrow> [] | Some f \<Rightarrow> [map (the o f) (fv_tra (Pred STR '''' ts))])"
+  "match ts v ≡ (case Monitor.match ts v of None ⇒ [] | Some f ⇒ [map (the o f) (fv_tra (Pred STR '''' ts))])"
 
 primcorec pred_op where
-  "pred_op p ts = Op (\<lambda>input. case input of
-     pinput.Val q i v \<Rightarrow> (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
-   | pinput.Adv i \<Rightarrow> ([output.Adv i], pred_op p ts)
-   | pinput.TS i t \<Rightarrow> ([], pred_op p ts))"
+  "pred_op p ts = Op (λinput. case input of
+     pinput.Val q i v ⇒ (if p = q then map (output.Val i) (match ts v) else [], pred_op p ts)
+   | pinput.Adv i ⇒ ([output.Adv i], pred_op p ts)
+   | pinput.TS i t ⇒ ([], pred_op p ts))"
 
-definition binary_frontier :: "(2 \<times> tp) option \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> tp option \<times> (2 \<times> tp) option" where
+definition binary_frontier :: "(2 × tp) option ⇒ 2 ⇒ tp ⇒ tp option × (2 × tp) option" where
   "binary_frontier f k i = (case f of
-       None \<Rightarrow> (None, (Some (k, i)))
-     | Some (l, j) \<Rightarrow> if k = l then (None, (Some (k, max i j)))
+       None ⇒ (None, (Some (k, i)))
+     | Some (l, j) ⇒ if k = l then (None, (Some (k, max i j)))
         else if i < j then (Some i, (Some (l, j)))
         else if j < i then (Some j, (Some (k, i)))
         else (Some i, None))"
 
-definition clean_up_buffer :: "(tp \<rightharpoonup> 'a) \<Rightarrow> tp \<Rightarrow> (tp \<rightharpoonup> 'a)" where 
- "clean_up_buffer buf frontier = fold (\<lambda>k buf. buf(k := None)) [0 ..< frontier] buf"
+definition clean_up_buffer :: "(tp ⇀ 'a) ⇒ tp ⇒ (tp ⇀ 'a)" where 
+ "clean_up_buffer buf frontier = fold (λk buf. buf(k := None)) [0 ..< frontier] buf"
 
-definition clean_up_buffer2 :: "(2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> nat) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
+definition clean_up_buffer2 :: "(2 ⇒ (tp ⇀ 'a list list)) ⇒ (2 ⇒ nat) ⇒ (2 ⇒ (tp ⇀ 'a list list))" where
  "clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) (frontier k)"
 
-lemma clean_up_buffer_Some_alt[simp]: "clean_up_buffer buf i j = Some a \<longleftrightarrow> (buf j = Some a \<and> j \<ge> i)"
+lemma clean_up_buffer_Some_alt[simp]: "clean_up_buffer buf i j = Some a ⟷ (buf j = Some a ∧ j ≥ i)"
   unfolding clean_up_buffer_def
   by (induct i) auto
 
-lemma clean_up_buffer_None_alt[simp]: "clean_up_buffer buf i j = None \<longleftrightarrow> (buf j = None \<or> j < i)"
+lemma clean_up_buffer_None_alt[simp]: "clean_up_buffer buf i j = None ⟷ (buf j = None ∨ j < i)"
   unfolding clean_up_buffer_def
   by (induct i) auto
 
-lemma clean_up_buffer2_Some_alt[simp]: "clean_up_buffer2 buf i k j = Some a \<longleftrightarrow> (buf k j = Some a \<and> j \<ge> i k)"
+lemma clean_up_buffer2_Some_alt[simp]: "clean_up_buffer2 buf i k j = Some a ⟷ (buf k j = Some a ∧ j ≥ i k)"
   unfolding clean_up_buffer2_def
   by auto
 
-lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<longleftrightarrow> (buf k j = None \<or> j < i k)"
+lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None ⟷ (buf k j = None ∨ j < i k)"
   unfolding clean_up_buffer2_def
   by auto
 
-primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
-  "union_op f X = Op (\<lambda>i. case i of
-     input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
-       then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
-   | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (clean_up_buffer X i))
-   | input.TS i t \<Rightarrow> ([], union_op f X))"
+primcorec union_op :: "(2 × tp) option ⇒ (tp ⇀ 'a list list) ⇒ 'a binary_operator" where
+  "union_op f X = Op (λi. case i of
+     input.Val _ i v ⇒ (if v ∈ (case X i of Some X ⇒ set X | None ⇒ {})
+       then [] else [output.Val i v], union_op f (X(i ↦ (case X i of Some X ⇒ List.insert v X | None ⇒ [v]))))
+   | input.Adv k i ⇒ let (adv, f') = binary_frontier f k i in
+       (case adv of Some i ⇒ [output.Adv i] | _ ⇒ [], union_op f' (clean_up_buffer X i))
+   | input.TS i t ⇒ ([], union_op f X))"
 
-primrec these :: "'a option list \<Rightarrow> 'a list" where
+primrec these :: "'a option list ⇒ 'a list" where
 "these [] = []" |
-"these (x # xs) = (case x of None \<Rightarrow> these xs | Some y \<Rightarrow> y # these xs)"
+"these (x # xs) = (case x of None ⇒ these xs | Some y ⇒ y # these xs)"
 
-definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option" where
+definition join_tuple :: "nat list ⇒ 'a list ⇒ nat list ⇒ 'a list ⇒ 'a list option" where
   "join_tuple a1 v1 a2 v2 =
-     (let kvs = map_of (filter (\<lambda>(x, v). x \<in> set a2) (zip a1 v1));
-          rhs = fold (\<lambda>(x, c) s. case_option None (\<lambda>v.
-            case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)
+     (let kvs = map_of (filter (λ(x, v). x ∈ set a2) (zip a1 v1));
+          rhs = fold (λ(x, c) s. case_option None (λv.
+            case kvs x of None ⇒ Some (c # v) | Some d ⇒ if c = d then Some v else None) s)
             (zip a2 v2) (Some [])
-     in map_option (\<lambda>v. v1 @ rev v) rhs)"
+     in map_option (λv. v1 @ rev v) rhs)"
 
 (* join with buffer lhs and rhs *)
-definition join_with_buffer_lhs :: "nat list \<Rightarrow> 'a list list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list list" where 
-  "join_with_buffer_lhs a1 vs a2 v2 = these (map (\<lambda>v1. join_tuple a1 v1 a2 v2) vs)"
+definition join_with_buffer_lhs :: "nat list ⇒ 'a list list ⇒ nat list ⇒ 'a list ⇒ 'a list list" where 
+  "join_with_buffer_lhs a1 vs a2 v2 = these (map (λv1. join_tuple a1 v1 a2 v2) vs)"
 
-definition join_with_buffer_rhs :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list list \<Rightarrow> 'a list list" where 
-  "join_with_buffer_rhs a1 v1 a2 vs = these (map (\<lambda>v2. join_tuple a1 v1 a2 v2) vs)"
+definition join_with_buffer_rhs :: "nat list ⇒ 'a list ⇒ nat list ⇒ 'a list list ⇒ 'a list list" where 
+  "join_with_buffer_rhs a1 v1 a2 vs = these (map (λv2. join_tuple a1 v1 a2 v2) vs)"
 
-definition add_to_buf :: "2 \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
- "add_to_buf k i v buf = buf(k := (case buf k i of None \<Rightarrow> (buf k)(i \<mapsto> [v]) | Some y \<Rightarrow> (buf k)(i \<mapsto> List.insert v y)))"
+definition add_to_buf :: "2 ⇒ tp ⇒ 'a list ⇒ (2 ⇒ (tp ⇀ 'a list list)) ⇒ (2 ⇒ (tp ⇀ 'a list list))" where
+ "add_to_buf k i v buf = buf(k := (case buf k i of None ⇒ (buf k)(i ↦ [v]) | Some y ⇒ (buf k)(i ↦ List.insert v y)))"
 
-value "let state = add_to_buf 2 1 [(1::nat)] (\<lambda>_. Map.empty); state' = add_to_buf 2 1 [(2::nat)] state;
-           state'' = add_to_buf 2 1 [(1::nat)] state' in case (state'' 2) 1  of None \<Rightarrow> [] | Some x \<Rightarrow> x"
+value "let state = add_to_buf 2 1 [(1::nat)] (λ_. Map.empty); state' = add_to_buf 2 1 [(2::nat)] state;
+           state'' = add_to_buf 2 1 [(1::nat)] state' in case (state'' 2) 1  of None ⇒ [] | Some x ⇒ x"
 
-definition get_buf_epoch :: "2 \<Rightarrow> tp \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a list list" where
- "get_buf_epoch k i buf = (case buf k i of None \<Rightarrow> [] | Some y \<Rightarrow> y)"
+definition get_buf_epoch :: "2 ⇒ tp ⇒ (2 ⇒ (tp ⇀ 'a list list)) ⇒ 'a list list" where
+ "get_buf_epoch k i buf = (case buf k i of None ⇒ [] | Some y ⇒ y)"
 
-definition deduplication :: "tp \<Rightarrow> 'a list list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a list list \<times> (tp \<rightharpoonup> 'a list set)" where
+definition deduplication :: "tp ⇒ 'a list list ⇒ (tp ⇀ 'a list set) ⇒ 'a list list × (tp ⇀ 'a list set)" where
  "deduplication i vs dedup = 
-  (let res = (case dedup i of None \<Rightarrow> vs | Some y \<Rightarrow> filter (\<lambda>x. x \<notin> y) vs)
-   in (res, dedup(i \<mapsto> (case dedup i of None \<Rightarrow> set res | Some y \<Rightarrow> set res \<union> y))))"                                          
+  (let res = (case dedup i of None ⇒ vs | Some y ⇒ filter (λx. x ∉ y) vs)
+   in (res, dedup(i ↦ (case dedup i of None ⇒ set res | Some y ⇒ set res ∪ y))))"                                          
 
-primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
-  "join_op f attrs bufs = Op (\<lambda>i. case i of 
-    input.Val k i v \<Rightarrow> (
+primcorec join_op :: "(2 × tp) option ⇒ (2 ⇒ nat list) ⇒ (2 ⇒ (tp ⇀ 'a list list)) ⇒ 'a binary_operator" where
+  "join_op f attrs bufs = Op (λi. case i of 
+    input.Val k i v ⇒ (
      let k' = (if k = 1 then 2 else 1);
          buf' = add_to_buf k i v bufs;
          join_res = if k=1
            then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i buf')
            else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i buf') (attrs k) v
      in
-      ((map (\<lambda>val. output.Val i val) join_res), join_op f attrs buf'))
-   | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>k'. if k = k' then i else 0)))
-   | input.TS i t \<Rightarrow> ([], join_op f attrs bufs))"
+      ((map (λval. output.Val i val) join_res), join_op f attrs buf'))
+   | input.Adv k i ⇒ let (adv, f') = binary_frontier f k i in
+       (case adv of Some i ⇒ [output.Adv i] | _ ⇒ [], join_op f' attrs (clean_up_buffer2 bufs (λk'. if k = k' then i else 0)))
+   | input.TS i t ⇒ ([], join_op f attrs bufs))"
 
 fun proj_tuple where
   "proj_tuple [] ys ds = []"
-| "proj_tuple (x # xs) ys ds = ds ! find_index (\<lambda>y. x = y) ys # proj_tuple xs ys ds"
+| "proj_tuple (x # xs) ys ds = ds ! find_index (λy. x = y) ys # proj_tuple xs ys ds"
 
-primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
-  "antijoin_op f proj bufs = Op (\<lambda>i. case i of 
-    input.Val k i v \<Rightarrow> (if k = 1 \<and> i \<le> f 2
-      then if proj v \<in> set (get_buf_epoch 2 i bufs)
+primcorec antijoin_op :: "(2 ⇒ tp) ⇒ ('a list ⇒ 'a list) ⇒ (2 ⇒ (tp ⇀ 'a list list)) ⇒ 'a binary_operator" where
+  "antijoin_op f proj bufs = Op (λi. case i of 
+    input.Val k i v ⇒ (if k = 1 ∧ i ≤ f 2
+      then if proj v ∈ set (get_buf_epoch 2 i bufs)
         then ([], antijoin_op f proj bufs)
         else ([output.Val i v], antijoin_op f proj bufs)
       else ([], antijoin_op f proj
-        (if k = 1 then if proj v \<in> set (get_buf_epoch 2 i bufs) then bufs else add_to_buf k i v bufs
-        else (add_to_buf k i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v])))))
-   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
-       out = if f 2 < f' 2 then concat (map (\<lambda>i. map (output.Val i) (get_buf_epoch 1 i bufs)) [f 2 ..< Suc (f' 2)]) else [];
+        (if k = 1 then if proj v ∈ set (get_buf_epoch 2 i bufs) then bufs else add_to_buf k i v bufs
+        else (add_to_buf k i v bufs)(1 := (bufs 1)(i ↦ [v' ← get_buf_epoch 1 i bufs. proj v' ≠ v])))))
+   | input.Adv k i ⇒ let f' = f(k := i); m = min (f' 1) (f' 2);
+       out = if f 2 < f' 2 then concat (map (λi. map (output.Val i) (get_buf_epoch 1 i bufs)) [f 2 ..< Suc (f' 2)]) else [];
        adv = if min (f 1) (f 2) < m then [output.Adv m] else []
        in (out @ adv,
-         antijoin_op f' proj (clean_up_buffer2 bufs (\<lambda>k. if k = 1 then f' 2 else m)))
-   | input.TS i t \<Rightarrow> ([], antijoin_op f proj bufs))"
+         antijoin_op f' proj (clean_up_buffer2 bufs (λk. if k = 1 then f' 2 else m)))
+   | input.TS i t ⇒ ([], antijoin_op f proj bufs))"
 
 value "fv_tra (Pred STR ''p'' [Formula.Var 1, Formula.Var 2, Formula.Var 0])"
 value "fv_tra (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7])"
@@ -843,38 +843,38 @@ value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2
 datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (lowest_seq: nat) (highest_seq: nat) (lowest_out: nat) (highest_out: nat) (init: bool)
 datatype Sats = Sats (active: "Sat list") (parked: "Sat list") 
 
-type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list \<rightharpoonup> Sats) \<times> nat list))"
-type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
+type_synonym 'a α_β_mapping = "('a list ⇀ (('a list ⇀ Sats) × nat list))"
+type_synonym update_sat_fn = "(tp ⇒ nat ⇒ obs_seq ⇒ Interval.ℐ ⇒ (tp × tp) option)"  
 
-definition back_index_add_\<alpha> :: "'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<times> 'a list list) list" where
-  "back_index_add_\<alpha> \<alpha> back_index = (case find (\<lambda>(val, _). val = \<alpha>) back_index of None \<Rightarrow> [(\<alpha>, [])]@back_index | Some x \<Rightarrow> back_index)"
+definition back_index_add_α :: "'a list ⇒ ('a list × 'a list list) list ⇒ ('a list × 'a list list) list" where
+  "back_index_add_α α back_index = (case find (λ(val, _). val = α) back_index of None ⇒ [(α, [])]@back_index | Some x ⇒ back_index)"
 
-definition back_index_add_\<beta> :: "'a list \<Rightarrow> 'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<times> 'a list list) list" where
-  "back_index_add_\<beta> \<alpha> \<beta> back_index = (case find (\<lambda>(val, _). val=\<alpha>) back_index of 
-      None \<Rightarrow> [(\<alpha>, [\<beta>])]@back_index | Some x \<Rightarrow> map (\<lambda>(val, vals). if val=\<alpha> then (val, List.insert \<beta> vals) else (val, vals)) back_index)"
+definition back_index_add_β :: "'a list ⇒ 'a list ⇒ ('a list × 'a list list) list ⇒ ('a list × 'a list list) list" where
+  "back_index_add_β α β back_index = (case find (λ(val, _). val=α) back_index of 
+      None ⇒ [(α, [β])]@back_index | Some x ⇒ map (λ(val, vals). if val=α then (val, List.insert β vals) else (val, vals)) back_index)"
 
-definition back_index_all_\<alpha> :: "('a list \<times> 'a list list) list \<Rightarrow> 'a list list" where
-  "back_index_all_\<alpha> back_index = map (\<lambda>(val, _). val) back_index"
+definition back_index_all_α :: "('a list × 'a list list) list ⇒ 'a list list" where
+  "back_index_all_α back_index = map (λ(val, _). val) back_index"
 
-definition back_index_all_\<beta> :: "'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a list list" where
-  "back_index_all_\<beta> \<alpha> back_index = (case find (\<lambda>(val, _). val = \<alpha>) back_index of None \<Rightarrow> [] | Some (_, vals) \<Rightarrow> vals)"
+definition back_index_all_β :: "'a list ⇒ ('a list × 'a list list) list ⇒ 'a list list" where
+  "back_index_all_β α back_index = (case find (λ(val, _). val = α) back_index of None ⇒ [] | Some (_, vals) ⇒ vals)"
 
-type_synonym get_pseq = "tp \<Rightarrow> nat list \<Rightarrow> tp list"
-definition get_since_seq :: "tp \<Rightarrow> nat list \<Rightarrow> tp list" where
+type_synonym get_pseq = "tp ⇒ nat list ⇒ tp list"
+definition get_since_seq :: "tp ⇒ nat list ⇒ tp list" where
  "get_since_seq tp sats = (if sats=[] then [tp] else 
   (let all_elems = map nat [(int (tp+1)) .. (int (last (sort sats)))] in
-   fst (fold (\<lambda>tp' (res, guard). if guard \<and> tp' \<in> set sats then (res @ [tp'], True) else (res, False)) all_elems ([tp], True))
+   fst (fold (λtp' (res, guard). if guard ∧ tp' ∈ set sats then (res @ [tp'], True) else (res, False)) all_elems ([tp], True))
 ))"
 
-fun get_until_seq_inner :: "tp \<Rightarrow> nat list \<Rightarrow> tp list" where
-  "get_until_seq_inner 0 sats = (if 0 \<in> set sats then [0] else [])"
-| "get_until_seq_inner tp sats = (if tp \<in> set sats then get_until_seq_inner (tp-1) sats @ [tp] else [])"
+fun get_until_seq_inner :: "tp ⇒ nat list ⇒ tp list" where
+  "get_until_seq_inner 0 sats = (if 0 ∈ set sats then [0] else [])"
+| "get_until_seq_inner tp sats = (if tp ∈ set sats then get_until_seq_inner (tp-1) sats @ [tp] else [])"
 
-definition get_until_seq :: "tp \<Rightarrow> nat list \<Rightarrow> tp list" where
+definition get_until_seq :: "tp ⇒ nat list ⇒ tp list" where
   "get_until_seq tp pseq = get_until_seq_inner tp (List.insert tp pseq)"
 
-type_synonym compute_sat  = "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat"
-definition compute_sat_until ::  "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat" where
+type_synonym compute_sat  = "tp ⇒ Interval.ℐ ⇒ obs_seq ⇒ nat list ⇒ Sat"
+definition compute_sat_until ::  "tp ⇒ Interval.ℐ ⇒ obs_seq ⇒ nat list ⇒ Sat" where
  "compute_sat_until tp I obs seq = (
   let 
     seqs = sort (get_until_seq tp (List.insert tp seq));
@@ -883,46 +883,46 @@ definition compute_sat_until ::  "tp \<Rightarrow> Interval.\<I> \<Rightarrow> o
     a = left I
   in
    (case right I of
-      enat b \<Rightarrow> (case actual_look_up_ts_implementation tp obs of
-         Literal _ y \<Rightarrow> (case ts_to_tp (y-b) (y-a) obs of
-             Literal _ b \<Rightarrow> (if a \<ge> low_seq
+      enat b ⇒ (case actual_look_up_ts_implementation tp obs of
+         Literal _ y ⇒ (case ts_to_tp (y-b) (y-a) obs of
+             Literal _ b ⇒ (if a ≥ low_seq
                             then Sat tp tp low_seq up_seq b b True 
                             else default)
-           | Interval _ a _ b \<Rightarrow> (if a \<ge> low_seq \<and> b \<ge> low_seq 
+           | Interval _ a _ b ⇒ (if a ≥ low_seq ∧ b ≥ low_seq 
                                  then Sat tp tp low_seq up_seq a b True 
-                                 else if a < low_seq \<and> b \<ge> low_seq
+                                 else if a < low_seq ∧ b ≥ low_seq
                                       then Sat tp tp low_seq up_seq low_seq b True 
                                       else default)
-           | InfInterval _ b \<Rightarrow> default)
-       | Interval x _ y _ \<Rightarrow> (if y-b \<ge> x-a  then default 
+           | InfInterval _ b ⇒ default)
+       | Interval x _ y _ ⇒ (if y-b ≥ x-a  then default 
            else (case ts_to_tp (y-b) (x-a) obs of
-            Literal _ b \<Rightarrow> (if a \<ge> low_seq
+            Literal _ b ⇒ (if a ≥ low_seq
                             then Sat tp tp low_seq up_seq b b True 
                             else default)
-           | Interval _ a _ b \<Rightarrow> (if a \<ge> low_seq \<and> b \<ge> low_seq 
+           | Interval _ a _ b ⇒ (if a ≥ low_seq ∧ b ≥ low_seq 
                                  then Sat tp tp low_seq up_seq a b True 
-                                 else if a < low_seq \<and> b \<ge> low_seq
+                                 else if a < low_seq ∧ b ≥ low_seq
                                       then Sat tp tp low_seq up_seq low_seq b True 
                                       else default)
-           | InfInterval _ b \<Rightarrow> default))
-       | InfInterval _ _ \<Rightarrow> default)
-     | \<infinity> \<Rightarrow> (if a=0 then Sat tp tp low_seq up_seq low_seq tp True else
+           | InfInterval _ b ⇒ default))
+       | InfInterval _ _ ⇒ default)
+     | ∞ ⇒ (if a=0 then Sat tp tp low_seq up_seq low_seq tp True else
        case actual_look_up_ts_implementation tp obs of
-         Literal _ y \<Rightarrow> (case ts_to_tp (y-a) (y-a) obs of
-             Literal a _ \<Rightarrow> (if a \<ge> low_seq
+         Literal _ y ⇒ (case ts_to_tp (y-a) (y-a) obs of
+             Literal a _ ⇒ (if a ≥ low_seq
                             then Sat tp tp low_seq up_seq low_seq a True
                             else default)
-           | Interval _ _ a _ \<Rightarrow> (if a \<ge> low_seq
+           | Interval _ _ a _ ⇒ (if a ≥ low_seq
                                   then Sat tp tp low_seq up_seq low_seq a True
                                   else default)
-           | InfInterval _ _ \<Rightarrow> default)
-       | Interval _ x _ _ \<Rightarrow> (case ts_to_tp (x-a) (x-a) obs of
-             Literal a _ \<Rightarrow> (if a \<ge> low_seq then Sat tp tp low_seq up_seq low_seq a True else default)
-           | Interval  _ _ a _ \<Rightarrow>  (if a \<ge> low_seq then Sat tp tp low_seq up_seq low_seq a True else default)
-           | InfInterval _ _ \<Rightarrow> default)
-       | InfInterval _ y \<Rightarrow> default)))"
+           | InfInterval _ _ ⇒ default)
+       | Interval _ x _ _ ⇒ (case ts_to_tp (x-a) (x-a) obs of
+             Literal a _ ⇒ (if a ≥ low_seq then Sat tp tp low_seq up_seq low_seq a True else default)
+           | Interval  _ _ a _ ⇒  (if a ≥ low_seq then Sat tp tp low_seq up_seq low_seq a True else default)
+           | InfInterval _ _ ⇒ default)
+       | InfInterval _ y ⇒ default)))"
 
-definition compute_sat_since :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> Sat" where
+definition compute_sat_since :: "tp ⇒ Interval.ℐ ⇒ obs_seq ⇒ nat list ⇒ Sat" where
  "compute_sat_since tp I obs seq = (
   let 
     seqs = List.insert tp (get_since_seq tp seq);
@@ -930,72 +930,72 @@ definition compute_sat_since :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> ob
     a = left I
   in
     (case right I of
-        enat b \<Rightarrow> (case actual_look_up_ts_implementation tp obs of
-          Literal _ y \<Rightarrow> (case ts_to_tp (y+a) (y+b) obs of 
-                            Literal x _ \<Rightarrow> (if x \<le> up_seq 
+        enat b ⇒ (case actual_look_up_ts_implementation tp obs of
+          Literal _ y ⇒ (case ts_to_tp (y+a) (y+b) obs of 
+                            Literal x _ ⇒ (if x ≤ up_seq 
                                            then Sat tp tp low_seq up_seq x x True 
                                            else Sat tp tp low_seq up_seq tp tp (a=0))
-                          | Interval a _ x _ \<Rightarrow> (if a \<le> up_seq \<and> x \<le> up_seq 
+                          | Interval a _ x _ ⇒ (if a ≤ up_seq ∧ x ≤ up_seq 
                                                 then Sat tp tp low_seq up_seq a x True
-                                                else if a \<le> up_seq \<and> x > up_seq 
+                                                else if a ≤ up_seq ∧ x > up_seq 
                                                      then Sat tp tp low_seq up_seq a up_seq True 
                                                      else Sat tp tp low_seq up_seq tp tp False )
-                          | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp (a=0)
+                          | InfInterval _ _ ⇒ Sat tp tp low_seq up_seq tp tp (a=0)
                          )
-          | Interval _ x _ y \<Rightarrow> (case ts_to_tp (x+a) (y+b) obs of 
-                            Literal z _ \<Rightarrow> (if z \<le> up_seq 
+          | Interval _ x _ y ⇒ (case ts_to_tp (x+a) (y+b) obs of 
+                            Literal z _ ⇒ (if z ≤ up_seq 
                                            then Sat tp tp low_seq up_seq z z True 
                                            else Sat tp tp low_seq up_seq tp tp False)
-                          | Interval a _ b _ \<Rightarrow> (if a \<le> up_seq \<and> b \<le> up_seq 
+                          | Interval a _ b _ ⇒ (if a ≤ up_seq ∧ b ≤ up_seq 
                                                 then Sat tp tp low_seq up_seq a b True
-                                                else if a \<le> up_seq \<and> b > up_seq 
+                                                else if a ≤ up_seq ∧ b > up_seq 
                                                      then Sat tp tp low_seq up_seq a up_seq True 
                                                      else Sat tp tp low_seq up_seq tp tp False )
-                          | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False
+                          | InfInterval _ _ ⇒ Sat tp tp low_seq up_seq tp tp False
                          )
-          | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp (a=0))
-      | \<infinity> \<Rightarrow> (if a = 0 then Sat tp tp low_seq up_seq tp up_seq True else 
+          | InfInterval _ _ ⇒ Sat tp tp low_seq up_seq tp tp (a=0))
+      | ∞ ⇒ (if a = 0 then Sat tp tp low_seq up_seq tp up_seq True else 
         (case actual_look_up_ts_implementation tp obs of
-          Literal _ x \<Rightarrow> (case ts_to_tp (x+a) (x+a) obs of 
-                                Literal b _ \<Rightarrow> (if b \<le> up_seq 
+          Literal _ x ⇒ (case ts_to_tp (x+a) (x+a) obs of 
+                                Literal b _ ⇒ (if b ≤ up_seq 
                                                 then Sat tp tp low_seq up_seq b up_seq True 
                                                 else Sat tp tp low_seq up_seq tp tp False)
-                              | Interval b _ _ _ \<Rightarrow> (if b \<le> up_seq 
+                              | Interval b _ _ _ ⇒ (if b ≤ up_seq 
                                                     then Sat tp tp low_seq up_seq b up_seq True 
                                                     else Sat tp tp low_seq up_seq tp tp False)
-                              | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False )
-          | Interval _ _ _ y \<Rightarrow> (case ts_to_tp (y+a) (y+a)obs  of 
-                                Literal b _ \<Rightarrow> (if b \<le> up_seq 
+                              | InfInterval _ _ ⇒ Sat tp tp low_seq up_seq tp tp False )
+          | Interval _ _ _ y ⇒ (case ts_to_tp (y+a) (y+a)obs  of 
+                                Literal b _ ⇒ (if b ≤ up_seq 
                                                 then Sat tp tp low_seq up_seq b up_seq True 
                                                 else Sat tp tp low_seq up_seq tp tp False)
-                              | Interval b _ _ _ \<Rightarrow> (if b \<le> up_seq 
+                              | Interval b _ _ _ ⇒ (if b ≤ up_seq 
                                                     then Sat tp tp low_seq up_seq b up_seq True 
                                                     else Sat tp tp low_seq up_seq tp tp False)
-                              | InfInterval _ _ \<Rightarrow> Sat tp tp low_seq up_seq tp tp False )
-          | InfInterval _ y \<Rightarrow> Sat tp tp low_seq up_seq tp tp False))))"
+                              | InfInterval _ _ ⇒ Sat tp tp low_seq up_seq tp tp False )
+          | InfInterval _ y ⇒ Sat tp tp low_seq up_seq tp tp False))))"
 
 
-definition is_connected :: "Sat \<Rightarrow> Sat \<Rightarrow> bool" where
- "is_connected new old = ((lowest_out new) \<le> (highest_out old) \<or> (highest_out old)+(nat 1) = lowest_out new \<or> highest_out new \<ge> lowest_out old \<or> (highest_out new)+(nat 1) = lowest_out old)"
+definition is_connected :: "Sat ⇒ Sat ⇒ bool" where
+ "is_connected new old = ((lowest_out new) ≤ (highest_out old) ∨ (highest_out old)+(nat 1) = lowest_out new ∨ highest_out new ≥ lowest_out old ∨ (highest_out new)+(nat 1) = lowest_out old)"
 
-definition merge_sat :: "Sat \<Rightarrow> Sat \<Rightarrow> Sat" where
+definition merge_sat :: "Sat ⇒ Sat ⇒ Sat" where
  "merge_sat a b = Sat (min (lowest_tp a) (lowest_tp b)) (max (highest_tp a) (highest_tp b)) 
    (min (lowest_seq a) (lowest_seq b)) (max (highest_seq a) (highest_seq b))
    (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b))
    True"
 
-definition insert_into_parked :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
+definition insert_into_parked :: "Sats ⇒ Sat ⇒ (Sats × nat list)" where
  "insert_into_parked sats sat = (let parked' = sort_key highest_tp (parked sats @ [sat]) in (Sats (active sats) (parked'), []))"
 
-definition merge_sat_into_active :: "Sat \<Rightarrow> bool list \<Rightarrow> Sat list \<Rightarrow> Sat list" where 
+definition merge_sat_into_active :: "Sat ⇒ bool list ⇒ Sat list ⇒ Sat list" where 
  "merge_sat_into_active sat connects sats = (
   let 
-    prefix = takeWhile (\<lambda>(b, sats). b=True) (zip connects sats);
-    both'  = dropWhile (\<lambda>(b, sats). b=True) prefix;
-    middle = takeWhile (\<lambda>(b, sats). b=False) both';
-    suffix = map (\<lambda>(b, sat). sat) (dropWhile (\<lambda>(b, sats). b=False) middle);
-    prefix' = map (\<lambda>(b, sat). sat) prefix;
-    middle' = map (\<lambda>(b, sat). sat) middle;
+    prefix = takeWhile (λ(b, sats). b=True) (zip connects sats);
+    both'  = dropWhile (λ(b, sats). b=True) prefix;
+    middle = takeWhile (λ(b, sats). b=False) both';
+    suffix = map (λ(b, sat). sat) (dropWhile (λ(b, sats). b=False) middle);
+    prefix' = map (λ(b, sat). sat) prefix;
+    middle' = map (λ(b, sat). sat) middle;
     new_middle = (
       if length middle' > 1 
       then merge_sat sat (merge_sat (last (rev middle')) (last middle'))
@@ -1003,204 +1003,204 @@ definition merge_sat_into_active :: "Sat \<Rightarrow> bool list \<Rightarrow> S
   in
     prefix' @ [new_middle] @ suffix)"
 
-definition insert_into_active :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
+definition insert_into_active :: "Sats ⇒ Sat ⇒ (Sats × nat list)" where
  "insert_into_active sats sat = (
-   let connecting = map (\<lambda>sa. is_connected sat sa) (active sats);
-       no_overlap = Option.is_none (find (\<lambda>f. f=False) connecting);
-       active' = (if \<not>no_overlap 
+   let connecting = map (λsa. is_connected sat sa) (active sats);
+       no_overlap = Option.is_none (find (λf. f=False) connecting);
+       active' = (if ¬no_overlap 
         then merge_sat_into_active sat connecting (active sats) 
         else sort_key highest_tp (active sats @ [sat]))
    in (Sats active' (parked sats), map nat [(lowest_out sat)..(highest_out sat)]))"
 
-definition insert_beta_in_sats :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
+definition insert_beta_in_sats :: "Sats ⇒ Sat ⇒ (Sats × nat list)" where
  "insert_beta_in_sats sats sat = (if init sat then insert_into_active sats sat else insert_into_parked sats sat)"
 
-definition insert_beta :: "'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> compute_sat 
-\<Rightarrow> get_pseq \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> nat list" where
-  "insert_beta \<alpha>_key \<beta>_key tp I obs_seq compute_sat get_seq mapping = (
-   case  mapping \<alpha>_key of Some (inner_map, pseq) \<Rightarrow> let
-     sats = (case inner_map \<beta>_key of Some sats \<Rightarrow> sats | None \<Rightarrow> Sats [] []);
+definition insert_beta :: "'a list ⇒ 'a list ⇒ tp ⇒ Interval.ℐ ⇒ obs_seq ⇒ compute_sat 
+⇒ get_pseq ⇒ 'a α_β_mapping ⇒ 'a α_β_mapping  × nat list" where
+  "insert_beta α_key β_key tp I obs_seq compute_sat get_seq mapping = (
+   case  mapping α_key of Some (inner_map, pseq) ⇒ let
+     sats = (case inner_map β_key of Some sats ⇒ sats | None ⇒ Sats [] []);
      (sats', output) = insert_beta_in_sats sats (compute_sat tp I obs_seq pseq);
-     new_mapping = mapping(\<alpha>_key \<mapsto> (inner_map(\<beta>_key \<mapsto> sats'), pseq))
+     new_mapping = mapping(α_key ↦ (inner_map(β_key ↦ sats'), pseq))
    in
      (new_mapping, output)
-  | None \<Rightarrow> let
+  | None ⇒ let
      (sats', output) = insert_beta_in_sats (Sats [] []) (compute_sat tp I obs_seq []);
-     new_mapping = mapping(\<alpha>_key \<mapsto> ((Map.empty)(\<beta>_key \<mapsto> sats'), []))
+     new_mapping = mapping(α_key ↦ ((Map.empty)(β_key ↦ sats'), []))
    in (new_mapping, output)
 )"
 
-type_synonym update_time_sats = "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"
-fun split_on_opt :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list  \<Rightarrow> update_time_sats \<Rightarrow> update_sat_fn \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list)" where 
+type_synonym update_time_sats = "Sat ⇒ obs_seq ⇒ Interval.ℐ ⇒ update_sat_fn ⇒ Sat option"
+fun split_on_opt :: "Sat list ⇒ Sat list ⇒ Sat list  ⇒ update_time_sats ⇒ update_sat_fn ⇒ obs_seq ⇒ Interval.ℐ ⇒ (Sat list × Sat list)" where 
   "split_on_opt [] x y f fn obs_seq I = (x,y)"
 | "split_on_opt (x#xs) old new f fn obs_seq I = (if Option.is_none (f x obs_seq I fn) 
     then split_on_opt xs (x#old) new f fn obs_seq I 
     else split_on_opt xs old ((the (f x obs_seq I fn)) # new) f fn obs_seq I)"
 
-fun apply_updates :: "Sats \<Rightarrow> Sat list \<Rightarrow> nat list \<Rightarrow> (Sats \<times> nat list)" where
+fun apply_updates :: "Sats ⇒ Sat list ⇒ nat list ⇒ (Sats × nat list)" where
   "apply_updates sats [] res = (sats, res)"
 | "apply_updates sats (x#xs) res = (let (sats', res') = if init x then  insert_into_active sats x else insert_into_parked sats x in apply_updates sats' xs (res @ res'))"
 
-definition update_time_sats_since :: "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"  where 
+definition update_time_sats_since :: "Sat ⇒ obs_seq ⇒ Interval.ℐ ⇒ update_sat_fn ⇒ Sat option"  where 
  "update_time_sats_since sat obs I fn = (
    let 
     new = (if lowest_tp sat = highest_tp sat 
     then fn (highest_tp sat) (highest_seq sat) obs I
     else (let low_opt = fn (lowest_tp sat) (highest_seq sat) obs I; up_opt = fn (highest_tp sat) (highest_seq sat) obs I 
           in case (low_opt, up_opt) of
-                (Some (low, _), Some(_, up)) \<Rightarrow> Some (low, up) | (None, Some (low, up)) \<Rightarrow> Some (low, up)
-              | (Some (low, up), None) \<Rightarrow> Some (low, up) | (None, None) \<Rightarrow> None))
+                (Some (low, _), Some(_, up)) ⇒ Some (low, up) | (None, Some (low, up)) ⇒ Some (low, up)
+              | (Some (low, up), None) ⇒ Some (low, up) | (None, None) ⇒ None))
    in
     ( case new of 
-        Some (new_low, new_up) \<Rightarrow> 
+        Some (new_low, new_up) ⇒ 
           (let
             (b, new_low) = (if new_low < lowest_out sat 
-                     then (if new_low \<ge> lowest_seq sat 
+                     then (if new_low ≥ lowest_seq sat 
                            then (True, new_low) 
                            else (if lowest_seq sat < lowest_out sat 
                                  then (True, lowest_seq sat) 
                                  else (False, new_low))) 
                      else (False, new_low));
             (b', new_up) = (if new_up > highest_out sat 
-                            then (if new_up \<le> highest_seq sat 
+                            then (if new_up ≤ highest_seq sat 
                                   then (True, new_up)
                                   else (if highest_out sat < highest_seq sat 
                                         then (True, highest_seq sat)
                                         else (False, new_up))) 
                             else (False, new_up))
            in
-            if b \<or> b' 
-            then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat \<or> b \<or> b'))
+            if b ∨ b' 
+            then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat ∨ b ∨ b'))
             else Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) (lowest_out sat) (highest_out sat) (init sat))
-          ) | None \<Rightarrow> None ))"
+          ) | None ⇒ None ))"
 
 
-definition update_time_sats_until :: "Sat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I>  \<Rightarrow> update_sat_fn \<Rightarrow> Sat option"  where 
+definition update_time_sats_until :: "Sat ⇒ obs_seq ⇒ Interval.ℐ  ⇒ update_sat_fn ⇒ Sat option"  where 
  "update_time_sats_until sat obs I fn = (
    let 
     new = (if lowest_tp sat = highest_tp sat 
     then fn (lowest_tp sat) (lowest_seq sat) obs I
     else (let low_opt = fn (lowest_tp sat) (lowest_seq sat) obs I; up_opt = fn (highest_tp sat) (lowest_seq sat) obs I 
           in case (low_opt, up_opt) of
-                (Some (low, _), Some(_, up)) \<Rightarrow> Some (low, up) | (None, Some (low, up)) \<Rightarrow> Some (low, up)
-              | (Some (low, up), None) \<Rightarrow> Some (low, up) | (None, None) \<Rightarrow> None))
+                (Some (low, _), Some(_, up)) ⇒ Some (low, up) | (None, Some (low, up)) ⇒ Some (low, up)
+              | (Some (low, up), None) ⇒ Some (low, up) | (None, None) ⇒ None))
    in
     ( case new of 
-        Some (new_low, new_up) \<Rightarrow> 
+        Some (new_low, new_up) ⇒ 
           (let
             (b, new_low) = (if new_low < lowest_out sat 
-                     then (if new_low \<ge> lowest_seq sat 
+                     then (if new_low ≥ lowest_seq sat 
                            then (True, new_low) 
                            else (if lowest_seq sat < lowest_out sat 
                                  then (True, lowest_seq sat) 
                                  else (False, new_low))) 
                      else (False, new_low));
             (b', new_up) = (if new_up > highest_out sat 
-                            then (if new_up \<le> highest_seq sat 
+                            then (if new_up ≤ highest_seq sat 
                                   then (True, new_up)
                                   else (if highest_out sat < highest_seq sat 
                                         then (True, highest_seq sat)
                                         else (False, new_up))) 
                             else (False, new_up))
            in
-            if b \<or> b' 
-            then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat \<or> b \<or> b'))
+            if b ∨ b' 
+            then Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) new_low new_up (init sat ∨ b ∨ b'))
             else Some (Sat (lowest_tp sat) (highest_tp sat) (lowest_seq sat) (highest_seq sat) (lowest_out sat) (highest_out sat) (init sat))
-          ) | None \<Rightarrow> None ))"
+          ) | None ⇒ None ))"
 
 
 (* since and until update lowest/highest seq*)
-definition update_seqs_since :: "Sat \<Rightarrow> nat list \<Rightarrow> Sat" where
+definition update_seqs_since :: "Sat ⇒ nat list ⇒ Sat" where
  "update_seqs_since sat pseq = (
     let 
       tmp_sats = get_since_seq (lowest_tp sat) pseq; 
       tps = (if tmp_sats = [] then None else Some ((last (rev tmp_sats)), last tmp_sats)) 
     in
-     case tps of None \<Rightarrow> sat
-     | Some (low, up) \<Rightarrow> (if (lowest_seq sat)+1 = low \<or> (lowest_seq sat) \<ge> low then Sat (lowest_tp sat) (highest_tp sat) (min (lowest_seq sat) low) (max (highest_seq sat) up ) (lowest_out sat) (highest_out sat) (init sat) else sat)
+     case tps of None ⇒ sat
+     | Some (low, up) ⇒ (if (lowest_seq sat)+1 = low ∨ (lowest_seq sat) ≥ low then Sat (lowest_tp sat) (highest_tp sat) (min (lowest_seq sat) low) (max (highest_seq sat) up ) (lowest_out sat) (highest_out sat) (init sat) else sat)
 )"
 
-definition update_seqs_until :: "Sat \<Rightarrow> nat list \<Rightarrow> Sat" where
+definition update_seqs_until :: "Sat ⇒ nat list ⇒ Sat" where
  "update_seqs_until sat pseq = (
   let
     tmp_sats = get_until_seq (lowest_seq sat) pseq; 
     tps = (if tmp_sats = [] then None else Some ((last (rev tmp_sats)), last tmp_sats)) 
   in
-    case tps of None \<Rightarrow> sat
-     | Some (low, up) \<Rightarrow> (if low = (lowest_seq sat)+1 \<or> low \<le> (lowest_seq sat)
+    case tps of None ⇒ sat
+     | Some (low, up) ⇒ (if low = (lowest_seq sat)+1 ∨ low ≤ (lowest_seq sat)
                           then Sat (lowest_tp sat) (highest_tp sat) (min (lowest_seq sat) low) (max (highest_seq sat) up) (lowest_out sat) (highest_out sat) (init sat) 
                           else sat))"
 
 (* use update_time_sats *)
-definition update_alpha_sats :: "Sats \<Rightarrow> nat list \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> 
- (Sat \<Rightarrow> nat list \<Rightarrow> Sat) \<Rightarrow>
- update_time_sats \<Rightarrow>
+definition update_alpha_sats :: "Sats ⇒ nat list ⇒ obs_seq ⇒ Interval.ℐ ⇒ 
+ (Sat ⇒ nat list ⇒ Sat) ⇒
+ update_time_sats ⇒
  update_sat_fn 
- \<Rightarrow> (Sats \<times> nat list)" where
+ ⇒ (Sats × nat list)" where
  "update_alpha_sats sats pseq obs_seq I pseq_fn update_time_sats fn  = (
     let 
-      parked' = map (\<lambda>sat. pseq_fn sat pseq) (parked sats);
-      active' = map (\<lambda>sat. pseq_fn sat pseq) (active sats);
+      parked' = map (λsat. pseq_fn sat pseq) (parked sats);
+      active' = map (λsat. pseq_fn sat pseq) (active sats);
       (parked'', new_parked) = split_on_opt parked' [] [] update_time_sats fn obs_seq I;
       (active'', new_active) = split_on_opt active' [] [] update_time_sats fn obs_seq I
    in                           
       apply_updates (Sats parked'' active'') (new_active @ new_parked) []
   )"
 
-definition insert_alpha :: "'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
- ('a list \<times> 'a list list) list \<Rightarrow>
- (Sat \<Rightarrow> nat list \<Rightarrow> Sat) \<Rightarrow> 
- update_sat_fn \<Rightarrow> update_time_sats \<Rightarrow> 'a \<alpha>_\<beta>_mapping 
- \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> ('a list \<times> nat list) list" where
-  "insert_alpha \<alpha>_key tp obs_seq I back_index pseq_upd single_tp_update update_time mapping = (
-    case mapping \<alpha>_key of Some (inner_map, pseq) \<Rightarrow> let
+definition insert_alpha :: "'a list ⇒ tp ⇒ obs_seq ⇒ Interval.ℐ ⇒
+ ('a list × 'a list list) list ⇒
+ (Sat ⇒ nat list ⇒ Sat) ⇒ 
+ update_sat_fn ⇒ update_time_sats ⇒ 'a α_β_mapping 
+ ⇒ 'a α_β_mapping  × ('a list × nat list) list" where
+  "insert_alpha α_key tp obs_seq I back_index pseq_upd single_tp_update update_time mapping = (
+    case mapping α_key of Some (inner_map, pseq) ⇒ let
       pseq' = List.insert tp pseq;
-      all_\<beta> = back_index_all_\<beta> \<alpha>_key back_index;
-      \<beta>_sats_output = map (\<lambda>\<beta>. let sats = case inner_map \<beta> of None \<Rightarrow> (Sats [] []) | Some x \<Rightarrow> x ; 
+      all_β = back_index_all_β α_key back_index;
+      β_sats_output = map (λβ. let sats = case inner_map β of None ⇒ (Sats [] []) | Some x ⇒ x ; 
                                    (sats, output) = update_alpha_sats sats pseq' obs_seq I pseq_upd update_time single_tp_update  
-                                in (\<beta>, sats, output)) all_\<beta>;
-      output = map (\<lambda>(\<beta>, _, outs). (\<beta>, outs)) \<beta>_sats_output;
-      satss = map (\<lambda>(\<beta>, sats, _). (\<beta>, sats)) \<beta>_sats_output
+                                in (β, sats, output)) all_β;
+      output = map (λ(β, _, outs). (β, outs)) β_sats_output;
+      satss = map (λ(β, sats, _). (β, sats)) β_sats_output
     in
-     (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
-   | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), [])
+     (mapping(α_key ↦ (map_of satss, pseq')), output)
+   | None ⇒ (mapping(α_key ↦ (Map.empty , [tp])), [])
 )"
 
 
 (* Insert Time Since/Until  *)
-fun split_on_opt_time :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list  \<Rightarrow> update_sat_fn \<Rightarrow> update_time_sats \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list)" where 
+fun split_on_opt_time :: "Sat list ⇒ Sat list ⇒ Sat list  ⇒ update_sat_fn ⇒ update_time_sats ⇒ obs_seq ⇒ Interval.ℐ ⇒ (Sat list × Sat list)" where 
   "split_on_opt_time [] x y f fn obs_seq I = (x,y)"
 | "split_on_opt_time (x#xs) old new f fn obs_seq I = (if Option.is_none (fn x obs_seq I f) 
     then split_on_opt_time xs (x#old) new f fn obs_seq I 
     else split_on_opt_time xs old ((the (fn x obs_seq I f)) # new) f fn obs_seq I)"
 
-(* Also pass highest seq and for a some on \<infinity> pass highest_seq as up*)
-definition since_single_tp_update :: "tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option" where
+(* Also pass highest seq and for a some on ∞ pass highest_seq as up*)
+definition since_single_tp_update :: "tp ⇒ nat ⇒ obs_seq ⇒ Interval.ℐ ⇒ (tp × tp) option" where
  "since_single_tp_update tp high_seq obs_seq I = (
-   let beta_ts = (case actual_look_up_ts_implementation tp obs_seq of Literal _ y \<Rightarrow> Some (y, y) | Interval _ x _ y \<Rightarrow> Some (x, y) | InfInterval _ _ \<Rightarrow> None);
-       tps = (case beta_ts of Some (low, up) \<Rightarrow> (let a = left I in case right I of  enat b \<Rightarrow> ts_to_tp (a + low) (up + b) obs_seq | \<infinity> \<Rightarrow> ts_to_tp (a + low) (a + low) obs_seq) | None \<Rightarrow> InfInterval 0 0)
+   let beta_ts = (case actual_look_up_ts_implementation tp obs_seq of Literal _ y ⇒ Some (y, y) | Interval _ x _ y ⇒ Some (x, y) | InfInterval _ _ ⇒ None);
+       tps = (case beta_ts of Some (low, up) ⇒ (let a = left I in case right I of  enat b ⇒ ts_to_tp (a + low) (up + b) obs_seq | ∞ ⇒ ts_to_tp (a + low) (a + low) obs_seq) | None ⇒ InfInterval 0 0)
    in (
-    (if right I = \<infinity> then case tps of Literal x _ \<Rightarrow> Some (x, high_seq) | Interval x _ _ _ \<Rightarrow> Some (x,high_seq) | InfInterval _ _ \<Rightarrow> None
-    else case tps of Literal x _ \<Rightarrow> Some (x,x) | Interval x _ y _ \<Rightarrow> Some (x,y) | InfInterval _ _ \<Rightarrow> None))
+    (if right I = ∞ then case tps of Literal x _ ⇒ Some (x, high_seq) | Interval x _ _ _ ⇒ Some (x,high_seq) | InfInterval _ _ ⇒ None
+    else case tps of Literal x _ ⇒ Some (x,x) | Interval x _ y _ ⇒ Some (x,y) | InfInterval _ _ ⇒ None))
 )"
 
-definition until_single_tp_update :: "tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option" where
+definition until_single_tp_update :: "tp ⇒ nat ⇒ obs_seq ⇒ Interval.ℐ ⇒ (tp × tp) option" where
  "until_single_tp_update tp low_seq obs_seq I = (
    let 
       tps_opt = (                           
        let a = left I; beta_tss = actual_look_up_ts_implementation tp obs_seq in (case right I of
-          enat b \<Rightarrow> (case beta_tss of 
-               Literal _ x \<Rightarrow> (if x < a then None else Some (ts_to_tp (x-b) (x-a) obs_seq))
-             | Interval _ x _ y \<Rightarrow> (if x-b \<ge> x-a then None else Some (ts_to_tp (x-b) (x-a) obs_seq))
-             | InfInterval _ _ \<Rightarrow> None)
-          | \<infinity> \<Rightarrow> (case beta_tss of
-               Literal _ x \<Rightarrow> (if x < a then None else Some (ts_to_tp (x-a) (x-a) obs_seq))
-             | Interval _ x _ _ \<Rightarrow> (if x < a then None else Some (ts_to_tp (x-a) (x-a) obs_seq))
-             | InfInterval _ _ \<Rightarrow> None)))
-   in (if right I = \<infinity> then case tps_opt of None \<Rightarrow> None | Some tps \<Rightarrow> (case tps of Literal x _ \<Rightarrow> Some (0::nat, x) | Interval _ _ y _ \<Rightarrow> Some (0::nat, y) | InfInterval _ _ \<Rightarrow> None) 
-       else case tps_opt of None \<Rightarrow> None | Some tps \<Rightarrow> (case tps of Literal x _ \<Rightarrow> Some (x,x) | Interval x _ y _ \<Rightarrow> Some (x,y) | InfInterval _ _ \<Rightarrow> None)))"
+          enat b ⇒ (case beta_tss of 
+               Literal _ x ⇒ (if x < a then None else Some (ts_to_tp (x-b) (x-a) obs_seq))
+             | Interval _ x _ y ⇒ (if x-b ≥ x-a then None else Some (ts_to_tp (x-b) (x-a) obs_seq))
+             | InfInterval _ _ ⇒ None)
+          | ∞ ⇒ (case beta_tss of
+               Literal _ x ⇒ (if x < a then None else Some (ts_to_tp (x-a) (x-a) obs_seq))
+             | Interval _ x _ _ ⇒ (if x < a then None else Some (ts_to_tp (x-a) (x-a) obs_seq))
+             | InfInterval _ _ ⇒ None)))
+   in (if right I = ∞ then case tps_opt of None ⇒ None | Some tps ⇒ (case tps of Literal x _ ⇒ Some (0::nat, x) | Interval _ _ y _ ⇒ Some (0::nat, y) | InfInterval _ _ ⇒ None) 
+       else case tps_opt of None ⇒ None | Some tps ⇒ (case tps of Literal x _ ⇒ Some (x,x) | Interval x _ y _ ⇒ Some (x,y) | InfInterval _ _ ⇒ None)))"
 
-definition update_sats_time :: "Sats \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I>  \<Rightarrow> update_sat_fn \<Rightarrow> update_time_sats \<Rightarrow> (Sats \<times> nat list)" where 
+definition update_sats_time :: "Sats ⇒ obs_seq ⇒ Interval.ℐ  ⇒ update_sat_fn ⇒ update_time_sats ⇒ (Sats × nat list)" where 
  "update_sats_time sats obs_seq I f fn = (
   let 
     (old_park, new_park) = split_on_opt_time (parked sats) [] [] f fn obs_seq I;
@@ -1210,143 +1210,143 @@ definition update_sats_time :: "Sats \<Rightarrow> obs_seq \<Rightarrow> Interva
 )"
 
 (* call update_sats_time for each beta *)
-definition insert_time :: "tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> update_sat_fn \<Rightarrow> update_time_sats \<Rightarrow>
-  'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> ('a list \<times> nat list) list" where 
+definition insert_time :: "tp ⇒ obs_seq ⇒ Interval.ℐ ⇒ ('a list × 'a list list) list ⇒ update_sat_fn ⇒ update_time_sats ⇒
+  'a α_β_mapping ⇒ 'a α_β_mapping  × ('a list × nat list) list" where 
   "insert_time tp obs_seq I back_index fn_single_update fn mapping = (
    let
-    \<alpha>s = back_index_all_\<alpha> back_index;
-    res = map (\<lambda>\<alpha>. case mapping \<alpha> of None \<Rightarrow> undefined | Some (inner, pseq) \<Rightarrow> (let 
-          \<beta>s = back_index_all_\<beta> \<alpha> back_index; 
-          new_inner = map (\<lambda>\<beta>. (case inner \<beta> of None \<Rightarrow> (Sats [] [], []) | Some x \<Rightarrow> update_sats_time x obs_seq I fn_single_update fn)) \<beta>s;
+    αs = back_index_all_α back_index;
+    res = map (λα. case mapping α of None ⇒ undefined | Some (inner, pseq) ⇒ (let 
+          βs = back_index_all_β α back_index; 
+          new_inner = map (λβ. (case inner β of None ⇒ (Sats [] [], []) | Some x ⇒ update_sats_time x obs_seq I fn_single_update fn)) βs;
           new_sats = map fst new_inner;          
-          outputs = zip \<beta>s (map snd new_inner);
-          mapping' = map_of (zip \<beta>s new_sats)
-         in  ((mapping', pseq), outputs))) \<alpha>s;
+          outputs = zip βs (map snd new_inner);
+          mapping' = map_of (zip βs new_sats)
+         in  ((mapping', pseq), outputs))) αs;
     new_mappings = map fst res;
     aggr_output  = concat (map snd res)
    in
-    ((map_of (zip \<alpha>s new_mappings)), aggr_output))"
+    ((map_of (zip αs new_mappings)), aggr_output))"
 
 
-definition into_output :: "('a list \<times> tp list) list \<Rightarrow> ('a list \<times> tp) list" where
- "into_output xs = concat (map (\<lambda>x. map (\<lambda>tp. (fst x, tp)) (snd x)) xs)"
+definition into_output :: "('a list × tp list) list ⇒ ('a list × tp) list" where
+ "into_output xs = concat (map (λx. map (λtp. (fst x, tp)) (snd x)) xs)"
 
 (*todo eager clean-up*)
-definition clean_up_temporal :: "tp \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping " where
+definition clean_up_temporal :: "tp ⇒ ('a list × 'a list list) list ⇒ 'a α_β_mapping ⇒ 'a α_β_mapping " where
  "clean_up_temporal f_tp back_index mapping = mapping"
 
-definition temporal_deduplication :: "('a list \<times> tp) list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> ('a list \<times> tp) list \<times> (tp \<rightharpoonup> 'a list set) " where
- "temporal_deduplication inputs dedup = fold (\<lambda>(tup, tp) (res, dedup) .
+definition temporal_deduplication :: "('a list × tp) list ⇒ (tp ⇀ 'a list set) ⇒ ('a list × tp) list × (tp ⇀ 'a list set) " where
+ "temporal_deduplication inputs dedup = fold (λ(tup, tp) (res, dedup) .
       let 
-       (verdict, dedup') = case dedup tp of None \<Rightarrow> (True, dedup(tp \<mapsto> {tup}))
-       | Some s \<Rightarrow> (if tup \<in> s then False else True, dedup(tp \<mapsto> Set.insert tup s))
+       (verdict, dedup') = case dedup tp of None ⇒ (True, dedup(tp ↦ {tup}))
+       | Some s ⇒ (if tup ∈ s then False else True, dedup(tp ↦ Set.insert tup s))
       in (if verdict then res @ [(tup, tp)] else res, dedup')) inputs ([], dedup)"
 
-primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "since_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
-     input.Val k i v \<Rightarrow> (if k=1 
-      then (let back_index = back_index_add_\<alpha> v back_index;
+primcorec since_op :: "(2 ⇒ tp) ⇒ ('a list ⇒ 'a list) ⇒ Interval.ℐ ⇒ obs list ⇒ (2 ⇒ nat list) ⇒ ('a list × 'a list list) list ⇒ 'a α_β_mapping ⇒ (tp ⇀ 'a list set) ⇒ 'a binary_operator" where
+  "since_op f proj I obs attrs back_index sats_seqs dedup = Op (λi. case i of 
+     input.Val k i v ⇒ (if k=1 
+      then (let back_index = back_index_add_α v back_index;
                 (sats_seq', output) = insert_alpha v i obs I back_index update_seqs_since since_single_tp_update update_time_sats_since sats_seqs;
                 (output, dedup) = temporal_deduplication (into_output output) dedup 
-             in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)) 
-      else (let \<alpha>_key = proj v;
-                back_index = back_index_add_\<beta> \<alpha>_key v back_index;
-                (sats_seq', output) = insert_beta \<alpha>_key v i I obs compute_sat_since get_since_seq sats_seqs;
-                (output, dedup) = temporal_deduplication (map (\<lambda>i. (v, i)) output) dedup 
-             in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)))
-   | input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
+             in (map (λ(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)) 
+      else (let α_key = proj v;
+                back_index = back_index_add_β α_key v back_index;
+                (sats_seq', output) = insert_beta α_key v i I obs compute_sat_since get_since_seq sats_seqs;
+                (output, dedup) = temporal_deduplication (map (λi. (v, i)) output) dedup 
+             in (map (λ(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)))
+   | input.TS i t ⇒ (let obs' = insert_into_obsseq i t obs;
                          (sats_seq', output) = insert_time i obs' I back_index since_single_tp_update update_time_sats_since  sats_seqs;
                          (output, dedup) = temporal_deduplication (into_output output) dedup 
-                      in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs' attrs back_index sats_seq' dedup))
-   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
+                      in (map (λ(v, i). output.Val i v) output, since_op f proj I obs' attrs back_index sats_seq' dedup))
+   | input.Adv k i ⇒ let f' = f(k := i); m = min (f' 1) (f' 2);
        adv = if min (f 1) (f 2) < m then [output.Adv m] else []
       in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs) dedup))"
 
 
-primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "until_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
-     input.Val k i v \<Rightarrow> (if k=1 
-      then (let back_index = back_index_add_\<alpha> v back_index;
+primcorec until_op :: "(2 ⇒ tp) ⇒ ('a list ⇒ 'a list) ⇒ Interval.ℐ ⇒ obs list ⇒ (2 ⇒ nat list) ⇒ ('a list × 'a list list) list ⇒ 'a α_β_mapping ⇒ (tp ⇀ 'a list set) ⇒ 'a binary_operator" where
+  "until_op f proj I obs attrs back_index sats_seqs dedup = Op (λi. case i of 
+     input.Val k i v ⇒ (if k=1 
+      then (let back_index = back_index_add_α v back_index;
                 (sats_seqs, output) = insert_alpha v i obs I back_index update_seqs_until until_single_tp_update update_time_sats_until sats_seqs;
                 (outputs, dedup) = temporal_deduplication (into_output output) dedup 
-             in (map (\<lambda>(v, i). output.Val i v) outputs, until_op f proj I obs attrs back_index sats_seqs dedup)) 
-      else (let \<alpha>_key = proj v;
-                back_index = back_index_add_\<beta> \<alpha>_key v back_index;
-                (sats_seqs, output) = insert_beta \<alpha>_key v i I obs compute_sat_until get_until_seq sats_seqs;
-                (output', dedup) = temporal_deduplication (map (\<lambda>i. (v, i)) output) dedup 
-             in (map (\<lambda>i. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs dedup)))
-   |  input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
+             in (map (λ(v, i). output.Val i v) outputs, until_op f proj I obs attrs back_index sats_seqs dedup)) 
+      else (let α_key = proj v;
+                back_index = back_index_add_β α_key v back_index;
+                (sats_seqs, output) = insert_beta α_key v i I obs compute_sat_until get_until_seq sats_seqs;
+                (output', dedup) = temporal_deduplication (map (λi. (v, i)) output) dedup 
+             in (map (λi. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs dedup)))
+   |  input.TS i t ⇒ (let obs' = insert_into_obsseq i t obs;
                          (sats_seqs, output) = insert_time i obs' I back_index until_single_tp_update update_time_sats_until sats_seqs;
                          (outputs, dedup) = temporal_deduplication (into_output output) dedup 
-                      in (map (\<lambda>(v, i). output.Val i v) outputs, until_op f proj I obs' attrs back_index sats_seqs dedup))
-   | input.Adv k i  \<Rightarrow> ([], until_op f proj I obs attrs back_index sats_seqs dedup)
+                      in (map (λ(v, i). output.Val i v) outputs, until_op f proj I obs' attrs back_index sats_seqs dedup))
+   | input.Adv k i  ⇒ ([], until_op f proj I obs attrs back_index sats_seqs dedup)
 )"
 
-fun build :: "tra \<Rightarrow> event_data poperator" where
+fun build :: "tra ⇒ event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
-| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
-| "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
-| "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
-| "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
-              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
-| "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
-              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
+| "build (Union α β) = comp_op (λk. if k = 1 then build α else build β) (union_op None Map.empty)"
+| "build (Join α β) = comp_op (λk. if k = 1 then build α else build β) (join_op None (λk. if k = 1 then fv_tra α else fv_tra β) (λ_. Map.empty))"
+| "build (AntiJoin α β) = comp_op (λk. if k = 1 then build α else build β) (antijoin_op (λ_. 0) (proj_tuple (fv_tra β) (fv_tra α)) (λ_. Map.empty))"
+| "build (Since α I β) = comp_op (λk. if k = 1 then build α else build β) (since_op (λ_. 0) (proj_tuple (fv_tra α) (fv_tra β)) I 
+              [InfInterval 0 0] (λk. if k = 1 then fv_tra α else fv_tra β) [] Map.empty Map.empty)"
+| "build (Until α I β) = comp_op (λk. if k = 1 then build α else build β) (until_op (λ_. 0) (proj_tuple (fv_tra α) (fv_tra β)) I 
+              [InfInterval 0 0] (λk. if k = 1 then fv_tra α else fv_tra β) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
-definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  (f = None \<longrightarrow> wm_\<alpha> = wm_\<beta>) \<and>
-  (\<forall>x. f = Some (1, x) \<longrightarrow> wm_\<alpha> > wm_\<beta> \<and> x = wm_\<alpha>) \<and>
-  (\<forall>x. f = Some (2, x) \<longrightarrow> wm_\<alpha> < wm_\<beta> \<and> x = wm_\<beta>) \<and>
-  attrs 1 = fv_tra \<alpha> \<and>
-  attrs 2 = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<alpha>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<beta>}"
+definition "wf_joini wm_α wm_β ooovα ooovβ α β f attrs bufs ⟷
+  (f = None ⟶ wm_α = wm_β) ∧
+  (∀x. f = Some (1, x) ⟶ wm_α > wm_β ∧ x = wm_α) ∧
+  (∀x. f = Some (2, x) ⟶ wm_α < wm_β ∧ x = wm_β) ∧
+  attrs 1 = fv_tra α ∧
+  attrs 2 = fv_tra β ∧
+  {(v, tp). v ∈ case_option {} set (bufs 1 tp)} = {(v, tp) ∈ ooovα. tp ≥ wm_α} ∧
+  {(v, tp). v ∈ case_option {} set (bufs 2 tp)} = {(v, tp) ∈ ooovβ. tp ≥ wm_β}"
 
 
-definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  (f = None \<longrightarrow> wm \<pi> \<alpha> = wm \<pi> \<beta>) \<and>
-  (\<forall>x. f = Some (1, x) \<longrightarrow> wm \<pi> \<alpha> > wm \<pi> \<beta> \<and> x = wm \<pi> \<alpha>) \<and>
-  (\<forall>x. f = Some (2, x) \<longrightarrow> wm \<pi> \<alpha> < wm \<pi> \<beta> \<and> x = wm \<pi> \<beta>) \<and>
-  attrs 1 = fv_tra \<alpha> \<and>
-  attrs 2 = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<alpha>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<beta>}"
+definition "wf_join π α β f attrs bufs ⟷
+  (f = None ⟶ wm π α = wm π β) ∧
+  (∀x. f = Some (1, x) ⟶ wm π α > wm π β ∧ x = wm π α) ∧
+  (∀x. f = Some (2, x) ⟶ wm π α < wm π β ∧ x = wm π β) ∧
+  attrs 1 = fv_tra α ∧
+  attrs 2 = fv_tra β ∧
+  {(v, tp). v ∈ case_option {} set (bufs 1 tp)} = {(v, tp) ∈ oooverdicts π α. tp ≥ wm π α} ∧
+  {(v, tp). v ∈ case_option {} set (bufs 2 tp)} = {(v, tp) ∈ oooverdicts π β. tp ≥ wm π β}"
 
 inductive wf_state where
-  wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
-| wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs) \<Longrightarrow>
-   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
-   wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
-   wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
+  wf_Pred: "M_Pred = pred_op p ts ⟹ wf_state π M_Pred (Pred p ts)"
+| wf_Join: "M_Join = comp_op (λk. if k = 1 then M_α else M_β) (join_op f attrs bufs) ⟹
+   wf_state π M_α α ⟹
+   wf_state π M_β β ⟹
+   wf_join π α β f attrs bufs ⟹
+   wf_state π M_Join (Join α β)"
 
-lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
+lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) π = Some π' ⟹ wm_pred π' = wm_pred π"
   by transfer (auto simp: Let_def split: if_splits)
 
-lemma extend_pinput_TS_wm_pred: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
+lemma extend_pinput_TS_wm_pred: "extend_pinput (pinput.TS i t) π = Some π' ⟹ wm_pred π' = wm_pred π"
   by transfer (auto simp: Let_def oooupper_def ooolower_def split: if_splits option.splits)
 
-lemma extend_pinput_Adv_wm_pred: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = i"
-  by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: if_splits)
+lemma extend_pinput_Adv_wm_pred: "extend_pinput (pinput.Adv i) π = Some π' ⟹ wm_pred π' = i"
+  by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq split: if_splits)
 
-lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> = None"
-  by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
+lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred π)) π = None"
+  by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq)
 
-lemma extend_pinput_Val_ooo\<Gamma>_new: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> (p, v) \<notin> ooo\<Gamma> \<pi> i"
-  by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq)
+lemma extend_pinput_Val_oooΓ_new: "extend_pinput (pinput.Val p i v) π = Some π' ⟹ (p, v) ∉ oooΓ π i"
+  by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq oooΓ.abs_eq)
 
-lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(p, v)} else ooo\<Gamma> \<pi> j)"
+lemma extend_pinput_Val_oooΓ: "extend_pinput (pinput.Val p i v) π = Some π' ⟹ oooΓ π' j = (if i = j then oooΓ π j ∪ {(p, v)} else oooΓ π j)"
   apply transfer
-  apply (auto simp: Let_def oooupper_def ooolower_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+  apply (auto simp: Let_def oooupper_def ooolower_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq oooΓ.abs_eq
          split: if_splits option.splits)
   apply (auto simp add: split_beta safe_list_update_def nth_append split: if_splits)
   done
 
 hide_const (open) complete
 
-lemma extend_pinput_Adv_ooo\<Gamma>: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
+lemma extend_pinput_Adv_oooΓ: "extend_pinput (pinput.Adv i) π = Some π' ⟹ oooΓ π' j = oooΓ π j"
   apply transfer
-  apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq split: if_splits option.splits)
+  apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq oooΓ.abs_eq split: if_splits option.splits)
   apply (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
   apply (smt (verit) fst_map_prod id_apply leI le_add_diff_inverse less_or_eq_imp_le nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans take_map)
   apply linarith
@@ -1356,9 +1356,9 @@ lemma extend_pinput_Adv_ooo\<Gamma>: "extend_pinput (pinput.Adv i) \<pi> = Some 
   apply auto
   done
 
-lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
+lemma extend_pinput_TS_oooΓ: "extend_pinput (pinput.TS i t) π = Some π' ⟹ oooΓ π' j = oooΓ π j"
   apply transfer'
-  apply (auto simp: Let_def ooo\<Gamma>_def ooolength_def ooocomplete_def oooincomplete_def case_prod_app 
+  apply (auto simp: Let_def oooΓ_def ooolength_def ooocomplete_def oooincomplete_def case_prod_app 
          safe_list_update_def Option.these_def nth_append
          split: if_splits option.splits)
   apply(auto simp: ooolower_def oooupper_def wm_pred_def)
@@ -1371,24 +1371,24 @@ lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some 
 lemma distinct_sane_remdups[simp]: "distinct (sane_remdups xs)"
   by (auto simp: sane_remdups_def)
 
-lemma distinct_sane_union[simp]: "distinct xs \<Longrightarrow> distinct (sane_union xs ys)"
+lemma distinct_sane_union[simp]: "distinct xs ⟹ distinct (sane_union xs ys)"
   by (auto simp: sane_union_def)
 
-lemma distinct_fvi_tra: "distinct (fvi_tra i \<alpha>)"
-  by (induct \<alpha> arbitrary: i) auto
+lemma distinct_fvi_tra: "distinct (fvi_tra i α)"
+  by (induct α arbitrary: i) auto
 
-lemma distinct_fv_tra[simp]: "distinct (fv_tra \<alpha>)"
+lemma distinct_fv_tra[simp]: "distinct (fv_tra α)"
   by (auto simp: fv_tra_def distinct_fvi_tra)
 
-lemma length_fv_tra[simp]: "length (fv_tra \<alpha>) = card (fv (mfotl_of_tra \<alpha>))"
+lemma length_fv_tra[simp]: "length (fv_tra α) = card (fv (mfotl_of_tra α))"
   by (metis distinct_card distinct_fv_tra set_fv_tra)
 
 lemma fv_tra_Const[simp]: "fv_tra (Pred STR '''' (trm.Const x # ts)) = fv_tra (Pred STR '''' ts)"
   by (auto simp: fv_tra_def maps_def)
 
-lemma match_SomeD: "Monitor.match ts v = Some f \<Longrightarrow>
-  \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
-  length ts = length v \<and> dom f = FV_tra (Pred STR '''' ts) \<and> map (eval_trm f) ts = v"
+lemma match_SomeD: "Monitor.match ts v = Some f ⟹
+  ∀t∈set ts. Formula.is_Var t ∨ Formula.is_Const t ⟹
+  length ts = length v ∧ dom f = FV_tra (Pred STR '''' ts) ∧ map (eval_trm f) ts = v"
   apply (induction ts v arbitrary: f rule: match.induct)
   apply (auto split: if_splits option.splits trm.splits)
    apply blast
@@ -1397,9 +1397,9 @@ lemma match_SomeD: "Monitor.match ts v = Some f \<Longrightarrow>
       trm.is_Var_def zero_order(3))
   done
 
-lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
-  \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
-  length ts \<noteq> length v \<or> (\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> v)"
+lemma match_NoneD: "Monitor.match ts v = None ⟹
+  ∀t∈set ts. Formula.is_Var t ∨ Formula.is_Const t ⟹
+  length ts ≠ length v ∨ (∀f. FV_tra (Pred STR '''' ts) ⊆ dom f ⟶ map (eval_trm f) ts ≠ v)"
   apply (induction ts v rule: match.induct)
   apply (auto split: if_splits option.splits)
   apply (drule match_SomeD)
@@ -1413,19 +1413,19 @@ lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
     done
   done
 
-lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
+lemma eval_trm_cong: "(∀x ∈ fv_trm t. v x = v' x) ⟹ eval_trm v t = eval_trm v' t"
   by (induct t) auto
 
 lemma enum_2: "(enum :: 2 list) = [0, 1]"
   by (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def)
 
-lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
+lemma exhaust_2: "x = 0 ∨ (x :: 2) = 1"
   apply (cases x)
   apply auto
   apply (smt (verit, best) of_int_0 of_int_1)
   done
 
-lemma exhaust_2': "x = 1 \<or> (x :: 2) = 2"
+lemma exhaust_2': "x = 1 ∨ (x :: 2) = 2"
   using exhaust_2 by force
 
 lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
@@ -1433,42 +1433,42 @@ lemma steps_Nil[simp,code]: "steps op [] = ([], op)" by (auto simp: steps_def)
 lemma steps_One: "steps op (x#[]) = step op x" by (auto simp: steps_def)
 
 lemma fold_step_prefix:
-  \<open>fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (vs, op') = (out', op'') \<Longrightarrow>
-   fold (\<lambda>i (vs, op). case step op i of (vs', x) \<Rightarrow> (vs @ vs', x)) xs (out @ vs, op') = (out @ out', op'')\<close>
+  ‹fold (λi (vs, op). case step op i of (vs', x) ⇒ (vs @ vs', x)) xs (vs, op') = (out', op'') ⟹
+   fold (λi (vs, op). case step op i of (vs', x) ⇒ (vs @ vs', x)) xs (out @ vs, op') = (out @ out', op'')›
   by (induction xs arbitrary: op' vs) (auto split: prod.splits)
 
 lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
   using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
 
-lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
-  wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs"
+lemma wf_joini_init: "wf_join π α β f attrs bufs ⟹
+  wf_joini (wm π α) (wm π β) (oooverdicts π α) (oooverdicts π β) α β f attrs bufs"
   unfolding wf_joini_def wf_join_def by auto
 
 lemma add_to_buf_alt: 
-  "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
+  "add_to_buf k i v bufs k' j = (if k = k' ∧ i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
   by (auto simp: add_to_buf_def split: option.splits)
 
-definition "A" :: "'a list \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
-  "A v i attrs ooov\<beta> = (\<lambda>v. Pair v i) ` Option.these (join_tuple (attrs 1) v (attrs 2) ` {v. (v, i) \<in> ooov\<beta>})"
+definition "A" :: "'a list ⇒ nat ⇒ (2 ⇒ nat list) ⇒ ('a list × nat) set ⇒ ('a list × nat) set" where
+  "A v i attrs ooovβ = (λv. Pair v i) ` Option.these (join_tuple (attrs 1) v (attrs 2) ` {v. (v, i) ∈ ooovβ})"
 
 lemma join_with_buffer_Nil[simp]:
   "join_with_buffer_rhs a v b [] = []" "join_with_buffer_lhs a [] b v = []"
   by (auto simp: join_with_buffer_rhs_def join_with_buffer_lhs_def)
 
-lemma get_buf_epoch_unchanged: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k i (add_to_buf k' i v bufs)) = get_buf_epoch k i bufs"
+lemma get_buf_epoch_unchanged: "k ≠ k' ⟹ (get_buf_epoch k i (add_to_buf k' i v bufs)) = get_buf_epoch k i bufs"
   unfolding get_buf_epoch_def add_to_buf_def by auto
 
-lemma unpack_epoch: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k i (add_to_buf k' i v bufs)) = (case bufs k i of None \<Rightarrow> [] | Some x \<Rightarrow> x)"
+lemma unpack_epoch: "k ≠ k' ⟹ (get_buf_epoch k i (add_to_buf k' i v bufs)) = (case bufs k i of None ⇒ [] | Some x ⇒ x)"
   using get_buf_epoch_unchanged[of "k" "k'"] unfolding get_buf_epoch_def by (simp add: add_to_buf_alt)
 
 
 lemma join_op_step_Val:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow>
-   step (join_op f attrs bufs) (input.Val k i v) = (out, M) \<Longrightarrow>
-   \<exists>bufs'. M = join_op f attrs bufs' \<and>
-     wf_joini wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
-       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs'"
+  "wf_joini wm_α wm_β ooovα ooovβ α β f attrs bufs ⟹ if k = 1 then wm_α ≤ i else wm_β ≤ i ⟹
+   step (join_op f attrs bufs) (input.Val k i v) = (out, M) ⟹
+   ∃bufs'. M = join_op f attrs bufs' ∧
+     wf_joini wm_α wm_β (if k = 1 then insert (v, i) ooovα else ooovα)
+       (if k ≠ 1 then insert (v, i) ooovβ else ooovβ) α β f attrs bufs'"
   unfolding join_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1510,23 +1510,23 @@ lemma join_op_step_Val:
   done
 
 lemma join_op_step_TS:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
-   step (join_op f attrs bufs) (input.TS i ts) = (out, M) \<Longrightarrow>
-   M = join_op f attrs bufs \<and> wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<and> out = []"
+  "wf_joini wm_α wm_β ooovα ooovβ α β f attrs bufs ⟹
+   step (join_op f attrs bufs) (input.TS i ts) = (out, M) ⟹
+   M = join_op f attrs bufs ∧ wf_joini wm_α wm_β ooovα ooovβ α β f attrs bufs ∧ out = []"
   unfolding join_op.simps input.case by blast
 
-lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
+lemma not1_2_eq_2: "a ≠ 1 ⟹ (a :: 2) = 2"
   using exhaust_2' by auto
 
-lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
+lemma not2_2_eq_1: "a ≠ 2 ⟹ (a :: 2) = 1"
   using exhaust_2' by auto
 
 lemma join_op_step_Adv:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
-   step (join_op f attrs bufs) (input.Adv k i) = (out, M) \<Longrightarrow>
-   \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
-     wf_joini (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 1 \<longrightarrow> j \<ge> i}
-       {(v,j) \<in> ooov\<beta>. k = 2 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs'"
+  "wf_joini wm_α wm_β ooovα ooovβ α β f attrs bufs ⟹ if k = 1 then wm_α < i else wm_β < i ⟹
+   step (join_op f attrs bufs) (input.Adv k i) = (out, M) ⟹
+   ∃f' bufs'. M = join_op f' attrs bufs' ∧
+     wf_joini (if k = 1 then i else wm_α) (if k = 2 then i else wm_β) {(v,j) ∈ ooovα. k = 1 ⟶ j ≥ i}
+       {(v,j) ∈ ooovβ. k = 2 ⟶ j ≥ i} α β f' attrs bufs'"
   unfolding join_op.simps input.case simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1551,14 +1551,14 @@ lemma join_op_step_Adv:
 
 (*
 lemma join_op_steps:
-  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> wm_\<alpha> \<le> i \<Longrightarrow>
-   steps (join_op f attrs bufs) (input.Val 1 i v) = (out, M) \<Longrightarrow>
-   \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
-     wf_joini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f' attrs bufs'"
+  "wf_joini wm_α wm_β ooovα ooovβ α β f attrs bufs ⟹ wm_α ≤ i ⟹
+   steps (join_op f attrs bufs) (input.Val 1 i v) = (out, M) ⟹
+   ∃f' bufs'. M = join_op f' attrs bufs' ∧
+     wf_joini wm_α wm_β (insert (v, i) ooovα) ooovβ α β f' attrs bufs'"
   sorry
 *)
 
-lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
+lemma extend_pinput_wm_pred: "extend_pinput input π = Some π' ⟹ wm_pred π ≤ wm_pred π'"
   apply (transfer fixing: input)
   apply (cases input)
   apply auto []
@@ -1572,78 +1572,50 @@ lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrigh
   done
 
 
-lemma finite_ooo\<tau>: "finite {i. ooo\<tau> \<pi> i \<noteq> None}"
-  by (rule finite_subset[of _ "{0..< ooolength \<pi>}"])
-     (auto simp: ooo\<tau>_Some_le_ooolength)
+lemma finite_oooτ: "finite {i. oooτ π i ≠ None}"
+  by (rule finite_subset[of _ "{0..< ooolength π}"])
+     (auto simp: oooτ_Some_le_ooolength)
 
-
-lemma ooo\<tau>_wm_pred_some: "0 < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
+lemma oooτ_wm_pred_some: "0 < wm_pred π ⟹ oooτ π (Max {i. oooτ π i ≠ None}) ≠ None"
 proof - 
-  assume somes: "0 < wm_pred \<pi>"
-  from somes have has_somes: "\<exists>i. ooo\<tau> \<pi> i \<noteq> None"
-    apply (auto simp: wm_pred_def ooo\<tau>_def)
-    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq)
-  from has_somes have non_empty: "{i. ooo\<tau> \<pi> i \<noteq> None} \<noteq> {}" by simp
-  from non_empty have "\<exists>j. j = (Max {i. ooo\<tau> \<pi> i \<noteq> None})" by simp
-  then obtain j where j_def: "j = (Max {i. ooo\<tau> \<pi> i \<noteq> None})"  by force
-  then have "ooo\<tau> \<pi> j \<noteq> None" using Max_in[OF finite_ooo\<tau> non_empty] by auto  
-  then show "ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
+  assume somes: "0 < wm_pred π"
+  from somes have has_somes: "∃i. oooτ π i ≠ None"
+    apply (auto simp: wm_pred_def oooτ_def)
+    by (metis nonzero_wm_pred_oooτ not_None_eq oooτ.rep_eq wm_pred.rep_eq)
+  from has_somes have non_empty: "{i. oooτ π i ≠ None} ≠ {}" by simp
+  from non_empty have "∃j. j = (Max {i. oooτ π i ≠ None})" by simp
+  then obtain j where j_def: "j = (Max {i. oooτ π i ≠ None})"  by force
+  then have "oooτ π j ≠ None" using Max_in[OF finite_oooτ non_empty] by auto  
+  then show "oooτ π (Max {i. oooτ π i ≠ None}) ≠ None"
     unfolding j_def .
 qed
 
-lemma ooo\<tau>_wm_pred_leq: "0 < wm_pred \<pi>' \<Longrightarrow> k < wm_pred \<pi>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>2
- \<Longrightarrow> enat \<tau>2  \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
+lemma oooτ_wm_pred_leq: "0 < wm_pred π' ⟹ k < wm_pred π' ⟹ oooτ π' k = Some τ2
+ ⟹ enat τ2  ≤ enat (the (oooτ π' (Max {i. oooτ π' i ≠  None}))) + right x2"
 proof -
-  assume as1: "0 < wm_pred \<pi>'" and as2: "k < wm_pred \<pi>'" and as3: "ooo\<tau> \<pi>' k = Some \<tau>2"
-  then have I_pos: "right x2 \<ge> 0" by simp
-  from as1 as2 as3 have k_in: "k \<in> {i. ooo\<tau> \<pi>' i \<noteq>  None}" by simp
-  then have k_leq_max: "k \<le> (Max {i. ooo\<tau> \<pi>' i \<noteq>  None})" using Max_ge[OF finite_ooo\<tau> k_in] by auto
-  from as3 k_leq_max have r2_leq: "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None})))" 
-    by (metis (no_types, lifting) Collect_cong as1 enat_ord_simps(1) ooo\<tau>_Some_mono ooo\<tau>_wm_pred_some option.collapse)
-  from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
+  assume as1: "0 < wm_pred π'" and as2: "k < wm_pred π'" and as3: "oooτ π' k = Some τ2"
+  then have I_pos: "right x2 ≥ 0" by simp
+  from as1 as2 as3 have k_in: "k ∈ {i. oooτ π' i ≠  None}" by simp
+  then have k_leq_max: "k ≤ (Max {i. oooτ π' i ≠  None})" using Max_ge[OF finite_oooτ k_in] by auto
+  from as3 k_leq_max have r2_leq: "enat τ2 ≤ enat (the (oooτ π' (Max {i. oooτ π' i ≠  None})))" 
+    by (metis (no_types, lifting) Collect_cong as1 enat_ord_simps(1) oooτ_Some_mono oooτ_wm_pred_some option.collapse)
+  from I_pos r2_leq show "enat τ2 ≤ enat (the (oooτ π' (Max {i. oooτ π' i ≠  None}))) + right x2"
     by auto (simp add: add.commute add_increasing)
 qed
 
-
-
-lemma x: "extend_pinput input \<pi> = Some \<pi>'
-       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
-       \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<longrightarrow> ooo\<tau> \<pi>' i \<noteq> None"
-  unfolding ooo\<tau>_def
-  apply auto
-  by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq)
-
-lemma xx: "extend_pinput input \<pi> = Some \<pi>'
-       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
-      \<exists>i ts.  ooo\<tau> \<pi> i = Some ts \<longrightarrow> ooo\<tau> \<pi>' i = Some ts"
-  by (auto simp: ooo\<tau>_def) (metis (lifting) nat.simps(3) option.inject)
-
-lemma xxx: "extend_pinput input \<pi> = Some \<pi>'
-       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
-       \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<longrightarrow> ooo\<tau> \<pi>' i \<noteq> None 
-\<longrightarrow> the (ooo\<tau> \<pi> i) \<le> the (ooo\<tau> \<pi>' i)"
-  using ooo\<tau>_ooolength by blast
-
-lemma test: "0 < wm_pred \<pi> \<Longrightarrow> \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<and> i < wm_pred \<pi> \<and> i \<le> wm \<pi> \<alpha>1 \<and> i \<le> wm \<pi> \<alpha>2"
-  apply auto
-  by (metis nonzero_wm_pred_ooo\<tau> option.exhaust wm_pred.rep_eq zero_le)
-
-lemma extend_pinput_TS_wm_pred: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
-  by transfer (auto simp: Let_def split: if_splits)
-
-lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
-proof (induct \<alpha>)
+lemma extend_pinput_TS_wm: "extend_pinput (TS i t) π = Some π' ⟹ wm π' α = wm π α"
+proof (induct α)
   case (Pred p ts)
   then show ?case
     by (simp add: extend_pinput_TS_wm_pred)
 next
-  case (Until \<alpha> I \<beta>)
-  then have wm_pred: "wm_pred \<pi>' = wm_pred \<pi>"
+  case (Until α I β)
+  then have wm_pred: "wm_pred π' = wm_pred π"
     by (simp add: extend_pinput_TS_wm_pred)
-  define wm_\<alpha> and wm_\<beta>  where "wm_\<alpha> = wm \<pi> \<alpha>" "wm_\<beta> = wm \<pi> \<beta>"
-  with Until have *: "wm \<pi>' \<alpha> = wm_\<alpha>" "wm \<pi>' \<beta> = wm_\<beta>" "wm \<pi> \<alpha> = wm_\<alpha>" "wm \<pi> \<beta> = wm_\<beta>"
+  define wm_α and wm_β  where "wm_α = wm π α" "wm_β = wm π β"
+  with Until have *: "wm π' α = wm_α" "wm π' β = wm_β" "wm π α = wm_α" "wm π β = wm_β"
     by auto
-  have **: "ooo\<tau> \<pi>' j = Some u \<longleftrightarrow> (ooo\<tau> \<pi> j = Some u \<or> j = i \<and> t = u)" for j u
+  have **: "oooτ π' j = Some u ⟷ (oooτ π j = Some u ∨ j = i ∧ t = u)" for j u
     sorry
   show ?case
     unfolding * wm.simps wm_pred
@@ -1651,79 +1623,102 @@ next
     sorry
 qed auto
  
-lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
-proof (induct \<alpha>)
-  case (Until \<alpha> I \<beta>)
-  define wm_\<alpha> and wm_\<beta>  where "wm_\<alpha> = wm \<pi> \<alpha>" "wm_\<beta> = wm \<pi> \<beta>"
-  with Until have *: "wm \<pi>' \<alpha> = wm_\<alpha>" "wm \<pi>' \<beta> = wm_\<beta>" "wm \<pi> \<alpha> = wm_\<alpha>" "wm \<pi> \<beta> = wm_\<beta>"
+lemma "extend_pinput input π = Some π' ⟹ wm π' α = wm π α"
+proof (induct α)
+  case (Until α I β)
+  define wm_α and wm_β  where "wm_α = wm π α" "wm_β = wm π β"
+  with Until have *: "wm π' α = wm_α" "wm π' β = wm_β" "wm π α = wm_α" "wm π β = wm_β"
     by auto
   from Until.prems show ?case
     unfolding * wm.simps
-    apply (intro if_cong arg_cong[where f = "\<lambda>X. \<Sqinter> X"] set_eqI; simp)+
+    apply (intro if_cong arg_cong[where f = "λX. ⨅ X"] set_eqI; simp)+
     apply transfer
-    apply (auto 0 0 simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+    apply (auto 0 0 simp: Let_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq oooΓ.abs_eq
       split: if_splits pinput.splits)
     sorry
-qed auto
-          apply auto
-  subgoal premises prems for \<alpha> I \<beta>
-    apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
-
+qed
   
 
-lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
-  apply (induct \<alpha>)
+lemma extend_pinput_wm: "extend_pinput input π = Some π' ⟹ wm π α ≤ wm π' α"
+  apply (induct α)
   apply (auto simp: extend_pinput_wm_pred)
   apply (metis extend_pinput_wm_pred linorder_not_less)
 
   apply (rule cInf_mono)
   apply auto
-  apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
-  apply (rule exI[of _ "the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq> None}))"])
+  apply (rule exI[of _ "Max {i. oooτ π' i ≠ None}"])
+  apply (rule exI[of _ "the (oooτ π' (Max {i. oooτ π' i ≠ None}))"])
    apply (intro conjI allI impI)
 
   subgoal premises prems
     using prems(5)
-    by (metis ooo\<tau>_wm_pred_some option.collapse)
+    by (metis oooτ_wm_pred_some option.collapse)
 
   subgoal premises prems
     using prems(5,8,9)
-    using ooo\<tau>_wm_pred_leq by blast
+    using oooτ_wm_pred_leq by blast
 
-  subgoal premises prems for \<alpha> I \<beta> i \<tau>
+  subgoal premises prems for α I β i τ
     using prems
     
     sorry
 
   sorry
 
-lemma extend_pinput_ooo\<Gamma>: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi> i \<subseteq> ooo\<Gamma> \<pi>' i"
-  by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+lemma extend_pinput_oooΓ: "extend_pinput input π = Some π' ⟹ oooΓ π i ⊆ oooΓ π' i"
+  by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq oooΓ.abs_eq
     safe_list_update_def nth_append nth_list_update_alt
     split: if_splits pinput.splits)
 
 lemma extend_pinput_ooomon:
-  assumes "extend_pinput input \<pi> = Some \<pi>'"
-  shows "ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>" "ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
-  i \<ge> wm \<pi> \<alpha>"
+  assumes "extend_pinput input π = Some π'"
+  shows "ooomon π v i α ⟹ ooomon π' v i α" "ooomon π' v i α ⟹ ¬ ooomon π v i α ⟹
+  i ≥ wm π α"
   using assms
-proof (induct \<alpha> arbitrary: i v)
+proof (induct α arbitrary: i v)
   case (Pred p ts)
   {
     case 1
-    then show ?case by (auto dest: extend_pinput_ooo\<Gamma>)
+    then show ?case by (auto dest: extend_pinput_oooΓ)
   next
     case 2
     then show ?case
       unfolding wm.simps ooomon.simps
       apply transfer
-      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq oooτ.abs_eq ooolength.abs_eq oooΓ.abs_eq
     safe_list_update_def nth_append nth_list_update_alt
     split: if_splits pinput.splits)
       done
   }
 next
-  case (AntiJoin \<alpha>1 \<alpha>2)
+  case (AntiJoin α1 α2)
+  {
+    case 1
+    then show ?case 
+      apply auto
+      using AntiJoin.hyps(1) apply blast
+      using AntiJoin.hyps(4) apply fastforce
+      using extend_pinput_wm order_less_le_trans by blast
+  next
+    case 2
+    then show ?case 
+      apply auto
+      using AntiJoin.hyps(2) min_le_iff_disj apply blast
+      using AntiJoin.hyps(3) by blast
+  }
+next
+  case (Exists α)
+  {
+    case 1
+    then show ?case
+      using Exists.hyps(1) ooomon.simps(7) by blast
+  next
+    case 2
+    then show ?case
+      using Exists.hyps(2) by auto
+  }
+next
+  case (Since α1 x2 α2)
   {
     case 1
     then show ?case sorry
@@ -1732,25 +1727,7 @@ next
     then show ?case sorry
   }
 next
-  case (Exists \<alpha>)
-  {
-    case 1
-    then show ?case sorry
-  next
-    case 2
-    then show ?case sorry
-  }
-next
-  case (Since \<alpha>1 x2 \<alpha>2)
-  {
-    case 1
-    then show ?case sorry
-  next
-    case 2
-    then show ?case sorry
-  }
-next
-  case (Until \<alpha>1 x2 \<alpha>2)
+  case (Until α1 x2 α2)
   {
     case 1
     then show ?case sorry
@@ -1759,16 +1736,16 @@ next
     then show ?case sorry
   }
 qed fastforce+
-          apply (auto dest: extend_pinput_ooo\<Gamma>)
+          apply (auto dest: extend_pinput_oooΓ)
   apply (auto simp: extend_pinput_def)
       apply (cases input)
 
   sorry
 
 
-lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
-  i \<ge> wm \<pi> \<alpha>"
-  apply (induct \<alpha> arbitrary: i v)
+lemma "extend_pinput input π = Some π' ⟹ ooomon π' v i α ⟹ ¬ ooomon π v i α ⟹
+  i ≥ wm π α"
+  apply (induct α arbitrary: i v)
    apply (auto simp: min_def not_le extend_pinput_ooomon)
    subgoal for i ts j
     apply (cases input)
@@ -1777,29 +1754,30 @@ lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v
      apply (smt (verit, best) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
      apply (smt (verit, best) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
      apply (smt (z3) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
-     apply (simp add: extend_pinput_Adv_ooo\<Gamma>)
-     apply (simp add: extend_pinput_TS_ooo\<Gamma>)
-   done
+     apply (simp add: extend_pinput_Adv_oooΓ)
+     apply (simp add: extend_pinput_TS_oooΓ)
+     done
+   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
+   apply (meson dual_order.trans extend_pinput_ooomon(2))
+   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
+   using extend_pinput_ooomon(2) le_trans apply blast
+   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
 
-   apply (meson le_trans nat_less_le)
-   using le_trans apply blast
-   apply (meson le_trans nat_less_le)
-   using dual_order.trans apply blast
-   apply (meson le_trans nat_less_le)
+   
 
   sorry
 
-lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
-  wf_state \<pi>' M' \<phi> \<and>
-  {(v, i). Val i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi> \<and>
-  {i. Adv i \<in> set out} = {wm \<pi>' \<phi>} - {wm \<pi> \<phi>}"
-proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induct)
-  case (wf_Pred M_Pred pred terms \<pi>)
+lemma ooomon_correct: "wf_state π M φ ⟹ wf_tra φ ⟹ extend_pinput input π = Some π' ⟹ step M input = (out, M') ⟹ 
+  wf_state π' M' φ ∧
+  {(v, i). Val i v ∈ set out} = oooverdicts π' φ - oooverdicts π φ ∧
+  {i. Adv i ∈ set out} = {wm π' φ} - {wm π φ}"
+proof (induct π M φ arbitrary: input π' out M' rule: wf_state.induct)
+  case (wf_Pred M_Pred pred terms π)
   then show ?case
     apply (cases input)
       apply (auto simp: oooverdicts_def extend_pinput_Val_wm_pred extend_pinput_TS_wm_pred extend_pinput_Adv_wm_pred
         extend_pinput_Adv_same
-        extend_pinput_Val_ooo\<Gamma> extend_pinput_Adv_ooo\<Gamma> extend_pinput_TS_ooo\<Gamma> split: if_splits option.splits intro!: wf_state.wf_Pred)
+        extend_pinput_Val_oooΓ extend_pinput_Adv_oooΓ extend_pinput_TS_oooΓ split: if_splits option.splits intro!: wf_state.wf_Pred)
     subgoal for v i
       apply (drule match_NoneD)
        apply fastforce
@@ -1814,7 +1792,7 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
     subgoal for i v f f'
       apply (drule match_SomeD)
       apply auto
-      apply (drule extend_pinput_Val_ooo\<Gamma>_new)
+      apply (drule extend_pinput_Val_oooΓ_new)
       apply (subgoal_tac "map (eval_trm f) terms = map (eval_trm f') terms")
        apply simp
       apply (rule map_cong[OF refl])
@@ -1834,51 +1812,51 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
       done
     done             
 next
-  case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs \<pi> \<alpha> \<beta>)
-  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
-  define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
-  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
-  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+  case (wf_Join M_Join M_α M_β f attrs bufs π α β)
+  define out_α where "out_α = fst (step M_α input)"
+  define M_α' where "M_α' = snd (step M_α input)"
+  define out_β where "out_β = fst (step M_β input)"
+  define M_β' where "M_β' = snd (step M_β input)"
   
-  from wf_Join(3)[OF _ wf_Join(8), of out_\<alpha> M_\<alpha>']
-       wf_Join(5)[OF _ wf_Join(8), of out_\<beta> M_\<beta>'] wf_Join(7)
-  have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
-   out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
-   "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
-   adv: "{i. Adv i \<in> set out_\<alpha>} = {wm \<pi>' \<alpha>} - {wm \<pi> \<alpha>}"
-   "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
-    by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
+  from wf_Join(3)[OF _ wf_Join(8), of out_α M_α']
+       wf_Join(5)[OF _ wf_Join(8), of out_β M_β'] wf_Join(7)
+  have wf: "wf_state π' M_α' α" "wf_state π' M_β' β" and
+   out: "{(v, i). Val i v ∈ set out_β} = oooverdicts π' β - oooverdicts π β"
+   "{(v, i). Val i v ∈ set out_α} = oooverdicts π' α - oooverdicts π α" and
+   adv: "{i. Adv i ∈ set out_α} = {wm π' α} - {wm π α}"
+   "{i. Adv i ∈ set out_β} = {wm π' β} - {wm π β}"
+    by (auto simp: out_α_def out_β_def M_α'_def M_β'_def)
 
-  define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 0) out_\<beta>)"
-  define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
-  have "\<exists>f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' \<and>
-      wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
+  define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 0) out_β)"
+  define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_α)"
+  have "∃f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' ∧
+      wf_join π' α β f'' attrs bufs''"
     unfolding out_M'_def out_M''_def using wf_Join(6)
     sorry
 
   then obtain f'' bufs'' where
     join_op: "snd out_M'' = join_op f'' attrs bufs''" and
-    wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
+    wf_join: "wf_join π' α β f'' attrs bufs''"
     by blast
 
-  have "wf_state \<pi>' M' (Join \<alpha> \<beta>)"
+  have "wf_state π' M' (Join α β)"
     using wf_Join(9) unfolding wf_Join(1) comp_op.sel
-    apply (simp add: enum_2 out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    apply (simp add: enum_2 out_α_def[symmetric] M_α'_def[symmetric] out_β_def[symmetric] M_β'_def[symmetric])
     apply (drule conjunct2)
     apply hypsubst_thin
     apply (rule wf_state.wf_Join[OF _ wf wf_join])
      apply (rule arg_cong2[where f = comp_op])
-     apply (use exhaust_2 in \<open>auto simp: fun_eq_iff\<close>) []
+     apply (use exhaust_2 in ‹auto simp: fun_eq_iff›) []
     apply (cases input)
-    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
+    apply (use join_op in ‹auto simp: out_M''_def out_M'_def steps_Cons›)
     done
 
   moreover
-  have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
+  have "{(v, i). Val i v ∈ set out} = oooverdicts π' (Join α β) - oooverdicts π (Join α β)"
     sorry
 
   moreover
-  have "{i. Adv i \<in> set out} = {wm \<pi>' (Join \<alpha> \<beta>)} - {wm \<pi> (Join \<alpha> \<beta>)}"
+  have "{i. Adv i ∈ set out} = {wm π' (Join α β)} - {wm π (Join α β)}"
     sorry
   ultimately show "?case"
     by blast
@@ -1980,7 +1958,7 @@ value "steps (build simple_until)
 
 
 definition simple_since_overlap :: "tra" where
-  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 1 \<infinity>) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 1 ∞) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
 value "steps (build simple_since_overlap)
 [
  pinput.TS 0 0,
@@ -2035,64 +2013,64 @@ value "steps (build simple_since_overlap)
 
   
 (*
-type_synonym pred = "Formula.name \<times> nat"
-type_synonym 'a verdicts = "('a list \<times> tp) list"
+type_synonym pred = "Formula.name × nat"
+type_synonym 'a verdicts = "('a list × tp) list"
 
 record ('s, 'a) input =
-  data :: "tp \<Rightarrow> 'a list \<Rightarrow> 's \<Rightarrow> 'a verdicts \<times> 's"
-  frontier :: "tp \<Rightarrow> 's \<Rightarrow> tp option \<times> 'a verdicts \<times> 's"
+  data :: "tp ⇒ 'a list ⇒ 's ⇒ 'a verdicts × 's"
+  frontier :: "tp ⇒ 's ⇒ tp option × 'a verdicts × 's"
 
 definition dummy_input where
-  "dummy_input = \<lparr>data = (\<lambda>_ _ s. ([], s)), frontier = (\<lambda>_ s. (None, [], s))\<rparr>"
+  "dummy_input = ⦇data = (λ_ _ s. ([], s)), frontier = (λ_ s. (None, [], s))⦈"
 
 record ('s, 'a) operator =
   inputs :: "(pred, ('s, 'a) input) fmap"
-  time :: "(tp \<Rightarrow> ts \<Rightarrow> 's \<Rightarrow> 'a verdicts \<times> 's) option"
+  time :: "(tp ⇒ ts ⇒ 's ⇒ 'a verdicts × 's) option"
   state :: 's
 
-definition step_data :: "Formula.name \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+definition step_data :: "Formula.name ⇒ tp ⇒ 'a list ⇒ ('s, 'a) operator ⇒ 'a verdicts × ('s, 'a) operator" where
   "step_data p tp v op =
     (let (vs, st) = case fmlookup (inputs op) (p, length v) of
-         Some i \<Rightarrow> data i tp v (state op)
-       | None \<Rightarrow> ([], state op)
-     in (vs, op\<lparr>state := st\<rparr>))"
+         Some i ⇒ data i tp v (state op)
+       | None ⇒ ([], state op)
+     in (vs, op⦇state := st⦈))"
 
-definition steps_data :: "Formula.name \<Rightarrow> 'a verdicts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
-  "steps_data p vs op = fold (\<lambda>(v, tp) (vs, op). let (vs', op') = step_data p tp v op in (vs @ vs', op)) vs ([], op)"
+definition steps_data :: "Formula.name ⇒ 'a verdicts ⇒ ('s, 'a) operator ⇒ 'a verdicts × ('s, 'a) operator" where
+  "steps_data p vs op = fold (λ(v, tp) (vs, op). let (vs', op') = step_data p tp v op in (vs @ vs', op)) vs ([], op)"
 
-definition step_time :: "tp \<Rightarrow> ts \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+definition step_time :: "tp ⇒ ts ⇒ ('s, 'a) operator ⇒ 'a verdicts × ('s, 'a) operator" where
   "step_time tp ts op =
-    (let (vs, st) = case time op of Some f \<Rightarrow> f tp ts (state op) | None \<Rightarrow> ([], state op) in (vs, op\<lparr>state := st\<rparr>))"
+    (let (vs, st) = case time op of Some f ⇒ f tp ts (state op) | None ⇒ ([], state op) in (vs, op⦇state := st⦈))"
 
-definition advance :: "pred \<Rightarrow> tp \<Rightarrow> ('s, 'a) operator \<Rightarrow> 'a verdicts \<times> ('s, 'a) operator" where
+definition advance :: "pred ⇒ tp ⇒ ('s, 'a) operator ⇒ 'a verdicts × ('s, 'a) operator" where
   "advance p tp op = 
-    (let (_, vs, st) = case fmlookup (inputs op) p of Some i \<Rightarrow> frontier i tp (state op) | None \<Rightarrow> (None, [], state op) in (vs, op\<lparr>state := st\<rparr>))"
+    (let (_, vs, st) = case fmlookup (inputs op) p of Some i ⇒ frontier i tp (state op) | None ⇒ (None, [], state op) in (vs, op⦇state := st⦈))"
 
 datatype 's state = Comp "(pred, 's state) fmap" 's
 
-abbreviation "Basic s \<equiv> Comp fmempty s"
+abbreviation "Basic s ≡ Comp fmempty s"
 
 definition "arity op = card (fmdom' (inputs op))"
 
 context includes fset.lifting and fmap.lifting begin
-lift_definition fbulkload :: "'a fset \<Rightarrow> ('a \<Rightarrow> 'b) \<Rightarrow> ('a, 'b) fmap" is
-  "\<lambda>X f x. if x \<in> X then Some (f x) else None"
+lift_definition fbulkload :: "'a fset ⇒ ('a ⇒ 'b) ⇒ ('a, 'b) fmap" is
+  "λX f x. if x ∈ X then Some (f x) else None"
   by (auto simp: dom_def)
 
-definition compose :: "(pred, ('s state, 'a) operator) fmap \<Rightarrow> ('s, 'a) operator \<Rightarrow> ('s state, 'a) operator" where
+definition compose :: "(pred, ('s state, 'a) operator) fmap ⇒ ('s, 'a) operator ⇒ ('s state, 'a) operator" where
   "compose ops op =
-     (\<lparr>inputs = fbulkload (ffUnion (fimage (fmdom o inputs) (fmran ops))) (\<lambda>p.
-           ffold (\<lambda>op i. if p \<notin> fmdom' (inputs op) then i else 
+     (⦇inputs = fbulkload (ffUnion (fimage (fmdom o inputs) (fmran ops))) (λp.
+           ffold (λop i. if p ∉ fmdom' (inputs op) then i else 
              i) dummy_input (fmran ops)),
-         time = if time op = None \<and> (\<forall>op \<in> fmran' ops. time op = None) then None
+         time = if time op = None ∧ (∀op ∈ fmran' ops. time op = None) then None
             else Some undefined,
-         state = Comp (fmmap state ops) (state op)\<rparr>)"
+         state = Comp (fmmap state ops) (state op)⦈)"
 *)
 
 type_synonym ts = "nat"
 
-lift_definition oootail :: "'a oootrace \<Rightarrow> 'a oootrace" is
-  "\<lambda>(complete, incomplete). if length complete > 0 then (tl complete, incomplete) 
+lift_definition oootail :: "'a oootrace ⇒ 'a oootrace" is
+  "λ(complete, incomplete). if length complete > 0 then (tl complete, incomplete) 
                             else if length incomplete > 0 then (complete, tl incomplete) 
                                  else (complete, incomplete)"
   apply(auto simp: sorted_tl map_tl last_tl split: if_splits)
@@ -2100,52 +2078,52 @@ lift_definition oootail :: "'a oootrace \<Rightarrow> 'a oootrace" is
   by (metis (no_types, lifting) filter.simps(2) list.collapse list.sel(3) map_tl sorted_tl)
 
 
-definition is_empty_obs_seq :: "obs_seq \<Rightarrow> bool" where "is_empty_obs_seq os = (os = [InfInterval 0 0])"
-lift_definition is_empty_oootrace :: "'a oootrace \<Rightarrow> bool" is
-  "\<lambda>(complete, incomplete). (length complete = 0 \<and> (\<forall>\<tau> \<in> snd ` set incomplete. \<tau> = None))".
+definition is_empty_obs_seq :: "obs_seq ⇒ bool" where "is_empty_obs_seq os = (os = [InfInterval 0 0])"
+lift_definition is_empty_oootrace :: "'a oootrace ⇒ bool" is
+  "λ(complete, incomplete). (length complete = 0 ∧ (∀τ ∈ snd ` set incomplete. τ = None))".
 
 lift_definition empty_obs_seq :: "obs_seq" is "[InfInterval 0 0]".
 lift_definition empty_oootrace :: "'a oootrace" is "([],[])" by auto
 
-lift_definition ooolast_tp_with_known_ts :: "'a oootrace \<Rightarrow> nat option" is
- "\<lambda>(complete, incomplete). let T = {0 ..< length complete} \<union>
-  (\<lambda>i. i + length complete) ` {i \<in> {0 ..< length incomplete}. snd (incomplete ! i) \<noteq> None}
+lift_definition ooolast_tp_with_known_ts :: "'a oootrace ⇒ nat option" is
+ "λ(complete, incomplete). let T = {0 ..< length complete} ∪
+  (λi. i + length complete) ` {i ∈ {0 ..< length incomplete}. snd (incomplete ! i) ≠ None}
    in (if T={} then None else Some (Max T))".
 
-inductive invar_obs_seq_aux :: "tp \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
-  empty:    "ooolast_tp_with_known_ts \<sigma> = None \<Longrightarrow>
-    invar_obs_seq_aux 0 0 [InfInterval 0 0] \<sigma>"
-| last:     "ooolast_tp_with_known_ts \<sigma> = Some i \<Longrightarrow> ooo\<tau> \<sigma> i = Some ti \<Longrightarrow>
-    invar_obs_seq_aux (Suc i) ti [InfInterval (Suc i) ti] \<sigma>"
-| literal:  "t \<le> ti \<Longrightarrow> invar_obs_seq_aux (Suc i) ti obs \<sigma> \<Longrightarrow> ooo\<tau> \<sigma> i = Some ti \<Longrightarrow>
-    invar_obs_seq_aux i t (Literal i ti # obs) \<sigma>"
-| interval: "i \<le> j \<Longrightarrow> ti < tj \<Longrightarrow> invar_obs_seq_aux (Suc (Suc j)) tj obs \<sigma> \<Longrightarrow>
-    (\<forall>k \<in> {i .. j}. ooo\<tau> \<sigma> k = None) \<Longrightarrow> ooo\<tau> \<sigma> (Suc j) = Some tj \<Longrightarrow>
-    invar_obs_seq_aux i ti (Interval i ti j tj # Literal (Suc j) tj # obs) \<sigma>"
+inductive invar_obs_seq_aux :: "tp ⇒ ts ⇒ obs_seq ⇒ 'a oootrace ⇒ bool" where
+  empty:    "ooolast_tp_with_known_ts σ = None ⟹
+    invar_obs_seq_aux 0 0 [InfInterval 0 0] σ"
+| last:     "ooolast_tp_with_known_ts σ = Some i ⟹ oooτ σ i = Some ti ⟹
+    invar_obs_seq_aux (Suc i) ti [InfInterval (Suc i) ti] σ"
+| literal:  "t ≤ ti ⟹ invar_obs_seq_aux (Suc i) ti obs σ ⟹ oooτ σ i = Some ti ⟹
+    invar_obs_seq_aux i t (Literal i ti # obs) σ"
+| interval: "i ≤ j ⟹ ti < tj ⟹ invar_obs_seq_aux (Suc (Suc j)) tj obs σ ⟹
+    (∀k ∈ {i .. j}. oooτ σ k = None) ⟹ oooτ σ (Suc j) = Some tj ⟹
+    invar_obs_seq_aux i ti (Interval i ti j tj # Literal (Suc j) tj # obs) σ"
 
-abbreviation invar_obs_seq :: "obs_seq \<Rightarrow> 'a oootrace \<Rightarrow> bool" where
-  "invar_obs_seq obs \<sigma> \<equiv> invar_obs_seq_aux 0 0 obs \<sigma>"
+abbreviation invar_obs_seq :: "obs_seq ⇒ 'a oootrace ⇒ bool" where
+  "invar_obs_seq obs σ ≡ invar_obs_seq_aux 0 0 obs σ"
 
-definition decode_obs :: "obs \<Rightarrow> (nat \<times> enat)" where
-  "decode_obs x = (case x of InfInterval _ lb \<Rightarrow> (lb, \<infinity>) 
-      | Literal _ ts \<Rightarrow> (ts, enat ts)
-      | Interval _ a _ b \<Rightarrow> (a, enat b))"
+definition decode_obs :: "obs ⇒ (nat × enat)" where
+  "decode_obs x = (case x of InfInterval _ lb ⇒ (lb, ∞) 
+      | Literal _ ts ⇒ (ts, enat ts)
+      | Interval _ a _ b ⇒ (a, enat b))"
 
 
-lemma ooolast_None_ooolower_zero: "ooolast_tp_with_known_ts \<sigma> = None \<Longrightarrow> ooolower \<sigma> tp = 0"
+lemma ooolast_None_ooolower_zero: "ooolast_tp_with_known_ts σ = None ⟹ ooolower σ tp = 0"
   unfolding ooolower_def
   apply(transfer)
   apply(auto simp add: Let_def Option.these_def image_iff split: if_splits)
    apply (smt (verit, del_insts) Collect_empty_eq Max.singleton bot_nat_0.not_eq_extremum image_iff image_is_empty option.discI)
   by (smt (verit) Max_singleton image_subset_iff insert_not_empty mem_Collect_eq singleton_insert_inj_eq' these_empty_eq these_insert_Some)
 
-lemma ooolast_None_oooupper_inf: "ooolast_tp_with_known_ts \<sigma> = None \<Longrightarrow> oooupper \<sigma> tp = \<infinity>"
+lemma ooolast_None_oooupper_inf: "ooolast_tp_with_known_ts σ = None ⟹ oooupper σ tp = ∞"
   unfolding oooupper_def Option.these_def
   apply(transfer)
   apply(auto simp add: Let_def image_iff split: if_splits)
   by (smt (verit, best) Min_singleton empty_Collect_eq image_is_empty option.discI)
 
-lemma ooo\<tau>_with_tp_larger_ooolast: "ooolast_tp_with_known_ts \<sigma> = Some x \<Longrightarrow> Suc x \<le> tp \<Longrightarrow> ooo\<tau> \<sigma> tp = None"
+lemma oooτ_with_tp_larger_ooolast: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp ⟹ oooτ σ tp = None"
   apply(transfer)
   apply(auto simp add: Suc_le_eq Let_def Option.these_def image_iff sorted_append Ball_def split: if_splits)
   apply blast
@@ -2169,141 +2147,141 @@ lemma ooo\<tau>_with_tp_larger_ooolast: "ooolast_tp_with_known_ts \<sigma> = Som
     done
   done
 
-lemma sorted_nth_mono_options: "sorted (map (the \<circ> snd) (filter (\<lambda>x. \<exists>y. snd x = Some y) xs)) \<Longrightarrow> i \<le> j \<Longrightarrow> j < length xs 
-  \<Longrightarrow> snd (xs ! i) = Some tsa \<Longrightarrow> snd (xs ! j) = Some tsb \<Longrightarrow> tsa \<le> tsb"
+lemma sorted_nth_mono_options: "sorted (map (the ∘ snd) (filter (λx. ∃y. snd x = Some y) xs)) ⟹ i ≤ j ⟹ j < length xs 
+  ⟹ snd (xs ! i) = Some tsa ⟹ snd (xs ! j) = Some tsb ⟹ tsa ≤ tsb"
   by (smt (verit, ccfv_threshold) comp_def filter_reindex length_map nth_map option.sel order_le_less_trans reindex_le_length reindex_mono sorted_iff_nth_mono)
 
 (* two indices on a sorted data structure*)
-lemma ooolower_with_out_of_bounds_tp_is_last_known: "ooolast_tp_with_known_ts \<sigma> = Some x \<Longrightarrow> Suc x \<le> tp
-     \<Longrightarrow> ooo\<tau> \<sigma> x = Some ts \<Longrightarrow> ooolower \<sigma> tp = ts"
-  unfolding ooolower_def Option.these_def using ooo\<tau>_with_tp_larger_ooolast[of \<sigma> x] ooo\<tau>_Some_mono[of \<sigma> _ _ x ts]
+lemma ooolower_with_out_of_bounds_tp_is_last_known: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp
+     ⟹ oooτ σ x = Some ts ⟹ ooolower σ tp = ts"
+  unfolding ooolower_def Option.these_def using oooτ_with_tp_larger_ooolast[of σ x] oooτ_Some_mono[of σ _ _ x ts]
   apply (subst Max_eq_iff)
     apply (auto simp: image_iff)
    apply (metis Suc_leD option.discI option.sel)
   apply (metis not_less_eq_eq option.discI option.sel)
   done
 
-lemma ooolast_some_implies_ooo\<tau>_some: "ooolast_tp_with_known_ts \<sigma> = Some x \<Longrightarrow> \<exists>ts. ooo\<tau> \<sigma> x = Some ts"
-  unfolding ooolast_tp_with_known_ts_def ooo\<tau>_def
+lemma ooolast_some_implies_oooτ_some: "ooolast_tp_with_known_ts σ = Some x ⟹ ∃ts. oooτ σ x = Some ts"
+  unfolding ooolast_tp_with_known_ts_def oooτ_def
   apply(transfer)
   apply(auto simp: Let_def split: if_splits)
   subgoal for complete incomplete tp ts
-    apply(cases "snd (incomplete ! (Max ({0..<length complete} \<union>  (\<lambda>x. x + length complete) ` {i. i < length incomplete \<and>  (\<exists>y. snd (incomplete ! i) = Some y)}) -  length complete))"; simp)
-    using Max_in[where A="({0..<length complete} \<union> (\<lambda>x. x + length complete) `  {i. i < length incomplete \<and>  (\<exists>y. snd (incomplete ! i) = Some y)})"] 
+    apply(cases "snd (incomplete ! (Max ({0..<length complete} ∪  (λx. x + length complete) ` {i. i < length incomplete ∧  (∃y. snd (incomplete ! i) = Some y)}) -  length complete))"; simp)
+    using Max_in[where A="({0..<length complete} ∪ (λx. x + length complete) `  {i. i < length incomplete ∧  (∃y. snd (incomplete ! i) = Some y)})"] 
     apply(auto)
     done
   subgoal for complete incomplete tp ts
-    using Max_in[where A="({0..<length complete} \<union> (\<lambda>x. x + length complete) `  {i. i < length incomplete \<and>  (\<exists>y. snd (incomplete ! i) = Some y)})"] 
+    using Max_in[where A="({0..<length complete} ∪ (λx. x + length complete) `  {i. i < length incomplete ∧  (∃y. snd (incomplete ! i) = Some y)})"] 
     apply(auto)
     done
   subgoal for complete incomplete tp ts
-    apply(cases "snd (incomplete ! (Max ({0..<length complete} \<union>  (\<lambda>x. x + length complete) ` {i. i < length incomplete \<and>  (\<exists>y. snd (incomplete ! i) = Some y)}) -  length complete))"; simp)
-    using Max_in[where A="({0..<length complete} \<union> (\<lambda>x. x + length complete) `  {i. i < length incomplete \<and>  (\<exists>y. snd (incomplete ! i) = Some y)})"] 
+    apply(cases "snd (incomplete ! (Max ({0..<length complete} ∪  (λx. x + length complete) ` {i. i < length incomplete ∧  (∃y. snd (incomplete ! i) = Some y)}) -  length complete))"; simp)
+    using Max_in[where A="({0..<length complete} ∪ (λx. x + length complete) `  {i. i < length incomplete ∧  (∃y. snd (incomplete ! i) = Some y)})"] 
     apply(auto)
     apply fastforce
     done
   subgoal for complete incomplete tp ts
-     using Max_in[where A="({0..<length complete} \<union> (\<lambda>x. x + length complete) `  {i. i < length incomplete \<and>  (\<exists>y. snd (incomplete ! i) = Some y)})"] 
+     using Max_in[where A="({0..<length complete} ∪ (λx. x + length complete) `  {i. i < length incomplete ∧  (∃y. snd (incomplete ! i) = Some y)})"] 
      apply(auto)
      apply (smt (z3) UnCI diff_add_inverse2 image_iff mem_Collect_eq not_add_less2)
      done
    done
 
-lemma last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds: "ooolast_tp_with_known_ts \<sigma> = Some x \<Longrightarrow> Suc x \<le> tp  \<Longrightarrow>
-  ooo\<tau> \<sigma> x = Some (ooolower \<sigma> tp)"
-  using ooolast_some_implies_ooo\<tau>_some[of \<sigma> x] ooo\<tau>_Some_eq_oooupper[of \<sigma> x] ooolower_with_out_of_bounds_tp_is_last_known[of \<sigma> x]
+lemma last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp  ⟹
+  oooτ σ x = Some (ooolower σ tp)"
+  using ooolast_some_implies_oooτ_some[of σ x] oooτ_Some_eq_oooupper[of σ x] ooolower_with_out_of_bounds_tp_is_last_known[of σ x]
   by auto
 
-lemma last_case_upper_out_of_bounds: "ooolast_tp_with_known_ts \<sigma> = Some x \<Longrightarrow> Suc x \<le> tp \<Longrightarrow> oooupper \<sigma> tp = \<infinity>"
+lemma last_case_upper_out_of_bounds: "ooolast_tp_with_known_ts σ = Some x ⟹ Suc x ≤ tp ⟹ oooupper σ tp = ∞"
   unfolding oooupper_def
-  by (subst Min_eq_iff) (auto simp add: ooo\<tau>_with_tp_larger_ooolast Option.these_def)
+  by (subst Min_eq_iff) (auto simp add: oooτ_with_tp_larger_ooolast Option.these_def)
 
 lemma ooolower_bounded_below:
-  "ooo\<tau> \<sigma> l = Some x \<or> ooo\<tau> \<sigma> l = None \<and> l = 0 \<and> x = 0 \<Longrightarrow> l \<le> u \<Longrightarrow> (\<And>tp. tp \<in> {l <.. u} \<Longrightarrow> ooo\<tau> \<sigma> tp = None) \<Longrightarrow> ooolower \<sigma> u = x"
+  "oooτ σ l = Some x ∨ oooτ σ l = None ∧ l = 0 ∧ x = 0 ⟹ l ≤ u ⟹ (⋀tp. tp ∈ {l <.. u} ⟹ oooτ σ tp = None) ⟹ ooolower σ u = x"
   unfolding ooolower_def Option.these_def
   apply (subst Max_eq_iff)
     apply (auto simp: image_iff)
-  apply (metis linorder_not_le ooo\<tau>_Some_mono option.distinct(1) option.sel)
+  apply (metis linorder_not_le oooτ_Some_mono option.distinct(1) option.sel)
   apply (metis le_zero_eq linorder_le_less_linear option.discI)
   done
 
 lemma ooolower_bounded_above:
-  "ooo\<tau> \<sigma> u = Some x \<Longrightarrow> l \<le> u \<Longrightarrow> (\<And>tp. tp \<in> {l ..< u} \<Longrightarrow> ooo\<tau> \<sigma> tp = None) \<Longrightarrow> oooupper \<sigma> l = enat x"
+  "oooτ σ u = Some x ⟹ l ≤ u ⟹ (⋀tp. tp ∈ {l ..< u} ⟹ oooτ σ tp = None) ⟹ oooupper σ l = enat x"
   unfolding oooupper_def Option.these_def
   apply (subst Min_eq_iff)
-    apply (auto 0 3 simp: image_iff intro!: finite_subset[where B="enat ` the ` ooo\<tau> \<sigma> ` {0 ..< ooolength \<sigma>}", simplified])
+    apply (auto 0 3 simp: image_iff intro!: finite_subset[where B="enat ` the ` oooτ σ ` {0 ..< ooolength σ}", simplified])
    apply (rule exI[of _ "Some x"] exI[of _ "u"] conjI)+
-     apply (auto simp: ooo\<tau>_Some_le_ooolength)
-  apply (metis linorder_le_less_linear ooo\<tau>_Some_mono option.discI option.sel)
+     apply (auto simp: oooτ_Some_le_ooolength)
+  apply (metis linorder_le_less_linear oooτ_Some_mono option.discI option.sel)
   done
 
 lemma obs_seq_look_up_ts_eqiv_ooolower_oooupper:
-  "invar_obs_seq_aux i t os \<sigma> \<Longrightarrow> j \<ge> i \<Longrightarrow> if i = 0 then t = 0 else ooo\<tau> \<sigma> (i - 1) = Some t \<Longrightarrow>
-   decode_obs (lookup_obs j os) = (ooolower \<sigma> j, oooupper \<sigma> j)"
+  "invar_obs_seq_aux i t os σ ⟹ j ≥ i ⟹ if i = 0 then t = 0 else oooτ σ (i - 1) = Some t ⟹
+   decode_obs (lookup_obs j os) = (ooolower σ j, oooupper σ j)"
   unfolding lookup_obs_def decode_obs_def
-proof(induction i t os \<sigma> arbitrary: j rule: invar_obs_seq_aux.induct)
-  case (empty \<sigma>)
+proof(induction i t os σ arbitrary: j rule: invar_obs_seq_aux.induct)
+  case (empty σ)
   then show ?case 
     by (auto simp add: ooolast_None_ooolower_zero ooolast_None_oooupper_inf)
 next
-  case (last \<sigma> i ti)
+  case (last σ i ti)
   then show ?case
     by (auto simp: last_case_upper_out_of_bounds last_case_ooolower_out_of_bounds_eq_oooupper_in_bounds)
 next
-  case (literal t ti i obs \<sigma>)
+  case (literal t ti i obs σ)
   then show ?case
-    by (auto simp add: ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper)
+    by (auto simp add: oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper)
 next
-  case (interval i j ti tj obs \<sigma> l)
+  case (interval i j ti tj obs σ l)
   then show ?case
-    using ooolower_bounded_below[of \<sigma> "i - 1" ti l]
-          ooolower_bounded_above[of \<sigma> "Suc j" tj l]
-    by(auto simp add: ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper gr0_conv_Suc split: if_splits)
+    using ooolower_bounded_below[of σ "i - 1" ti l]
+          ooolower_bounded_above[of σ "Suc j" tj l]
+    by(auto simp add: oooτ_Some_eq_ooolower oooτ_Some_eq_oooupper gr0_conv_Suc split: if_splits)
 qed
 
 
-inductive invar_sorted_obs_seq_aux :: "ts \<Rightarrow> obs_seq \<Rightarrow> bool" where
+inductive invar_sorted_obs_seq_aux :: "ts ⇒ obs_seq ⇒ bool" where
   empty:    "invar_sorted_obs_seq_aux 0 [InfInterval 0 0]"
-| last:     "ts \<le> ts_last \<Longrightarrow> invar_sorted_obs_seq_aux ts [InfInterval last_tp ts_last]"
-| literal:  "ts \<le> literal_ts \<Longrightarrow> invar_sorted_obs_seq_aux literal_ts os \<Longrightarrow> 
+| last:     "ts ≤ ts_last ⟹ invar_sorted_obs_seq_aux ts [InfInterval last_tp ts_last]"
+| literal:  "ts ≤ literal_ts ⟹ invar_sorted_obs_seq_aux literal_ts os ⟹ 
                                  invar_sorted_obs_seq_aux ts (Literal tp literal_ts # os)"
-| Interval: "ts \<le> low_ts \<Longrightarrow> low_ts < lit_ts  \<Longrightarrow> invar_sorted_obs_seq_aux lit_ts os \<Longrightarrow>
+| Interval: "ts ≤ low_ts ⟹ low_ts < lit_ts  ⟹ invar_sorted_obs_seq_aux lit_ts os ⟹
              invar_sorted_obs_seq_aux ts (Interval l_tp low_ts up_tp lit_ts # Literal (Suc up_tp) lit_ts  # os)"
 
-abbreviation invar_sorted_obs_seq :: "obs_seq \<Rightarrow> bool" where "invar_sorted_obs_seq os \<equiv> invar_sorted_obs_seq_aux 0 os"
+abbreviation invar_sorted_obs_seq :: "obs_seq ⇒ bool" where "invar_sorted_obs_seq os ≡ invar_sorted_obs_seq_aux 0 os"
 
-lemma "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> invar_sorted_obs_seq_aux l os"
-  by (induct x l os \<sigma> rule: invar_obs_seq_aux.induct) (auto intro: invar_sorted_obs_seq_aux.intros)
+lemma "invar_obs_seq_aux x l os σ ⟹ invar_sorted_obs_seq_aux l os"
+  by (induct x l os σ rule: invar_obs_seq_aux.induct) (auto intro: invar_sorted_obs_seq_aux.intros)
 
 
-definition ltp_of :: "obs_seq \<Rightarrow> nat \<Rightarrow> nat" where 
- "ltp_of os j = (case os ! j of Literal tp _ \<Rightarrow> tp | Interval tp _ _ _ \<Rightarrow> tp | InfInterval tp _ \<Rightarrow> tp)"
+definition ltp_of :: "obs_seq ⇒ nat ⇒ nat" where 
+ "ltp_of os j = (case os ! j of Literal tp _ ⇒ tp | Interval tp _ _ _ ⇒ tp | InfInterval tp _ ⇒ tp)"
 
-definition utp_of :: "obs_seq \<Rightarrow> nat \<Rightarrow> nat option" where
- "utp_of os i = (case os ! i of Literal tp _ \<Rightarrow> Some tp | Interval _ _ tp _ \<Rightarrow> Some tp | InfInterval tp _ \<Rightarrow> None)"
+definition utp_of :: "obs_seq ⇒ nat ⇒ nat option" where
+ "utp_of os i = (case os ! i of Literal tp _ ⇒ Some tp | Interval _ _ tp _ ⇒ Some tp | InfInterval tp _ ⇒ None)"
 
 lemma invar_obs_seq_aux_utp_of_None[simp]:
-  "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> i < length os \<Longrightarrow> utp_of os i = None \<longleftrightarrow> i = length os - 1"
-  by (induct x l os \<sigma> arbitrary: i pred: invar_obs_seq_aux)
+  "invar_obs_seq_aux x l os σ ⟹ i < length os ⟹ utp_of os i = None ⟷ i = length os - 1"
+  by (induct x l os σ arbitrary: i pred: invar_obs_seq_aux)
     (auto simp: utp_of_def nth_Cons' elim: invar_obs_seq_aux.cases split: obs.splits)
 
 lemma invar_obs_seq_aux_last:
-  assumes "invar_obs_seq_aux x l os \<sigma>"
+  assumes "invar_obs_seq_aux x l os σ"
   obtains y ty where "os ! (length os - Suc 0) = InfInterval y ty"
   using assms
-  by (atomize_elim, induct x l os \<sigma> pred: invar_obs_seq_aux)
+  by (atomize_elim, induct x l os σ pred: invar_obs_seq_aux)
     (auto simp: nth_Cons' elim: invar_obs_seq_aux.cases)
 
 lemma invar_obs_seq_aux_Interval_less:
-  "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> i < length os \<Longrightarrow> os ! i = Interval i ti j tj \<Longrightarrow> i < j"
+  "invar_obs_seq_aux x l os σ ⟹ i < length os ⟹ os ! i = Interval i ti j tj ⟹ i < j"
   sorry
 
-lemma "invar_obs_seq_aux x l os \<sigma> \<Longrightarrow> i \<le> j \<Longrightarrow> j < length os \<Longrightarrow> tp \<le> ltp_of os j \<Longrightarrow> 
-   (case utp_of os i of Some utp \<Rightarrow> utp \<le> tp | None \<Rightarrow> True)  \<Longrightarrow>
+lemma "invar_obs_seq_aux x l os σ ⟹ i ≤ j ⟹ j < length os ⟹ tp ≤ ltp_of os j ⟹ 
+   (case utp_of os i of Some utp ⇒ utp ≤ tp | None ⇒ True)  ⟹
     os ! bin_search tp i j os =
     the (find
-          (case_obs (\<lambda>tp' x. tp = tp')
-            (\<lambda>l x u xa. tp \<in> {l..u}) (\<lambda>l x. l \<le> tp)) (take (j - i) (drop i os)))"
+          (case_obs (λtp' x. tp = tp')
+            (λl x u xa. tp ∈ {l..u}) (λl x. l ≤ tp)) (take (j - i) (drop i os)))"
 proof (induct tp i j os rule: bin_search.induct)
   case (1 tp i j obs)
   from 1(3-) show ?case
