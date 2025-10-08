@@ -1650,7 +1650,8 @@ next
     apply (intro if_cong; simp add: **)+
     sorry
 qed auto
- 
+
+(*
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
 proof (induct \<alpha>)
   case (Until \<alpha> I \<beta>)
@@ -1668,6 +1669,7 @@ qed auto
           apply auto
   subgoal premises prems for \<alpha> I \<beta>
     apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
+*)
 
   
 
@@ -1704,8 +1706,8 @@ lemma extend_pinput_ooo\<Gamma>: "extend_pinput input \<pi> = Some \<pi>' \<Long
 
 lemma extend_pinput_ooomon:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
-  shows "ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>" "ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
-  i \<ge> wm \<pi> \<alpha>"
+  shows "ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>"
+    "ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow> i \<ge> wm \<pi> \<alpha>"
   using assms
 proof (induct \<alpha> arbitrary: i v)
   case (Pred p ts)
@@ -1726,19 +1728,15 @@ next
   case (AntiJoin \<alpha>1 \<alpha>2)
   {
     case 1
-    then show ?case sorry
+    with AntiJoin extend_pinput_wm[of input \<pi> \<pi>'] show ?case
+      apply auto
+      apply (meson linorder_not_less)
+      using order_less_le_trans apply blast
+      done
   next
     case 2
-    then show ?case sorry
-  }
-next
-  case (Exists \<alpha>)
-  {
-    case 1
-    then show ?case sorry
-  next
-    case 2
-    then show ?case sorry
+    with AntiJoin show ?case
+      by (fastforce simp: min_def)
   }
 next
   case (Since \<alpha>1 x2 \<alpha>2)
@@ -1759,11 +1757,6 @@ next
     then show ?case sorry
   }
 qed fastforce+
-          apply (auto dest: extend_pinput_ooo\<Gamma>)
-  apply (auto simp: extend_pinput_def)
-      apply (cases input)
-
-  sorry
 
 
 lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v i \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v i \<alpha> \<Longrightarrow>
