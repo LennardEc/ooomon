@@ -804,18 +804,18 @@ definition deduplication :: "tp \<Rightarrow> 'a list list \<Rightarrow> (tp \<r
   (let res = (case dedup i of None \<Rightarrow> vs | Some y \<Rightarrow> filter (\<lambda>x. x \<notin> y) vs)
    in (res, dedup(i \<mapsto> (case dedup i of None \<Rightarrow> set res | Some y \<Rightarrow> set res \<union> y))))"                                          
 
-primcorec join_op :: "(2 \<times> tp) option \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
+primcorec join_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
   "join_op f attrs bufs = Op (\<lambda>i. case i of 
     input.Val k i v \<Rightarrow> (
      let k' = (if k = 1 then 2 else 1);
-         buf' = add_to_buf k i v bufs;
          join_res = if k=1
-           then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i buf')
-           else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i buf') (attrs k) v
+           then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i bufs)
+           else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i bufs) (attrs k) v;
+         bufs' = (if i \<ge> f k' then add_to_buf k i v bufs else bufs)
      in
-      ((map (\<lambda>val. output.Val i val) join_res), join_op f attrs buf'))
-   | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>k'. if k = k' then i else 0)))
+      ((map (\<lambda>val. output.Val i val) join_res), join_op f attrs bufs'))
+   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
+       in (if min (f 1) (f 2) < m then [output.Adv i] else [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>k'. if k = k' then 0 else i)))
    | input.TS i t \<Rightarrow> ([], join_op f attrs bufs))"
 
 fun proj_tuple where
@@ -1291,7 +1291,7 @@ primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
-| "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op None (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
+| "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
@@ -1300,23 +1300,23 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build _ = undefined"
 
 definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  (f = None \<longrightarrow> wm_\<alpha> = wm_\<beta>) \<and>
-  (\<forall>x. f = Some (1, x) \<longrightarrow> wm_\<alpha> > wm_\<beta> \<and> x = wm_\<alpha>) \<and>
-  (\<forall>x. f = Some (2, x) \<longrightarrow> wm_\<alpha> < wm_\<beta> \<and> x = wm_\<beta>) \<and>
+  f 1 = wm_\<alpha> \<and>
+  f 2 = wm_\<beta> \<and>
   attrs 1 = fv_tra \<alpha> \<and>
   attrs 2 = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<alpha>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<beta>}"
+  (\<forall>(v,_) \<in> ooov\<alpha>. length v = length (attrs 1)) \<and>
+  (\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2)) \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
 
 
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  (f = None \<longrightarrow> wm \<pi> \<alpha> = wm \<pi> \<beta>) \<and>
-  (\<forall>x. f = Some (1, x) \<longrightarrow> wm \<pi> \<alpha> > wm \<pi> \<beta> \<and> x = wm \<pi> \<alpha>) \<and>
-  (\<forall>x. f = Some (2, x) \<longrightarrow> wm \<pi> \<alpha> < wm \<pi> \<beta> \<and> x = wm \<pi> \<beta>) \<and>
+  f 1 = wm \<pi> \<alpha> \<and>
+  f 2 = wm \<pi> \<beta> \<and>
   attrs 1 = fv_tra \<alpha> \<and>
   attrs 2 = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<alpha>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<beta>}"
+  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
 
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
@@ -1449,7 +1449,7 @@ lemma steps_Cons[code]:
 
 lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
   wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs"
-  unfolding wf_joini_def wf_join_def by auto
+  unfolding wf_joini_def wf_join_def by (auto simp: oooverdicts_def)
 
 lemma add_to_buf_alt: 
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
@@ -1474,8 +1474,8 @@ lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
 lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
   using exhaust_2' by auto
 
-lemma "length a = length v \<Longrightarrow> length b = length w \<Longrightarrow>
-  join_tuple a v b w = Some u \<Longrightarrow>
+lemma join_tuple_Some: "length a = length v \<Longrightarrow> length b = length w \<Longrightarrow>
+  join_tuple a v b w = Some u \<longleftrightarrow>
   Map.empty(a [\<mapsto>] v) = (Map.empty(sane_union a b [\<mapsto>] u) |` set a) \<and>
   Map.empty(b [\<mapsto>] w) = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)"
   unfolding join_tuple_def
@@ -1497,14 +1497,17 @@ lemma join_op_step_Val:
   apply (rule exI conjI refl)+
   apply (unfold wf_joini_def)
   apply (erule conjE)+
-  apply (intro conjI)
-         apply simp
+   apply (intro conjI)
+          apply simp
+         apply blast
         apply blast
        apply blast
-      apply blast
-    apply blast
+      apply simp
+     apply simp
+  subgoal
+    by (metis exhaust_2' length_fv_tra)
   subgoal premises prems
-    using prems(1,8)
+    using prems(1,2,4,8,9)
     unfolding add_to_buf_alt
     apply simp
     apply (intro conjI impI)
@@ -1512,12 +1515,13 @@ lemma join_op_step_Val:
     subgoal for vi
       apply (cases vi; cases "snd vi = i")
        apply (auto simp: set_eq_iff)
-      apply (metis (lifting) option.simps(5))
-      apply (metis empty_iff not_None_eq option.simps(4,5))
+         apply (metis (lifting) option.simps(5))
+      apply (metis (lifting) empty_iff option.collapse option.split_sels(1))
       done
+    apply force
     done
   subgoal premises prems
-    using prems(1,9)
+    using prems(1,2,3,9,10)
     unfolding add_to_buf_alt
     apply simp
     apply (intro conjI impI)
@@ -1525,17 +1529,50 @@ lemma join_op_step_Val:
     subgoal for vi
       apply (cases vi; cases "snd vi = i")
        apply (auto simp: set_eq_iff intro: exhaust_2'[THEN disjE, of k])
-        apply (metis (lifting) option.simps(5))
-       apply (metis empty_iff not_None_eq option.simps(4,5))
+       apply (metis (lifting) option.simps(5))
+      apply (metis (lifting) empty_iff option.collapse option.split_sels(1))
       done
+    apply force
     done
   subgoal premises prems
-    using prems(1)
-    apply (auto simp: join_with_buffer_rhs_def get_buf_epoch_def add_to_buf_def Option.these_def dest!: not1_2_eq_2 not2_2_eq_1)
-(*TODO Dmitriy*)
-    apply (metis (mono_tags, lifting) mem_Collect_eq old.prod.case option.simps(5))
-    apply (metis (mono_tags, lifting) mem_Collect_eq old.prod.case option.simps(5))
-    apply (meson exhaust_2')
+    using prems(1,2,3)
+    apply (auto simp: join_with_buffer_rhs_def join_with_buffer_lhs_def get_buf_epoch_def add_to_buf_def Option.these_def
+        dest!: not1_2_eq_2 not2_2_eq_1 join_tuple_Some[THEN iffD1, rotated 2])
+           apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
+          apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
+    subgoal for w u ws
+      apply (rule exI[of _ w])
+      apply (intro conjI)
+        apply (metis (mono_tags, lifting) mem_Collect_eq prod.case option.simps(5))
+       apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+      apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+      done
+    subgoal for u w
+      apply (rule imageI)
+      apply (rule image_eqI[of _ _ "Some u"]; simp)
+      apply (rule image_eqI[of _ _ "w"])
+       apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
+       apply fastforce
+      apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
+      done
+       apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
+      apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
+    subgoal for w u ws
+      apply (rule exI[of _ w])
+      apply (intro conjI)
+        apply (metis (mono_tags, lifting) mem_Collect_eq prod.case option.simps(5))
+       apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+      apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+      done
+    subgoal for u w
+      apply (rule imageI)
+      apply (rule image_eqI[of _ _ "Some u"]; simp)
+      apply (rule image_eqI[of _ _ "w"])
+       apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
+       apply fastforce
+      apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
+      done
+    done
   done
 
 lemma join_op_step_TS:
@@ -1548,8 +1585,8 @@ lemma join_op_step_Adv:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
    step (join_op f attrs bufs) (input.Adv k i) = (out, M) \<Longrightarrow>
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
-     wf_joini (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 1 \<longrightarrow> j \<ge> i}
-       {(v,j) \<in> ooov\<beta>. k = 2 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs'"
+     wf_joini (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> j \<ge> i}
+       {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs'"
   unfolding join_op.simps input.case simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1557,15 +1594,7 @@ lemma join_op_step_Adv:
   apply (unfold wf_joini_def)
   apply (erule conjE)+
   apply (intro conjI)
-        apply (auto simp add: binary_frontier_def split: option.splits dest!: not1_2_eq_2 not2_2_eq_1)
-             apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-            apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-           apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-          apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-         apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-        apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-       apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
-      apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
+         apply (auto split: option.splits dest!: not1_2_eq_2 not2_2_eq_1)
      apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
     apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
    apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
