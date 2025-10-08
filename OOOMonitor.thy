@@ -1576,7 +1576,6 @@ lemma finite_ooo\<tau>: "finite {i. ooo\<tau> \<pi> i \<noteq> None}"
   by (rule finite_subset[of _ "{0..< ooolength \<pi>}"])
      (auto simp: ooo\<tau>_Some_le_ooolength)
 
-
 lemma ooo\<tau>_wm_pred_some: "0 < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
 proof - 
   assume somes: "0 < wm_pred \<pi>"
@@ -1603,33 +1602,6 @@ proof -
   from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
     by auto (simp add: add.commute add_increasing)
 qed
-
-
-
-lemma x: "extend_pinput input \<pi> = Some \<pi>'
-       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
-       \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<longrightarrow> ooo\<tau> \<pi>' i \<noteq> None"
-  unfolding ooo\<tau>_def
-  apply auto
-  by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq)
-
-lemma xx: "extend_pinput input \<pi> = Some \<pi>'
-       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
-      \<exists>i ts.  ooo\<tau> \<pi> i = Some ts \<longrightarrow> ooo\<tau> \<pi>' i = Some ts"
-  by (auto simp: ooo\<tau>_def) (metis (lifting) nat.simps(3) option.inject)
-
-lemma xxx: "extend_pinput input \<pi> = Some \<pi>'
-       \<Longrightarrow> 0 < wm_pred \<pi> \<Longrightarrow> 0 < wm_pred \<pi>' \<Longrightarrow>
-       \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<longrightarrow> ooo\<tau> \<pi>' i \<noteq> None 
-\<longrightarrow> the (ooo\<tau> \<pi> i) \<le> the (ooo\<tau> \<pi>' i)"
-  using ooo\<tau>_ooolength by blast
-
-lemma test: "0 < wm_pred \<pi> \<Longrightarrow> \<exists>i. ooo\<tau> \<pi> i \<noteq> None \<and> i < wm_pred \<pi> \<and> i \<le> wm \<pi> \<alpha>1 \<and> i \<le> wm \<pi> \<alpha>2"
-  apply auto
-  by (metis nonzero_wm_pred_ooo\<tau> option.exhaust wm_pred.rep_eq zero_le)
-
-lemma extend_pinput_TS_wm_pred: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
-  by transfer (auto simp: Let_def split: if_splits)
 
 lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
 proof (induct \<alpha>)
@@ -1670,7 +1642,6 @@ qed auto
   subgoal premises prems for \<alpha> I \<beta>
     apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
 *)
-
   
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
@@ -1772,13 +1743,14 @@ lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooomon \<pi>' v
      apply (smt (z3) fst_conv le_eq_less_or_eq nat_le_linear option.distinct(1) option.inject pinput.simps(10))
      apply (simp add: extend_pinput_Adv_ooo\<Gamma>)
      apply (simp add: extend_pinput_TS_ooo\<Gamma>)
-   done
+     done
+   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
+   apply (meson dual_order.trans extend_pinput_ooomon(2))
+   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
+   using extend_pinput_ooomon(2) le_trans apply blast
+   apply (meson extend_pinput_ooomon(2) le_trans nat_less_le)
 
-   apply (meson le_trans nat_less_le)
-   using le_trans apply blast
-   apply (meson le_trans nat_less_le)
-   using dual_order.trans apply blast
-   apply (meson le_trans nat_less_le)
+   
 
   sorry
 
