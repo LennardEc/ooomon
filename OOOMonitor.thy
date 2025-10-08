@@ -1635,13 +1635,8 @@ proof (induct \<alpha>)
     apply transfer
     apply (auto 0 0 simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
       split: if_splits pinput.splits)
-    
     sorry
-qed auto
-          apply auto
-  subgoal premises prems for \<alpha> I \<beta>
-    apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
-    
+qed
   
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
