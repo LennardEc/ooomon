@@ -1585,16 +1585,18 @@ lemma join_op_step_Adv:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
    step (join_op f attrs bufs) (input.Adv k i) = (out, M) \<Longrightarrow>
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
-     wf_joini (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> j \<ge> i}
-       {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs'"
-  unfolding join_op.simps input.case simp_thms prod.inject
+     (let wm_\<alpha>' = (if k = 1 then i else wm_\<alpha>); wm_\<beta>' = (if k = 2 then i else wm_\<beta>) in
+     wf_joini wm_\<alpha>' wm_\<beta>' {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> j \<ge> i}
+       {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs' \<and> out =
+       (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv i] else []))"
+  unfolding join_op.simps input.case simp_thms prod.inject Let_def
   apply (erule conjE)
   apply hypsubst_thin
   apply (rule exI conjI refl)+
-  apply (unfold wf_joini_def)
-  apply (erule conjE)+
-  apply (intro conjI)
-         apply (auto split: option.splits dest!: not1_2_eq_2 not2_2_eq_1)
+   apply (unfold wf_joini_def)
+   apply (erule conjE)+
+   apply (intro conjI)
+          apply (auto split: option.splits dest!: not1_2_eq_2 not2_2_eq_1)
      apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
     apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
    apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
