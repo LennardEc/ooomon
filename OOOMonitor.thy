@@ -149,6 +149,12 @@ fun mfotl_of_tra where
 definition "sane_remdups = rev o remdups o rev"
 definition "sane_union l r = rev (List.union r (rev l))"
 
+lemma distinct_sane_remdups[simp]: "distinct (sane_remdups xs)"
+  unfolding sane_remdups_def by auto
+
+lemma distinct_sane_union[simp]: "distinct xs \<Longrightarrow> distinct (sane_union xs ys)"
+  unfolding sane_union_def by auto
+
 primrec fvi_trm :: "nat \<Rightarrow> Formula.trm \<Rightarrow> nat list" where
   "fvi_trm b (Formula.Var x) = (if b \<le> x then [x - b] else [])"
 | "fvi_trm b (Formula.Const _) = []"
@@ -161,7 +167,6 @@ primrec fvi_trm :: "nat \<Rightarrow> Formula.trm \<Rightarrow> nat list" where
 | "fvi_trm b (Formula.F2i x) = fvi_trm b x"
 | "fvi_trm b (Formula.I2f x) = fvi_trm b x"
 
-
 fun fvi_tra :: "nat \<Rightarrow> tra \<Rightarrow> nat list" where
   "fvi_tra i (Pred r ts) = sane_remdups (List.maps (fvi_trm i) ts)"
 | "fvi_tra i (ExtendEq \<alpha> x t) = sane_union (fvi_tra i \<alpha>) (sane_union (fvi_trm i (Formula.Var x)) (fvi_trm i t))"
@@ -173,8 +178,14 @@ fun fvi_tra :: "nat \<Rightarrow> tra \<Rightarrow> nat list" where
 | "fvi_tra i (Since \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (Until \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 
+lemma distinct_fvi_tra[simp]: "distinct (fvi_tra i \<alpha>)"
+  by (induct \<alpha> arbitrary: i) auto
+
 definition "fv_tra \<alpha> = fvi_tra 0 \<alpha>"
 abbreviation "FV_tra \<alpha> \<equiv> set (fv_tra \<alpha>)"
+
+lemma distinct_fv_tra[simp]: "distinct (fv_tra \<alpha>)"
+  unfolding fv_tra_def by auto
 
 fun wf_tra where
   "wf_tra (Pred r ts) = (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t)"
@@ -1374,18 +1385,6 @@ lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some 
   apply (metis (no_types, opaque_lifting) fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
   done
 
-lemma distinct_sane_remdups[simp]: "distinct (sane_remdups xs)"
-  by (auto simp: sane_remdups_def)
-
-lemma distinct_sane_union[simp]: "distinct xs \<Longrightarrow> distinct (sane_union xs ys)"
-  by (auto simp: sane_union_def)
-
-lemma distinct_fvi_tra: "distinct (fvi_tra i \<alpha>)"
-  by (induct \<alpha> arbitrary: i) auto
-
-lemma distinct_fv_tra[simp]: "distinct (fv_tra \<alpha>)"
-  by (auto simp: fv_tra_def distinct_fvi_tra)
-
 lemma length_fv_tra[simp]: "length (fv_tra \<alpha>) = card (fv (mfotl_of_tra \<alpha>))"
   by (metis distinct_card distinct_fv_tra set_fv_tra)
 
@@ -1455,9 +1454,6 @@ lemma add_to_buf_alt:
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
   by (auto simp: add_to_buf_def split: option.splits)
 
-definition "A" :: "'a list \<Rightarrow> nat \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
-  "A v i attrs ooov\<beta> = (\<lambda>v. Pair v i) ` Option.these (join_tuple (attrs 1) v (attrs 2) ` {v. (v, i) \<in> ooov\<beta>})"
-
 lemma join_with_buffer_Nil[simp]:
   "join_with_buffer_rhs a v b [] = []" "join_with_buffer_lhs a [] b v = []"
   by (auto simp: join_with_buffer_rhs_def join_with_buffer_lhs_def)
@@ -1474,11 +1470,12 @@ lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
 lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
   using exhaust_2' by auto
 
-lemma join_tuple_Some: "length a = length v \<Longrightarrow> length b = length w \<Longrightarrow>
+lemma join_tuple_Some: "length a = length v \<Longrightarrow> length b = length w \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>
   join_tuple a v b w = Some u \<longleftrightarrow>
   Map.empty(a [\<mapsto>] v) = (Map.empty(sane_union a b [\<mapsto>] u) |` set a) \<and>
   Map.empty(b [\<mapsto>] w) = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)"
   unfolding join_tuple_def
+  thm list_induct2
   sorry (*TODO Lennard*)
 
 lemma join_op_step_Val:
@@ -1537,15 +1534,15 @@ lemma join_op_step_Val:
   subgoal premises prems
     using prems(1,2,3)
     apply (auto simp: join_with_buffer_rhs_def join_with_buffer_lhs_def get_buf_epoch_def add_to_buf_def Option.these_def
-        dest!: not1_2_eq_2 not2_2_eq_1 join_tuple_Some[THEN iffD1, rotated 2])
+        dest!: not1_2_eq_2 not2_2_eq_1 join_tuple_Some[THEN iffD1, rotated -1])
            apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
           apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
     subgoal for w u ws
       apply (rule exI[of _ w])
       apply (intro conjI)
         apply (metis (mono_tags, lifting) mem_Collect_eq prod.case option.simps(5))
-       apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
-      apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+       apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+      apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
       done
     subgoal for u w
       apply (rule imageI)
@@ -1561,8 +1558,8 @@ lemma join_op_step_Val:
       apply (rule exI[of _ w])
       apply (intro conjI)
         apply (metis (mono_tags, lifting) mem_Collect_eq prod.case option.simps(5))
-       apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
-      apply (smt (verit, ccfv_threshold) join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+       apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
+      apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
       done
     subgoal for u w
       apply (rule imageI)
@@ -1644,6 +1641,55 @@ proof -
     unfolding j_def .
 qed
 
+definition "ooolowertp \<pi> j = Max {i. i \<le> j \<and> ooo\<tau> \<pi> i \<noteq> None}"
+
+lemma ooolowertp_le: "0 < wm_pred \<pi> \<Longrightarrow> ooolowertp \<pi> j \<le> j"
+proof - 
+  assume somes: "0 < wm_pred \<pi>"
+  from somes have has_somes: "ooo\<tau> \<pi> 0 \<noteq> None"
+    apply (auto simp: wm_pred_def ooo\<tau>_def)
+    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq) 
+  then show ?thesis
+    unfolding ooolowertp_def
+    by (metis (mono_tags, lifting) Collect_mono_iff Max_in bot_least finite_ooo\<tau> finite_subset le_0_eq mem_Collect_eq)
+qed
+
+lemma mono_Max_commute:
+  assumes mono: "mono_on A f"
+  assumes "finite A" and "A \<noteq> {}"
+  shows "f (Max A) = Max (f ` A)"
+proof (rule linorder_class.Max_eqI [symmetric])
+  from \<open>finite A\<close> show "finite (f ` A)" by simp
+  from assms show "f (Max A) \<in> f ` A" by simp
+  fix x
+  assume "x \<in> f ` A"
+  then obtain y where "y \<in> A" and "x = f y" ..
+  with assms have "y \<le> Max A" by auto
+  with mono have "f y \<le> f (Max A)" unfolding mono_on_def
+    by (simp add: \<open>y \<in> A\<close> assms(2,3))
+  with \<open>x = f y\<close> show "x \<le> f (Max A)" by simp
+qed
+
+lemma mono_Max_commute_postproc:
+  assumes mono: "mono_on A (g o f)" and iso: "\<And>x. g (h x) = x" 
+  and inj: "\<And>x y. x \<in> f ` A \<Longrightarrow> y \<in> range h \<Longrightarrow> g x = g y \<Longrightarrow> x = y"
+  and "finite A" and "A \<noteq> {}"
+  shows "f (Max A) = h (Max ((g o f) ` A))"
+  by (rule inj) (auto simp: assms mono_Max_commute[OF assms(1,4,5), simplified] intro!: imageI)
+
+lemma ooolowertp_not_None: "0 < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> (ooolowertp \<pi> j) = Some (ooolower \<pi> j)"
+proof - 
+  assume somes: "0 < wm_pred \<pi>"
+  from somes have has_somes: "ooo\<tau> \<pi> 0 \<noteq> None"
+    apply (auto simp: wm_pred_def ooo\<tau>_def)
+    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq) 
+  then show ?thesis
+    unfolding ooolowertp_def ooolower_def Option.these_def
+    apply (subst mono_Max_commute_postproc[where f="ooo\<tau> \<pi>" and g = the and h = Some])
+        apply (auto simp: mono_on_def ooo\<tau>_Some_mono intro!: Max_eq_if)
+    done
+qed
+
 lemma ooo\<tau>_wm_pred_leq: "0 < wm_pred \<pi>' \<Longrightarrow> k < wm_pred \<pi>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>2
  \<Longrightarrow> enat \<tau>2  \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
 proof -
@@ -1717,8 +1763,15 @@ lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarro
     using prems(5,8,9)
     using ooo\<tau>_wm_pred_leq by blast
 
-  subgoal premises prems for \<alpha> I \<beta> i \<tau>
+  subgoal premises prems for \<alpha> I \<beta> j \<tau>
     using prems
+    apply (intro exI[of _ "ooolowertp \<pi> j"])
+    apply (rule conjI)
+    apply (rule exI[of _ "ooolower \<pi> j"])
+     apply (rule conjI)
+
+    thm ooo\<tau>_wm_pred_some
+    term ooolower
     (*TODO Lennard*)
     sorry
 
