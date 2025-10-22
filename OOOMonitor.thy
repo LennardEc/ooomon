@@ -1742,7 +1742,15 @@ qed auto
   subgoal premises prems for \<alpha> I \<beta>
     apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
 *)
-  
+
+lemma extend_pinput_ooo\<tau>_Some: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<tau> \<pi> k = Some \<tau>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>'"
+  by (transfer fixing: input k \<tau>')
+    (auto split: if_splits pinput.splits simp: Let_def wm_pred.abs_eq ooolength.abs_eq ooo\<tau>.abs_eq eq_onp_def nth_append
+    safe_list_update_def nth_list_update_alt)
+
+lemma ooolower_ge: "k < j \<Longrightarrow> ooo\<tau> \<pi> k = Some \<tau>' \<Longrightarrow> \<tau>' \<le> ooolower \<pi> j"
+  unfolding ooolower_def using nat_less_le
+  by (subst Max_ge_iff) (fastforce simp: Option.these_def)+
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
@@ -1769,13 +1777,28 @@ lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarro
     apply (rule conjI)
     apply (rule exI[of _ "ooolower \<pi> j"])
      apply (rule conjI)
-
-    thm ooo\<tau>_wm_pred_some
-    term ooolower
-    (*TODO Lennard*)
-    sorry
-
-  sorry
+      apply (erule ooolowertp_not_None)
+     apply safe
+    subgoal for k \<tau>'
+      apply (cases "k < j")
+      subgoal
+        apply (drule (1) ooolower_ge[of k j])
+        apply (meson add_increasing2 enat_ord_simps(1) zero_le)
+        done
+      apply (drule spec2[of _ k \<tau>'])
+      apply (rule order_trans)
+       apply (erule mp)
+       apply (intro conjI)
+      using extend_pinput_wm_pred apply fastforce
+         apply simp
+        apply simp
+       apply (erule (1) extend_pinput_ooo\<tau>_Some)
+      apply (unfold not_less)
+      apply (metis dual_order.strict_trans2 extend_pinput_ooo\<tau>_Some nonzero_wm_pred_ooo\<tau> ooo\<tau>_Some_eq_ooolower option.collapse order_le_less)
+      done
+    apply (erule ooolowertp_le)
+    done
+  done
 
 lemma extend_pinput_ooo\<Gamma>: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi> i \<subseteq> ooo\<Gamma> \<pi>' i"
   by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
