@@ -1340,11 +1340,17 @@ inductive wf_state where
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
   by transfer (auto simp: Let_def split: if_splits)
 
+lemma extend_pinput_Val_wm_pred_le: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> i"
+  by transfer (auto simp: Let_def wm_pred.abs_eq eq_onp_def split: if_splits)
+
 lemma extend_pinput_TS_wm_pred: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
   by transfer (auto simp: Let_def oooupper_def ooolower_def split: if_splits option.splits)
 
 lemma extend_pinput_Adv_wm_pred: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = i"
   by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq split: if_splits)
+
+lemma extend_pinput_Adv_wm_pred_le: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> < i"
+  by transfer (auto simp: Let_def wm_pred.abs_eq eq_onp_def split: if_splits)
 
 lemma extend_pinput_Adv_same: "extend_pinput (pinput.Adv (wm_pred \<pi>)) \<pi> = None"
   by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
@@ -1423,6 +1429,11 @@ lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> 
 
 lemma enum_2: "(enum :: 2 list) = [0, 1]"
   by (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def)
+
+lemma enum_2': "(enum :: 2 list) = [2, 1]"
+  apply (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def)
+  by (metis bit0.of_nat_eq card_bit0 card_num1 mod_self mult.commute
+      nat_mult_1 of_nat_numeral)
 
 lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
   apply (cases x)
@@ -1599,6 +1610,30 @@ lemma join_op_step_Adv:
    apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
   apply (smt (verit, best) case_prodD case_prodI le_trans less_or_eq_imp_le mem_Collect_eq)
   done
+
+fun valid_outputs where
+  "valid_outputs j [] = True"
+| "valid_outputs j (output.Val i v # os) = (j \<le> i \<and> valid_outputs j os)"
+| "valid_outputs j (output.Adv i # os) = (j < i \<and> valid_outputs i os)"
+
+fun valid_inputs where
+  "valid_inputs f [] = True"
+| "valid_inputs f (input.Val k i v # is) = (f k \<le> i \<and> valid_inputs f is)"
+| "valid_inputs f (input.Adv k i # is) = (f k < i \<and> valid_inputs (f(k := i)) is)"
+| "valid_inputs _ _ = False"
+
+lemma valid_outputs_valid_inputs:
+  "valid_outputs j os \<Longrightarrow> j = f k \<Longrightarrow> valid_inputs f (map (oi k) os)"
+  by (induct j os arbitrary: f rule: valid_outputs.induct) auto
+
+(*
+lemma join_op_steps:
+  "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs
+   steps (join_op f attrs bufs) is = (out, M) \<Longrightarrow>
+   \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
+     wf_joini wm_\<alpha>' wm_\<beta>' 
+     (ooov\<alpha> \<union> A) ooov\<beta> \<alpha> \<beta> f attrs bufs"
+*)
 
 (*
 lemma join_op_steps:
@@ -1862,6 +1897,7 @@ qed fastforce+
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
+  valid_outputs (wm \<pi> \<phi>) out \<and>
   {(v, i). Val i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi> \<and>
   {i. Adv i \<in> set out} = {wm \<pi>' \<phi>} - {wm \<pi> \<phi>}"
 proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induct)
@@ -1869,7 +1905,7 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
   then show ?case
     apply (cases input)
       apply (auto simp: oooverdicts_def extend_pinput_Val_wm_pred extend_pinput_TS_wm_pred extend_pinput_Adv_wm_pred
-        extend_pinput_Adv_same
+        extend_pinput_Adv_same extend_pinput_Val_wm_pred_le extend_pinput_Adv_wm_pred_le
         extend_pinput_Val_ooo\<Gamma> extend_pinput_Adv_ooo\<Gamma> extend_pinput_TS_ooo\<Gamma> split: if_splits option.splits intro!: wf_state.wf_Pred)
     subgoal for v i
       apply (drule match_NoneD)
@@ -1914,14 +1950,19 @@ next
   from wf_Join(3)[OF _ wf_Join(8), of out_\<alpha> M_\<alpha>']
        wf_Join(5)[OF _ wf_Join(8), of out_\<beta> M_\<beta>'] wf_Join(7)
   have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
+   valid: "valid_outputs (wm \<pi> \<alpha>) out_\<alpha>" "valid_outputs (wm \<pi> \<beta>) out_\<beta>" and
    out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
    "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
    adv: "{i. Adv i \<in> set out_\<alpha>} = {wm \<pi>' \<alpha>} - {wm \<pi> \<alpha>}"
    "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
-  define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 0) out_\<beta>)"
+  from valid wf_Join(6) have "valid_inputs f (map (oi 2) out_\<beta>)" "valid_inputs f (map (oi 1) out_\<alpha>)"
+    by (elim valid_outputs_valid_inputs; simp add: wf_join_def)+
+
+  define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 2) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
+
   have "\<exists>f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
     unfolding out_M'_def out_M''_def using wf_Join(6)
@@ -1934,18 +1975,23 @@ next
 
   have "wf_state \<pi>' M' (Join \<alpha> \<beta>)"
     using wf_Join(9) unfolding wf_Join(1) comp_op.sel
-    apply (simp add: enum_2 out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
     apply (drule conjunct2)
     apply hypsubst_thin
     apply (rule wf_state.wf_Join[OF _ wf wf_join])
      apply (rule arg_cong2[where f = comp_op])
-     apply (use exhaust_2 in \<open>auto simp: fun_eq_iff\<close>) []
+     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
     apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
     done
 
   moreover
+  have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) out"
+    sorry
+
+  moreover
   have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
+    find_theorems out
     sorry
 
   moreover
