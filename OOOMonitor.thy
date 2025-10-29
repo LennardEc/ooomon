@@ -790,7 +790,9 @@ definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list 
             case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)
             (zip a2 v2) (Some [])
      in map_option (\<lambda>v. v1 @ rev v) rhs)"
+  
 
+value "join_tuple [2,3] [2, 3] ([]::nat list) ([]::nat list) "
 value "join_tuple [1,2] [''a'', ''b''] [2,3] [''b'', ''c'']"
 value "join_tuple [2,3] [''b'', ''c''] [1,2] [''a'', ''b'']"
 
@@ -1481,13 +1483,81 @@ lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
 lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
   using exhaust_2' by auto
 
-lemma join_tuple_Some: "length a = length v \<Longrightarrow> length b = length w \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>
+(*find_theorems rev zip
+
+lemma x: "length a = length b \<Longrightarrow> rev (zip (rev a) (rev b)) = zip a b"
+  by (auto simp: List.zip_rev) 
+
+lemma y: "length a = length v
+   \<Longrightarrow> length b = length w
+   \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow> join_tuple a v b w = Some u \<Longrightarrow>
+   length (sane_union a b) = length u"
+  unfolding join_tuple_def map_of_def List.union_def List.insert_def sane_union_def
+  sorry
+
+lemma xx: "length a = length v
+   \<Longrightarrow> length b = length w
+   \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>  join_tuple a v b w = Some u \<Longrightarrow>
+(rev (zip (rev (List.union b a)) (rev u))) = zip (List.union b a) (u)"
+  by (metis (no_types, lifting) ext distinct_card distinct_sane_union distinct_union
+      sane_union_def set_rev set_union x y)*)
+
+value "fold (List.insert) [1,2::nat] []"
+
+find_theorems join_tuple
+
+lemma join_tuple_empty[simp]: "join_tuple [] [] [] [] = Some []"
+  unfolding join_tuple_def by simp
+
+lemma empty_kvs: "map_of (filter (\<lambda>(x, v). x \<in> set a) (zip [] [])) = Map.empty" by auto
+
+lemma join_tuple_id: "length a = length b \<Longrightarrow> distinct b \<Longrightarrow> 
+ join_tuple [] [] a b = Some b" "length a = length b \<Longrightarrow> distinct b \<Longrightarrow> 
+ join_tuple a b [] [] = Some b" 
+  apply (induction b arbitrary: a)
+  unfolding join_tuple_def
+   apply (auto simp add: empty_kvs distinct_def)
+  find_theorems fold rev
+
+  sorry
+
+(* join_tuple attrs1 v1 attrs2 v2 *)
+lemma join_tuple_Some: "length a = length v
+   \<Longrightarrow> length b = length w
+   \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>
   join_tuple a v b w = Some u \<longleftrightarrow>
   Map.empty(a [\<mapsto>] v) = (Map.empty(sane_union a b [\<mapsto>] u) |` set a) \<and>
   Map.empty(b [\<mapsto>] w) = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)"
-  unfolding join_tuple_def
+  apply (induction a arbitrary: v b w u)
+ 
+  subgoal for v b w
+    apply simp
+    apply (induction b arbitrary: w)
+     apply auto
+    sorry
+ 
+  apply (auto simp add: List.union_def)
+  
   thm list_induct2
+  thm list.induct
+
   sorry (*TODO Lennard*)
+
+value "join_tuple [1,2::nat] [1,2::nat] [2,3,4::nat] [2,3,4::nat]"
+value "
+let a = [1,2::nat]; v = [1,2::nat]; b = [2,3,4::nat]; w = [2,3,4::nat]; 
+  u = the (join_tuple a v b w);
+  a_map = Map.empty(a [\<mapsto>] v);
+  a_rev = Map.empty(rev a [\<mapsto>] rev v);
+  aa_map = (Map.empty(sane_union a b [\<mapsto>] u) |` set a);
+  aaa_map = Map.empty(sane_union a b [\<mapsto>] u);
+  b_map = Map.empty(b [\<mapsto>] w);
+  bb_map = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)
+in
+ a_map(2) = a_rev(2)
+"
+value "let x = Map.empty([1,2,3::nat] [\<mapsto>] [1,2,3::nat]) in x(3)"
+value "sane_union [1,2,3::nat] [3,1,2::nat]"
 
 lemma join_op_step_Val:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
