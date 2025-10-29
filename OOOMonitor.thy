@@ -1504,44 +1504,85 @@ lemma xx: "length a = length v
 
 value "fold (List.insert) [1,2::nat] []"
 
-find_theorems join_tuple
-
-lemma join_tuple_empty[simp]: "join_tuple [] [] [] [] = Some []"
-  unfolding join_tuple_def by simp
-
 lemma empty_kvs: "map_of (filter (\<lambda>(x, v). x \<in> set a) (zip [] [])) = Map.empty" by auto
 
-lemma join_tuple_id: "length a = length b \<Longrightarrow> distinct b \<Longrightarrow> 
- join_tuple [] [] a b = Some b" "length a = length b \<Longrightarrow> distinct b \<Longrightarrow> 
- join_tuple a b [] [] = Some b" 
-  apply (induction b arbitrary: a)
-  unfolding join_tuple_def
-   apply (auto simp add: empty_kvs distinct_def)
-  find_theorems fold rev
+(*"length a = length b \<Longrightarrow> distinct b \<Longrightarrow> 
+ join_tuple [] [] a b = Some b"*)
+lemma join_tuple_id: "length a = length b \<Longrightarrow> distinct a \<Longrightarrow> 
+  join_tuple a b [] [] = Some b" 
+  by (induction a b rule: list_induct2) (auto simp: join_tuple_def)
 
+lemma sane_union_alt:
+  assumes "distinct ys"
+  shows "sane_union xs ys = xs @ filter (\<lambda>x. x \<notin> set xs) ys"
+  using assms
+proof (induct ys arbitrary: xs)
+  case (Cons a ys)
+  from Cons(2) Cons(1)[of "if a \<in> set xs then xs else xs @ [a]"] show ?case 
+    by (auto simp: sane_union_def List.union_def intro!: filter_cong)
+qed (auto simp: sane_union_def List.union_def)
+
+lemma sane_union_empty[simp]: "distinct xs \<Longrightarrow> sane_union [] xs = xs" "sane_union xs [] = xs"
+  by (simp_all add: sane_union_alt)
+
+lemma sane_union_Cons: "y \<notin> set ys \<Longrightarrow> distinct ys \<Longrightarrow>
+  sane_union xs (y # ys) = sane_union (if y \<in> set xs then xs else xs @ [y]) ys"
+  by (auto simp add: sane_union_alt intro!: filter_cong)
+
+lemma join_tuple_Cons: "length a = length v \<Longrightarrow> length xs = length ys \<Longrightarrow> distinct a \<Longrightarrow> distinct (x # xs) \<Longrightarrow>
+  join_tuple a v (x # xs) (y # ys) = Some u \<longleftrightarrow>
+  (x \<in> set a \<longrightarrow> [a [\<mapsto>] v] x = Some y) \<and>
+  join_tuple (if x \<in> set a then a else a @ [x]) (if x \<in> set a then v else v @ [y]) xs ys = Some u"
+  (*TODO Lennard*)
+  apply (auto simp: join_tuple_def Let_def)
   sorry
+
+lemma map_upds_eqD:
+  "length a = length v \<Longrightarrow> length v = length u \<Longrightarrow> distinct a \<Longrightarrow> [a [\<mapsto>] v] = [a [\<mapsto>] u] \<Longrightarrow> v = u"
+  apply (induct a v u rule: list_induct3)
+   apply (auto dest: map_upd_eqD1 simp: )
+  by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin)
 
 (* join_tuple attrs1 v1 attrs2 v2 *)
 lemma join_tuple_Some: "length a = length v
    \<Longrightarrow> length b = length w
    \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>
   join_tuple a v b w = Some u \<longleftrightarrow>
+  length u = length (sane_union a b) \<and>
   Map.empty(a [\<mapsto>] v) = (Map.empty(sane_union a b [\<mapsto>] u) |` set a) \<and>
   Map.empty(b [\<mapsto>] w) = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)"
-  apply (induction a arbitrary: v b w u)
- 
-  subgoal for v b w
-    apply simp
-    apply (induction b arbitrary: w)
-     apply auto
-    sorry
- 
-  apply (auto simp add: List.union_def)
-  
-  thm list_induct2
-  thm list.induct
-
-  sorry (*TODO Lennard*)
+  apply (rotate_tac 1)
+  apply (induction b w arbitrary: a v u rule: list_induct2)
+   apply (simp_all add: join_tuple_id sane_union_Cons)
+  subgoal
+    by (auto simp: map_upds_eqD)
+  subgoal premises prems for x xs y ys a v u
+    using prems(1,3-)
+      prems(2)[of "if x \<in> set a then a else a @ [x]" "if x \<in> set a then v else v @ [y]" u]
+    apply (auto simp: join_tuple_Cons restrict_map_insert)
+    apply (metis fun_upd_same)
+           apply (metis fun_upd_same)
+    subgoal 
+      by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin restrict_out)
+    subgoal
+      by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin restrict_out)
+    subgoal 
+      by (metis fun_upd_eqD)
+    subgoal
+      by (metis fun_upd_eqD)
+    subgoal
+      by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin restrict_out)
+    subgoal
+      by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin restrict_out)
+    subgoal
+      by (metis (lifting) ext
+          fun_upd_other[of _ x "[sane_union (a @ [x]) xs [\<mapsto>] u] |` set xs"
+            "[sane_union (a @ [x]) xs [\<mapsto>] u] x"]
+          fun_upd_other[of _ x "[xs [\<mapsto>] ys]" "Some y"]
+          map_upds_apply_nontin[of _ xs "\<lambda>uu. None" ys]
+          restrict_out[of _ "set xs" "[sane_union (a @ [x]) xs [\<mapsto>] u]"])
+    done
+  done
 
 value "join_tuple [1,2::nat] [1,2::nat] [2,3,4::nat] [2,3,4::nat]"
 value "
