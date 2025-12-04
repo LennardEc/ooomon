@@ -657,7 +657,6 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
       subgoal
         apply (auto simp: sorted_append Option.these_def image_iff in_set_conv_nth)
         subgoal premises prems for V j u
-          thm prems
           using prems(1-4,7-) prems(5)[rule_format, of "Some u"]
           apply (auto)
           apply (erule meta_mp)
@@ -683,7 +682,6 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
       subgoal
         apply (auto simp: sorted_append Option.these_def image_iff in_set_conv_nth)
         subgoal premises prems for V j u
-          thm prems
           using prems(1-4,7-) prems(5)[rule_format, of "Some u"]
           apply (auto)
           apply (erule meta_mp)
@@ -783,12 +781,13 @@ primrec these :: "'a option list \<Rightarrow> 'a list" where
 lemma set_these[simp]: "set (these xs) = Option.these (set xs)"
   by (induct xs) (auto split: option.splits)
 
+fun join_keys where "join_keys kvs (x, c) s = (case_option None (\<lambda>v.
+            case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)"
+
 definition join_tuple :: "nat list \<Rightarrow> 'a list \<Rightarrow> nat list \<Rightarrow> 'a list \<Rightarrow> 'a list option" where
   "join_tuple a1 v1 a2 v2 =
      (let kvs = map_of (filter (\<lambda>(x, v). x \<in> set a2) (zip a1 v1));
-          rhs = fold (\<lambda>(x, c) s. case_option None (\<lambda>v.
-            case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)
-            (zip a2 v2) (Some [])
+          rhs = fold (join_keys kvs) (zip a2 v2) (Some [])
      in map_option (\<lambda>v. v1 @ rev v) rhs)"
   
 
@@ -1483,31 +1482,6 @@ lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
 lemma not2_2_eq_1: "a \<noteq> 2 \<Longrightarrow> (a :: 2) = 1"
   using exhaust_2' by auto
 
-(*find_theorems rev zip
-
-lemma x: "length a = length b \<Longrightarrow> rev (zip (rev a) (rev b)) = zip a b"
-  by (auto simp: List.zip_rev) 
-
-lemma y: "length a = length v
-   \<Longrightarrow> length b = length w
-   \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow> join_tuple a v b w = Some u \<Longrightarrow>
-   length (sane_union a b) = length u"
-  unfolding join_tuple_def map_of_def List.union_def List.insert_def sane_union_def
-  sorry
-
-lemma xx: "length a = length v
-   \<Longrightarrow> length b = length w
-   \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>  join_tuple a v b w = Some u \<Longrightarrow>
-(rev (zip (rev (List.union b a)) (rev u))) = zip (List.union b a) (u)"
-  by (metis (no_types, lifting) ext distinct_card distinct_sane_union distinct_union
-      sane_union_def set_rev set_union x y)*)
-
-value "fold (List.insert) [1,2::nat] []"
-
-lemma empty_kvs: "map_of (filter (\<lambda>(x, v). x \<in> set a) (zip [] [])) = Map.empty" by auto
-
-(*"length a = length b \<Longrightarrow> distinct b \<Longrightarrow> 
- join_tuple [] [] a b = Some b"*)
 lemma join_tuple_id: "length a = length b \<Longrightarrow> distinct a \<Longrightarrow> 
   join_tuple a b [] [] = Some b" 
   by (induction a b rule: list_induct2) (auto simp: join_tuple_def)
@@ -1529,21 +1503,126 @@ lemma sane_union_Cons: "y \<notin> set ys \<Longrightarrow> distinct ys \<Longri
   sane_union xs (y # ys) = sane_union (if y \<in> set xs then xs else xs @ [y]) ys"
   by (auto simp add: sane_union_alt intro!: filter_cong)
 
-lemma join_tuple_Cons: "length a = length v \<Longrightarrow> length xs = length ys \<Longrightarrow> distinct a \<Longrightarrow> distinct (x # xs) \<Longrightarrow>
-  join_tuple a v (x # xs) (y # ys) = Some u \<longleftrightarrow>
-  (x \<in> set a \<longrightarrow> [a [\<mapsto>] v] x = Some y) \<and>
-  join_tuple (if x \<in> set a then a else a @ [x]) (if x \<in> set a then v else v @ [y]) xs ys = Some u"
-  (*TODO Lennard*)
-  apply (auto simp: join_tuple_def Let_def)
-  sorry
-
 lemma map_upds_eqD:
   "length a = length v \<Longrightarrow> length v = length u \<Longrightarrow> distinct a \<Longrightarrow> [a [\<mapsto>] v] = [a [\<mapsto>] u] \<Longrightarrow> v = u"
   apply (induct a v u rule: list_induct3)
    apply (auto dest: map_upd_eqD1 simp: )
   by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin)
 
-(* join_tuple attrs1 v1 attrs2 v2 *)
+lemma join_keys_None[simp]:  "fold (join_keys kvs) xys None = None"
+  by (induct xys) auto
+
+lemma contains_y: "length a = length v \<Longrightarrow> x \<in> set a \<Longrightarrow>
+  map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)) x = Some y \<Longrightarrow> y \<in> set v"
+  by (metis (mono_tags, lifting) in_set_zipE map_of_SomeD map_of_filter_in map_of_zip_is_Some)
+
+lemma fold_join_keys_cong: "xys = xys' \<Longrightarrow> acc = acc' \<Longrightarrow> \<forall>x \<in> fst ` set xys. m x = m' x \<Longrightarrow>
+ fold (join_keys m) xys acc = fold (join_keys m') xys' acc'"
+  by (induction xys arbitrary: xys' acc acc') (auto split: option.splits)
+
+lemma map_of_NoneI: "x \<notin> fst ` set m \<Longrightarrow> map_of m x = None"
+  by (induct m) auto
+
+lemma map_of_cong: "distinct (map fst m) \<Longrightarrow> distinct (map fst m') \<Longrightarrow>
+   \<forall>y. (x, y) \<in> set m \<longleftrightarrow> (x, y) \<in> set m' \<Longrightarrow> map_of m x = map_of m' x"
+  by (metis Some_eq_map_of_iff not_Some_eq)
+
+lemma not_in_map_of: "x \<notin> set xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
+ map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)) x = Some y \<Longrightarrow> False"
+  by (metis (no_types, lifting) in_set_zipE map_of_SomeD mem_Collect_eq set_filter)
+
+
+
+lemma not_in_either: "x \<notin> set xs \<Longrightarrow> x \<notin> set a \<Longrightarrow> 
+   (map_of (filter (\<lambda>(x, v). x \<in> set xs) (zip a v))) x 
+   = (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)) x)"
+  by (smt (verit, del_insts) filter_cong set_zip_leftD split_cong)
+
+lemma with_some_acc: "distinct a \<Longrightarrow>  x \<notin> set xs \<Longrightarrow> distinct xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
+fold (join_keys (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [y])
+= fold (join_keys (map_of (filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [y])"
+  by (smt (verit, ccfv_threshold) filter_cong in_set_zip nth_mem split_beta)
+
+lemma without_some_acc:  "distinct a \<Longrightarrow>  x \<notin> set xs \<Longrightarrow> distinct xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
+fold (join_keys (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [])
+= fold (join_keys (map_of (filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [])"
+  by (smt (verit, ccfv_threshold) filter_cong in_set_zip nth_mem split_beta)
+
+lemma fold_dangling_same_acc:  "distinct a \<Longrightarrow> x \<notin> set xs \<Longrightarrow> distinct xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
+fold (join_keys (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)))) (zip xs ys) acc
+= fold (join_keys (map_of (filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)))) (zip xs ys) acc"
+  by (smt (verit, best) filter_cong in_set_zip nth_mem split_beta)
+
+lemma fold_join_keys_some_acc: "fold (join_keys m) xys (Some (zs @ zs')) = Some z \<Longrightarrow> 
+  \<exists>z'. fold (join_keys m) xys (Some zs) = Some z' \<and> z = z' @ zs'"
+  by (induction xys arbitrary: zs z) (auto split: option.splits)
+
+lemma fold_join_keys_some_acc_rev: "fold (join_keys m) xys (Some zs) = Some z \<Longrightarrow> 
+  \<exists>z'. fold (join_keys m) xys (Some (zs @ zs')) = Some z' \<and> z @ zs' = z'" 
+  apply (induction xys arbitrary: zs z) 
+   apply (auto split: option.splits)
+  by fastforce
+
+lemma join_tuple_Cons: "length a = length v \<Longrightarrow> length xs = length ys \<Longrightarrow>
+  distinct a \<Longrightarrow> distinct (x # xs) \<Longrightarrow>
+  join_tuple a v (x # xs) (y # ys) = Some u \<longleftrightarrow>
+  (x \<in> set a \<longrightarrow> [a [\<mapsto>] v] x = Some y) \<and>
+  join_tuple (if x \<in> set a then a else a @ [x]) (if x \<in> set a then v else v @ [y]) xs ys = Some u"
+  apply auto
+  subgoal
+    apply (auto simp: join_tuple_def map_of_eq_None_iff Let_def image_iff distinct_map_filter
+     map_upds_def distinct_map_of_rev
+    elim: in_set_impl_in_set_zip1[of a v x]
+    split: option.splits if_splits prod.splits)
+  done
+  subgoal
+    apply (auto 0 3 simp: join_tuple_def Let_def map_of_eq_None_iff image_iff
+    elim!: trans[rotated]
+    elim: in_set_impl_in_set_zip1[of a v x]
+    dest: set_zip_leftD
+    intro!: fold_join_keys_cong map_of_cong distinct_map_filter
+    split: option.splits if_splits prod.splits)
+    done
+  subgoal 
+    apply (auto simp: join_tuple_def Let_def map_of_filter map_upds_def
+    elim!: trans[rotated]
+    dest: set_zip_leftD
+    intro!: fold_join_keys_cong map_of_cong distinct_map_filter
+    split: option.splits if_splits prod.splits)
+    apply (metis (mono_tags, lifting) map_of_filter_in map_of_zip_is_Some option.distinct(1))
+    apply (meson in_set_zipE)
+    apply (meson set_zip_leftD)
+    apply (smt (verit, best) map_fst_zip map_of_SomeD map_of_eq_Some_iff map_of_filter_in option.sel set_rev)
+    done
+  subgoal 
+    apply (auto simp: join_tuple_def Let_def map_of_filter map_upds_def fold_Cons_rev
+    dest: set_zip_leftD
+    intro!: fold_join_keys_cong map_of_cong distinct_map_filter
+    split: option.splits if_splits prod.splits)
+    subgoal for z
+      apply (auto 0 3 simp: Cons_eq_rev_iff
+            elim!: trans[rotated]
+            dest!: fold_join_keys_some_acc[where zs="[]" and zs'="[y]" and z="z", simplified]
+            intro!: fold_join_keys_cong map_of_cong distinct_map_filter
+            dest: set_zip_leftD)
+      done
+    subgoal   
+      apply (metis (mono_tags, lifting) not_in_map_of)+
+      done
+    done
+  subgoal 
+    apply (auto simp: join_tuple_def Let_def map_of_filter map_upds_def fold_Cons_rev
+    dest: set_zip_leftD
+    elim!: trans[rotated]
+    intro!: fold_join_keys_cong map_of_cong distinct_map_filter
+    split: option.splits if_splits prod.splits)
+    apply (metis (mono_tags, lifting) fold_dangling_same_acc
+          fold_join_keys_some_acc_rev self_append_conv2)
+     apply (metis (mono_tags, lifting) not_in_map_of)
+    apply (metis (mono_tags, lifting) not_in_map_of)
+    done
+  done
+
 lemma join_tuple_Some: "length a = length v
    \<Longrightarrow> length b = length w
    \<Longrightarrow> distinct a \<Longrightarrow> distinct b \<Longrightarrow>
@@ -1561,7 +1640,7 @@ lemma join_tuple_Some: "length a = length v
       prems(2)[of "if x \<in> set a then a else a @ [x]" "if x \<in> set a then v else v @ [y]" u]
     apply (auto simp: join_tuple_Cons restrict_map_insert)
     apply (metis fun_upd_same)
-           apply (metis fun_upd_same)
+    apply (metis fun_upd_same)
     subgoal 
       by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin restrict_out)
     subgoal
@@ -1583,22 +1662,6 @@ lemma join_tuple_Some: "length a = length v
           restrict_out[of _ "set xs" "[sane_union (a @ [x]) xs [\<mapsto>] u]"])
     done
   done
-
-value "join_tuple [1,2::nat] [1,2::nat] [2,3,4::nat] [2,3,4::nat]"
-value "
-let a = [1,2::nat]; v = [1,2::nat]; b = [2,3,4::nat]; w = [2,3,4::nat]; 
-  u = the (join_tuple a v b w);
-  a_map = Map.empty(a [\<mapsto>] v);
-  a_rev = Map.empty(rev a [\<mapsto>] rev v);
-  aa_map = (Map.empty(sane_union a b [\<mapsto>] u) |` set a);
-  aaa_map = Map.empty(sane_union a b [\<mapsto>] u);
-  b_map = Map.empty(b [\<mapsto>] w);
-  bb_map = (Map.empty(sane_union a b [\<mapsto>] u) |` set b)
-in
- a_map(2) = a_rev(2)
-"
-value "let x = Map.empty([1,2,3::nat] [\<mapsto>] [1,2,3::nat]) in x(3)"
-value "sane_union [1,2,3::nat] [3,1,2::nat]"
 
 lemma join_op_step_Val:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
@@ -1671,7 +1734,7 @@ lemma join_op_step_Val:
       apply (rule image_eqI[of _ _ "Some u"]; simp)
       apply (rule image_eqI[of _ _ "w"])
        apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
-       apply fastforce
+        apply fastforce
       apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
       done
        apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
@@ -1688,9 +1751,9 @@ lemma join_op_step_Val:
       apply (rule image_eqI[of _ _ "Some u"]; simp)
       apply (rule image_eqI[of _ _ "w"])
        apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
-       apply fastforce
+        apply fastforce
       apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
-      done
+     done
     done
   done
 
@@ -1989,11 +2052,12 @@ next
   case (Since \<alpha> I \<beta>)
   {
     case 1
-    then show ?case sorry
+    then show ?case
+      sorry
     (*TODO Lennard*)
   next
-    case 2
-    then show ?case sorry
+    case 2 with Since show ?case
+      sorry
   }
 next
   case (Until \<alpha> I \<beta>)
@@ -2001,7 +2065,7 @@ next
     case 1
     then show ?case sorry
   next
-    case 2
+    case 2 
     then show ?case sorry
   }
 qed fastforce+
