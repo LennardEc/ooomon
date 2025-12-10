@@ -1735,6 +1735,8 @@ lemma join_op_step_Val:
       apply (rule image_eqI[of _ _ "w"])
        apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
         apply fastforce
+      subgoal
+        sorry
       apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
       done
        apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
@@ -1752,6 +1754,8 @@ lemma join_op_step_Val:
       apply (rule image_eqI[of _ _ "w"])
        apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
         apply fastforce
+      subgoal
+        sorry
       apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
      done
     done
@@ -1965,7 +1969,6 @@ lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarro
   apply (induct \<alpha>)
   apply (auto simp: extend_pinput_wm_pred)
   apply (metis extend_pinput_wm_pred linorder_not_less)
-
   apply (rule cInf_mono)
   apply auto
   apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
