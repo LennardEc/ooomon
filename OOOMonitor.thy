@@ -1870,7 +1870,6 @@ next
     using wm_alt 3(2) join_op_step_Adv[where k=k and i=i and out=out' and M=M' and attrs=attrs]
     apply (auto simp: wm_alt clean_up_buffer2_def dest!: not1_2_eq_2 split: if_splits)
     sorry
-  sorry
 qed force+
 
 lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
@@ -2098,8 +2097,7 @@ lemma extend_pinput_oooupper_leq: "extend_pinput input \<pi> = Some \<pi>' \<Lon
   apply (metis extend_pinput_ooo\<tau>_Some ooo\<tau>_Some_le_ooolength option.distinct(1))
   apply (rule finite_surj[where f="enat o the o ooo\<tau> \<pi>'"])
    apply (rule finite_Collect_less_nat[where k="ooolength \<pi>'"])
-  apply auto
-  done
+  by auto
 
 lemma extend_pinput_ooomon:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
@@ -2196,7 +2194,6 @@ next
     case 2 
     with Until[where v="v"] show ?case
       apply auto
-      
       sorry
   }
 qed fastforce+
