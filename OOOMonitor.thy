@@ -1830,7 +1830,7 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
     by fastforce
   then obtain bufs' where step1: "M' = join_op f attrs bufs'"
      "wf_joini wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs'"
-     "set out' =  {output.Val i u |u.
+     "set out' = {output.Val i u |u.
         \<exists>w. (w, i) \<in> (if k = 1 then ooov\<beta> else ooov\<alpha>) \<and>
         (let k' = if k = 1 then 2 else 1
          in length u = length (sane_union (attrs 1) (attrs 2)) \<and>
@@ -1856,8 +1856,21 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
     by (cases "k = 1")
       (auto simp: * steps_Cons split_beta wm_alt set_eq_iff image_iff dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs''])
 next
-  case (3 f k i "is")
-  then show ?case sorry
+  case (3 f attrs k i "is")
+  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
+    by (metis wf_joini_def)+
+  then obtain out' M' where out'_M': "step (join_op f attrs bufs) (input.Adv k i) = (out', M')"
+    by simp
+  then obtain f' where xx: "f' = f(k := i)" by simp
+  then obtain bufs' where step1:
+     "M' = join_op f attrs bufs'"
+     "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs'"
+     "out' = (if min (f 1) (f 2) < min (f' 1) (f' 2) then [output.Adv i] else [])"
+    apply (auto)
+    using wm_alt 3(2) join_op_step_Adv[where k=k and i=i and out=out' and M=M' and attrs=attrs]
+    apply (auto simp: wm_alt clean_up_buffer2_def dest!: not1_2_eq_2 split: if_splits)
+    sorry
+  sorry
 qed force+
 
 lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
@@ -2055,6 +2068,39 @@ lemma extend_pinput_ooo\<Gamma>: "extend_pinput input \<pi> = Some \<pi>' \<Long
     safe_list_update_def nth_append nth_list_update_alt
     split: if_splits pinput.splits)
 
+lemma extend_pinput_ooolower_eq: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> i < wm_pred \<pi>  \<Longrightarrow> ooolower \<pi>' i = ooolower \<pi> i"
+  using ooo\<tau>_Some_eq_ooolower
+  by (metis extend_pinput_ooo\<tau>_Some nonzero_wm_pred_ooo\<tau> option.exhaust)
+
+lemma extend_pinput_oooupper_eq: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> i < wm_pred \<pi> \<Longrightarrow> oooupper \<pi>' i = oooupper \<pi> i"
+  using ooo\<tau>_Some_eq_oooupper
+  by (metis extend_pinput_ooo\<tau>_Some nonzero_wm_pred_ooo\<tau> option.exhaust)
+
+lemma extend_ooolower_max: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> x \<le> i \<Longrightarrow>
+           Some y = ooo\<tau> \<pi> x \<Longrightarrow> the (ooo\<tau> \<pi> x) \<le> Max (insert 0 (the ` {x. (\<exists>xa\<le>i. x = ooo\<tau> \<pi>' xa) \<and> (\<exists>y. x = Some y)}))"
+proof -
+  assume y_org: "Some y = ooo\<tau> \<pi> x" and extend: "extend_pinput input \<pi> = Some \<pi>'" and x_leq: "x \<le> i"
+  from y_org extend x_leq have contains: "ooo\<tau> \<pi> x \<in> {x. (\<exists>xa\<le>i. x = ooo\<tau> \<pi>' xa) \<and> (\<exists>y. x = Some y)}"
+    by (smt (verit, best) extend_pinput_ooo\<tau>_Some mem_Collect_eq)
+  then have y_geq_0: "y \<ge> 0" by blast
+  from y_org extend x_leq y_geq_0 contains have contains2: 
+    "y \<in> (insert 0 (the ` {x. (\<exists>xa\<le>i. x = ooo\<tau> \<pi>' xa) \<and> (\<exists>y. x = Some y)}))"
+    by (metis (no_types, lifting) image_eqI insert_iff option.sel)
+  from y_org extend x_leq y_geq_0 contains contains2 show ?thesis by auto
+qed
+
+lemma extend_pinput_ooolower_leq: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooolower \<pi>' i \<ge> ooolower \<pi> i"
+  unfolding ooolower_def by (auto simp: Option.these_def image_iff extend_ooolower_max)
+
+lemma extend_pinput_oooupper_leq: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> oooupper \<pi>' i \<le> oooupper \<pi> i"
+  unfolding oooupper_def
+  apply (auto simp: Option.these_def image_iff intro!: Min_antimono)
+  apply (metis extend_pinput_ooo\<tau>_Some ooo\<tau>_Some_le_ooolength option.distinct(1))
+  apply (rule finite_surj[where f="enat o the o ooo\<tau> \<pi>'"])
+   apply (rule finite_Collect_less_nat[where k="ooolength \<pi>'"])
+  apply auto
+  done
+
 lemma extend_pinput_ooomon:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
   shows "ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>"
@@ -2086,28 +2132,72 @@ next
       done
   next
     case 2
-    with AntiJoin show ?case
-      by (fastforce simp: min_def)
+    with AntiJoin show ?case by (fastforce simp: min_def)
+  }
+next
+  case (Union \<alpha>1 \<alpha>2)
+  {
+    case 1
+    then show ?case
+      using extend_pinput_wm[of input \<pi> \<pi>']
+      apply auto
+      using Union.hyps(1) apply blast
+      using Union.hyps(3) by auto
+  next
+    case 2
+    then show ?case
+      by (metis Union.hyps(2,4) min_le_iff_disj ooomon.simps(4) wm.simps(4))
   }
 next
   case (Since \<alpha> I \<beta>)
   {
     case 1
     then show ?case
-      sorry
-    (*TODO Lennard*)
+      by (smt (verit) Since.hyps(1,3) dual_order.trans
+          extend_pinput_ooolower_leq extend_pinput_oooupper_leq
+          ooomon.simps(8))
   next
-    case 2 with Since show ?case
-      sorry
+    case 2 
+    with Since[where v="v"] show ?case
+      apply (auto)
+      subgoal for j
+        apply (cases "ooomon \<pi> v j \<beta>")
+         apply auto
+         apply (drule spec)
+         apply (drule mp)
+          apply assumption
+         apply auto
+        subgoal for \<tau> \<tau>'
+          apply (rule ccontr)
+          apply (simp add: not_le)
+          by (smt (verit, del_insts) extend_pinput_ooolower_eq
+              extend_pinput_oooupper_eq le_trans linorder_not_less
+              wm_wm_pred)
+        subgoal
+          apply (rule ccontr)
+          apply (simp add: not_le)
+          apply (smt (verit, del_insts) extend_pinput_ooolower_eq
+              extend_pinput_oooupper_eq le_trans linorder_not_less
+              wm_wm_pred)
+          done
+        apply (metis greaterThanAtMost_iff linorder_not_le   min.strict_boundedE min_absorb2)
+        apply (meson le_trans min.cobounded2)
+        done
+      done
   }
 next
   case (Until \<alpha> I \<beta>)
   {
     case 1
-    then show ?case sorry
+    then show ?case
+      by (smt (verit, ccfv_threshold) Until.hyps(1,3) extend_pinput_ooolower_leq
+          extend_pinput_oooupper_leq min_absorb2 min_le_iff_disj ooomon.simps(9))
   next
     case 2 
-    then show ?case sorry
+    with Until[where v="v"] show ?case
+      apply auto
+      
+      sorry
   }
 qed fastforce+
 
