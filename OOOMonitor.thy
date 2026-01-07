@@ -1009,7 +1009,7 @@ definition merge_sat_into_active :: "Sat \<Rightarrow> bool list \<Rightarrow> S
  "merge_sat_into_active sat connects sats = (
   let 
     prefix = takeWhile (\<lambda>(b, sats). b=True) (zip connects sats);
-    both'  = dropWhile (\<lambda>(b, sats). b=True) prefix;
+    both'  = dropWhile (\<lambda>(b, sats). b=True) (zip connects sats);
     middle = takeWhile (\<lambda>(b, sats). b=False) both';
     suffix = map (\<lambda>(b, sat). sat) (dropWhile (\<lambda>(b, sats). b=False) middle);
     prefix' = map (\<lambda>(b, sat). sat) prefix;
@@ -1320,6 +1320,16 @@ definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<
   (\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2)) \<and>
   {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
+
+lemma
+   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+    ooov\<alpha>' \<subseteq> ooov\<alpha> \<Longrightarrow>
+    ooov\<beta>' \<subseteq> ooov\<beta> \<Longrightarrow>
+    \<forall>tp. tp \<ge> wm_\<alpha> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov\<beta> \<longrightarrow> (v, tp) \<in> ooov\<beta>') \<Longrightarrow>
+    \<forall>tp. tp \<ge> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov\<alpha> \<longrightarrow> (v, tp) \<in> ooov\<alpha>') \<Longrightarrow>
+   wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha>' ooov\<beta>' \<alpha> \<beta> f attrs bufs"
+  apply (auto simp only: wf_joini_def)
+  sledgehammer
 
 
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
@@ -1848,6 +1858,9 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
          ((if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<union>
           {a. case a of (v, i) \<Rightarrow> input.Val 2 i v \<in> set is})
          \<alpha> \<beta> f'' attrs bufs''"
+
+    thm 2(1)[OF step1(2) _]
+
     by auto
   have *: "insert (v, i) (ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}) =
     ooov \<union> {a. snd a = i \<and> fst a = v \<or> input.Val k (snd a) (fst a) \<in> set is}" for ooov k
@@ -1857,19 +1870,44 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
       (auto simp: * steps_Cons split_beta wm_alt set_eq_iff image_iff dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs''])
 next
   case (3 f attrs k i "is")
-  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
+  thm 3
+  from 3 have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
     by (metis wf_joini_def)+
-  then obtain out' M' where out'_M': "step (join_op f attrs bufs) (input.Adv k i) = (out', M')"
+  then obtain out' M' where out'_M': 
+    "step (join_op f attrs bufs) (input.Adv k i) = (out', M')"
     by simp
-  then obtain f' where xx: "f' = f(k := i)" by simp
-  then obtain bufs' where step1:
-     "M' = join_op f attrs bufs'"
-     "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs'"
-     "out' = (if min (f 1) (f 2) < min (f' 1) (f' 2) then [output.Adv i] else [])"
-    apply (auto)
-    using wm_alt 3(2) join_op_step_Adv[where k=k and i=i and out=out' and M=M' and attrs=attrs]
-    apply (auto simp: wm_alt clean_up_buffer2_def dest!: not1_2_eq_2 split: if_splits)
+  then obtain f' bufs' where step1:
+     "M' = join_op f' attrs bufs'"
+     "wf_joini (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> j \<ge> i} {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs'"
+     "out' = (if min (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>) > min wm_\<alpha> wm_\<beta> then [output.Adv i] else [])"
+    using 3(3) join_op_step_Adv[OF 3(2) _ out'_M']
+    by (auto simp: wm_alt clean_up_buffer2_def Let_def dest!: not1_2_eq_2 split: if_splits)
+  then have f'_f: "f' = f(k := i)" 
+    by (auto simp: wm_alt wf_joini_def fun_eq_iff split: if_splits dest!: not1_2_eq_2 not2_2_eq_1)
+  from 3(3) 3(1)[OF step1(2)[unfolded f'_f] _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
+     "valid_outputs (min (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>)) (length (sane_union (attrs 1) (attrs 2))) (fst (steps (join_op f' attrs bufs') is))"
+     "snd (steps (join_op f' attrs bufs') is) = join_op f'' attrs bufs''"
+     "wf_joini
+            (Max (insert (if k = 1 then i else wm_\<alpha>) {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+            (Max (insert (if k = 2 then i else wm_\<beta>) {ia.  input.Adv 2 ia \<in> set (input.Adv k i # is)}))
+            ({(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> j \<ge> i} \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)})
+            ({(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<union> {(v, ia).  input.Val 2 ia v  \<in> set (input.Adv k i # is)})
+            \<alpha> \<beta> f'' attrs bufs''"
+    by (auto simp del: fun_upd_apply simp add: f'_f Collect_disj_eq split: if_splits)
+  moreover have "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) out"
     sorry
+  ultimately show ?case
+    using step1(1,3)
+      3(4)[symmetric, THEN arg_cong[where f=fst]]
+      3(4)[symmetric, THEN arg_cong[where f=snd]]
+      out'_M'[symmetric, THEN arg_cong[where f=fst]]
+      out'_M'[symmetric, THEN arg_cong[where f=snd]]
+    apply (auto simp add: steps_Cons Let_def split_beta Collect_disj_eq
+      split: if_splits
+     intro!: exI[where x = f''] exI[where x = bufs''])
+    find_theorems "Max (insert _ _) = max _ _"
+    sorry
+
 qed force+
 
 lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
@@ -1965,6 +2003,11 @@ proof -
   from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
     by auto (simp add: add.commute add_increasing)
 qed
+
+lemma xxx: "0 < wm_pred \<pi> \<Longrightarrow> \<exists>i. ooo\<tau> \<pi> i \<noteq> None"
+  apply auto
+  using ooolowertp_not_None by auto
+
 (*
 lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
 proof (induct \<alpha>)
@@ -2099,6 +2142,13 @@ lemma extend_pinput_oooupper_leq: "extend_pinput input \<pi> = Some \<pi>' \<Lon
    apply (rule finite_Collect_less_nat[where k="ooolength \<pi>'"])
   by auto
 
+
+lemma yyy: "0 < wm_pred \<pi> \<Longrightarrow>
+    \<forall>a. (\<exists>x\<le>i. a = ooo\<tau> \<pi> x) \<and> (\<exists>y. a = Some y) \<longrightarrow> the a \<le> \<tau>0
+\<Longrightarrow> ooo\<tau> \<pi> i = Some \<tau>1 \<Longrightarrow> \<tau>1 \<le> \<tau>0"
+  by fastforce
+
+
 lemma extend_pinput_ooomon:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
   shows "ooomon \<pi> v i \<alpha> \<Longrightarrow> ooomon \<pi>' v i \<alpha>"
@@ -2193,7 +2243,37 @@ next
   next
     case 2 
     with Until[where v="v"] show ?case
+      unfolding wm.simps ooomon.simps
       apply auto
+       subgoal for j
+        apply (cases "ooomon \<pi> v j \<beta>")
+         apply auto
+         apply (drule spec)
+         apply (drule mp)
+          apply assumption
+          apply auto
+         subgoal for \<tau> \<tau>'
+          apply (rule ccontr)
+          apply (simp add: not_le)
+           find_theorems "\<Sqinter> _ > _"
+           sorry
+         subgoal for \<tau>0 \<tau>1
+           unfolding ooolower_def oooupper_def
+           apply (auto simp: not_le image_iff Option.these_def)
+           
+          
+           thm ooolowertp_le
+           
+           thm exI[where ?P="ooo\<tau> \<pi>" and ?x="i"]
+           find_theorems "\<Sqinter> _ \<le> _"
+           find_theorems "0 < wm_pred _"
+           find_theorems "ooolower" 
+           
+           sorry
+         subgoal 
+           sorry
+         subgoal sorry
+
       sorry
   }
 qed fastforce+
