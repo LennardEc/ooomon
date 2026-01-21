@@ -109,6 +109,17 @@ lift_definition ooo\<tau> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> nat op
     if j < length incomplete then snd (incomplete ! j)
     else None" .
 
+lemma safe_approximation_past: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow> (\<forall>i \<in> {\<tau>L..\<tau>H}. ({\<tau>L + a .. \<tau>L + b} \<inter> {\<tau>H + a .. \<tau>H + b}) \<subseteq> {i + a .. i + b})" by auto
+
+
+definition enat_sub:: "nat \<Rightarrow> enat \<Rightarrow> nat" where "enat_sub n m = (case m of enat m \<Rightarrow> n - m | \<infinity> \<Rightarrow> 0)"
+lemma safe_approximation_future: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow>
+(\<forall>i \<in> {\<tau>L..\<tau>H}. {enat_sub \<tau>L b .. \<tau>L - a} \<inter> {enat_sub \<tau>H b .. \<tau>H - a} \<subseteq> {enat_sub i b .. i - a})"
+  unfolding enat_sub_def
+  apply (cases "b")
+  apply auto
+  by (metis diff_le_mono enat.simps(4) max.coboundedI2)
+
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
 
@@ -1321,15 +1332,14 @@ definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<
   {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
 
-lemma
+lemma wf_joini_clean:
    "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
     ooov\<alpha>' \<subseteq> ooov\<alpha> \<Longrightarrow>
     ooov\<beta>' \<subseteq> ooov\<beta> \<Longrightarrow>
     \<forall>tp. tp \<ge> wm_\<alpha> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov\<beta> \<longrightarrow> (v, tp) \<in> ooov\<beta>') \<Longrightarrow>
     \<forall>tp. tp \<ge> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov\<alpha> \<longrightarrow> (v, tp) \<in> ooov\<alpha>') \<Longrightarrow>
    wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha>' ooov\<beta>' \<alpha> \<beta> f attrs bufs"
-  apply (auto simp only: wf_joini_def)
-  sledgehammer
+  apply (auto simp only: wf_joini_def) by force+
 
 
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
@@ -1571,7 +1581,7 @@ lemma fold_join_keys_some_acc_rev: "fold (join_keys m) xys (Some zs) = Some z \<
   \<exists>z'. fold (join_keys m) xys (Some (zs @ zs')) = Some z' \<and> z @ zs' = z'" 
   apply (induction xys arbitrary: zs z) 
    apply (auto split: option.splits)
-  by fastforce
+  by fastforces
 
 lemma join_tuple_Cons: "length a = length v \<Longrightarrow> length xs = length ys \<Longrightarrow>
   distinct a \<Longrightarrow> distinct (x # xs) \<Longrightarrow>
@@ -1858,9 +1868,6 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
          ((if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<union>
           {a. case a of (v, i) \<Rightarrow> input.Val 2 i v \<in> set is})
          \<alpha> \<beta> f'' attrs bufs''"
-
-    thm 2(1)[OF step1(2) _]
-
     by auto
   have *: "insert (v, i) (ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}) =
     ooov \<union> {a. snd a = i \<and> fst a = v \<or> input.Val k (snd a) (fst a) \<in> set is}" for ooov k
@@ -2003,10 +2010,6 @@ proof -
   from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
     by auto (simp add: add.commute add_increasing)
 qed
-
-lemma xxx: "0 < wm_pred \<pi> \<Longrightarrow> \<exists>i. ooo\<tau> \<pi> i \<noteq> None"
-  apply auto
-  using ooolowertp_not_None by auto
 
 (*
 lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
@@ -2254,7 +2257,8 @@ next
           apply auto
          subgoal for \<tau> \<tau>'
           apply (rule ccontr)
-          apply (simp add: not_le)
+           apply (simp add: not_le)
+           
            find_theorems "\<Sqinter> _ > _"
            sorry
          subgoal for \<tau>0 \<tau>1
@@ -2274,13 +2278,14 @@ next
            sorry
          subgoal sorry
 
-      sorry
+         sorry
+       done
   }
 qed fastforce+
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
-  valid_outputs (wm \<pi> \<phi>) out \<and>
+  valid_outputs (wm \<pi> \<phi>) n out \<and>
   {(v, i). Val i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi> \<and>
   {i. Adv i \<in> set out} = {wm \<pi>' \<phi>} - {wm \<pi> \<phi>}"
 proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induct)
