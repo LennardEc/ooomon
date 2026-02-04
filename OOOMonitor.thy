@@ -2,12 +2,30 @@
 chapter \<open>Out-of-Order Monitor\<close>
 
 theory OOOMonitor
-  imports "MFODL_Monitor_Optimized.Monitor"
-    "List-Index.List_Index"
+  imports
+    "MFODL_Monitor_Optimized.Monitor"
     "ObservationSequence"
+    "List-Index.List_Index"
     "HOL-Library.Numeral_Type"
-    "HOL-Library.Code_Cardinality"
+    "HOL-Library.Cardinality"
 begin
+
+(*stolen from Code_Cardinality but without the parts that breaks the rest of the code setup when using Containers*)
+context
+begin
+
+qualified definition card_UNIV' :: "'a card_UNIV"
+where "card_UNIV' = Phantom('a) CARD('a)"
+
+lemma CARD_code [code_unfold]:
+  "CARD('a) = of_phantom (card_UNIV' :: 'a card_UNIV)"
+by(simp add: card_UNIV'_def)
+
+lemma card_UNIV'_code [code]:
+  "card_UNIV' = card_UNIV"
+by(simp add: card_UNIV card_UNIV'_def)
+
+end
 
 (*Eval setup for double: stolen from VeriMon devel*)
 ML \<open>
@@ -924,7 +942,7 @@ definition overlapping :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" whe
   "overlapping l r = (case (l, r) of
        (Range left_l left_r, Range right_l right_r) \<Rightarrow> 
               (let inter = {left_l .. left_r} \<inter> {right_l .. right_r} in
-              (if inter = {} then Empty else Ranges.Range (Min inter) (Max inter)))
+              (if Set.is_empty inter then Empty else Ranges.Range (Min inter) (Max inter)))
      | (_, Empty) \<Rightarrow> Empty
      | (Empty, _) \<Rightarrow> Empty)"
 
@@ -948,7 +966,7 @@ definition merge_sat :: "Sat \<Rightarrow> Sat \<Rightarrow> Sat \<times> tp lis
    let sat = Sat (min (lowest_tp a) (lowest_tp b)) (max (highest_tp a) (highest_tp b)) 
    (min (lowest_seq a) (lowest_seq b)) (max (highest_seq a) (highest_seq b))
    (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b));
-   out = map nat ([(lowest_out a) ..< (lowest_out b)] @ [(highest_out b)+1 .. (highest_out a)])
+   out = [(lowest_out a) ..< (lowest_out b)] @ [(highest_out b)+1 ..< Suc (highest_out a)]
    in (sat, out)
 )"
 
@@ -960,10 +978,10 @@ fun chain_merge :: "Sat \<Rightarrow> Sat list \<Rightarrow> tp list \<Rightarro
 definition merge_sat_into_active :: "Sat \<Rightarrow> bool list \<Rightarrow> Sat list \<Rightarrow> Sat list \<times> nat list" where 
  "merge_sat_into_active sat connects sats = (
   let 
-    prefix = takeWhile (\<lambda>(b, sats). b=False) (zip connects sats);
-    without_prefix = dropWhile (\<lambda>(b, sats). b=False) (zip connects sats);
-    connects = takeWhile (\<lambda>(b, sats). b=True) without_prefix;
-    postfix = dropWhile (\<lambda>(b, sats). b=True) without_prefix;
+    prefix = takeWhile (\<lambda>(b, sats). \<not> b) (zip connects sats);
+    without_prefix = dropWhile (\<lambda>(b, sats). \<not> b) (zip connects sats);
+    connects = takeWhile (\<lambda>(b, sats). b) without_prefix;
+    postfix = dropWhile (\<lambda>(b, sats). b) without_prefix;
 
     prefix' = map (\<lambda>(b, sat). sat) prefix;
     connects' = map (\<lambda>(b, sat). sat) connects;
@@ -976,7 +994,7 @@ definition merge_sat_into_active :: "Sat \<Rightarrow> bool list \<Rightarrow> S
 definition insert_into_active_inner :: "Sat list \<Rightarrow> Sat \<Rightarrow> (Sat list \<times> nat list)" where
   "insert_into_active_inner sats sat = (
       let connecting = map (\<lambda>sa. is_connected sat sa) (sats);
-          no_overlap = Option.is_none (find (\<lambda>f. f=False) connecting)
+          no_overlap = Option.is_none (find Not connecting)
       in 
         (if no_overlap 
          then (sort_key highest_tp (sats @ [sat]), [])
@@ -1022,8 +1040,8 @@ definition update_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Ranges \<Righ
         (Ranges.Range a _, Ranges.Range _ d) \<Rightarrow> 
           ((min a (lowest_out sat), 
            (max d (highest_out sat)), 
-           [a ..< (lowest_out sat)] @ (map nat [(highest_out sat)+1 .. d])))
-      | (Empty, Ranges.Range _ d) \<Rightarrow> (lowest_out sat, (max d (highest_out sat)), map nat [(highest_out sat)+1 .. d])
+           [a ..< (lowest_out sat)] @ [(highest_out sat)+1 ..< Suc d]))
+      | (Empty, Ranges.Range _ d) \<Rightarrow> (lowest_out sat, (max d (highest_out sat)), [(highest_out sat)+1 ..< Suc d])
       | (Ranges.Range a _, Empty) \<Rightarrow> (min a (lowest_out sat), highest_out sat, [a ..< (lowest_out sat)])
       | (Empty, Empty) \<Rightarrow> (lowest_out sat, highest_out sat, []))
      in
@@ -1180,18 +1198,6 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
-
-value "steps (build ex1)
-  [pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
-   pinput.Val STR ''p'' 11 (map EInt [2,1,3]),
-   pinput.Val STR ''q'' 12 (map EInt [1,2,3,4,5]),
-   pinput.Val STR ''p'' 10 (map EInt [1,2,3]),
-   pinput.Adv 10,
-   pinput.Adv 11,
-   pinput.Val STR ''q'' 12 (map EInt [1,2,1,4,5]),
-   pinput.Val STR ''q'' 11 (map EInt [1,2,1,4,5]),
-   pinput.Adv 12,
-   pinput.Adv 13]"
 
 definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
@@ -2192,7 +2198,7 @@ next
           
            thm ooolowertp_le
            
-           thm exI[where ?P="ooo\<tau> \<pi>" and ?x="i"]
+           (*thm exI[where ?P="ooo\<tau> \<pi>" and ?x="i"]*)
            find_theorems "\<Sqinter> _ \<le> _"
            find_theorems "0 < wm_pred _"
            find_theorems "ooolower" 
