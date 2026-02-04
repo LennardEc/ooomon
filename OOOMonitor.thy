@@ -1941,47 +1941,6 @@ proof -
     by auto (simp add: add.commute add_increasing)
 qed
 
-(*
-lemma extend_pinput_TS_wm: "extend_pinput (TS i t) \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
-proof (induct \<alpha>)
-  case (Pred p ts)
-  then show ?case
-    by (simp add: extend_pinput_TS_wm_pred)
-next
-  case (Until \<alpha> I \<beta>)
-  then have wm_pred: "wm_pred \<pi>' = wm_pred \<pi>"
-    by (simp add: extend_pinput_TS_wm_pred)
-  define wm_\<alpha> and wm_\<beta>  where "wm_\<alpha> = wm \<pi> \<alpha>" "wm_\<beta> = wm \<pi> \<beta>"
-  with Until have *: "wm \<pi>' \<alpha> = wm_\<alpha>" "wm \<pi>' \<beta> = wm_\<beta>" "wm \<pi> \<alpha> = wm_\<alpha>" "wm \<pi> \<beta> = wm_\<beta>"
-    by auto
-  have **: "ooo\<tau> \<pi>' j = Some u \<longleftrightarrow> (ooo\<tau> \<pi> j = Some u \<or> j = i \<and> t = u)" for j u
-    sorry
-  show ?case
-    unfolding * wm.simps wm_pred
-    apply (intro if_cong; simp add: ** )+
-    sorry
-qed auto
-*)
-(*
-lemma "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi>' \<alpha> = wm \<pi> \<alpha>"
-proof (induct \<alpha>)
-  case (Until \<alpha> I \<beta>)
-  define wm_\<alpha> and wm_\<beta>  where "wm_\<alpha> = wm \<pi> \<alpha>" "wm_\<beta> = wm \<pi> \<beta>"
-  with Until have *: "wm \<pi>' \<alpha> = wm_\<alpha>" "wm \<pi>' \<beta> = wm_\<beta>" "wm \<pi> \<alpha> = wm_\<alpha>" "wm \<pi> \<beta> = wm_\<beta>"
-    by auto
-  from Until.prems show ?case
-    unfolding * wm.simps
-    apply (intro if_cong arg_cong[where f = "\<lambda>X. \<Sqinter> X"] set_eqI; simp)+
-    apply transfer
-    apply (auto 0 0 simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
-      split: if_splits pinput.splits)
-    sorry
-qed auto
-          apply auto
-  subgoal premises prems for \<alpha> I \<beta>
-    apply (auto intro!: arg_cong[where f="\<lambda>X. \<Sqinter> X"])
-*)
-
 lemma extend_pinput_ooo\<tau>_Some: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<tau> \<pi> k = Some \<tau>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>'"
   by (transfer fixing: input k \<tau>')
     (auto split: if_splits pinput.splits simp: Let_def wm_pred.abs_eq ooolength.abs_eq ooo\<tau>.abs_eq eq_onp_def nth_append
@@ -2178,17 +2137,36 @@ next
     with Until[where v="v"] show ?case
       unfolding wm.simps ooomon.simps
       apply auto
-       subgoal for j
+      subgoal for j
         apply (cases "ooomon \<pi> v j \<beta>")
          apply auto
          apply (drule spec)
          apply (drule mp)
           apply assumption
           apply auto
-         subgoal for \<tau> \<tau>'
+        subgoal for \<tau> \<tau>'
+          apply (rule cInf_lower2[of "wm_pred \<pi> - 1"])
+            apply (insert nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" \<pi>])
+            apply (auto simp: gr0_conv_Suc less_Suc_eq)
+          apply (meson add_increasing2 enat_ord_simps(1) less_or_eq_imp_le ooo\<tau>_Some_mono zero_le)
+(*          
+
+
+          apply (rule order_trans[rotated])
+          apply (erule ooolowertp_le)
+          apply (rule cInf_le_finite)
+           apply (auto simp: finite_nat_iff_bounded_le)
+           apply (smt (verit, ccfv_SIG) Collect_mono_iff finite_nat_iff_bounded_le finite_ooo\<tau> finite_subset option.simps(3))
+          apply (rule exI[of _ "ooolower \<pi> i"])
+          apply (rule conjI)
+           apply (erule ooolowertp_not_None)
+          apply auto
+          sledgehammer
+          thm finite_nat_iff_bounded_le
           apply (rule ccontr)
            apply (simp add: not_le)
-           
+           apply (drule cInf_lessD)
+           thm cInf_le_finite
            find_theorems "\<Sqinter> _ > _"
            sorry
          subgoal for \<tau>0 \<tau>1
@@ -2198,7 +2176,7 @@ next
           
            thm ooolowertp_le
            
-           (*thm exI[where ?P="ooo\<tau> \<pi>" and ?x="i"]*)
+           thm exI[where ?P="ooo\<tau> \<pi>" and ?x="i"]
            find_theorems "\<Sqinter> _ \<le> _"
            find_theorems "0 < wm_pred _"
            find_theorems "ooolower" 
@@ -2209,7 +2187,10 @@ next
          subgoal sorry
 
          sorry
-       done
+       done *)
+          sorry
+        sorry
+      done
   }
 qed fastforce+
 
