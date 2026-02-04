@@ -1,5 +1,8 @@
 theory ObservationSequence
-  imports Main "HOL.List" "HOL-Library.Code_Target_Nat"
+  imports Main 
+          "HOL.List" 
+          "HOL-Library.Code_Target_Nat"
+          "HOL-Library.Extended_Nat"
 begin
 
 type_synonym tp = "nat"
@@ -58,6 +61,16 @@ termination
 declare bin_search.simps[simp del]
 
 
+definition approximate_ts :: "tp \<Rightarrow> obs_seq \<Rightarrow> (nat \<times> enat)" where
+  "approximate_ts tp obs = 
+        (let res = nth obs (bin_search tp 0 (length obs-1) obs) in
+        (case res of 
+              Literal _ ts \<Rightarrow> (ts, ts)
+            | Interval _ ts_a _ ts_b \<Rightarrow> (ts_a, ts_b)
+            | InfInterval _ ts_a \<Rightarrow> (ts_a, \<infinity>))    
+)"
+
+
 definition actual_look_up_ts_implementation :: "tp \<Rightarrow> obs_seq \<Rightarrow> obs" where
   "actual_look_up_ts_implementation tp obs = nth obs (bin_search tp 0 (length obs-1) obs)"
 
@@ -79,6 +92,7 @@ fun find_and_break_lower :: "ts \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightar
     | e \<Rightarrow> None
 )"
 
+
 fun find_and_break_upper :: "ts \<Rightarrow> ts \<Rightarrow> tp option \<Rightarrow> obs_seq \<Rightarrow> tp option" where
   "find_and_break_upper low up opt [] = opt"
 | "find_and_break_upper low up opt (x#xs) = (
@@ -87,6 +101,33 @@ fun find_and_break_upper :: "ts \<Rightarrow> ts \<Rightarrow> tp option \<Right
     | Interval _ _ _ _ \<Rightarrow> find_and_break_upper low up opt xs
     | _ \<Rightarrow> opt
 )"
+
+definition find_upper :: "ts \<Rightarrow> enat \<Rightarrow> tp option \<Rightarrow> obs_seq \<Rightarrow> tp option" where
+  "find_upper low up opt obs = 
+    (case up of
+      \<infinity> \<Rightarrow> (case last obs of InfInterval a _ \<Rightarrow> Some a | _ \<Rightarrow> None)     
+      | enat up \<Rightarrow> find_and_break_upper low up opt obs)"
+
+definition between :: "enat \<Rightarrow> enat \<Rightarrow> nat \<Rightarrow> bool" where
+  "between low up val \<equiv> (case low of \<infinity> \<Rightarrow> False | enat m \<Rightarrow> val \<ge> m) \<and> (case up of \<infinity> \<Rightarrow> True | enat n \<Rightarrow> val \<le> n)"
+
+definition acc_merge :: "nat \<Rightarrow> nat \<Rightarrow> (nat \<times> nat) option \<Rightarrow> (nat \<times> nat) option" where
+  "acc_merge low up acc = (case acc of
+      None \<Rightarrow> Some (low, up)
+    | Some (l, u) \<Rightarrow> Some (min low l, max u up)    
+)"
+
+fun find_assoc_tps_inner :: "enat \<Rightarrow> enat \<Rightarrow> obs_seq \<Rightarrow> (nat \<times> nat) option \<Rightarrow> (nat \<times> nat) option" where
+  "find_assoc_tps_inner low up [] acc = acc"
+| "find_assoc_tps_inner low up (x#xs) acc = (case x of 
+    Literal tp ts \<Rightarrow> 
+      find_assoc_tps_inner low up xs (if between low up ts then acc_merge tp tp acc else acc)
+  | Interval l_tp l_ts u_tp u_ts \<Rightarrow> find_assoc_tps_inner low up xs (if between low up l_ts \<and> between low up u_ts 
+                     then acc_merge l_tp u_tp acc else acc)
+  | InfInterval tp ts \<Rightarrow> find_assoc_tps_inner low up xs (if between low up ts then acc_merge tp tp acc else acc))"
+
+definition associated_time_points :: "enat \<Rightarrow> enat \<Rightarrow> obs_seq \<Rightarrow> (nat \<times> nat) option" where
+  "associated_time_points low up obs = find_assoc_tps_inner low up obs None"
 
 
 definition ts_to_tp :: "ts \<Rightarrow> ts \<Rightarrow> obs_seq \<Rightarrow> obs" where 
