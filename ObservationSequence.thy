@@ -1,8 +1,5 @@
 theory ObservationSequence
-  imports Main 
-          "HOL.List" 
-          "HOL-Library.Code_Target_Nat"
-          "HOL-Library.Extended_Nat"
+  imports "HOL-Library.Extended_Nat"
 begin
 
 type_synonym tp = "nat"

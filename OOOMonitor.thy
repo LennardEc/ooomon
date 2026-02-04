@@ -7,8 +7,6 @@ theory OOOMonitor
     "ObservationSequence"
     "HOL-Library.Numeral_Type"
     "HOL-Library.Code_Cardinality"
-    "HOL-Library.Debug"
-    "HOL-ex.Sketch_and_Explore"
 begin
 
 (*Eval setup for double: stolen from VeriMon devel*)
@@ -864,7 +862,6 @@ value "fv_tra (Pred STR ''p'' [Formula.Var 1, Formula.Var 2, Formula.Var 0])"
 value "fv_tra (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7])"
 value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2]) (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7]))"
 
-
 (*  Since and Until logic *)
 datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (lowest_seq: nat) (highest_seq: nat) (lowest_out: nat) (highest_out: nat)
 datatype Sats = Sats (active: "Sat list") (parked: "Sat list") 
@@ -1183,6 +1180,18 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
+
+value "steps (build ex1)
+  [pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
+   pinput.Val STR ''p'' 11 (map EInt [2,1,3]),
+   pinput.Val STR ''q'' 12 (map EInt [1,2,3,4,5]),
+   pinput.Val STR ''p'' 10 (map EInt [1,2,3]),
+   pinput.Adv 10,
+   pinput.Adv 11,
+   pinput.Val STR ''q'' 12 (map EInt [1,2,1,4,5]),
+   pinput.Val STR ''q'' 11 (map EInt [1,2,1,4,5]),
+   pinput.Adv 12,
+   pinput.Adv 13]"
 
 definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
@@ -1661,8 +1670,8 @@ lemma join_op_step_Adv:
    \<exists>f' bufs'. M = join_op f' attrs bufs' \<and>
      (let wm_\<alpha>' = (if k = 1 then i else wm_\<alpha>); wm_\<beta>' = (if k = 2 then i else wm_\<beta>) in
      wf_joini wm_\<alpha>' wm_\<beta>' {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> j \<ge> i}
-       {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs' \<and> out =
-       (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])) \<and>
+       {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> j \<ge> i} \<alpha> \<beta> f' attrs bufs' \<and>
+     out = (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])) \<and>
      f' = f(k := i) \<and>
      bufs' = clean_up_buffer2 bufs (\<lambda>k'. if k = k' then 0 else i)"
   unfolding join_op.simps input.case simp_thms prod.inject Let_def
@@ -2415,7 +2424,6 @@ next
   ultimately show "?case"
     by blast
 qed
-
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "tra" where
