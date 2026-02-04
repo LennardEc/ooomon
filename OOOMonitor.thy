@@ -556,7 +556,7 @@ codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) o
 
 definition "steps op is = fold (\<lambda>i (vs, op). let (vs', op') = step op i in (vs @ vs', op')) is ([], op)"
 
-datatype ('k, 'a) input = Val 'k (tp_of: tp) "'a list" | Adv 'k (tp_of: tp) | is_TS: TS (tp_of: tp) ts
+datatype ('k, 'a) input = Val (inp: 'k) (tp_of: tp) "'a list" | Adv (inp: 'k) (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a pinput = Val Formula.name (tp_of: tp) "'a list" | Adv (tp_of: tp) | is_TS: TS (tp_of: tp) ts
 datatype 'a "output" = Val (tp_of: tp) "'a list" | Adv (tp_of: tp)
 
@@ -1323,14 +1323,14 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build _ = undefined"
 
 definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  f 1 = wm_\<alpha> \<and>
-  f 2 = wm_\<beta> \<and>
-  attrs 1 = fv_tra \<alpha> \<and>
-  attrs 2 = fv_tra \<beta> \<and>
+  f (1 :: 2) = wm_\<alpha> \<and>
+  f (2 :: 2) = wm_\<beta> \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
   (\<forall>(v,_) \<in> ooov\<alpha>. length v = length (attrs 1)) \<and>
   (\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2)) \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
+  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
 
 lemma wf_joini_clean:
    "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
@@ -1343,14 +1343,13 @@ lemma wf_joini_clean:
    wf_joini wm_\<alpha>' wm_\<beta>' ooov\<alpha>' ooov\<beta>' \<alpha> \<beta> f attrs bufs"
   by (auto simp add: wf_joini_def)
 
-
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  f 1 = wm \<pi> \<alpha> \<and>
-  f 2 = wm \<pi> \<beta> \<and>
-  attrs 1 = fv_tra \<alpha> \<and>
-  attrs 2 = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
+  f (1 :: 2) = wm \<pi> \<alpha> \<and>
+  f (2 :: 2) = wm \<pi> \<beta> \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
 
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
@@ -1479,6 +1478,10 @@ lemma fold_step_prefix:
 lemma steps_Cons[code]: 
   "steps op (x # xs) = (let (out, op') = step op x; (out', op'') = steps op' xs in (out @ out', op''))"
   using fold_step_prefix by (simp add: steps_def split: prod.splits) fastforce
+
+lemma steps_append: 
+  "steps op (xs @ ys) = (let (out, op') = steps op xs; (out', op'') = steps op' ys in (out @ out', op''))"
+  by (induct xs arbitrary: op) (auto simp: steps_Cons split_beta Let_def)
 
 lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
   wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs"
@@ -2333,6 +2336,91 @@ next
   }
 qed fastforce+
 
+lemma Adv_oi_iff[simp]: "input.Adv (k :: 2) i \<in> oi k' ` set out \<longleftrightarrow> (k = k' \<and> output.Adv i \<in> set out)"
+  apply safe
+  subgoal for x
+    by (cases "x") (auto)
+  subgoal for x
+    by (cases "x") (auto)
+  by force
+
+lemma Val_oi_iff[simp]: "input.Val (k :: 2) i v \<in> oi k' ` set out \<longleftrightarrow> (k = k' \<and> output.Val i v \<in> set out)"
+  apply safe
+  subgoal for x
+    by (cases "x") (auto)
+  subgoal for x
+    by (cases "x") (auto)
+  by force
+
+lemma Max_insert_Adv_eq:
+  assumes "{i. Adv i \<in> set out} = {m'} - {m}" "\<And>i. i \<in> A \<longleftrightarrow> Adv i \<in> set out" "m \<le> m'"
+  shows "Max (insert m A) = m'"
+  using assms
+  apply (intro Max_eqI)
+  apply (metis (lifting) finite_insert finite_nat_set_iff_bounded
+      insert_compr mem_Collect_eq set_diff_eq)
+   apply fast
+  apply auto
+  done
+
+lemma extend_pinput_oooverdicts:
+  assumes "extend_pinput input \<pi> = Some \<pi>'"
+  shows "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
+  using assms by (auto simp: oooverdicts_def dest: extend_pinput_ooomon)
+
+(*
+lemma
+  assumes
+    ext: "extend_pinput input \<pi> = Some \<pi>'" and
+    out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+         "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
+    adv: "{i. Adv i \<in> set out_\<alpha>} = {wm \<pi>' \<alpha>} - {wm \<pi> \<alpha>}"
+         "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
+  shows "wf_joini
+        (Max (insert (wm \<pi> \<alpha>) {i. input.Adv (1 :: 2) i \<in> oi 2 ` set out_\<beta> \<or> input.Adv (1 :: 2) i \<in> oi 1 ` set out_\<alpha>}))
+        (Max (insert (wm \<pi> \<beta>) {i. input.Adv (2 :: 2) i \<in> oi 2 ` set out_\<beta> \<or> input.Adv (2 :: 2) i \<in> oi 1 ` set out_\<alpha>}))
+        (oooverdicts \<pi> \<alpha> \<union> {(v, i). input.Val (1 :: 2) i v \<in> oi 2 ` set out_\<beta> \<or> input.Val (1 :: 2) i v \<in> oi 1 ` set out_\<alpha>})
+        (oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val (2 :: 2) i v \<in> oi 2 ` set out_\<beta> \<or> input.Val (2 :: 2) i v \<in> oi 1 ` set out_\<alpha>})
+        \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+       wf_join \<pi>' \<alpha> \<beta> f attrs bufs"
+  using assms
+  apply (simp add: wf_joini_def wf_join_def)
+  apply safe
+  subgoal
+    apply (rule Max_insert_Adv_eq)
+      apply assumption
+    apply (auto simp: Adv_oi_iff) []
+       apply (metis extend_pinput_wm)
+    done
+  subgoal
+    apply (rule Max_insert_Adv_eq)
+      apply assumption
+    apply (auto simp: Adv_oi_iff) []
+       apply (metis extend_pinput_wm)
+    done
+  subgoal using extend_pinput_ooomon(1) oooverdicts_def by auto
+  oops
+*)
+
+lemma wf_joinI: "wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+  wf_join \<pi> \<alpha> \<beta> f attrs bufs"
+  by (auto simp: wf_joini_def wf_join_def)
+
+lemma valid_inputs_irrelevant_upd:
+  "valid_inputs f attrs xs \<Longrightarrow> \<forall>y\<in>set xs. \<not> input.is_TS y \<and> k \<noteq> inp y \<Longrightarrow> valid_inputs (f(k := i)) attrs xs"
+  by (induct f attrs xs rule: valid_inputs.induct) (auto simp: fun_upd_twist)
+
+lemma valid_inputs_append:
+  "valid_inputs f attrs xs \<Longrightarrow> valid_inputs f attrs ys \<Longrightarrow> (\<forall>x \<in> set xs. \<forall>y \<in> set ys. \<not> input.is_TS x \<and> \<not> input.is_TS y \<and> inp x \<noteq> inp y) \<Longrightarrow>
+   valid_inputs f attrs (xs @ ys)"
+  by (induct f attrs xs rule: valid_inputs.induct) (auto dest: valid_inputs_irrelevant_upd)
+
+lemma inp_oi[simp]: "inp (oi k x) = k"
+  by (cases x) auto
+
+lemma not_is_TS_oi[simp]: "\<not> input.is_TS (oi k x)"
+  by (cases x) auto
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -2402,11 +2490,38 @@ next
   define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 2) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
 
+  have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
+    "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
+    using out wf_Join(8) by (auto dest: extend_pinput_oooverdicts)
+
   have "\<exists>f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
     unfolding out_M'_def out_M''_def
-    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps]
-    sorry
+    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
+    apply (simp add: steps_append split_beta *)
+    apply (drule meta_spec)
+    apply (drule meta_mp)
+    subgoal
+      using valid wf_Join(6)
+      apply (intro valid_inputs_append)
+      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+      apply simp
+      done
+    apply (drule meta_mp)
+     apply (rule refl)
+    apply (erule conjE exE)+
+    apply (rule exI conjI)+
+     apply assumption
+    apply (subst (asm) (1 2) Max_insert_Adv_eq)
+          apply (rule adv)
+         apply simp
+        apply (metis extend_pinput_wm wf_Join(8))
+       apply (rule adv)
+      apply simp
+     apply (metis extend_pinput_wm wf_Join(8))
+    apply (erule wf_joinI)
+    done
 
   then obtain f'' bufs'' where
     join_op: "snd out_M'' = join_op f'' attrs bufs''" and
