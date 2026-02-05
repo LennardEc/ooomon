@@ -792,12 +792,12 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
   unfolding clean_up_buffer2_def
   by auto
 
-primcorec union_op :: "(2 \<times> tp) option \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
+primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
   "union_op f X = Op (\<lambda>i. case i of
      input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
        then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
-   | input.Adv k i \<Rightarrow> let (adv, f') = binary_frontier f k i in
-       (case adv of Some i \<Rightarrow> [output.Adv i] | _ \<Rightarrow> [], union_op f' (clean_up_buffer X i))
+   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
+       in (if min (f 1) (f 2) < m then [output.Adv m] else [], union_op f' (clean_up_buffer X m))
    | input.TS i t \<Rightarrow> ([], union_op f X))"
 
 primrec these :: "'a option list \<Rightarrow> 'a list" where
@@ -1190,7 +1190,7 @@ primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
-| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op None Map.empty)"
+| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
@@ -2324,7 +2324,7 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
       using trm.is_Const_def trm.is_Var_def sorry
     done  
 next
-  case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs \<pi> \<alpha> \<beta>)
+  case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs \<pi> \<alpha> \<beta> input \<pi>' out M_Join')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
@@ -2385,7 +2385,7 @@ next
     wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
     by blast
 
-  have "wf_state \<pi>' M' (Join \<alpha> \<beta>)"
+  have "wf_state \<pi>' M_Join' (Join \<alpha> \<beta>)"
     using wf_Join(9) unfolding wf_Join(1) comp_op.sel
     apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
     apply (drule conjunct2)
