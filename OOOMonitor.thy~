@@ -1236,10 +1236,9 @@ definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
 definition "wf_union \<pi> \<alpha> \<beta> f X \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
   f (2 :: 2) = wm \<pi> \<beta> \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
+  {(v, tp). v \<in> case_option {} set (X tp)} = 
+    {(v, tp) \<in> oooverdicts \<pi> \<alpha> \<union> oooverdicts \<pi> \<beta>. 
+    tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
@@ -2405,7 +2404,7 @@ next
      apply (rule arg_cong2[where f = comp_op])
      apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-    apply (use join_op in \<open>auto simp: out_M''_def out_M \<pi>' out M_Union''_def steps_Cons\<close>)
+    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
     done
 
   moreover
@@ -2454,7 +2453,7 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
   have "{i. Adv i \<in> set out} = {wm \<pi>' (Join \<alpha> \<beta>)} - {wm \<pi> (Join \<alpha> \<beta>)}"
     sorry
   ultimately show "?case"
-    by blast
+    sorry
 qed
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)

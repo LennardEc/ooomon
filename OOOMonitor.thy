@@ -2404,7 +2404,7 @@ next
      apply (rule arg_cong2[where f = comp_op])
      apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-    apply (use join_op in \<open>auto simp: out_M''_def out_M \<pi>' out M_Union''_def steps_Cons\<close>)
+    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
     done
 
   moreover
@@ -2438,9 +2438,6 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
          "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
-  from valid wf_Union(6) have "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
-    by (elim valid_outputs_valid_inputs; simp add: wf_join_def)+
-
   moreover
   have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) (card (FV_tra (Join \<alpha> \<beta>))) out"
     sorry
@@ -2453,7 +2450,7 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
   have "{i. Adv i \<in> set out} = {wm \<pi>' (Join \<alpha> \<beta>)} - {wm \<pi> (Join \<alpha> \<beta>)}"
     sorry
   ultimately show "?case"
-    by blast
+    sorry
 qed
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
