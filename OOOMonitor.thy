@@ -737,7 +737,7 @@ fun oi where
 | "oi k (output.Adv i) = input.Adv k i"
 
 fun ii where
-  "ii (pinput.TS i t) = [input.TS i t]"
+  "ii (pinput.TS i t) = [input.TS i t]"   
 | "ii _ = []"
 
 type_synonym 'a poperator = "('a pinput, 'a output) op"
@@ -1233,6 +1233,13 @@ definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
 
+definition "wf_union \<pi> \<alpha> \<beta> f X \<longleftrightarrow>
+  f (1 :: 2) = wm \<pi> \<alpha> \<and>
+  f (2 :: 2) = wm \<pi> \<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (X tp)} = 
+    {(v, tp) \<in> oooverdicts \<pi> \<alpha> \<union> oooverdicts \<pi> \<beta>. 
+    tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
+
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
 | wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs) \<Longrightarrow>
@@ -1240,6 +1247,11 @@ inductive wf_state where
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
    wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
+| wf_Union: "M_Union = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (union_op f X) \<Longrightarrow>
+   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+   wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+   wf_union \<pi> \<alpha> \<beta> f X \<Longrightarrow>
+   wf_state \<pi> M_Union (Union \<alpha> \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
   by transfer (auto simp: Let_def split: if_splits)
@@ -2392,8 +2404,42 @@ next
      apply (rule arg_cong2[where f = comp_op])
      apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
+    apply (use join_op in \<open>auto simp: out_M''_def out_M \<pi>' out M_Union''_def steps_Cons\<close>)
     done
+
+  moreover
+  have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) (card (FV_tra (Join \<alpha> \<beta>))) out"
+    sorry
+
+  moreover
+  have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
+    sorry
+
+  moreover
+  have "{i. Adv i \<in> set out} = {wm \<pi>' (Join \<alpha> \<beta>)} - {wm \<pi> (Join \<alpha> \<beta>)}"
+    sorry
+  ultimately show "?case"
+    by blast
+next
+  case (wf_Union M_Union M_\<alpha> M_\<beta> f X \<pi> \<alpha> \<beta> input)
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
+  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
+  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+
+from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
+       wf_Union(5)[OF _ wf_Union(8), of out_\<beta> M_\<beta>'] wf_Union(7)
+  have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
+    valid: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
+           "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>" and
+    out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+         "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
+    adv: "{i. Adv i \<in> set out_\<alpha>} = {wm \<pi>' \<alpha>} - {wm \<pi> \<alpha>}"
+         "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
+    by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
+
+  from valid wf_Union(6) have "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
+    by (elim valid_outputs_valid_inputs; simp add: wf_join_def)+
 
   moreover
   have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) (card (FV_tra (Join \<alpha> \<beta>))) out"
@@ -2412,11 +2458,16 @@ qed
 
 (* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
 definition ex1 :: "tra" where
+  (*"ex1 = Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2])
+      (Pred STR ''q'' [Formula.Var 0, Formula.Var 1, Formula.Var 0, Formula.Var 2, Formula.Const (EInt 5)])"*)
   "ex1 = Union (Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2])
       (Pred STR ''q'' [Formula.Var 0, Formula.Var 1, Formula.Var 0, Formula.Var 2, Formula.Const (EInt 5)]))
     (Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 2, Formula.Var 1])
       (Pred STR ''p'' [Formula.Var 1, Formula.Var 0, Formula.Var 2]))"
+  
 
+value "(build ex1)"
+        
 value "steps (build ex1)
   [pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
    pinput.Val STR ''p'' 11 (map EInt [2,1,3]),
