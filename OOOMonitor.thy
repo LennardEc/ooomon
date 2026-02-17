@@ -1214,6 +1214,11 @@ definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<
   {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
 
+definition "wf_unioni wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f X \<longleftrightarrow>
+  f (1 :: 2) = wm_\<alpha> \<and>
+  f (2 :: 2) = wm_\<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (X tp)} = {(v, tp) \<in> ooov\<alpha> \<union> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+
 lemma wf_joini_clean:
    "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
     wm_\<alpha>' = wm_\<alpha> \<Longrightarrow>
@@ -1380,6 +1385,10 @@ lemma steps_append:
 lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
   wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs"
   unfolding wf_joini_def wf_join_def by (auto simp: oooverdicts_def)
+
+lemma wf_unioni_init: "wf_union \<pi> \<alpha> \<beta> f X \<Longrightarrow>
+  wf_unioni (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f X"
+  unfolding wf_unioni_def wf_union_def by (auto simp: oooverdicts_def)
 
 lemma add_to_buf_alt: 
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
@@ -2438,16 +2447,72 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
          "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
+  from valid wf_Union(6) have "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
+    by (elim valid_outputs_valid_inputs; simp add: wf_union_def)+
+
+  define out_M' where "out_M' = steps (union_op f X) (map (oi 2) out_\<beta>)"
+  define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
+
+  have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
+    "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
+    using out wf_Union(8) by (auto dest: extend_pinput_oooverdicts)
+
+  have "\<exists>f'' X''. snd out_M'' = union_op f'' X'' \<and>
+      wf_union \<pi>' \<alpha> \<beta> f'' X''"
+    unfolding out_M'_def out_M''_def
+    using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
+    apply (simp add: steps_append split_beta *)
+    apply (drule meta_spec)
+    apply (drule meta_mp)
+    subgoal
+      using valid wf_Join(6)
+      apply (intro valid_inputs_append)
+      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+      apply simp
+      done
+    apply (drule meta_mp)
+     apply (rule refl)
+    apply (erule conjE exE)+
+    apply (rule exI conjI)+
+     apply assumption
+    apply (subst (asm) (1 2) Max_insert_Adv_eq)
+          apply (rule adv)
+         apply simp
+        apply (metis extend_pinput_wm wf_Join(8))
+       apply (rule adv)
+      apply simp
+     apply (metis extend_pinput_wm wf_Join(8))
+    apply (erule wf_joinI)
+    done
+
+  then obtain f'' bufs'' where
+    join_op: "snd out_M'' = join_op f'' attrs bufs''" and
+    wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
+    by blast
+
+  have "wf_state \<pi>' M_Join' (Join \<alpha> \<beta>)"
+    using wf_Join(9) unfolding wf_Join(1) comp_op.sel
+    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    apply (drule conjunct2)
+    apply hypsubst_thin
+    apply (rule wf_state.wf_Join[OF _ wf wf_join])
+     apply (rule arg_cong2[where f = comp_op])
+     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
+    apply (cases input)
+    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
+    done
+
   moreover
-  have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) (card (FV_tra (Join \<alpha> \<beta>))) out"
+  have "valid_outputs (wm \<pi> (Union \<alpha> \<beta>)) (card (FV_tra (Union \<alpha> \<beta>))) out"
     sorry
 
   moreover
-  have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
+  have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Union \<alpha> \<beta>) - oooverdicts \<pi> (Union \<alpha> \<beta>)"
     sorry
 
   moreover
-  have "{i. Adv i \<in> set out} = {wm \<pi>' (Join \<alpha> \<beta>)} - {wm \<pi> (Join \<alpha> \<beta>)}"
+  have "{i. Adv i \<in> set out} = {wm \<pi>' (Union \<alpha> \<beta>)} - {wm \<pi> (Union \<alpha> \<beta>)}"
     sorry
   ultimately show "?case"
     sorry
