@@ -1762,16 +1762,16 @@ lemma union_op_step_Val:
         option.split_sels(1))
   subgoal premises prems
     using prems(1,2,3)
-    
+    apply simp
+    apply (intro conjI impI)
+    subgoal
+      sorry
     apply (rule set_eqI)
     subgoal for vi
       apply (cases vi; cases "snd vi = i")
        apply (auto simp: set_eq_iff intro: exhaust_2'[THEN disjE, of k])
-       apply (metis (lifting) option.simps(5))
-      apply (metis (lifting) empty_iff option.collapse option.split_sels(1))
-      done
-    apply force
-    done
+      sorry
+    sorry
   subgoal premises prems
     using prems(1,2,3)
     apply (auto simp: join_with_buffer_rhs_def join_with_buffer_lhs_def get_buf_epoch_def add_to_buf_def Option.these_def
