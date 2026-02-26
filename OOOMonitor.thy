@@ -181,6 +181,15 @@ lemma distinct_sane_remdups[simp]: "distinct (sane_remdups xs)"
 lemma distinct_sane_union[simp]: "distinct xs \<Longrightarrow> distinct (sane_union xs ys)"
   unfolding sane_union_def by auto
 
+lemma sane_remdups_Nil[simp]: "sane_remdups [] = []"
+  by (simp add: sane_remdups_def)
+
+lemma set_sane_remdups[simp]: "set (sane_remdups xs) = set xs"
+  by (induct xs) (auto simp: sane_remdups_def)
+
+lemma set_sane_union[simp]: "set (sane_union xs ys) = set xs \<union> set ys"
+  by (induct xs) (auto simp: sane_union_def)
+
 primrec fvi_trm :: "nat \<Rightarrow> Formula.trm \<Rightarrow> nat list" where
   "fvi_trm b (Formula.Var x) = (if b \<le> x then [x - b] else [])"
 | "fvi_trm b (Formula.Const _) = []"
@@ -207,11 +216,24 @@ fun fvi_tra :: "nat \<Rightarrow> tra \<Rightarrow> nat list" where
 lemma distinct_fvi_tra[simp]: "distinct (fvi_tra i \<alpha>)"
   by (induct \<alpha> arbitrary: i) auto
 
+definition "fv_trm_list = fvi_trm 0"
 definition "fv_tra \<alpha> = fvi_tra 0 \<alpha>"
 abbreviation "FV_tra \<alpha> \<equiv> set (fv_tra \<alpha>)"
 
 lemma distinct_fv_tra[simp]: "distinct (fv_tra \<alpha>)"
   unfolding fv_tra_def by auto
+
+lemma fv_tra_simps[simp]:
+  "fv_tra (Pred r ts) = sane_remdups (List.maps fv_trm_list ts)"
+  "fv_tra (Join \<alpha> \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  "fv_tra (Union \<alpha> \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  "fv_tra (AntiJoin \<alpha> \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  "fv_tra (Since \<alpha> I \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  "fv_tra (Until \<alpha> I \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  by (auto simp: fv_tra_def fv_trm_list_def)
+
+lemma set_fv_trm_list[simp]: "set (fv_trm_list t) = fv_trm t"
+  by (induct t) (auto simp: fv_trm_list_def)
 
 fun wf_tra where
   "wf_tra (Pred r ts) = (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t)"
@@ -374,6 +396,44 @@ lemma ooomon_pos_formula_cong:
   ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>"
   by (induct \<alpha> arbitrary: v i pred: pos_formula)
     (simp_all add: oooupper_cong[of \<pi> \<pi>'] ooolower_cong[of \<pi> \<pi>'])
+
+lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
+  by (induct t) auto
+
+lemma ooomon_cong: 
+  "\<forall>x \<in> FV_tra \<alpha>. v x = v' x \<Longrightarrow>
+  ooomon \<pi> v i \<alpha> = ooomon \<pi> v' i \<alpha>"
+proof (induct \<alpha> arbitrary: v v' i)
+  case (Pred x1 x2)
+  then show ?case
+    apply auto
+     apply (metis eval_trm_cong map_eq_conv)
+    apply (metis eval_trm_cong map_eq_conv)
+    done
+next
+  case (ExtendEq \<alpha> x2 x3)
+  then show ?case
+    apply auto
+       apply (metis eval_trm_cong Un_iff)
+      apply (metis eval_trm_cong Un_iff)
+    done
+next
+  case (FilterEq \<alpha> x2 x3 x4)
+  then show ?case
+    apply auto
+       apply (metis eval_trm_cong Un_iff)
+      apply (metis eval_trm_cong Un_iff)
+     apply (metis eval_trm_cong Un_iff)
+    apply (metis eval_trm_cong Un_iff)
+    done
+next
+  case (Exists \<alpha>)
+  then show ?case
+    apply (auto simp: Ball_def fvi_Suc)
+    apply (smt (verit, best) nat.case_eq_if nat.collapse)
+    apply (smt (verit, best) nat.case_eq_if nat.collapse)
+    done
+qed (auto 19 0)
 
 lift_definition ooono_progress :: "'a oootrace \<Rightarrow> 'a oootrace" is
   "\<lambda>(complete, incomplete). ([], map (apsnd Some) complete @ incomplete)"
@@ -1345,9 +1405,6 @@ lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
       by (cases t; auto)
     done
   done
-
-lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
-  by (induct t) auto
 
 lemma enum_2: "(enum :: 2 list) = [0, 1]"
   by (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def)
@@ -2479,6 +2536,18 @@ lemma valid_Adv_same[simp]: "valid_Adv A m m \<longleftrightarrow> A = {}"
 lemma valid_Adv_singleton[simp]: "valid_Adv {m''} m m' \<longleftrightarrow> (m < m' \<and> m'' = m')"
   unfolding valid_Adv_def
   by safe simp_all
+
+lemma map_upds_map_conv: "[xs [\<mapsto>] map f xs] = (Some o f) |` set xs"
+  by (induct xs) (auto simp: fun_eq_iff restrict_map_def map_upd_upds_conv_if)
+
+lemma oooverdicts_Join:
+  "oooverdicts \<pi> (Join \<alpha> \<beta>) = {(u, i). u \<in> JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) {v. (v, i) \<in> oooverdicts \<pi> \<alpha>} {v. (v, i) \<in> oooverdicts \<pi> \<beta>}}"
+  unfolding oooverdicts_def JOIN_def
+  apply (auto simp: map_upds_map_conv)
+  subgoal for u i v w
+    apply (rule exI[of _ "[sane_union (fv_tra \<alpha>) (fv_tra \<beta>) [\<mapsto>] u]"])
+    apply (auto simp: map_upds_map_conv)
+  sorry
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
