@@ -2410,15 +2410,16 @@ lemma Val_oi_iff[simp]: "input.Val (k :: 2) i v \<in> oi k' ` set out \<longleft
     by (cases "x") (auto)
   by force
 
+definition valid_Adv :: "nat set \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
+  "valid_Adv A m m' = ({m'} - {m} \<subseteq> A \<and> A \<subseteq> {m <.. m'})"
+
 lemma Max_insert_Adv_eq:
-  assumes "{i. Adv i \<in> set out} = {m'} - {m}" "\<And>i. i \<in> A \<longleftrightarrow> Adv i \<in> set out" "m \<le> m'"
+  assumes "valid_Adv A m m'" "m \<le> m'"
   shows "Max (insert m A) = m'"
-  using assms
+  using assms unfolding valid_Adv_def
   apply (intro Max_eqI)
-  apply (metis (lifting) finite_insert finite_nat_set_iff_bounded
-      insert_compr mem_Collect_eq set_diff_eq)
-   apply fast
-  apply auto
+    apply (metis finite_greaterThanAtMost finite_insert rev_finite_subset)
+  apply fastforce+
   done
 
 lemma extend_pinput_oooverdicts:
@@ -2479,11 +2480,18 @@ lemma inp_oi[simp]: "inp (oi k x) = k"
 lemma not_is_TS_oi[simp]: "\<not> input.is_TS (oi k x)"
   by (cases x) auto
 
+lemma valid_Adv_same[simp]: "valid_Adv A m m \<longleftrightarrow> A = {}"
+  by (auto simp: valid_Adv_def)
+
+lemma valid_Adv_singleton[simp]: "valid_Adv {m''} m m' \<longleftrightarrow> (m < m' \<and> m'' = m')"
+  unfolding valid_Adv_def
+  by safe simp_all
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
   {(v, i). Val i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi> \<and>
-  {i. Adv i \<in> set out} = {wm \<pi>' \<phi>} - {wm \<pi> \<phi>}"
+  valid_Adv {i. Adv i \<in> set out} (wm \<pi> \<phi>) (wm \<pi>' \<phi>)"
 proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induct)
   case (wf_Pred M_Pred pred terms \<pi>)
   then show ?case
@@ -2511,8 +2519,9 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
       apply (rule map_cong[OF refl])
       apply (rule eval_trm_cong)
       apply (auto simp add: fv_tra_def sane_remdups_def)
-      using trm.is_Const_def trm.is_Var_def
-      sorry
+      subgoal for t x
+        by (cases t; force)
+      done
     subgoal for f f' i
       apply (drule spec[of _ f'])
       apply auto
@@ -2520,9 +2529,11 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
        apply auto
       apply (erule notE)
       apply (rule map_cong)
-      apply (auto simp add: fv_tra_def sane_remdups_def)
-      using trm.is_Const_def trm.is_Var_def sorry
-    done  
+       apply (auto simp add: fv_tra_def sane_remdups_def)
+      subgoal for x t
+        by (cases t; force)
+      done
+    done
 next
   case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs \<pi> \<alpha> \<beta> input \<pi>' out M_Join')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
@@ -2537,8 +2548,8 @@ next
            "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>" and
     out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
          "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
-    adv: "{i. Adv i \<in> set out_\<alpha>} = {wm \<pi>' \<alpha>} - {wm \<pi> \<alpha>}"
-         "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
+    adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+         "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
   from valid wf_Join(6) have "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
@@ -2572,10 +2583,8 @@ next
      apply assumption
     apply (subst (asm) (1 2) Max_insert_Adv_eq)
           apply (rule adv)
-         apply simp
         apply (metis extend_pinput_wm wf_Join(8))
        apply (rule adv)
-      apply simp
      apply (metis extend_pinput_wm wf_Join(8))
     apply (erule wf_joinI)
     done
@@ -2606,7 +2615,7 @@ next
     sorry
 
   moreover
-  have "{i. Adv i \<in> set out} = {wm \<pi>' (Join \<alpha> \<beta>)} - {wm \<pi> (Join \<alpha> \<beta>)}"
+  have "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Join \<alpha> \<beta>)) (wm \<pi>' (Join \<alpha> \<beta>))"
     sorry
   ultimately show "?case"
     by blast
@@ -2624,8 +2633,8 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
            "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>" and
     out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
          "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
-    adv: "{i. Adv i \<in> set out_\<alpha>} = {wm \<pi>' \<alpha>} - {wm \<pi> \<alpha>}"
-         "{i. Adv i \<in> set out_\<beta>} = {wm \<pi>' \<beta>} - {wm \<pi> \<beta>}"
+    adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+         "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
   from valid wf_Union(6,7) have "valid_inputs f (\<lambda>_. fv_tra \<alpha>) (map (oi 2) out_\<beta>)" "valid_inputs f (\<lambda>_. fv_tra \<alpha>) (map (oi 1) out_\<alpha>)"
