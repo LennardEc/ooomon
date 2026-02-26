@@ -2566,7 +2566,9 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
     apply (cases input)
       apply (auto simp: oooverdicts_def extend_pinput_Val_wm_pred extend_pinput_TS_wm_pred extend_pinput_Adv_wm_pred
         extend_pinput_Adv_same extend_pinput_Val_wm_pred_le extend_pinput_Adv_wm_pred_le
-        extend_pinput_Val_ooo\<Gamma> extend_pinput_Adv_ooo\<Gamma> extend_pinput_TS_ooo\<Gamma> split: if_splits option.splits intro!: wf_state.wf_Pred)
+        extend_pinput_Val_ooo\<Gamma> extend_pinput_Adv_ooo\<Gamma> extend_pinput_TS_ooo\<Gamma>
+        simp del: fv_tra_simps
+        split: if_splits option.splits intro!: wf_state.wf_Pred)
     subgoal for v i
       apply (drule match_NoneD)
        apply fastforce
@@ -2576,7 +2578,6 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
     subgoal for i v f
       apply (drule match_SomeD)
        apply (auto intro!: exI[of _ f])
-      apply (auto simp: fv_tra_def)
       done
     subgoal for i v f f'
       apply (drule match_SomeD)
@@ -2592,9 +2593,9 @@ proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induc
       done
     subgoal for f f' i
       apply (drule spec[of _ f'])
-      apply auto
+      apply (auto simp del: fv_tra_simps)
       apply (drule match_SomeD)
-       apply auto
+       apply (auto simp del: fv_tra_simps)
       apply (erule notE)
       apply (rule map_cong)
        apply (auto simp add: fv_tra_def sane_remdups_def)
