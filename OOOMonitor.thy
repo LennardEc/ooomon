@@ -2540,14 +2540,20 @@ lemma valid_Adv_singleton[simp]: "valid_Adv {m''} m m' \<longleftrightarrow> (m 
 lemma map_upds_map_conv: "[xs [\<mapsto>] map f xs] = (Some o f) |` set xs"
   by (induct xs) (auto simp: fun_eq_iff restrict_map_def map_upd_upds_conv_if)
 
+lemma map_upds_map_same: "length xs = length ys \<Longrightarrow> distinct xs \<Longrightarrow> map (the \<circ> [xs [\<mapsto>] ys]) xs = ys"
+  by (induct xs ys rule: list_induct2) (auto simp: map_upd_upds_conv_if fun_upd_comp)
+
 lemma oooverdicts_Join:
   "oooverdicts \<pi> (Join \<alpha> \<beta>) = {(u, i). u \<in> JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) {v. (v, i) \<in> oooverdicts \<pi> \<alpha>} {v. (v, i) \<in> oooverdicts \<pi> \<beta>}}"
   unfolding oooverdicts_def JOIN_def
   apply (auto simp: map_upds_map_conv)
   subgoal for u i v w
     apply (rule exI[of _ "[sane_union (fv_tra \<alpha>) (fv_tra \<beta>) [\<mapsto>] u]"])
-    apply (auto simp: map_upds_map_conv)
-  sorry
+    apply (auto simp: map_upds_map_conv map_upds_map_same)
+    apply (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD)
+    apply (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD)
+    done
+  done
 
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
