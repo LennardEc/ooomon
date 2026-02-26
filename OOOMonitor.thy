@@ -1592,17 +1592,19 @@ lemma join_tuple_Some: "length a = length v
     done
   done
 
+definition JOIN :: "(2 \<Rightarrow> nat list) \<Rightarrow> 'a list set \<Rightarrow> 'a list set \<Rightarrow> 'a list set" where
+  "JOIN attrs A B = {u. length u = length (sane_union (attrs 1) (attrs 2)) \<and>
+    (\<exists>v \<in> A. \<exists>w \<in> B.
+    Map.empty(attrs 1 [\<mapsto>] v) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs 1)) \<and>
+    Map.empty(attrs 2 [\<mapsto>] w) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs 2)))}"
+
 lemma join_op_step_Val:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
    step (join_op f attrs bufs) (input.Val k i v) = (out, M) \<Longrightarrow>
    \<exists>bufs'. M = join_op f attrs bufs' \<and>
      wf_joini wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs' \<and>
-     set out = {output.Val i u | u. \<exists>w. (w, i) \<in> (if k = 1 then ooov\<beta> else ooov\<alpha>) \<and>
-       (let k' = (if k = 1 then 2 else 1) in
-       length u = length (sane_union (attrs 1) (attrs 2)) \<and>
-       Map.empty(attrs k [\<mapsto>] v) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs k)) \<and>
-       Map.empty(attrs k' [\<mapsto>] w) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs k')))}"
+     set out = output.Val i ` (if k = 1 then JOIN attrs {v} {w. (w, i) \<in> ooov\<beta>} else JOIN attrs {w. (w, i) \<in> ooov\<alpha>} {v})"
   unfolding join_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1647,35 +1649,31 @@ lemma join_op_step_Val:
     apply force
     done
   subgoal premises prems
-    using prems(1,2,3)
+    using prems(1,2,3) unfolding JOIN_def
     apply (auto simp: join_with_buffer_rhs_def join_with_buffer_lhs_def get_buf_epoch_def add_to_buf_def Option.these_def
         dest!: not1_2_eq_2 not2_2_eq_1 join_tuple_Some[THEN iffD1, rotated -1])
-             apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
-            apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
-           apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
+         apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
     subgoal for w u ws
-      apply (rule exI[of _ w])
+      apply (rule imageI)
+      apply (rule CollectI)
       apply (intro conjI)
-         apply (metis (mono_tags, lifting) mem_Collect_eq prod.case option.simps(5))
+        apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
         apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
        apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
-      apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
       done
     subgoal for u w
       apply (rule imageI)
       apply (rule image_eqI[of _ _ "Some u"]; simp)
       apply (rule image_eqI[of _ _ "w"])
        apply (rule join_tuple_Some[THEN iffD2, symmetric]; simp)
-       apply fastforce
+        apply fastforce
       apply (smt (verit, best) empty_iff mem_Collect_eq not_None_eq prod.case option.simps(4,5))
       done
         apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
-       apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
-      apply (metis (mono_tags, lifting) mem_Collect_eq option.simps(5) prod.case_eq_if prod.sel(1,2))
     subgoal for w u ws
-      apply (rule exI[of _ w])
+      apply (rule imageI)
+      apply (rule CollectI)
       apply (intro conjI)
-         apply (metis (mono_tags, lifting) mem_Collect_eq prod.case option.simps(5))
         apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
        apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
       apply (smt (verit, ccfv_threshold) distinct_fv_tra join_tuple_Some mem_Collect_eq prod.case option.sel option.simps(5) prems(1,3) set_fv_tra)
@@ -1827,12 +1825,7 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
     by fastforce
   then obtain bufs' where step1: "M' = join_op f attrs bufs'"
      "wf_joini wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f attrs bufs'"
-     "set out' = {output.Val i u |u.
-        \<exists>w. (w, i) \<in> (if k = 1 then ooov\<beta> else ooov\<alpha>) \<and>
-        (let k' = if k = 1 then 2 else 1
-         in length u = length (sane_union (attrs 1) (attrs 2)) \<and>
-            [attrs k [\<mapsto>] v] = [sane_union (attrs 1) (attrs 2) [\<mapsto>] u] |` set (attrs k) \<and>
-            [attrs k' [\<mapsto>] w] = [sane_union (attrs 1) (attrs 2) [\<mapsto>] u] |` set (attrs k'))}"
+     "set out' = output.Val i ` (if k = 1 then JOIN attrs {v} {w. (w, i) \<in> ooov\<beta>} else JOIN attrs {w. (w, i) \<in> ooov\<alpha>} {v})"
     using 2(3) join_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2)]
     by (auto simp: wm_alt dest!: not1_2_eq_2 split: if_splits)
   from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
@@ -1849,7 +1842,7 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
   have *: "insert (v, i) (ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}) =
     ooov \<union> {a. snd a = i \<and> fst a = v \<or> input.Val k (snd a) (fst a) \<in> set is}" for ooov k
     by auto
-  from 2(3,4) out'_M' step1(1,3) steps show ?case
+  from 2(3,4) out'_M' step1(1,3) steps show ?case unfolding JOIN_def
     by (cases "k = 1")
       (auto simp: * steps_Cons split_beta wm_alt set_eq_iff image_iff dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs''])
 next
