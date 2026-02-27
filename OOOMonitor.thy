@@ -19,7 +19,7 @@ where "card_UNIV' = Phantom('a) CARD('a)"
 
 lemma CARD_code [code_unfold]:
   "CARD('a) = of_phantom (card_UNIV' :: 'a card_UNIV)"
-by(simp add: card_UNIV'_def)
+  by(simp add: card_UNIV'_def)
 
 lemma card_UNIV'_code [code]:
   "card_UNIV' = card_UNIV"
@@ -1874,6 +1874,7 @@ lemma Max_insert_insert: "finite A \<Longrightarrow> Max (insert m (insert n A))
 lemma JOIN_empty[simp]: "JOIN attrs A {} = {}" "JOIN attrs {} B = {}"
   by (auto simp: JOIN_def)
 
+print_attributes
 lemma JOIN_insert[simp]:
   "NO_MATCH {} A \<Longrightarrow> JOIN attrs (insert x A) B = JOIN attrs {x} B \<union> JOIN attrs A B"
   "NO_MATCH {} B \<Longrightarrow> JOIN attrs A (insert x B) = JOIN attrs A {x} \<union> JOIN attrs A B"
@@ -1883,6 +1884,51 @@ lemma JOIN_union[simp]:
   "JOIN attrs (A \<union> B) C = JOIN attrs A C \<union> JOIN attrs B C"
   "JOIN attrs A (B \<union> C) = JOIN attrs A B \<union> JOIN attrs A C"
   by (auto simp: JOIN_def)
+
+definition valid_Adv :: "nat set \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
+  "valid_Adv A m m' = ({m'} - {m} \<subseteq> A \<and> A \<subseteq> {m <.. m'})"
+
+lemma insert_Collect_compr: "{i. i = x \<or> P i} = insert x (Collect P)"
+  by auto
+
+lemma valid_Adv_same[simp]: "valid_Adv A m m \<longleftrightarrow> A = {}"
+  by (auto simp: valid_Adv_def)
+
+lemma valid_Adv_singleton[simp]: "valid_Adv {m''} m m' \<longleftrightarrow> (m < m' \<and> m'' = m')"
+  unfolding valid_Adv_def
+  by safe simp_all
+
+lemma valid_Adv_mono:
+  "valid_Adv A m m' \<Longrightarrow>
+    m = min i j \<Longrightarrow>
+    m' = min (Max (insert i B)) (Max (insert j C)) \<Longrightarrow>
+    finite A \<Longrightarrow> finite B \<Longrightarrow> finite C \<Longrightarrow>
+    min wm_\<alpha> wm_\<beta> < min i j \<Longrightarrow>
+    wm_\<alpha> \<le> i \<Longrightarrow> wm_\<beta> \<le> j \<Longrightarrow>
+    A' = insert m A \<Longrightarrow>
+    n = min wm_\<alpha> wm_\<beta> \<Longrightarrow>
+    n' = (min (Max (insert wm_\<alpha> (insert i B))) (Max (insert wm_\<beta> (insert j C)))) \<Longrightarrow>
+    valid_Adv A' n n'"
+  apply hypsubst_thin
+  apply (clarsimp simp: valid_Adv_def)
+  apply safe
+  subgoal
+    by (smt (verit, ccfv_threshold) DiffI Max.semilattice_set_axioms Max_def
+        Max_insert_insert finite.insertI in_mono insert_not_empty
+        max.absorb_iff2 semilattice_set.insert singleton_iff)
+  subgoal by fastforce
+  subgoal by fastforce
+  subgoal by fastforce
+  done
+
+lemma Max_insert_Adv_eq:
+  assumes "valid_Adv A m m'" "m \<le> m'"
+  shows "Max (insert m A) = m'"
+  using assms unfolding valid_Adv_def
+  apply (intro Max_eqI)
+    apply (metis finite_greaterThanAtMost finite_insert rev_finite_subset)
+  apply fastforce+
+  done
 
 lemma join_op_steps:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
@@ -1896,7 +1942,9 @@ lemma join_op_steps:
      (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' attrs bufs') \<and>
    {(v, i). output.Val i v \<in> set out} = JOIN attrs {(v,i). input.Val 1 i v \<in> set is} ooov\<beta> \<union>
       JOIN attrs ooov\<alpha> {(v,i). input.Val 2 i v \<in> set is} \<union>
-      JOIN attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is}"
+      JOIN attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is} \<and>
+   valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
+     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) )"
 proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
   case (2 f attrs k i v "is")
   then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
@@ -1921,6 +1969,11 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
         JOIN attrs {(v, i). input.Val 1 i v \<in> set is} (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<union>
         JOIN attrs (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) {(v, i). input.Val 2 i v \<in> set is} \<union>
         JOIN attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is}"
+    "valid_Adv
+     {i. output.Adv i \<in> set (fst (steps (join_op f attrs bufs') is))}
+     (min wm_\<alpha> wm_\<beta>)
+     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
+       (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
     by auto
   have *: "ooov \<union> {(v, i). input.Val k i v \<in> set is} =
     ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}" for ooov k
@@ -1931,7 +1984,7 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
   from 2(3,4) out'_M' step1(1,3) steps show ?case
     unfolding **
     apply (cases "k = 1")
-     apply (auto simp: * steps_Cons wm_alt set_eq_iff image_iff split_beta len_out' dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs'']
+     apply (auto 0 0 simp: * steps_Cons wm_alt set_eq_iff image_iff split_beta len_out' dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs'']
         simp del: fv_tra_simps)
                         apply (simp_all add: JOIN_def)
                apply (metis (lifting) output.inject(1))
@@ -1982,6 +2035,10 @@ next
         JOIN attrs {(v, i). input.Val 1 i v \<in> set is} {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> i \<le> j} \<union>
         JOIN attrs {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> i \<le> j} {(v, i). input.Val 2 i v \<in> set is} \<union>
         JOIN attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}"
+    "valid_Adv {ia. output.Adv ia \<in> set (fst (steps (join_op (f(k := i)) attrs bufs') is))}
+     (min (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>))
+     (min (Max (insert (if k = 1 then i else wm_\<alpha>) {i. input.Adv 1 i \<in> set is}))
+       (Max (insert (if k = 2 then i else wm_\<beta>) {i. input.Adv 2 i \<in> set is})))"
     by (auto simp del: fun_upd_apply simp add: f'_f Collect_disj_eq split: if_splits)
   moreover have "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) out"
     using
@@ -1999,7 +2056,8 @@ next
     apply (intro conjI)
     subgoal
       by auto
-    subgoal
+    subgoal premises prems
+      using prems(1-4,6-)
       apply (auto simp add: steps_Cons Let_def split_beta Collect_disj_eq wm_alt
           split: if_splits
           intro!: exI[where x = f''] exI[where x = bufs''])
@@ -2050,6 +2108,31 @@ next
         by (cases "k = 1") (auto simp: JOIN_def)
       subgoal
         by auto
+      done
+    subgoal premises prems
+      using prems(5) unfolding set_out f'_f
+      apply (split if_splits)
+      apply (intro conjI impI)
+      apply (elim valid_Adv_mono)
+                apply (rule refl)
+               apply (rule refl)
+              apply (simp add: finite_vimageI inj_on_def)
+              apply (simp add: finite_vimageI inj_on_def)
+             apply (simp add: finite_vimageI inj_on_def)
+            apply assumption
+           apply fastforce
+          apply fastforce
+         apply fast
+        apply (rule refl)
+       apply (cases "k = 1"; auto simp: insert_Collect_compr)
+      using prems(9)
+      apply (cases "k = 1"; auto simp: insert_Collect_compr min_less_iff_disj wm_alt not_less split: if_splits)
+       apply (subst Max_insert_insert)
+        apply (simp add: finite_vimageI inj_on_def)
+       apply simp
+      apply (subst Max_insert_insert)
+       apply (simp add: finite_vimageI inj_on_def)
+      apply simp
       done
     done
 qed auto
@@ -2532,18 +2615,6 @@ lemma Val_oi_iff[simp]: "input.Val (k :: 2) i v \<in> oi k' ` set out \<longleft
     by (cases "x") (auto)
   by force
 
-definition valid_Adv :: "nat set \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
-  "valid_Adv A m m' = ({m'} - {m} \<subseteq> A \<and> A \<subseteq> {m <.. m'})"
-
-lemma Max_insert_Adv_eq:
-  assumes "valid_Adv A m m'" "m \<le> m'"
-  shows "Max (insert m A) = m'"
-  using assms unfolding valid_Adv_def
-  apply (intro Max_eqI)
-    apply (metis finite_greaterThanAtMost finite_insert rev_finite_subset)
-  apply fastforce+
-  done
-
 lemma extend_pinput_oooverdicts:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
   shows "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
@@ -2602,13 +2673,6 @@ lemma inp_oi[simp]: "inp (oi k x) = k"
 lemma not_is_TS_oi[simp]: "\<not> input.is_TS (oi k x)"
   by (cases x) auto
 
-lemma valid_Adv_same[simp]: "valid_Adv A m m \<longleftrightarrow> A = {}"
-  by (auto simp: valid_Adv_def)
-
-lemma valid_Adv_singleton[simp]: "valid_Adv {m''} m m' \<longleftrightarrow> (m < m' \<and> m'' = m')"
-  unfolding valid_Adv_def
-  by safe simp_all
-
 lemma map_upds_map_conv: "[xs [\<mapsto>] map f xs] = (Some o f) |` set xs"
   by (induct xs) (auto simp: fun_eq_iff restrict_map_def map_upd_upds_conv_if)
 
@@ -2626,14 +2690,6 @@ lemma oooverdicts_Join:
     apply (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD)
     done
   done
-
-lemma 
-  "length xs = length as \<Longrightarrow> length as = length bs \<Longrightarrow>
-   distinct xs \<Longrightarrow>
-   length zs = length (sane_union xs ys) \<Longrightarrow>
-   [xs [\<mapsto>] as] = [sane_union xs ys [\<mapsto>] zs] |` set xs \<Longrightarrow>
-   [xs [\<mapsto>] bs] = [sane_union xs ys [\<mapsto>] zs] |` set xs \<Longrightarrow> as = bs"
-  by (metis map_upds_eqD)
 
 lemma JOIN_DiffL:
   "(\<forall>(v,i) \<in> A. length v = length (attrs 1)) \<Longrightarrow>
@@ -2770,7 +2826,9 @@ next
         apply (metis extend_pinput_wm wf_Join(8))
        apply (rule adv)
      apply (metis extend_pinput_wm wf_Join(8))
-     apply (erule wf_joinI)
+    apply (rule wf_joinI)
+    apply (simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Join(8)], symmetric]
+      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Join(8)], symmetric])
     done
 
   then obtain f'' bufs'' where
@@ -2800,11 +2858,11 @@ next
       length_sane_union)
 
   moreover
-  have "{(v, i). output.Val i v \<in> set (fst out_M' @ fst out_M'')} =
+  have "{(v, i). output.Val i v \<in> set out} =
       JOIN attrs {(v, i). Val i v  \<in> set out_\<alpha>} (oooverdicts \<pi> \<beta>) \<union>
       JOIN attrs (oooverdicts \<pi> \<alpha>) {(v, i). Val i v \<in> set out_\<beta>} \<union>
       JOIN attrs {(v, i). Val i v  \<in> set out_\<alpha>} {(v, i). Val i v  \<in> set out_\<beta>}"
-    unfolding out_M'_def out_M''_def
+    unfolding out_alt out_M'_def out_M''_def
     using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
     apply (simp add: steps_append split_beta *)
     apply (drule meta_spec)
@@ -2838,7 +2896,24 @@ next
 
   moreover
   have "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Join \<alpha> \<beta>)) (wm \<pi>' (Join \<alpha> \<beta>))"
-    sorry
+    using adv unfolding out_alt out_M'_def out_M''_def
+    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
+      THEN conjunct2, THEN conjunct2, THEN conjunct2]
+    apply (simp add: steps_append split_beta *)
+    apply (drule meta_spec)
+    apply (drule meta_mp)
+    subgoal
+      using valid wf_Join(6)
+      apply (intro valid_inputs_append)
+      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+      apply simp
+      done
+    apply (drule meta_mp)
+     apply (rule refl)
+    apply (auto simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Join(8)], symmetric]
+      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Join(8)], symmetric])
+    done
   ultimately show "?case"
     by blast
 next
