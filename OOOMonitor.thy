@@ -2659,6 +2659,9 @@ lemma JOIN_DiffR:
     done
   done
 
+lemma length_sane_union: "distinct xs \<Longrightarrow> length (sane_union xs ys) = card (set xs \<union> set ys)"
+  by (metis distinct_card sane_union_def distinct_union distinct_rev set_sane_union)
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> wf_tra \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -2725,7 +2728,7 @@ next
          "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
-  from valid wf_Join(6) have "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
+  from valid wf_Join(6) have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
     by (elim valid_outputs_valid_inputs; simp add: wf_join_def)+
 
   from wf_Join(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
@@ -2788,10 +2791,13 @@ next
     done
 
   moreover
-  have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) (card (FV_tra (Join \<alpha> \<beta>))) out"
-    unfolding out_alt
-    
-    sorry
+  have "distinct (attrs 1)" "set (attrs 1) = FV_tra \<alpha>" "set (attrs 2) = FV_tra \<beta>"
+    using attrs_alt by auto
+  then have "valid_outputs (wm \<pi> (Join \<alpha> \<beta>)) (card (FV_tra (Join \<alpha> \<beta>))) out"
+    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"], of out "snd out_M''", THEN conjunct1]
+    unfolding out_alt out_M'_def out_M''_def
+    by (auto simp: valid_inputs_append[OF inp] steps_append split_beta
+      length_sane_union)
 
   moreover
   have "{(v, i). output.Val i v \<in> set (fst out_M' @ fst out_M'')} =
