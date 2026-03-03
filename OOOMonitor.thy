@@ -852,13 +852,27 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
   unfolding clean_up_buffer2_def
   by auto
 
-primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
-  "union_op f X = Op (\<lambda>i. case i of
-     input.Val _ i v \<Rightarrow> (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
-       then [] else [output.Val i v], union_op f (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
+definition perm_list :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
+  "perm_list A B X = map (\<lambda>i. X ! i) (map (index A) B)"
+
+definition deduped :: "'a list \<Rightarrow> bool" where
+  "deduped A = (\<forall>i j. i \<noteq> j \<longrightarrow> A ! i \<noteq> A ! j)"
+
+lemma perm_map_to_same: "length A = length X \<and> deduped A \<longrightarrow> perm_list A A X = X"
+  unfolding perm_list_def deduped_def
+  by (metis (no_types, lifting) distinct_conv_nth index_nth_id length_map nth_equalityI nth_map)
+  
+
+value "perm_list [6,2,4::nat] [2,4,6::nat] [''A'', ''B'', ''C'']" (* Should give B,C,A *)
+
+primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
+  "union_op f attrs X = Op (\<lambda>i. case i of
+     input.Val k i v \<Rightarrow> 
+      (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
+       then [] else [output.Val i (perm_list (attrs 2) (attrs 1) v)], union_op f attrs (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
-       in (if min (f 1) (f 2) < m then [output.Adv m] else [], union_op f' (clean_up_buffer X m))
-   | input.TS i t \<Rightarrow> ([], union_op f X))"
+       in (if min (f 1) (f 2) < m then [output.Adv m] else [], union_op f' attrs (clean_up_buffer X m))
+   | input.TS i t \<Rightarrow> ([], union_op f attrs X))"
 
 primrec these :: "'a option list \<Rightarrow> 'a list" where
 "these [] = []" |
@@ -1255,7 +1269,7 @@ primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
-| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) Map.empty)"
+| "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
@@ -1274,10 +1288,14 @@ definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<
   {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
 
-definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f X \<longleftrightarrow>
+definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
   f (2 :: 2) = wm_\<beta> \<and>
-  (\<forall>(v,_) \<in> ooov. length v = length (fv_tra \<alpha>)) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  length (attrs 1) = length (attrs 2) \<and>
+  deduped (attrs 1) \<and> deduped (attrs 2) \<and>
+  (\<forall>v u. (v,u) \<in> ooov \<longrightarrow> length v = length (attrs 1)) \<and>
   {(v, tp). v \<in> case_option {} set (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
 
 lemma wf_joini_clean:
@@ -1299,9 +1317,13 @@ definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
 
-definition "wf_union \<pi> \<alpha> \<beta> f X \<longleftrightarrow>
+definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
   f (2 :: 2) = wm \<pi> \<beta> \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  length (attrs 1) = length (attrs 2) \<and> 
+  deduped (attrs 1) \<and> deduped (attrs 2) \<and>
   {(v, tp). v \<in> case_option {} set (X tp)} = 
     {(v, tp) \<in> oooverdicts \<pi> \<alpha> \<union> oooverdicts \<pi> \<beta>. 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
@@ -1313,10 +1335,10 @@ inductive wf_state where
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
    wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
-| wf_Union: "M_Union = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (union_op f X) \<Longrightarrow>
+| wf_Union: "M_Union = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (union_op f attrs X) \<Longrightarrow>
    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_union \<pi> \<alpha> \<beta> f X \<Longrightarrow>
+   wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow>
    wf_state \<pi> M_Union (Union \<alpha> \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
@@ -1444,9 +1466,10 @@ lemma wf_joini_init: "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarr
   wf_joini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs bufs"
   unfolding wf_joini_def wf_join_def by (auto simp: oooverdicts_def)
 
-lemma wf_unioni_init: "wf_union \<pi> \<alpha> \<beta> f X \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow>
-  wf_unioni (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha> \<union> oooverdicts \<pi> \<beta>) \<alpha> \<beta> f X"
-  unfolding wf_unioni_def wf_union_def by (auto simp: oooverdicts_def)
+lemma wf_unioni_init: "wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow>
+  wf_unioni (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha> \<union> oooverdicts \<pi> \<beta>) \<alpha> \<beta> f attrs X"
+  unfolding wf_unioni_def wf_union_def
+  using oooverdicts_def by force
 
 lemma add_to_buf_alt: 
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
@@ -1760,11 +1783,14 @@ lemma set_inc3: "v \<in> set (case X i of None \<Rightarrow> [v]
   by (smt (verit, del_insts) Set_Impl.is_empty_code(4) Set_Monad_def in_set_insert insert_Nil
       is_empty_set option.case_distrib option.simps(4,5) option.split_sel set_inc2)
 
+lemma not_imp_not: "a \<notin> b \<longrightarrow> c \<notin> d \<equiv> c \<in> d \<longrightarrow> a \<in> b"
+  by argo
+
 lemma union_op_step_Val:
-  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f X \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (fv_tra \<alpha>) \<Longrightarrow>
-   step (union_op f X) (input.Val k i v) = (out, M) \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow>
-   \<exists>X'. M = union_op f X' \<and>
-     wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f X' \<and>
+  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (fv_tra \<alpha>) \<Longrightarrow>
+   step (union_op f attrs X) (input.Val k i v) = (out, M) \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow>
+   \<exists>X'. M = union_op f attrs X' \<and>
+     wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f attrs X' \<and>
      set out = (if (v, i) \<in> ooov then {} else {output.Val i v})"
   unfolding union_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
@@ -1779,32 +1805,44 @@ lemma union_op_step_Val:
    apply (clarsimp split: if_splits option.splits;
      intro impI conjI set_eqI iffI allI; (elim CollectE case_prodE conjE)?; hypsubst_thin)
   subgoal by fastforce
-  subgoal for _ w j
-    apply (intro CollectI case_prodI conjI)
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    done
   subgoal by fastforce
-  subgoal for _ w j
-    apply (intro CollectI case_prodI conjI)
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
+  subgoal 
+    by (auto simp: set_eq_iff)
+  subgoal
+    by simp
+  subgoal
+    apply (auto simp: set_eq_iff)
+    subgoal
+    by (smt (verit, del_insts) empty_set insert_code(1) insert_iff list.simps(15)
+        option.case_distrib option.split_sels(1))
+  subgoal
+    by (meson linorder_not_le min_less_iff_conj)
+  subgoal
+    by (smt (verit) in_set_insert option.case_distrib option.split_sels(1) set_inc
+        set_inc2)
+  subgoal
+    by (smt (verit, ccfv_SIG) empty_iff insert_code(1) insert_iff option.case_distrib
+        option.split_sels(1))
+  done
+  subgoal
+    apply simp
+    apply(intro conjI)
+    subgoal
+      by blast
+    subgoal
+      apply(subgoal_tac "perm_list (fv_tra \<beta>) (fv_tra \<beta>) v = v")
+      subgoal
+        apply (simp add: not_imp_not)
+        apply(subgoal_tac "min wm_\<alpha> wm_\<beta> \<le> i")
+        subgoal
+          by blast
+        subgoal
+          by (metis linorder_not_le min_less_iff_conj)
+        done
+      subgoal
+        by (metis length_fv_tra perm_map_to_same)
+      done
     done
-  subgoal by fastforce
-  subgoal for _ w j
-    apply (intro CollectI case_prodI conjI)
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    done
-  subgoal by fastforce
-  subgoal for _ w j
-    apply (intro CollectI case_prodI conjI)
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    apply (smt (verit, ccfv_threshold) case_prod_conv mem_Collect_eq option.simps(3))
-    done
-  apply (auto split: option.splits)
-  apply (smt (verit, best) Collect_mono_iff case_prodD case_prodI min_def nle_le option.simps(3) order_trans)
-  apply (smt (verit, best) Collect_mono_iff case_prodD case_prodI min_def nle_le option.simps(3) order_trans)
   done
 
 lemma join_op_step_TS:
@@ -2138,25 +2176,28 @@ next
 qed auto
 
 lemma union_op_steps:
-  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f X \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
-   steps (union_op f X) is = (out, M) \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow> attrs = (\<lambda>_. fv_tra \<alpha>) \<Longrightarrow>
-   valid_outputs (min wm_\<alpha> wm_\<beta>) (length (fv_tra \<alpha>)) out \<and>
-   (\<exists>f' X'. M = union_op f' X' \<and>
+  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
+   steps (union_op f attrs X) is = (out, M) \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow>
+   valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out \<and>
+   (\<exists>f' X'. M = union_op f' attrs X' \<and>
      wf_unioni
      (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
      (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
-     (ooov \<union> {(v, i). input.Val 1 i v \<in> set is} \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' X')"
+     (ooov \<union> {(v, i). input.Val 1 i v \<in> set is} \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' attrs X')"
 proof (induct f attrs "is" arbitrary: X out M wm_\<alpha> wm_\<beta> ooov rule: valid_inputs.induct)
   case (2 f attrs k i v "is")
   then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
     by (metis wf_unioni_def)+
-  then obtain out' M' where out'_M': "step (union_op f X) (input.Val k i v) = (out', M')"
+  then obtain out' M' where out'_M': "step (union_op f attrs X) (input.Val k i v) = (out', M')"
     by fastforce
-  obtain X' where step1: "M' = union_op f X'"
-     "wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f X'"
+  obtain X' where step1: "M' = union_op f attrs X'"
+     "wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f attrs X'"
      "set out' = (if (v, i) \<in> ooov then {} else {output.Val i v})"
-    using 2(3,6) union_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2) _ _ out'_M' 2(5)]
-    by (cases "k = 1") (auto simp: wm_alt dest!: not1_2_eq_2 split: if_splits)
+    using 2 union_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2) _ _ out'_M' 2(5)]
+    apply (cases "k = 1") 
+     apply(auto simp: wm_alt dest!: not1_2_eq_2 split: if_splits)
+    by (metis (no_types, lifting) length_fv_tra wf_unioni_def)
+      (metis (no_types, lifting) length_fv_tra wf_unioni_def)
 (*
   from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
     "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) (fst (steps (join_op f attrs bufs') is))"
@@ -2917,7 +2958,7 @@ next
   ultimately show "?case"
     by blast
 next
-  case (wf_Union M_Union M_\<alpha> M_\<beta> f X \<pi> \<alpha> \<beta> input)
+  case (wf_Union M_Union M_\<alpha> M_\<beta> f attrs X \<pi> \<alpha> \<beta> input)
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
@@ -2937,40 +2978,36 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
   from valid wf_Union(6,7) have "valid_inputs f (\<lambda>_. fv_tra \<alpha>) (map (oi 2) out_\<beta>)" "valid_inputs f (\<lambda>_. fv_tra \<alpha>) (map (oi 1) out_\<alpha>)"
     by (elim valid_outputs_valid_inputs; simp add: wf_union_def)+
 
-  define out_M' where "out_M' = steps (union_op f X) (map (oi 2) out_\<beta>)"
+  define out_M' where "out_M' = steps (union_op f attrs X) (map (oi 2) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
 
   have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
     "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
     using out wf_Union(8) by (auto dest: extend_pinput_oooverdicts)
 
-  have "\<exists>f'' X''. snd out_M'' = union_op f'' X'' \<and>
-      wf_union \<pi>' \<alpha> \<beta> f'' X''"
+  have "\<exists>f'' X''. snd out_M'' = union_op f'' attrs X'' \<and>
+      wf_union \<pi>' \<alpha> \<beta> f'' attrs X''"
     unfolding out_M'_def out_M''_def
     using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]] wf_Union(7)
     apply (simp add: steps_append split_beta *)
     apply (drule meta_spec)
     apply (drule meta_mp)
     subgoal
-      using valid wf_Join(6)
+      using valid wf_Union(6)
       apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
+      apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
+       apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
       apply simp
       done
+
     apply (drule meta_mp)
      apply (rule refl)
     apply (erule conjE exE)+
     apply (rule exI conjI)+
-     apply assumption
-    apply (subst (asm) (1 2) Max_insert_Adv_eq)
-          apply (rule adv)
-         apply simp
-        apply (metis extend_pinput_wm wf_Join(8))
-       apply (rule adv)
-      apply simp
-     apply (metis extend_pinput_wm wf_Join(8))
-    apply (erule wf_joinI)
+    subgoal
+      sorry
+    subgoal
+      sorry
     done
 
   then obtain f'' X'' where
