@@ -855,11 +855,36 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
 definition perm_list :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
   "perm_list A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
-definition deduped :: "'a list \<Rightarrow> bool" where
-  "deduped A = (\<forall>i j. i \<noteq> j \<longrightarrow> A ! i \<noteq> A ! j)"
+lemma distinct_logically: "distinct xs \<equiv> (length xs \<le> 1 \<or> (\<forall>i j. xs ! i = xs ! j \<longrightarrow>  i = j))"
+proof (induct xs)
+  case Nil
+  then show ?case by auto
+next
+  case (Cons a A)
+  then show ?case
+  proof (cases A)
+    case Nil
+    then show ?thesis by auto
+  next
+    case (Cons b B)
+    then show ?thesis
+      apply simp
+    proof (cases B)
+      case Nil
+      then show ?thesis
+      next
+        case (Cons a list)
+        then show ?thesis sorry
+      qed
+  qed
+  then show ?case sorry
+qed
+qed
 
-lemma perm_map_to_same: "length A = length X \<and> deduped A \<longrightarrow> perm_list A A X = X"
-  unfolding perm_list_def deduped_def
+    
+      
+lemma perm_map_to_same: "length A = length X \<and> distinct A \<longrightarrow> perm_list A A X = X"
+  unfolding perm_list_def distinct_def
   by (metis (no_types, lifting) distinct_conv_nth index_nth_id length_map nth_equalityI nth_map)
   
 
@@ -1294,7 +1319,7 @@ definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<l
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   length (attrs 1) = length (attrs 2) \<and>
-  deduped (attrs 1) \<and> deduped (attrs 2) \<and>
+  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>v u. (v,u) \<in> ooov \<longrightarrow> length v = length (attrs 1)) \<and>
   {(v, tp). v \<in> case_option {} set (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
 
@@ -1323,7 +1348,7 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   length (attrs 1) = length (attrs 2) \<and> 
-  deduped (attrs 1) \<and> deduped (attrs 2) \<and>
+  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   {(v, tp). v \<in> case_option {} set (X tp)} = 
     {(v, tp) \<in> oooverdicts \<pi> \<alpha> \<union> oooverdicts \<pi> \<beta>. 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
@@ -2958,7 +2983,8 @@ next
   ultimately show "?case"
     by blast
 next
-  case (wf_Union M_Union M_\<alpha> M_\<beta> f attrs X \<pi> \<alpha> \<beta> input)
+  print_cases
+  case (wf_Union M_Union M_\<alpha> M_\<beta> f attrs X \<pi> \<alpha> \<beta> input \<pi>' out M_Union')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
@@ -3015,16 +3041,16 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
     wf_union: "wf_union \<pi>' \<alpha> \<beta> f'' attrs X''"
     by blast
 
-  have "wf_state \<pi>' M_Join' (Join \<alpha> \<beta>)"
-    using wf_Join(9) unfolding wf_Join(1) comp_op.sel
+  have "wf_state \<pi>' M_Union' (Union \<alpha> \<beta>)"
+    using wf_Union(9) unfolding wf_Union(1) comp_op.sel
     apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
     apply (drule conjunct2)
     apply hypsubst_thin
-    apply (rule wf_state.wf_Join[OF _ wf wf_join])
+    apply (rule wf_state.wf_Union[OF _ wf wf_union])
      apply (rule arg_cong2[where f = comp_op])
      apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
+    apply (use union_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
     done
 
   moreover
