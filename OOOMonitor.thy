@@ -852,9 +852,11 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
   unfolding clean_up_buffer2_def
   by auto
 
-definition perm_list :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
-  "perm_list A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
+definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
+  "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
+
+(*
 lemma distinct_logically: "distinct xs \<equiv> (length xs \<le> 1 \<or> (\<forall>i j. xs ! i = xs ! j \<longrightarrow>  i = j))"
 proof (induct xs)
   case Nil
@@ -886,15 +888,14 @@ qed
 lemma perm_map_to_same: "length A = length X \<and> distinct A \<longrightarrow> perm_list A A X = X"
   unfolding perm_list_def distinct_def
   by (metis (no_types, lifting) distinct_conv_nth index_nth_id length_map nth_equalityI nth_map)
-  
-
-value "perm_list [6,2,4::nat] [2,4,6::nat] [''A'', ''B'', ''C'']" (* Should give B,C,A *)
+*)
 
 primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
   "union_op f attrs X = Op (\<lambda>i. case i of
      input.Val k i v \<Rightarrow> 
       (if v \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
-       then [] else [output.Val i (perm_list (attrs 2) (attrs 1) v)], union_op f attrs (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
+       then [] else [output.Val i (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)],
+       union_op f attrs (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v X | None \<Rightarrow> [v]))))
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
        in (if min (f 1) (f 2) < m then [output.Adv m] else [], union_op f' attrs (clean_up_buffer X m))
    | input.TS i t \<Rightarrow> ([], union_op f attrs X))"
@@ -954,10 +955,6 @@ primcorec join_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat li
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
        in (if min (f 1) (f 2) < m then [output.Adv m] else [], join_op f' attrs (clean_up_buffer2 bufs (\<lambda>k'. if k = k' then 0 else i)))
    | input.TS i t \<Rightarrow> ([], join_op f attrs bufs))"
-
-fun proj_tuple where
-  "proj_tuple [] ys ds = []"
-| "proj_tuple (x # xs) ys ds = ds ! find_index (\<lambda>y. x = y) ys # proj_tuple xs ys ds"
 
 primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
   "antijoin_op f proj bufs = Op (\<lambda>i. case i of 
@@ -1296,10 +1293,10 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
-| "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (proj_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
-| "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
+| "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
+| "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
-| "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (proj_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
+| "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
@@ -1813,10 +1810,10 @@ lemma not_imp_not: "a \<notin> b \<longrightarrow> c \<notin> d \<equiv> c \<in>
 
 lemma union_op_step_Val:
   "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (fv_tra \<alpha>) \<Longrightarrow>
-   step (union_op f attrs X) (input.Val k i v) = (out, M) \<Longrightarrow> fv_tra \<alpha> = fv_tra \<beta> \<Longrightarrow>
+   step (union_op f attrs X) (input.Val k i v) = (out, M) \<Longrightarrow> FV_tra \<alpha> = FV_tra \<beta> \<Longrightarrow>
    \<exists>X'. M = union_op f attrs X' \<and>
      wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f attrs X' \<and>
-     set out = (if (v, i) \<in> ooov then {} else {output.Val i v})"
+     set out = (if (v, i) \<in> ooov then {} else {output.Val i (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)})"
   unfolding union_op.simps input.case if_True simp_thms prod.inject
   apply (erule conjE)
   apply hypsubst_thin
@@ -1836,37 +1833,18 @@ lemma union_op_step_Val:
   subgoal
     by simp
   subgoal
-    apply (auto simp: set_eq_iff)
+    apply (auto simp: set_eq_iff min_le_iff_disj split: option.splits)
+    subgoal by (meson linorder_not_le)
+    subgoal by fastforce
+    subgoal by fastforce
+    subgoal by (meson)
+    done
+  subgoal
+    apply (auto simp: min_le_iff_disj split: option.splits)
     subgoal
-    by (smt (verit, del_insts) empty_set insert_code(1) insert_iff list.simps(15)
-        option.case_distrib option.split_sels(1))
-  subgoal
-    by (meson linorder_not_le min_less_iff_conj)
-  subgoal
-    by (smt (verit) in_set_insert option.case_distrib option.split_sels(1) set_inc
-        set_inc2)
-  subgoal
-    by (smt (verit, ccfv_SIG) empty_iff insert_code(1) insert_iff option.case_distrib
-        option.split_sels(1))
-  done
-  subgoal
-    apply simp
-    apply(intro conjI)
+      by (smt (verit, best) Collect_mono_iff not_None_eq prod.case)
     subgoal
-      by blast
-    subgoal
-      apply(subgoal_tac "perm_list (fv_tra \<beta>) (fv_tra \<beta>) v = v")
-      subgoal
-        apply (simp add: not_imp_not)
-        apply(subgoal_tac "min wm_\<alpha> wm_\<beta> \<le> i")
-        subgoal
-          by blast
-        subgoal
-          by (metis linorder_not_le min_less_iff_conj)
-        done
-      subgoal
-        by (metis length_fv_tra perm_map_to_same)
-      done
+      by (smt (verit, best) Collect_mono_iff not_None_eq prod.case)
     done
   done
 
@@ -2754,6 +2732,36 @@ lemma oooverdicts_Join:
     apply (auto simp: map_upds_map_conv map_upds_map_same)
     apply (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD)
     apply (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD)
+    done
+  done
+
+definition "UNION attrs A B = A \<union> map_prod (perm_tuple (attrs 2) (attrs 1)) id ` B"
+
+lemma sane_union_ConsL: "sane_union (x # xs) ys = x # sane_union xs (removeAll x ys)"
+  apply (induct ys arbitrary: xs)
+  apply (auto simp: sane_union_def List.union_def)
+  by (metis List.insert_def append_Cons list.set_intros(2) rev.simps(2) rev_rev_ident set_ConsD set_rev)
+
+lemma sane_union_idle: "set xs = set ys \<Longrightarrow> distinct xs \<Longrightarrow> sane_union xs ys = xs"
+proof (induct xs arbitrary: ys)
+  case (Cons a xs)
+  from Cons(2-) show ?case
+    by (auto simp: sane_union_ConsL intro!: Cons(1))
+qed simp
+
+lemma perm_tuple_map: 
+  "set xs = set ys \<Longrightarrow> perm_tuple xs ys (map f xs) = map f ys"
+  by (auto simp: perm_tuple_def)
+
+lemma oooverdicts_Union:
+  "FV_tra \<alpha> = FV_tra \<beta> \<Longrightarrow>
+  oooverdicts \<pi> (Union \<alpha> \<beta>) = UNION (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+  unfolding oooverdicts_def UNION_def
+  apply (auto simp: map_prod_def split_beta image_iff sane_union_idle perm_tuple_map)
+  subgoal for v i
+    apply (drule spec, erule disjE, drule spec, drule mp, assumption, drule mp, rule refl, blast)
+    apply (erule notE)
+    apply (auto simp: perm_tuple_map)
     done
   done
 
