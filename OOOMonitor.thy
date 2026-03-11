@@ -3024,11 +3024,12 @@ from wf_Union(3)[OF _ wf_Union(8), of out_\<alpha> M_\<alpha>']
   moreover
   have "{i. Adv i \<in> set out} = {wm \<pi>' (Union \<alpha> \<beta>)} - {wm \<pi> (Union \<alpha> \<beta>)}"
     using adv unfolding out_alt out_M'_def out_M''_def
-    find_theorems FV_tra
-    using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
+    (*using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
       THEN conjunct2, THEN conjunct2, THEN conjunct2]
     apply (simp add: steps_append split_beta *)
+    
     sorry
+  
   ultimately show "?case"
     by (smt (verit, del_insts) Diff_cancel extend_pinput_wm insert_Diff_if insert_absorb insert_iff linorder_neqE_nat linorder_not_le valid_Adv_same
         valid_Adv_singleton wf_Union.prems(2))
