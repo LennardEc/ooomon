@@ -2030,7 +2030,7 @@ proof (induct f attrs "is" arbitrary: bufs out M wm_\<alpha> wm_\<beta> ooov\<al
        (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
     by auto
   have *: "ooov \<union> {(v, i). input.Val k i v \<in> set is} =
-    ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}" for ooov k
+    ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}" for ooov k 
     by auto
   have **: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
     (if k = k' then insert (v, i) {a. input.Val k' (snd a) (fst a) \<in> set is} else {a. input.Val k' (snd a) (fst a) \<in> set is})" for k' :: 2
@@ -2191,8 +2191,6 @@ next
     done
 qed auto
 
-
-
 lemma union_op_steps:
   "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
    steps (union_op f attrs X) is = (out, M) \<Longrightarrow>
@@ -2207,31 +2205,106 @@ lemma union_op_steps:
      (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) )"
 proof (induct f attrs "is" arbitrary: X out M wm_\<alpha> wm_\<beta> ooov rule: valid_inputs.induct)
   case (1 f attrs)
-  then show ?case sorry
+  then show ?case 
+    unfolding UNION_def by auto
 next
-  case (2 f attrs k i v "is")
+  print_cases
+  case (2 f attrs k i v "is" X out M wm_\<alpha> wm_\<beta> ooov)
   then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
     by (metis wf_unioni_def)+
+  moreover have wm_lt: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
+    using "2.prems"(2) exhaust_2' wm_alt(1,2) by auto
+  moreover have lengths:"length v = length (fv_tra \<alpha>)"
+    by (smt (verit) "2.prems"(1,2) exhaust_2' valid_inputs.simps(2) wf_unioni_def)
   then obtain out' M' where out'_M': "step (union_op f attrs X) (input.Val k i v) = (out', M')"
     by fastforce
-  obtain X' where step1: "M' = union_op f attrs X'"
-     "wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f attrs X'" 
-     "set out' = (if (v, i) \<in> ooov then {} else {output.Val i v})"
-    using 2 union_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2) _ _ out'_M']
-    unfolding UNION_def
-    apply (cases "k = 1")
-    apply(auto simp: wm_alt wf_unioni_def split: if_splits dest!: not1_2_eq_2)
-    subgoal for Xa
-      sorry
-    done
+  then obtain X' where step1: "M' = union_op f attrs X'"
+     "wf_unioni wm_\<alpha> wm_\<beta> (insert (v, i) ooov) \<alpha> \<beta> f attrs X'"
+     "set out' =
+         (if (v, i) \<in> ooov then {}
+          else {output.Val i
+                 (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)})"
+    using wm_lt lengths 2(3) union_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2)]
+    by (auto simp: wm_alt dest!: not1_2_eq_2 split: if_splits)
+  then have len_out': "Val i u \<in> set out' \<Longrightarrow> length u = length (sane_union (attrs 1) (attrs 2))" for i u unfolding UNION_def
+    sorry
+  from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' X'' where steps:
+    "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) (fst (steps (union_op f attrs X') is))"
+    "snd (steps (union_op f attrs X') is) = union_op f'' attrs X''"
+    "wf_unioni (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))
+       (( insert (v, i) ooov) \<union> {(v, i). input.Val 1 i v \<in> set is})
+       \<alpha> \<beta> f'' attrs X''"
+    "{(v, i). output.Val i v \<in> set (fst (steps (union_op f attrs X') is))} =
+        UNION attrs
+       {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Val k i v # is)}
+       {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Val k i v # is)} -
+      ooov"
+    "valid_Adv
+     {i. output.Adv i \<in> set (fst (steps (union_op f attrs X') is))}
+     (min wm_\<alpha> wm_\<beta>)
+     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
+       (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
     
-  then show ?case sorry
+    sledgehammer
+    sorry
+  have *: "ooov \<union> {(v, i). input.Val k i v \<in> set is} =
+    ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}" for ooov k
+    by auto
+  have **: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
+    (if k = k' then insert (v, i) {a. input.Val k' (snd a) (fst a) \<in> set is} else {a. input.Val k' (snd a) (fst a) \<in> set is})" for k' :: 2
+    by auto
+  from 2(3,4) out'_M' step1(1,3) steps show ?case
+    unfolding **
+    apply (cases "k = 1")
+    apply (auto simp: steps_Cons wm_alt dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=X'']
+        simp del: fv_tra_simps)
+    subgoal
+      by (smt (verit, best)
+          \<open>valid_inputs f attrs is \<Longrightarrow> valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (union_op f attrs X') is)) \<and> (\<exists>f' X'a. snd (steps (union_op f attrs X') is) = union_op f' attrs X'a \<and> wf_unioni (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) (insert (v, i) ooov \<union> UNION attrs {a. case a of (v, i) \<Rightarrow> input.Val 1 i v \<in> set is} {a. case a of (v, i) \<Rightarrow> input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' attrs X'a) \<and> {a. case a of (v, i) \<Rightarrow> output.Val i v \<in> set (fst (steps (union_op f attrs X') is))} = UNION attrs {a. case a of (v, i) \<Rightarrow> input.Val 1 i v \<in> set is} {a. case a of (v, i) \<Rightarrow> input.Val 2 i v \<in> set is} - insert (v, i) ooov \<and> valid_Adv {i. output.Adv i \<in> set (fst (steps (union_op f attrs X') is))} (min wm_\<alpha> wm_\<beta>) (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))\<close>
+          append_Cons append_Nil fst_conv less_imp_le_nat linorder_not_le min_def_raw
+          order_trans split_beta valid_outputs.simps(2) wm_alt(1,2))
+    subgoal
+      by (simp add: split_beta)
+    subgoal
+              (* apply (metis (lifting) output.inject(1))
+              apply (metis (lifting))
+             apply (metis (lifting))
+            apply (metis (lifting))
+           apply (metis (lifting) output.inject(1))
+          apply (metis (lifting))
+         apply (metis (lifting) output.inject(1))
+        apply (metis (lifting))
+       apply (metis (lifting))
+      apply (metis (lifting))
+     apply (metis (lifting))
+    apply (metis (lifting) output.inject(1))
+    done*)
+      sorry
+    sorry
 next
-  case (3 f attrs k i "is")
-  then show ?case sorry
+  print_cases
+  case (3 f attrs k i "is" X out M wm_\<alpha> wm_\<beta> ooov)
+  then show ?case 
+    apply auto
+    subgoal
+      unfolding wf_unioni_def
+      apply(cases "k=1")
+      subgoal
+        apply auto
+        print_facts
+        using 3
+      sorry
+    subgoal
+      apply(auto dest!: not1_2_eq_2)
+      subgoal
+        sorry
+      sorry
+    sorry
+  sorry
 next 
-  case (4 a b c d e)
-  then show ?case sorry  
+  case (4 f attrs i t e)
+  then show ?case 
+    by auto
 qed 
 
 lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
