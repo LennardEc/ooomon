@@ -1340,6 +1340,15 @@ lemma wf_joini_clean:
    wf_joini wm_\<alpha>' wm_\<beta>' ooov\<alpha>' ooov\<beta>' \<alpha> \<beta> f attrs bufs"
   by (auto simp add: wf_joini_def)
 
+lemma wf_unioni_clean:
+   "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+    wm_\<alpha>' = wm_\<alpha> \<Longrightarrow>
+    wm_\<beta>' = wm_\<beta> \<Longrightarrow>
+    (length o fst) ` ooov' \<subseteq> {length (fv_tra \<alpha>)} \<Longrightarrow>
+    \<forall>tp. tp \<ge> min wm_\<alpha> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov \<longleftrightarrow> (v, tp) \<in> ooov') \<Longrightarrow>
+   wf_unioni wm_\<alpha>' wm_\<beta>' ooov' \<alpha> \<beta> f attrs bufs"
+  by (auto simp add: wf_unioni_def)
+
 definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
   f (2 :: 2) = wm \<pi> \<beta> \<and>
@@ -2204,6 +2213,71 @@ lemma UNION_insert_left[simp]: "UNION attrs (insert x A) B = insert x (UNION att
 lemma UNION_insert_right[simp]: "UNION attrs A (insert x B) = insert (map_prod (perm_tuple (attrs 2) (attrs 1)) id x) (UNION attrs A B)"
   by (auto simp: UNION_def)
 
+lemma union_op_step_Adv:
+  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
+   step (union_op f attrs X) (input.Adv k i) = (out, M) \<Longrightarrow>
+   \<exists>f' X'.
+      f' = f(k:=i)  \<and>      
+      M = union_op f' attrs X' \<and>
+     (let wm_\<alpha>' = (if k = 1 then i else wm_\<alpha>); wm_\<beta>' = (if k = 2 then i else wm_\<beta>) in
+     wf_unioni wm_\<alpha>' wm_\<beta>' {(v,j) \<in> ooov. j \<ge> min (f' 1) (f' 2)} \<alpha> \<beta> f' attrs X' \<and>
+     out = (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])) \<and>
+     X' = clean_up_buffer X (min (f' 1) (f' 2))"
+  unfolding union_op.simps input.case simp_thms prod.inject Let_def
+  apply (erule conjE)
+  apply hypsubst_thin
+  apply (rule exI conjI refl)+
+   apply (unfold wf_unioni_def)
+   apply (erule conjE)+
+   apply (intro conjI)
+             apply (auto dest!: not1_2_eq_2 not2_2_eq_1)
+
+  sorry
+
+
+lemma Max_insert:
+  assumes "finite B"
+  shows "Max (insert A B) = A \<or> Max (insert A B) \<in> B"
+proof -
+  have "Max (insert A B) \<in> insert A B"
+    by (metis assms insertCI finite.insertI Max_in Collect_empty_eq Collect_mem_eq)
+  then show ?thesis
+    by blast
+qed
+
+lemma min_Max: 
+  assumes "finite B" "finite D"
+"min (Max (insert A B)) (Max (insert C D)) \<le> k"
+  shows "min A C \<le> k"
+proof -
+  from Max_insert[where ?A="A" and ?B="B", OF assms(1)] 
+    Max_insert[where ?A="C" and ?B="D", OF assms(2)]
+    assms(3)
+  show ?thesis
+    by (metis Max.boundedE assms(1,2) empty_not_insert finite.insertI insertCI
+        min_le_iff_disj)
+qed
+
+lemma finite_adv: 
+  assumes "finite (set is)"
+  shows "finite {ia. input.Adv k ia \<in> set is}"
+proof -
+  obtain I where I_def: "I = {ia. input.Adv k ia \<in> set is}"
+    by simp
+  have image_I_subset: "input.Adv k ` I \<subseteq> set is"
+    using I_def by blast
+  from rev_finite_subset[where ?B="set is" and ?A = "input.Adv k ` I", OF assms this] 
+  have finite_adv_I: "finite (input.Adv 1 ` I)"
+  by (metis \<open>finite (input.Adv k ` I)\<close> input.inject(2) finite_imageI inj_onI finite_imageD)
+  from input.inject(2) have inj_adv: "inj_on (input.Adv 1) I"
+    by (metis input.inject(2) inj_onI)
+  from finite_imageD[where ?f="input.Adv 1" and ?A="I", OF finite_adv_I inj_adv] show ?thesis
+    using I_def by fastforce
+qed
+
+lemma min_lt_a[simp]: "min (a::int) b < a \<Longrightarrow> b < a" by linarith
+lemma min_lt_b[simp]: "min (a::int) b < b \<Longrightarrow> a < b" by linarith
+
 lemma union_op_steps:
   "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
    steps (union_op f attrs X) is = (out, M) \<Longrightarrow>
@@ -2253,7 +2327,7 @@ next
        (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
     by auto
   have *: "ooov \<union> {(v, i). input.Val k i v \<in> set is} =
-    ooov \<union> {a. input.Val k (snd a) (fst a) \<in> set is}" for ooov k
+    ooov \<union> {(v, i). input.Val k i v \<in> set is}" for ooov k
     by auto
   have **: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
     (if k = k' then insert (v, i) {(v, i). input.Val k' i v \<in> set is} else {(v, i). input.Val k' i v \<in> set is})" for k' :: 2
@@ -2288,24 +2362,27 @@ next
     unfolding steps_Cons
     by (auto simp add: Let_def split_beta f'_f X'_buf)
   from 3(3) 3(1)[OF step1(2)[unfolded f'_f] _ prod.collapse[symmetric]] obtain f'' X'' where steps:
-     "valid_outputs ?m (length (sane_union (attrs 1) (attrs 2))) (fst (steps (union_op f' attrs X') is))"
+     "valid_outputs ?m (length (attrs 1)) (fst (steps (union_op f' attrs X') is))"
      "snd (steps (union_op f' attrs X') is) = union_op f'' attrs X''"
      "wf_unioni
             (Max (insert (if k = 1 then i else wm_\<alpha>) {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
             (Max (insert (if k = 2 then i else wm_\<beta>) {ia.  input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-            ({(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> i \<le> j} \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)})
-            ({(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> i \<le> j} \<union> {(v, ia).  input.Val 2 ia v  \<in> set (input.Adv k i # is)})
+            ({(v,j) \<in> ooov. min ((f(k := i)) 1) ((f(k := i)) 2) \<le> j} \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)})
             \<alpha> \<beta> f'' attrs X''"
     "{(v, i). output.Val i v \<in> set (fst (steps (union_op f' attrs X') is))} =
-        JOIN attrs {(v, i). input.Val 1 i v \<in> set is} {(v,j) \<in> ooov\<beta>. k = 1 \<longrightarrow> i \<le> j} \<union>
-        JOIN attrs {(v,j) \<in> ooov\<alpha>. k = 2 \<longrightarrow> i \<le> j} {(v, i). input.Val 2 i v \<in> set is} \<union>
-        JOIN attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}"
+        UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is} -
+      {(v, j). (v, j) \<in> ooov \<and> min ((f(k := i)) 1) ((f(k := i)) 2) \<le> j}"
     "valid_Adv {ia. output.Adv ia \<in> set (fst (steps (union_op (f(k := i)) attrs X') is))}
      (min (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>))
      (min (Max (insert (if k = 1 then i else wm_\<alpha>) {i. input.Adv 1 i \<in> set is}))
        (Max (insert (if k = 2 then i else wm_\<beta>) {i. input.Adv 2 i \<in> set is})))"
-    by (auto simp del: fun_upd_apply simp add: f'_f Collect_disj_eq split: if_splits)
-  moreover have "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) out"
+    apply (cases "k=1")
+     apply (auto simp add: f'_f X'_buf Collect_disj_eq exhaust_2' split: if_splits)
+    subgoal
+      sorry
+    sorry
+
+    moreover have "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
     using
       steps(1) step1(3) 3(3)
       3(4)[symmetric, THEN arg_cong[where f=fst]]
@@ -2322,58 +2399,225 @@ next
     subgoal
       by auto
     subgoal premises prems
-      using prems(1-4,6-)
+      using prems(1-4,6-)   
       apply (auto simp add: steps_Cons Let_def split_beta Collect_disj_eq wm_alt
           split: if_splits
           intro!: exI[where x = f''] exI[where x = X''])
           apply (erule wf_unioni_clean; auto?)
-               apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-              apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-             apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-            apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-           apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-          apply (subst (asm) Max_le_iff; auto simp: finite_vimageI inj_on_def)
-         apply (erule wf_unioni_clean; auto?)
-              apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-             apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-            apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-           apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-          apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-         apply (subst (asm) Max_le_iff; auto simp: finite_vimageI inj_on_def)
-        apply (erule wf_unioni_clean; auto?)
-             apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-            apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-           apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-          apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-         apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        apply (subst (asm) Max_le_iff; auto simp: finite_vimageI inj_on_def)
-       apply (erule wf_unioni_clean; auto?)
-            apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-           apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-          apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-         apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-       apply (subst (asm) Max_le_iff; auto simp: finite_vimageI inj_on_def)
+                apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
+               apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      
+      subgoal for tp v
+      proof -
+        assume min_Max_f1_i:"min (Max (insert (f 1) {ia. input.Adv 1 ia \<in> set is}))
+        (Max (insert i {ia. input.Adv 2 ia \<in> set is})) \<le> tp"
+        have fin_is: "finite (set is)" by fast
+        from min_Max[where ?A="f 1" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+          and ?C="i" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+          OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_f1_i] show ?thesis
+          by argo
+      qed 
+        
+      subgoal for tp v
+        
+      proof -
+        
+        have "output.Val tp v \<notin> set (fst (steps
+        (union_op (f(2 := i)) attrs (clean_up_buffer X (min (f 1) i))) is))"
+          sorry
+        from clean_up_buffer_Some_alt have "(v, tp) \<notin> {(v, ia). output.Val ia v \<in> set (fst (steps
+        (union_op (f(2 := i)) attrs (clean_up_buffer X (min (f 1) i))) is))}"
+          
+          sorry
+        then show ?thesis
+          sorry
+      qed
+      subgoal for tp v
+      proof -
+        assume min_Max_f1_i:"min (Max (insert (f 1) {ia. input.Adv 1 ia \<in> set is}))
+        (Max (insert i {ia. input.Adv 2 ia \<in> set is})) \<le> tp"
+        have fin_is: "finite (set is)" by fast
+        from min_Max[where ?A="f 1" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+          and ?C="i" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+          OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_f1_i] show ?thesis
+          by argo
+      qed 
+
       apply (erule wf_unioni_clean; auto?)
-         apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
+      apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
+               apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+        subgoal for tp v
+proof -
+        assume non_min: "\<not> min (f 1) (f 2) < f 1"
+        assume f2_lt_i: "f 2 < i"
+        assume min_Max_f1_i:"min (Max (insert (f 1) {ia. input.Adv 1 ia \<in> set is}))
+             (Max (insert i {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        from non_min have "f 1 \<le> f 2" by auto
+        from this f2_lt_i have f1_lt_i: "f 1 < i" by auto
+        have "min (f 1) i \<le> tp"
+          proof -
+            have fin_is: "finite (set is)" by fast
+            from min_Max[where ?A="f 1" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+              and ?C="i" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+              OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_f1_i] show ?thesis
+              by argo
+          qed 
+          from this f1_lt_i show ?thesis by auto
+        qed
+      subgoal for tp v
+        sorry
+      subgoal for tp v
+proof -
+        assume non_min: "\<not> min (f 1) (f 2) < f 1"
+        assume f2_lt_i: "f 2 < i"
+        assume min_Max_f1_i:"min (Max (insert (f 1) {ia. input.Adv 1 ia \<in> set is}))
+             (Max (insert i {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        from non_min have "f 1 \<le> f 2" by auto
+        from this f2_lt_i have f1_lt_i: "f 1 < i" by auto
+        have "min (f 1) i \<le> tp"
+          proof -
+            have fin_is: "finite (set is)" by fast
+            from min_Max[where ?A="f 1" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+              and ?C="i" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+              OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_f1_i] show ?thesis
+              by argo
+          qed 
+          from this f1_lt_i show ?thesis by auto
+        qed
+      apply (erule wf_unioni_clean; auto?)
+      apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
+               apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal for tp v
+      proof -
+        assume min_Max_i_f2:"min (Max (insert i {ia. input.Adv 1 ia \<in> set is}))
+     (Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        have fin_is: "finite (set is)" by fast
+        from min_Max[where ?A="i" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+          and ?C="f 2" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+          OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_i_f2] show ?thesis
+          by argo
+      qed 
+      subgoal sorry
+      subgoal for tp v
+proof -
+        assume min_Max_i_f2:"min (Max (insert i {ia. input.Adv 1 ia \<in> set is}))
+     (Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        have fin_is: "finite (set is)" by fast
+        from min_Max[where ?A="i" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+          and ?C="f 2" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+          OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_i_f2] show ?thesis
+          by argo
+      qed 
+
+       apply (erule wf_unioni_clean; auto?)
+       apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
        apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-      apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal for tp v
+      proof -
+        assume non_min: "\<not> min (f 1) (f 2) < f 2"
+        assume f1_lt_i: "f 1 < i"
+        assume min_Max_i_f2:"min (Max (insert i {ia. input.Adv 1 ia \<in> set is}))
+             (Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        from non_min have "f 2 \<le> f 1" by auto
+        from this f1_lt_i have f2_lt_i: "f 2 < i" by auto
+        have "min i (f 2) \<le> tp"
+          proof -
+            have fin_is: "finite (set is)" by fast
+            from min_Max[where ?A="i" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+              and ?C="f 2" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+              OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_i_f2] show ?thesis
+              by argo
+          qed 
+          from this f2_lt_i show ?thesis by auto
+        qed
+        subgoal
+          sorry
+        subgoal for tp v
+proof -
+        assume non_min: "\<not> min (f 1) (f 2) < f 2"
+        assume f1_lt_i: "f 1 < i"
+        assume min_Max_i_f2:"min (Max (insert i {ia. input.Adv 1 ia \<in> set is}))
+             (Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        from non_min have "f 2 \<le> f 1" by auto
+        from this f1_lt_i have f2_lt_i: "f 2 < i" by auto
+        have "min i (f 2) \<le> tp"
+          proof -
+            have fin_is: "finite (set is)" by fast
+            from min_Max[where ?A="i" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+              and ?C="f 2" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+              OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_i_f2] show ?thesis
+              by argo
+          qed 
+          from this f2_lt_i show ?thesis by auto
+        qed
+apply (erule wf_unioni_clean; auto?)
+       apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal
+        using 3(2) unfolding wf_unioni_def UNION_def
+        apply (auto; metis length_fv_tra valid_inputs_Val_length)
+        done
+      subgoal for tp v
+proof -
+        assume min_Max_f1_f2:"min (Max (insert (f 1) {ia. input.Adv 1 ia \<in> set is}))
+     (Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        have fin_is: "finite (set is)" by fast
+        from min_Max[where ?A="f 1" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+          and ?C="f 2" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+          OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_f1_f2] show ?thesis
+          by argo
+      qed 
+      subgoal sorry
+      subgoal for tp v
+proof -
+        assume min_Max_f1_f2:"min (Max (insert (f 1) {ia. input.Adv 1 ia \<in> set is}))
+     (Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is}))\<le> tp"
+        have fin_is: "finite (set is)" by fast
+        from min_Max[where ?A="f 1" and ?B="{ia. input.Adv 1 ia \<in> set is}" 
+          and ?C="f 2" and ?D="{ia. input.Adv 2 ia \<in> set is}" and ?k="tp",
+          OF finite_adv[where ?k="1", OF fin_is] finite_adv[where ?k="2", OF fin_is] min_Max_f1_f2] show ?thesis
+          by argo
+      qed 
       done
-    subgoal premises prems
-      using prems(4) unfolding set_out
-      apply (elim box_equals)
-       apply simp
-      apply (rule arg_cong2[where f="(\<union>)"])+
-      subgoal
-        using 3(3) valid_inputs_Val_above[of "f(k := i)" attrs "is" k]
-        by (cases "k = 1") (auto simp: JOIN_def)
-      subgoal
-        using 3(3) valid_inputs_Val_above[of "f(k := i)" attrs "is" k]
-        by (cases "k = 1") (auto simp: JOIN_def)
-      subgoal
-        by auto
-      done
+
+
+
+
     subgoal premises prems
       using prems(5) unfolding set_out f'_f
       apply (split if_splits)
