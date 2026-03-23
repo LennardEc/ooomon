@@ -277,10 +277,7 @@ primrec wm where
 | "wm \<pi> (AntiJoin \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (Exists \<alpha>) = wm \<pi> \<alpha>"
 | "wm \<pi> (Since \<alpha> I \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
-| "wm \<pi> (Until \<alpha> I \<beta>) = (if wm_pred \<pi> = 0 then 0 else
-    Inf ({i. \<exists>\<tau>1. ooo\<tau> \<pi> i = Some \<tau>1 \<and> 
-  (\<forall>k \<tau>2. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<and>
-   ooo\<tau> \<pi> k = Some \<tau>2 \<longrightarrow> \<tau>1 + right I \<ge> \<tau>2)}))"
+| "wm \<pi> (Until \<alpha> I \<beta>) = Inf {i. \<forall>k. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}"
 
 lemma nonzero_wm_pred_ooo\<tau>: "i < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> i \<noteq> None"
   by transfer auto
@@ -318,17 +315,57 @@ lemma ooo\<tau>_Some_mono: "ooo\<tau> \<pi> i = Some \<tau>1 \<Longrightarrow> o
     done
   done
 
+lemma ooolower_le_oooupper:
+  \<open>ooolower \<pi> i \<le> oooupper \<pi> i\<close>
+proof (cases \<open>ooolower \<pi> i = 0\<close>)
+  case True
+  thus ?thesis by (simp add: enat_0)
+next
+  case False
+  let ?A = \<open>Option.these (ooo\<tau> \<pi> ` {j. j \<le> i})\<close>
+  have \<open>finite ?A\<close> unfolding Option.these_def by simp
+  hence \<open>ooolower \<pi> i = (if ?A - {0} = {} then 0 else max 0 (Max (?A - {0})))\<close>
+    unfolding ooolower_def using Max.insert_remove by blast
+  hence \<open>?A - {0} \<noteq> {}\<close> \<open>ooolower \<pi> i = Max (?A - {0})\<close> using False by auto
+  hence \<open>ooolower \<pi> i \<in> ?A - {0}\<close> using Max_in \<open>finite ?A\<close> finite_Diff by metis
+  then obtain j \<tau> where j_\<tau>: \<open>j \<le> i\<close> \<open>ooo\<tau> \<pi> j = Some \<tau>\<close> \<open>ooolower \<pi> i = \<tau>\<close>
+    unfolding Option.these_def by auto
+  show ?thesis
+  proof (cases \<open>oooupper \<pi> i = \<infinity>\<close>)
+    case True
+    thus ?thesis by simp
+  next
+    case False
+    let ?B = \<open>enat ` (Option.these (ooo\<tau> \<pi> ` {k. i \<le> k \<and> k < ooolength \<pi>}))\<close>
+    have \<open>finite ?B\<close> unfolding Option.these_def by simp
+    hence \<open>oooupper \<pi> i = (if ?B - {\<infinity>} = {} then \<infinity> else min \<infinity> (Min (?B - {\<infinity>})))\<close>
+      unfolding oooupper_def using Min.insert_remove by blast
+    hence \<open>?B - {\<infinity>} \<noteq> {}\<close> \<open>oooupper \<pi> i = Min (?B - {\<infinity>})\<close> using False by auto
+    hence \<open>oooupper \<pi> i \<in> ?B - {\<infinity>}\<close> using Min_in \<open>finite ?B\<close> finite_Diff by metis
+    then obtain k \<tau>' where \<open>i \<le> k\<close> \<open>ooo\<tau> \<pi> k = Some \<tau>'\<close> \<open>oooupper \<pi> i = \<tau>'\<close>
+      unfolding Option.these_def by auto
+    thus ?thesis using ooo\<tau>_Some_mono j_\<tau> by fastforce
+  qed
+qed
+
+lemma wm_pred_ooolower:
+  assumes \<open>i < wm_pred \<pi>\<close>
+  shows \<open>the (ooo\<tau> \<pi> i) \<le> ooolower \<pi> (wm_pred \<pi>)\<close>
+proof -
+  obtain \<tau> where \<tau>: \<open>ooo\<tau> \<pi> i = Some \<tau>\<close> using assms nonzero_wm_pred_ooo\<tau> by blast
+  hence \<open>\<tau> \<in> Option.these (ooo\<tau> \<pi> ` {x. x \<le> wm_pred \<pi>})\<close>
+    using assms \<tau> image_eqI in_these_eq mem_Collect_eq order_less_imp_le by metis
+  thus ?thesis by (simp add: \<tau> ooolower_def Option.these_def)
+qed
+
 lemma wm_wm_pred: "wm \<pi> \<alpha> \<le> wm_pred \<pi>"
-  apply (induct \<alpha>)
-         apply (auto simp: Inf_le_iff)
-  apply (rule cInf_lower2[of "wm_pred \<pi> - 1"])
-  apply (insert nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" \<pi>])
-    apply (auto simp: gr0_conv_Suc less_Suc_eq)
-  apply (rotate_tac 4)
-  apply (drule ooo\<tau>_Some_mono, assumption)
-    apply (auto simp: less_Suc_eq)
-  apply (simp add: add_increasing2)
-  done
+proof (induction \<alpha>)
+  case (Until \<alpha> I \<beta>)
+  have \<open>\<forall>k. k < wm_pred \<pi> \<longrightarrow> the (ooo\<tau> \<pi> k) \<le> oooupper \<pi> (wm_pred \<pi>) + right I\<close>
+    using wm_pred_ooolower ooolower_le_oooupper add_increasing2 enat_ord_simps(1) order_trans
+      zero_le by metis
+  thus ?case by (simp add: wellorder_Inf_le1)
+qed auto
 
 primrec eval_trm :: "_ \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
   "eval_trm v (Formula.Var x) = the (v x)"
@@ -556,20 +593,21 @@ next
         apply (simp add: less_eq_Suc_le[of i] split: if_splits)
         apply (subst (asm) le_cInf_iff)
           apply simp
-          apply (rule exI[of _ "wm_pred \<pi> - 1"])
-        using nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" "\<pi>"]
-          apply simp
-          apply (erule exE)
-          apply (rule exI)
-          apply (rule conjI)
-           apply assumption
-          apply (rule allI impI)+
-          apply (cases "wm_pred \<pi>")
-           apply (simp_all add: less_Suc_eq_le)
-         apply (metis (mono_tags, lifting) add_increasing2 enat_ord_simps(1) ooo\<tau>_Some_mono zero_le)
-        apply (drule spec[of _ "i"])
-        apply (auto simp: \<tau>1)
-         apply (metis (no_types) Until(3) \<tau>_mono calculation enat_ord_simps(1) leI ooo\<tau>_oooembed order.trans)+
+          apply (rule exI[of _ "wm_pred \<pi>"])
+          apply (metis wm_pred_ooolower add_increasing2 enat_ord_simps(1) le_iff_add ooolower_le_oooupper zero_le)
+         apply simp_all
+        apply (drule spec[of _ i])
+        apply (cases \<open>wm_pred \<pi>\<close>; auto simp add: \<tau>1)
+        subgoal for _ k'
+          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
+           apply auto
+           apply (metis (no_types, lifting) ooo\<tau>_Some_eq_oooupper Until(3) \<tau>_mono calculation enat_ord_simps(1) leI ooo\<tau>_oooembed order.trans)
+          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
+        subgoal for _ k'
+          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
+           apply auto
+           apply (metis (no_types, lifting) ooo\<tau>_Some_eq_oooupper Until(3) \<tau>_mono calculation enat_ord_simps(1) leI ooo\<tau>_oooembed order.trans)
+          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
         done
     } note * = this
     show ?case
@@ -2341,6 +2379,7 @@ next
         simp del: fv_tra_simps cong: if_cong)
 next
   case (3 f attrs k i "is" X out M wm_\<alpha> wm_\<beta> ooov)
+(*
   let ?wm_\<alpha> = "if k = 1 then i else wm_\<alpha>"
   let ?wm_\<beta> = "if k = 2 then i else wm_\<beta>"
   let ?m = "min (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>)"
@@ -2661,6 +2700,8 @@ proof -
       sorry
     sorry
   sorry
+*)
+  show ?case sorry
 next 
   case (4 f attrs i t e)
   then show ?case 
@@ -2772,49 +2813,49 @@ lemma ooolower_ge: "k < j \<Longrightarrow> ooo\<tau> \<pi> k = Some \<tau>' \<L
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
   apply (induct \<alpha>)
-  apply (auto simp: extend_pinput_wm_pred)
-  apply (metis extend_pinput_wm_pred linorder_not_less)
+          apply (auto simp: extend_pinput_wm_pred)
   apply (rule cInf_mono)
-  apply auto
-  apply (rule exI[of _ "Max {i. ooo\<tau> \<pi>' i \<noteq> None}"])
-  apply (rule exI[of _ "the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq> None}))"])
-   apply (intro conjI allI impI)
-
-  subgoal premises prems
-    using prems(5)
-    by (metis ooo\<tau>_wm_pred_some option.collapse)
-
-  subgoal premises prems
-    using prems(5,8,9)
-    using ooo\<tau>_wm_pred_leq by blast
-
-  subgoal premises prems for \<alpha> I \<beta> j \<tau>
+  subgoal
+    apply (subst Set.ex_in_conv[symmetric])
+    apply (rule exI[of _ \<open>wm_pred \<pi>'\<close>])
+    apply (subst mem_Collect_eq)
+    apply (rule allI)
+    by (meson add_increasing2 dual_order.trans enat_ord_simps(1) ooolower_le_oooupper wm_pred_ooolower zero_le)
+   apply auto
+  subgoal premises prems for \<alpha> I \<beta> j
+    apply (cases \<open>wm_pred \<pi>\<close>)
+     apply fastforce
     using prems
     apply (intro exI[of _ "ooolowertp \<pi> j"])
     apply (rule conjI)
-    apply (rule exI[of _ "ooolower \<pi> j"])
-     apply (rule conjI)
-      apply (erule ooolowertp_not_None)
      apply safe
-    subgoal for k \<tau>'
+    subgoal for n k
       apply (cases "k < j")
       subgoal
-        apply (drule (1) ooolower_ge[of k j])
-        apply (meson add_increasing2 enat_ord_simps(1) zero_le)
+        apply (drule nonzero_wm_pred_ooo\<tau>)
+        apply (subst (asm) not_None_eq)
+        apply (erule exE)
+        subgoal for \<tau>'
+          apply (drule (1) ooolower_ge[of k j])
+          apply (subgoal_tac \<open>ooolowertp \<pi> j \<le> j\<close>)
+           apply (simp add: add_increasing2 ooo\<tau>_Some_eq_oooupper ooolowertp_not_None)
+          using ooolowertp_le by force
         done
-      apply (drule spec2[of _ k \<tau>'])
-      apply (rule order_trans)
-       apply (erule mp)
-       apply (intro conjI)
-      using extend_pinput_wm_pred apply fastforce
-         apply simp
-        apply simp
-       apply (erule (1) extend_pinput_ooo\<tau>_Some)
-      apply (unfold not_less)
-      apply (metis dual_order.strict_trans2 extend_pinput_ooo\<tau>_Some nonzero_wm_pred_ooo\<tau> ooo\<tau>_Some_eq_ooolower option.collapse order_le_less)
+      apply (drule spec[of _ k])
+      apply (frule nonzero_wm_pred_ooo\<tau>)
+      apply (subst (asm) not_None_eq)
+      apply (erule exE)
+      apply (frule extend_pinput_ooo\<tau>_Some, assumption)
+      apply simp
+      subgoal for \<tau>'
+        apply (rule order_trans)
+         apply (erule mp)
+        using extend_pinput_wm_pred apply fastforce
+        apply (subgoal_tac \<open>j \<le> n\<close>)
+         apply (metis (no_types) extend_pinput_ooo\<tau>_Some less_Suc_eq_le nonzero_wm_pred_ooo\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooolowertp_not_None option.exhaust_sel order_le_less zero_less_Suc)
+        by simp
       done
-    apply (erule ooolowertp_le)
-    done
+    using ooolowertp_le by force
   done
 
 lemma extend_pinput_ooo\<Gamma>: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi> i \<subseteq> ooo\<Gamma> \<pi>' i"
@@ -2853,6 +2894,23 @@ lemma extend_pinput_oooupper_leq: "extend_pinput input \<pi> = Some \<pi>' \<Lon
   apply (rule finite_surj[where f="enat o the o ooo\<tau> \<pi>'"])
    apply (rule finite_Collect_less_nat[where k="ooolength \<pi>'"])
   by auto
+
+lemma wm_Until_le_min:
+  \<open>wm \<pi> (Until \<alpha> I \<beta>) \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)\<close>
+  apply (cases \<open>wm_pred \<pi>\<close>)
+  using Inf_UNIV_nat apply force
+  apply auto
+   apply (rule cInf_lower2[of \<open>ooolowertp \<pi> (wm \<pi> \<alpha>)\<close>])
+     apply safe
+    apply (metis add_increasing2 enat_ord_simps(1) i0_lb less_zeroE nonzero_wm_pred_ooo\<tau> not_gr0 ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper
+      ooolower_ge ooolowertp_not_None option.exhaust_sel order_le_less)
+  using ooolowertp_le apply force
+  apply (rule cInf_lower2[of \<open>ooolowertp \<pi> (wm \<pi> \<beta>)\<close>])
+    apply safe
+   apply (metis add_increasing2 enat_ord_simps(1) i0_lb less_zeroE nonzero_wm_pred_ooo\<tau> not_gr0 ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper
+      ooolower_ge ooolowertp_not_None option.exhaust_sel order_le_less)
+  using ooolowertp_le apply force
+  done
 
 lemma extend_pinput_ooomon:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
@@ -2946,7 +3004,30 @@ next
       by (smt (verit, ccfv_threshold) Until.hyps(1,3) extend_pinput_ooolower_leq
           extend_pinput_oooupper_leq min_absorb2 min_le_iff_disj ooomon.simps(9))
   next
-    case 2 
+    case 2
+    show ?case
+    proof (rule ccontr)
+      assume \<open>\<not> wm \<pi> (Until \<alpha> I \<beta>) \<le> i\<close>
+      hence i_less_wm: \<open>i < wm \<pi> (Until \<alpha> I \<beta>)\<close> by simp
+      let ?X = \<open>{i. \<forall>k. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}\<close>
+      have \<open>i < \<Sqinter> ?X\<close> using i_less_wm by simp
+      hence \<open>i \<notin> ?X\<close> using order.strict_iff_not wellorder_Inf_le1 by meson
+      have \<open>ooo\<tau> \<pi> i \<noteq> None\<close> using wm_wm_pred i_less_wm nonzero_wm_pred_ooo\<tau>
+        order_less_le_trans by blast
+      obtain j where j: \<open>j\<ge>i \<and> (\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
+ ooomon \<pi>' v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi>' v k \<alpha>)\<close> using 2(1) by auto
+      have \<open>\<forall>j. ooomon \<pi> v j \<beta> \<longrightarrow> i \<le> j \<longrightarrow>
+        (\<exists>\<tau>\<ge>ooolower \<pi> i.
+            enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau>' - \<tau> \<longrightarrow> \<not> enat (\<tau>' - \<tau>) \<le> right I))) \<or>
+        (\<exists>k\<in>{i..<j}. \<not> ooomon \<pi> v k \<alpha>)\<close> using 2(2) by simp
+      then show False
+      apply -
+        apply (drule spec[of _ j])
+        apply (cases \<open>ooomon \<pi> v j \<beta>\<close>)
+         apply (drule mp, assumption)
+         apply (drule mp)
+        using j apply auto
+(*
     with Until[where v="v"] show ?case
       unfolding wm.simps ooomon.simps
       apply auto
@@ -2962,6 +3043,7 @@ next
             apply (insert nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" \<pi>])
             apply (auto simp: gr0_conv_Suc less_Suc_eq)
           apply (meson add_increasing2 enat_ord_simps(1) less_or_eq_imp_le ooo\<tau>_Some_mono zero_le)
+*)
 (*          
 
 
