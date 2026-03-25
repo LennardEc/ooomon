@@ -2797,85 +2797,107 @@ next
     case 2
     show ?case
     proof (rule ccontr)
-      assume \<open>\<not> wm \<pi> (Until \<alpha> I \<beta>) \<le> i\<close>
-      hence i_less_wm: \<open>i < wm \<pi> (Until \<alpha> I \<beta>)\<close> by simp
-      let ?X = \<open>{i. \<forall>k. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}\<close>
-      have \<open>i < \<Sqinter> ?X\<close> using i_less_wm by simp
-      hence \<open>i \<notin> ?X\<close> using order.strict_iff_not wellorder_Inf_le1 by meson
-      have \<open>ooo\<tau> \<pi> i \<noteq> None\<close> using wm_wm_pred i_less_wm nonzero_wm_pred_ooo\<tau>
-        order_less_le_trans by blast
-      obtain j where j: \<open>j\<ge>i \<and> (\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
- ooomon \<pi>' v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi>' v k \<alpha>)\<close> using 2(1) by auto
-      have \<open>\<forall>j. ooomon \<pi> v j \<beta> \<longrightarrow> i \<le> j \<longrightarrow>
-        (\<exists>\<tau>\<ge>ooolower \<pi> i.
-            enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau>' - \<tau> \<longrightarrow> \<not> enat (\<tau>' - \<tau>) \<le> right I))) \<or>
-        (\<exists>k\<in>{i..<j}. \<not> ooomon \<pi> v k \<alpha>)\<close> using 2(2) by simp
-      then show False
-      apply -
-        apply (drule spec[of _ j])
-        apply (cases \<open>ooomon \<pi> v j \<beta>\<close>)
-         apply (drule mp, assumption)
-         apply (drule mp)
-        using j apply auto
-(*
-    with Until[where v="v"] show ?case
-      unfolding wm.simps ooomon.simps
-      apply auto
-      subgoal for j
-        apply (cases "ooomon \<pi> v j \<beta>")
-         apply auto
-         apply (drule spec)
-         apply (drule mp)
-          apply assumption
-          apply auto
-        subgoal for \<tau> \<tau>'
-          apply (rule cInf_lower2[of "wm_pred \<pi> - 1"])
-            apply (insert nonzero_wm_pred_ooo\<tau>[of "wm_pred \<pi> - 1" \<pi>])
-            apply (auto simp: gr0_conv_Suc less_Suc_eq)
-          apply (meson add_increasing2 enat_ord_simps(1) less_or_eq_imp_le ooo\<tau>_Some_mono zero_le)
-*)
-(*          
-
-
-          apply (rule order_trans[rotated])
-          apply (erule ooolowertp_le)
-          apply (rule cInf_le_finite)
-           apply (auto simp: finite_nat_iff_bounded_le)
-           apply (smt (verit, ccfv_SIG) Collect_mono_iff finite_nat_iff_bounded_le finite_ooo\<tau> finite_subset option.simps(3))
-          apply (rule exI[of _ "ooolower \<pi> i"])
-          apply (rule conjI)
-           apply (erule ooolowertp_not_None)
-          apply auto
-          sledgehammer
-          thm finite_nat_iff_bounded_le
-          apply (rule ccontr)
-           apply (simp add: not_le)
-           apply (drule cInf_lessD)
-           thm cInf_le_finite
-           find_theorems "\<Sqinter> _ > _"
-           sorry
-         subgoal for \<tau>0 \<tau>1
-           unfolding ooolower_def oooupper_def
-           apply (auto simp: not_le image_iff Option.these_def)
-           
-          
-           thm ooolowertp_le
-           
-           thm exI[where ?P="ooo\<tau> \<pi>" and ?x="i"]
-           find_theorems "\<Sqinter> _ \<le> _"
-           find_theorems "0 < wm_pred _"
-           find_theorems "ooolower" 
-           
-           sorry
-         subgoal 
-           sorry
-         subgoal sorry
-
-         sorry
-       done *)
-          sorry
-        sorry
-      done
+      assume not_wm: "\<not> wm \<pi> (Until \<alpha> I \<beta>) \<le> i"
+      hence i_less_wm: "i < wm \<pi> (Until \<alpha> I \<beta>)" by simp
+      have i_less_pred: "i < wm_pred \<pi>"
+        using i_less_wm wm_wm_pred[of \<pi> "Until \<alpha> I \<beta>"] by (meson order_less_le_trans)
+      have i_eqs:
+        "ooolower \<pi>' i = ooolower \<pi> i"
+        "oooupper \<pi>' i = oooupper \<pi> i"
+        using assms i_less_pred extend_pinput_ooolower_eq extend_pinput_oooupper_eq by blast+
+      let ?X = "{i. \<forall>k. k < wm_pred \<pi> \<and> k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}"
+      have "i < \<Sqinter> ?X" using i_less_wm by simp
+      hence "i \<notin> ?X" using order.strict_iff_not wellorder_Inf_le1 by meson
+      then obtain k where k:
+        "k < wm_pred \<pi>"
+        "k \<le> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
+        "oooupper \<pi> i + right I < the (ooo\<tau> \<pi> k)"
+        by auto
+      then obtain tk where tk: "ooo\<tau> \<pi> k = Some tk"
+        using nonzero_wm_pred_ooo\<tau> by blast
+      have tk': "ooo\<tau> \<pi>' k = Some tk"
+        using assms tk extend_pinput_ooo\<tau>_Some by blast
+      obtain j where j:
+        "j \<ge> i"
+        "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+        "ooomon \<pi>' v j \<beta>"
+        "\<forall>m\<in>{i..<j}. ooomon \<pi>' v m \<alpha>"
+        using 2(1) by auto
+      have j_less_k: "j < k"
+      proof (rule ccontr)
+        assume "\<not> j < k"
+        hence k_le_j: "k \<le> j" by simp
+        have tk_le_lower_j: "tk \<le> ooolower \<pi>' j"
+        proof (cases "k < j")
+          case True
+          with tk' show ?thesis by (metis ooolower_ge)
+        next
+          case False
+          with k_le_j have "k = j" by simp
+          with tk' show ?thesis by (simp add: ooo\<tau>_Some_eq_ooolower)
+        qed
+        have not_mem: "\<not> mem (ooolower \<pi>' j - ooolower \<pi>' i) I"
+        proof
+          assume mem: "mem (ooolower \<pi>' j - ooolower \<pi>' i) I"
+          have lower_i_le_lower_j: "ooolower \<pi>' i \<le> ooolower \<pi>' j"
+          proof -
+            have "enat (ooolower \<pi>' i) \<le> oooupper \<pi> i"
+              using i_eqs(2) ooolower_le_oooupper[of \<pi>' i] by simp
+            also have "... \<le> oooupper \<pi> i + right I" by simp
+            also have "... < enat tk" using k(3) tk by simp
+            also have "... \<le> enat (ooolower \<pi>' j)" using tk_le_lower_j by simp
+            finally show ?thesis by simp
+          qed
+          have "enat (ooolower \<pi>' j - ooolower \<pi>' i) \<le> right I"
+            using mem by auto
+          with lower_i_le_lower_j have "enat (ooolower \<pi>' j) \<le> enat (ooolower \<pi>' i) + right I"
+            by (simp add: enat_flip)
+          also have "... \<le> oooupper \<pi> i + right I"
+            using i_eqs(2) ooolower_le_oooupper[of \<pi>' i] by simp
+          finally have upper: "enat (ooolower \<pi>' j) \<le> oooupper \<pi> i + right I" .
+          have "oooupper \<pi> i + right I < enat tk" using k(3) tk by simp
+          moreover have "enat tk \<le> enat (ooolower \<pi>' j)" using tk_le_lower_j by simp
+          ultimately have "oooupper \<pi> i + right I < enat (ooolower \<pi>' j)" by (meson dual_order.strict_trans1)
+          with upper show False by simp
+        qed
+        have mem: "mem (ooolower \<pi>' j - ooolower \<pi>' i) I"
+          using j(2)[rule_format, of "ooolower \<pi>' i" "ooolower \<pi>' j"] ooolower_le_oooupper[of \<pi>' i] ooolower_le_oooupper[of \<pi>' j]
+          by blast
+        from not_mem mem show False by contradiction
+      qed
+      have j_less_wm_beta: "j < wm \<pi> \<beta>"
+        using j_less_k k(2) by auto
+      have beta_old: "ooomon \<pi> v j \<beta>"
+      proof (rule ccontr)
+        assume "\<not> ooomon \<pi> v j \<beta>"
+        from Until.hyps(4)[of v j, OF j(3) this] j_less_wm_beta show False by (simp add: assms)
+      qed
+      have alpha_old: "\<forall>m\<in>{i..<j}. ooomon \<pi> v m \<alpha>"
+      proof
+        fix m
+        assume m: "m \<in> {i..<j}"
+        have m_old': "ooomon \<pi>' v m \<alpha>" using j(4) m by auto
+        show "ooomon \<pi> v m \<alpha>"
+        proof (rule ccontr)
+          assume m_not_old: "\<not> ooomon \<pi> v m \<alpha>"
+          have "m < wm \<pi> \<alpha>"
+            using m j_less_k k(2) by auto
+          from Until.hyps(2)[of v m, OF m_old' m_not_old] this show False by (simp add: assms)
+        qed
+      qed
+      have j_less_pred: "j < wm_pred \<pi>"
+        using j_less_k k(1) by auto
+      have j_eqs:
+        "ooolower \<pi>' j = ooolower \<pi> j"
+        "oooupper \<pi>' j = oooupper \<pi> j"
+        using assms j_less_pred extend_pinput_ooolower_eq extend_pinput_oooupper_eq by blast+
+      have time_old:
+        "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+        using j(2) i_eqs j_eqs by simp
+      hence "ooomon \<pi> v i (Until \<alpha> I \<beta>)"
+        using j(1) beta_old alpha_old by auto
+      with 2(2) show False by contradiction
+    qed
   }
 qed fastforce+
 
