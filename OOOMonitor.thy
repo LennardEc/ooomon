@@ -1375,6 +1375,13 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
     {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
+definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
+  f (1 :: 2) = wm \<pi> \<alpha> \<and>
+  f (2 :: 2) = wm \<pi> \<beta> \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  distinct (attrs 1) \<and> distinct (attrs 2)"
+
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
 | wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs) \<Longrightarrow>
@@ -1387,6 +1394,11 @@ inductive wf_state where
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
    wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow>
    wf_state \<pi> M_Union (Union \<alpha> \<beta>)"
+| wf_Since: "M_Since = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (since_op f proj I obs attrs back_index sats_seqs dedup) \<Longrightarrow>
+  wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+   wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+   wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow>
+   wf_state \<pi> M_Since (Since \<alpha> I \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
   by transfer (auto simp: Let_def split: if_splits)
@@ -3411,6 +3423,9 @@ from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
   
   ultimately show "?case"
     by blast
+next
+  case (wf_Since M_Since M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs dedup \<pi> \<alpha> \<beta> input \<pi>' out M')
+  show ?case sorry
 qed
 
 
