@@ -992,6 +992,10 @@ value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2
 datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (lowest_seq: nat) (highest_seq: nat) (lowest_out: nat) (highest_out: nat)
 datatype Sats = Sats (active: "Sat list") (parked: "Sat list") 
 
+
+definition "wf_Sat s \<longleftrightarrow> lowest_tp s \<le> highest_tp s \<and> lowest_seq s \<le> highest_seq s \<and> lowest_out s \<le> highest_out s
+              \<and> lowest_tp \<le> lowest_seq \<and> lowest_out \<le> lowest_seq \<and> highest_tp \<le> highest_seq \<and> highest_out \<le> highest_seq"
+
 type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list \<rightharpoonup> Sats) \<times> nat list))"
 type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
 
@@ -3375,7 +3379,7 @@ from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
   moreover
   have "{(v, i). output.Val i v \<in> set out} =
     UNION attrs {(v, i). Val i v  \<in> set out_\<alpha>} {(v, i). Val i v  \<in> set out_\<beta>} - UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
-    unfolding out_alt out_M'_def out_M''_def
+    unfolding out_alt out_M'_def out_M''_def 
     using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
     apply (simp add: steps_append split_beta *)
     apply (drule meta_spec)
@@ -3424,8 +3428,65 @@ from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
   ultimately show "?case"
     by blast
 next
-  case (wf_Since M_Since M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs dedup \<pi> \<alpha> \<beta> input \<pi>' out M')
-  show ?case sorry
+  case (wf_Since M_Since M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs dedup \<pi> \<alpha> \<beta> input \<pi>' out M_Since')
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
+  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
+  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+
+  from wf_Since(3)[OF wf_Since(7), of out_\<alpha> M_\<alpha>']
+         wf_Since(5)[OF wf_Since(7), of out_\<beta> M_\<beta>']
+    have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
+      valid: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
+             "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>" and
+      out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+           "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
+      adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+           "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
+      by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
+
+
+    define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs dedup) (map (oi 2) out_\<beta>)"
+    define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
+
+    have "\<exists>f'' obs'' back_index'' sats_seqs'' dedup''. 
+      snd out_M'' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup'' \<and> 
+      wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
+      unfolding out_M''_def out_M'_def
+      using wf_Since(6)
+      print_facts
+      sorry
+
+    then obtain f'' obs'' back_index'' sats_seqs'' dedup'' where
+    since_op: "snd out_M'' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''" and
+    wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
+      by blast
+
+    
+    have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
+      using wf_Since(8) unfolding wf_Since(1) comp_op.sel
+    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    apply (drule conjunct2)
+    apply hypsubst_thin
+    apply (rule wf_state.wf_Since[OF _ wf wf_since])
+     apply (rule arg_cong2[where f = comp_op])
+     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
+    apply (cases input)
+        apply (use since_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
+      sledgehammer
+    done
+
+    moreover have "valid_outputs (wm \<pi> (Since \<alpha> I \<beta>))
+        (card (FV_tra (Since \<alpha> I \<beta>))) out" sorry
+
+    moreover have "{(v, i). output.Val i v \<in> set out} =
+       oooverdicts \<pi>' (Since \<alpha> I \<beta>) - oooverdicts \<pi> (Since \<alpha> I \<beta>)" sorry
+
+    moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (Since \<alpha> I \<beta>))
+        (wm \<pi>' (Since \<alpha> I \<beta>))" sorry
+
+    ultimately show ?case by blast
+
 qed
 
 
