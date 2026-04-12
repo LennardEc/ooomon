@@ -901,13 +901,13 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
 definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
   "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
-primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> 'a list list) \<Rightarrow> 'a binary_operator" where
+primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
   "union_op f attrs X = Op (\<lambda>i. case i of
      input.Val k i v \<Rightarrow>
       let v' = if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v in
-      (if v' \<in> (case X i of Some X \<Rightarrow> set X | None \<Rightarrow> {})
+      (if v' \<in> (case X i of Some X \<Rightarrow> X | None \<Rightarrow> {})
        then [] else [output.Val i v'],
-       union_op f attrs (X(i \<mapsto> (case X i of Some X \<Rightarrow> List.insert v' X | None \<Rightarrow> [v']))))
+       union_op f attrs (X(i \<mapsto> (case X i of Some X \<Rightarrow> Set.insert v' X | None \<Rightarrow> {v'}))))
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
        in (if min (f 1) (f 2) < m then [output.Adv m] else [], union_op f' attrs (clean_up_buffer X m))
    | input.TS i t \<Rightarrow> ([], union_op f attrs X))"
@@ -1265,7 +1265,7 @@ definition temporal_deduplication :: "('a list \<times> tp) list \<Rightarrow> (
        | Some s \<Rightarrow> (if tup \<in> s then False else True, dedup(tp \<mapsto> Set.insert tup s))
       in (if verdict then res @ [(tup, tp)] else res, dedup')) inputs ([], dedup)"
 
-primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
   "since_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
      input.Val k i v \<Rightarrow> (if k=1 
       then (let back_index = back_index_add_\<alpha> v back_index;
@@ -1286,7 +1286,7 @@ primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
       in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs) dedup))"
 
 
-primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs list \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
+primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
   "until_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
      input.Val k i v \<Rightarrow> (if k=1 
       then (let back_index = back_index_add_\<alpha> v back_index;
@@ -1335,7 +1335,7 @@ definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<l
   length (attrs 1) = length (attrs 2) \<and>
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>v u. (v,u) \<in> ooov \<longrightarrow> length v = length (attrs 1)) \<and>
-  {(v, tp). v \<in> case_option {} set (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+  {(v, tp). v \<in> case_option {} id (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
 
 lemma wf_joini_clean:
    "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
@@ -1375,7 +1375,7 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
   FV_tra \<alpha> = FV_tra \<beta> \<and>
   length (attrs 1) = length (attrs 2) \<and> 
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  {(v, tp). v \<in> case_option {} set (X tp)} = 
+  {(v, tp). v \<in> case_option {} id (X tp)} = 
     {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
