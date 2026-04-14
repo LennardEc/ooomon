@@ -993,8 +993,13 @@ datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (lowest_seq: nat) (highest
 datatype Sats = Sats (active: "Sat list") (parked: "Sat list") 
 
 
-definition "wf_Sat s \<longleftrightarrow> lowest_tp s \<le> highest_tp s \<and> lowest_seq s \<le> highest_seq s \<and> lowest_out s \<le> highest_out s
-              \<and> lowest_tp \<le> lowest_seq \<and> lowest_out \<le> lowest_seq \<and> highest_tp \<le> highest_seq \<and> highest_out \<le> highest_seq"
+definition "wf_Sat s \<longleftrightarrow> 
+    lowest_tp s \<le> highest_tp s \<and> lowest_seq s \<le> highest_seq s \<and> lowest_out s \<le> highest_out s
+    \<and> lowest_tp \<le> lowest_seq \<and> highest_tp \<le> highest_seq
+    \<and> lowest_seq \<le> lowest_out \<and> lowest_out \<le> highest_seq 
+    \<and> lowest_seq \<le> highest_out \<and> highest_out \<le> highest_seq"
+
+definition "wf_Sats s \<longleftrightarrow> list_all wf_Sat (active s) \<and> list_all wf_Sat (parked s)"
 
 type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list \<rightharpoonup> Sats) \<times> nat list))"
 type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
@@ -1382,9 +1387,15 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
 definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
   f (2 :: 2) = wm \<pi> \<beta> \<and>
+  proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2)"
+  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  length (attrs 1) \<le> length (attrs 2) \<and>
+  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
+  {(v, tp). v \<in> case_option {} id (dedup tp)} = 
+      {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
+      tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
@@ -3474,6 +3485,7 @@ next
     apply (cases input)
         apply (use since_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
       sledgehammer
+      sorry
     done
 
     moreover have "valid_outputs (wm \<pi> (Since \<alpha> I \<beta>))
