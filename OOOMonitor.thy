@@ -996,10 +996,19 @@ datatype Sats = Sats (active: "Sat list") (parked: "Sat list")
 definition "wf_Sat s \<longleftrightarrow> 
     lowest_tp s \<le> highest_tp s \<and> lowest_seq s \<le> highest_seq s \<and> lowest_out s \<le> highest_out s
     \<and> lowest_tp \<le> lowest_seq \<and> highest_tp \<le> highest_seq
-    \<and> lowest_seq \<le> lowest_out \<and> lowest_out \<le> highest_seq 
-    \<and> lowest_seq \<le> highest_out \<and> highest_out \<le> highest_seq"
+    \<and> lowest_seq \<le> lowest_out \<and> highest_out \<le> highest_seq"
 
-definition "wf_Sats s \<longleftrightarrow> list_all wf_Sat (active s) \<and> list_all wf_Sat (parked s)"
+definition "overlap_pair s1 s2 = (((lowest_seq s2 < highest_seq s1) \<and> (lowest_out s2 < highest_out s1)) 
+  \<or> ((highest_seq s1 + 1 = lowest_seq s2) \<and> (highest_out s1 + 1 = lowest_out s2)))"
+
+fun overlap where 
+  "overlap (s1#s2#s') = (overlap_pair s1 s2 \<or> overlap (s2#s'))" | 
+  "overlap _ = False"
+
+definition "wf_Sats s \<longleftrightarrow> list_all wf_Sat (active s) \<and> list_all wf_Sat (parked s) \<and> 
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
+  \<not>overlap (active s) \<and> \<not>overlap (parked s)"
 
 type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list \<rightharpoonup> Sats) \<times> nat list))"
 type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
@@ -1384,6 +1393,8 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
     {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
+definition "SINCE attrs ooov\<alpha> ooov\<beta> = undefined"
+
 definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
   f (2 :: 2) = wm \<pi> \<beta> \<and>
@@ -1393,8 +1404,13 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   length (attrs 1) \<le> length (attrs 2) \<and>
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
+  Some (sats2) \<Rightarrow> wf_Sats sats2 
+  | None \<Rightarrow> True)
+  | None \<Rightarrow> True) \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
-      {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
+      {(v, tp) \<in> SINCE attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
       tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
 inductive wf_state where
@@ -3077,6 +3093,8 @@ lemma JOIN_DiffR:
 lemma length_sane_union: "distinct xs \<Longrightarrow> length (sane_union xs ys) = card (set xs \<union> set ys)"
   by (metis distinct_card sane_union_def distinct_union distinct_rev set_sane_union)
 
+(*lemma order_input_since: "steps *)
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -3459,9 +3477,10 @@ next
 
     define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs dedup) (map (oi 2) out_\<beta>)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
+    define out_M''' where "out_M''' = steps (snd out_M'') (ii input)"
 
     have "\<exists>f'' obs'' back_index'' sats_seqs'' dedup''. 
-      snd out_M'' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup'' \<and> 
+      snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup'' \<and> 
       wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
       unfolding out_M''_def out_M'_def
       using wf_Since(6)
@@ -3469,7 +3488,7 @@ next
       sorry
 
     then obtain f'' obs'' back_index'' sats_seqs'' dedup'' where
-    since_op: "snd out_M'' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''" and
+    since_op: "snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''" and
     wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
       by blast
 
@@ -3483,8 +3502,8 @@ next
      apply (rule arg_cong2[where f = comp_op])
      apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-        apply (use since_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
-      sledgehammer
+        apply (use since_op in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
+      
       sorry
     done
 
