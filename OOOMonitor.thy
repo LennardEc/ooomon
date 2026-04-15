@@ -3475,9 +3475,10 @@ next
       by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
 
-    define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs dedup) (map (oi 2) out_\<beta>)"
-    define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
-    define out_M''' where "out_M''' = steps (snd out_M'') (ii input)"
+    define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs dedup) (ii input)"
+    define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
+    define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
+    
 
     have "\<exists>f'' obs'' back_index'' sats_seqs'' dedup''. 
       snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup'' \<and> 
@@ -3492,19 +3493,19 @@ next
     wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
       by blast
 
-    
+
+    have ""
+
     have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
       using wf_Since(8) unfolding wf_Since(1) comp_op.sel
     apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
     apply (drule conjunct2)
     apply hypsubst_thin
     apply (rule wf_state.wf_Since[OF _ wf wf_since])
-     apply (rule arg_cong2[where f = comp_op])
-     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
+    apply (rule arg_cong2[where f = comp_op])
+    apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-        apply (use since_op in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
-      
-      sorry
+    apply (use since_op in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
     done
 
     moreover have "valid_outputs (wm \<pi> (Since \<alpha> I \<beta>))
