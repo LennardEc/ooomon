@@ -10,16 +10,16 @@ type_synonym obs_seq = "obs list"
 
 fun inside_tp :: "tp \<Rightarrow> obs \<Rightarrow> bool" where
   "inside_tp tp interval = (case interval of
-          Literal a b \<Rightarrow> (a = tp)
-        | Interval a b x y \<Rightarrow> (tp \<ge> a \<and> tp \<le> b)
-        | InfInterval a b \<Rightarrow> (tp \<ge> a))"
+          Literal a x \<Rightarrow> (a = tp)
+        | Interval a x b y \<Rightarrow> (tp \<ge> a \<and> tp \<le> b)
+        | InfInterval a x \<Rightarrow> (tp \<ge> a))"
 
 datatype order = less | equal | greater
-fun compare_ts :: "obs \<Rightarrow> tp \<Rightarrow> order" where
+fun compare_ts :: "obs \<Rightarrow> ts \<Rightarrow> order" where
  "compare_ts interval ts = (case interval of
-       Literal x a \<Rightarrow> if ts < a then less else if ts > a then greater else equal
-     | Interval x y a b \<Rightarrow> if ts < a then less else if ts > b then greater else equal
-     | InfInterval x a \<Rightarrow> if ts < a then less else equal)"
+       Literal a x \<Rightarrow> if ts < x then less else if ts > x then greater else equal
+     | Interval a x b y \<Rightarrow> if ts < x then less else if ts > y then greater else equal
+     | InfInterval a x \<Rightarrow> if ts < x then less else equal)"
 
 type_synonym comp =  "obs \<Rightarrow> tp \<Rightarrow> order"
 

@@ -1393,25 +1393,62 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
     {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
-definition "SINCE attrs ooov\<alpha> ooov\<beta> = undefined"
+definition "SINCE I attrs A B = {(x, i). (x, i) \<in> B \<and> (\<exists>i'. (perm_tuple (attrs 1) (attrs 2) x, i') \<in> A \<and> i' \<ge> i + left I \<and> i' \<le> i + right I)}"
 
-definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
-  f (1 :: 2) = wm \<pi> \<alpha> \<and>
-  f (2 :: 2) = wm \<pi> \<beta> \<and>
+definition obs_lt :: "obs \<Rightarrow> obs \<Rightarrow> bool" where
+"obs_lt o1 o2 = (
+  let (a,x) = (case o1 of Literal a x \<Rightarrow> (a,x) | Interval _ _ b y \<Rightarrow> (b,y) | InfInterval a x \<Rightarrow> (a,\<infinity>)) in 
+  let (b,y) = (case o1 of Literal a x \<Rightarrow> (a,x) | Interval a x _ _ \<Rightarrow> (a,x) | InfInterval a x \<Rightarrow> (a,x)) in 
+  a < b \<and> x < y
+)"
+
+fun obs_sorted where
+  "obs_sorted (o1#o2#os) = (obs_lt o1 o2 \<and> obs_sorted (o2#os))" |
+  "obs_sorted _ = True"
+
+definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
+  f (1 :: 2) = wm_\<alpha> \<and>
+  f (2 :: 2) = wm_\<beta> \<and>
   proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
+  obs_sorted obs \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   length (attrs 1) \<le> length (attrs 2) \<and>
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
+  list_all (\<lambda>(a, bs). list_all (\<lambda>b. a = proj b) bs) back_index \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
   Some (sats2) \<Rightarrow> wf_Sats sats2 
   | None \<Rightarrow> True)
   | None \<Rightarrow> True) \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
-      {(v, tp) \<in> SINCE attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
-      tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
+      {(v, tp) \<in> SINCE I attrs ooov\<alpha> ooov\<beta>. 
+      tp \<ge> wm_\<beta>}"
+
+definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
+  f (1 :: 2) = wm \<pi> \<alpha> \<and>
+  f (2 :: 2) = wm \<pi> \<beta> \<and>
+  proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
+  obs_sorted obs \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  length (attrs 1) \<le> length (attrs 2) \<and>
+  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
+  list_all (\<lambda>(a, bs). list_all (\<lambda>b. a = proj b) bs) back_index \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
+  Some (sats2) \<Rightarrow> wf_Sats sats2 
+  | None \<Rightarrow> True)
+  | None \<Rightarrow> True) \<and>
+  {(v, tp). v \<in> case_option {} id (dedup tp)} = 
+      {(v, tp) \<in> SINCE I attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
+      tp \<ge> wm \<pi> \<beta>}"
+
+lemma wf_sincei_init: "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow>
+  wf_sincei (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup"
+  unfolding wf_sincei_def wf_since_def by (auto simp: oooverdicts_def)
 
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
@@ -2541,6 +2578,82 @@ next
     by auto
 qed
 
+
+lemma since_op_steps:
+  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
+   steps (since_op f proj I obs attrs back_index sats_seqs dedup) is = (out, M) \<Longrightarrow>
+   valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) out \<and>
+   (\<exists>f' obs' back_index' sats_seqs' dedup'. M = since_op f' proj I obs' attrs back_index' sats_seqs' dedup' \<and>
+     wf_sincei
+     (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
+     (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
+     (ooov\<alpha> \<union> {(v, i). input.Val 1 i v \<in> set is})
+     (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' proj I obs' attrs back_index' sats_seqs' dedup') \<and>
+   {(v, i). output.Val i v \<in> set out} = 
+        SINCE I attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is} \<union> 
+        SINCE I attrs {(v,i). input.Val 1 i v \<in> set is} ooov\<beta> \<and>
+   valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
+     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) )"
+proof (induct f attrs "is" arbitrary: dedup out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
+  case (1 f attrs)
+  then show ?case 
+    unfolding SINCE_def by force
+next
+  case (2 f attrs k i v "is")
+  let ?v = "if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v"
+  from 2 have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
+    by (metis wf_sincei_def)+
+  moreover have wm_lt: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
+    using "2.prems"(2) exhaust_2' wm_alt(1,2) by auto
+  then obtain out' M' where out'_M': "step (since_op f proj I obs attrs back_index sats_seqs dedup) (input.Val k i v) = (out', M')"
+    by fastforce
+  then obtain f' obs' back_index' sats_seqs' dedup' where step1: "M' = since_op f' proj I obs' attrs back_index' sats_seqs' dedup'"
+     "wf_sincei wm_\<alpha> wm_\<beta> (insert (?v, i) ooov\<alpha>) \<alpha> \<beta> f attrs X'"
+     "set out' = (if (?v, i) \<in> ooov then {} else {output.Val i ?v})"
+    sorry
+    (*using wm_lt lengths 2(3) union_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2)]
+    by (auto simp: wm_alt dest!: not1_2_eq_2 split: if_splits)*)
+  from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' X'' where steps:
+    "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (union_op f attrs X') is))"
+    "snd (steps (union_op f attrs X') is) = union_op f'' attrs X''"
+    "wf_unioni (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))
+       ((insert (?v, i) ooov) \<union>
+        UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is})
+       \<alpha> \<beta> f'' attrs X''"
+    "{(v, i). output.Val i v \<in> set (fst (steps (union_op f attrs X') is))} =
+      UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is} -
+      insert (?v, i) ooov"
+    "valid_Adv
+     {i. output.Adv i \<in> set (fst (steps (union_op f attrs X') is))}
+     (min wm_\<alpha> wm_\<beta>)
+     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
+       (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
+    by auto
+  have *: "ooov \<union> {(v, i). input.Val k i v \<in> set is} =
+    ooov \<union> {(v, i). input.Val k i v \<in> set is}" for ooov k
+    by auto
+  have **: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
+    (if k = k' then insert (v, i) {(v, i). input.Val k' i v \<in> set is} else {(v, i). input.Val k' i v \<in> set is})" for k' :: 2
+    by auto
+  from 2(3,4) out'_M' step1(1,3) steps show ?case
+    unfolding **
+    by (cases "k = 1")
+      (auto simp: * steps_Cons wm_alt set_eq_iff image_iff split_beta
+          if_distrib[where f = "\<lambda>X. output.Val _ _ \<in> X"] verit_ite_simplify(11)
+        dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=X'']
+        simp del: fv_tra_simps cong: if_cong)
+next
+  case (3 f attrs k i "is")
+  then show ?case sorry
+next
+  case (4 f attrs k i "is")
+  then show ?case 
+    by simp
+qed
+
+
+
+
 lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
   apply (transfer fixing: input)
   apply (cases input)
@@ -3479,22 +3592,63 @@ next
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
     
+    have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
+        "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
+      using out wf_Since(7) by (auto dest: extend_pinput_oooverdicts)
 
     have "\<exists>f'' obs'' back_index'' sats_seqs'' dedup''. 
       snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup'' \<and> 
       wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
-      unfolding out_M''_def out_M'_def
-      using wf_Since(6)
-      print_facts
-      sorry
+      unfolding out_M'_def out_M''_def
+    using wf_Since(6)[THEN wf_sincei_init, THEN since_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]] wf_Since(7)
+    apply (simp add: steps_append split_beta *)
+    apply (drule meta_spec)
+    apply (drule meta_mp)
+    subgoal
+      using valid wf_Since(6)
+      unfolding wf_union_def
+      apply (intro valid_inputs_append)
+      apply (erule valid_outputs_valid_inputs; simp add: wf_since_def)
+       apply (erule valid_outputs_valid_inputs; simp add: wf_since_def)
+      apply simp
+      done
+
+    apply (drule meta_mp)
+     apply (rule refl)
+    apply (erule conjE exE)+
+    subgoal for f' X'
+      apply auto
+      apply (rule exI conjI)+
+      
+       apply auto      
+      unfolding wf_unioni_def wf_union_def
+      apply auto
+      subgoal
+        by (metis Max_insert_Adv_eq adv(1) extend_pinput_wm)
+      subgoal
+        by (metis Max_insert_Adv_eq adv(2) extend_pinput_wm)
+      subgoal
+        unfolding UNION_def
+        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
+      subgoal
+        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
+      subgoal
+        unfolding UNION_def
+        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
+      subgoal
+        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
+      subgoal
+        unfolding UNION_def
+        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
+      subgoal
+        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
+      done
+    done
 
     then obtain f'' obs'' back_index'' sats_seqs'' dedup'' where
     since_op: "snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''" and
     wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
       by blast
-
-
-    have ""
 
     have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
       using wf_Since(8) unfolding wf_Since(1) comp_op.sel
