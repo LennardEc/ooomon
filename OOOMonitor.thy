@@ -135,7 +135,14 @@ lemma ooo\<tau>_oooempty[simp]: "ooo\<tau> oooempty i = None"
 lemma safe_approximation_past: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow> (\<forall>i \<in> {\<tau>L..\<tau>H}. ({\<tau>L + a .. \<tau>L + b} \<inter> {\<tau>H + a .. \<tau>H + b}) \<subseteq> {i + a .. i + b})" by auto
 
 
-definition enat_sub:: "nat \<Rightarrow> enat \<Rightarrow> nat" where "enat_sub n m = (case m of enat m \<Rightarrow> n - m | \<infinity> \<Rightarrow> 0)"
+definition enat_sub :: "nat \<Rightarrow> enat \<Rightarrow> nat" where "enat_sub n m = (case m of enat m \<Rightarrow> n - m | \<infinity> \<Rightarrow> 0)"
+
+definition nat_sub :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_sub n m = n - m"
+
+definition nat_add :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_add n m = n + m"
+
+definition nat_mult :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_mult n m = n * m"
+
 lemma safe_approximation_future: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow>
 (\<forall>i \<in> {\<tau>L..\<tau>H}. {enat_sub \<tau>L b .. \<tau>L - a} \<inter> {enat_sub \<tau>H b .. \<tau>H - a} \<subseteq> {enat_sub i b .. i - a})"
   unfolding enat_sub_def
@@ -980,8 +987,7 @@ primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarr
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
        out = if f 2 < f' 2 then concat (map (\<lambda>i. map (output.Val i) (get_buf_epoch 1 i bufs)) [f 2 ..< Suc (f' 2)]) else [];
        adv = if min (f 1) (f 2) < m then [output.Adv m] else []
-       in (out @ adv,
-         antijoin_op f' proj (clean_up_buffer2 bufs (\<lambda>k. if k = 1 then f' 2 else m)))
+       in (out @ adv, antijoin_op f' proj (clean_up_buffer2 bufs (\<lambda>k. if k = 1 then f' 2 else m)))
    | input.TS i t \<Rightarrow> ([], antijoin_op f proj bufs))"
 
 value "fv_tra (Pred STR ''p'' [Formula.Var 1, Formula.Var 2, Formula.Var 0])"
@@ -1330,6 +1336,43 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
 | "build _ = undefined"
 
+
+definition "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<longleftrightarrow>
+  f (1 :: 2) = wm_\<alpha> \<and>
+  f (2 :: 2) = wm_\<beta> \<and>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  (\<forall>(v,_) \<in> ooov\<alpha>. length v = length (attrs 1)) \<and>
+  (\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2)) \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+
+definition "wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs \<longleftrightarrow>
+  f (1 :: 2) = wm \<pi> \<alpha> \<and>
+  f (2 :: 2) = wm \<pi> \<beta> \<and>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
+
+lemma wf_antijoini_clean:
+   "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow>
+    wm_\<alpha>' = wm_\<alpha> \<Longrightarrow>
+    wm_\<beta>' = wm_\<beta> \<Longrightarrow>
+    (length o fst) ` ooov\<alpha>' \<subseteq> {length (fv_tra \<alpha>)} \<Longrightarrow>
+    (length o fst) ` ooov\<beta>' \<subseteq> {length (fv_tra \<beta>)} \<Longrightarrow>
+    \<forall>tp. tp \<ge> min wm_\<alpha> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov\<beta> \<longleftrightarrow> (v, tp) \<in> ooov\<beta>') \<Longrightarrow>
+    \<forall>tp. tp \<ge> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov\<alpha> \<longleftrightarrow> (v, tp) \<in> ooov\<alpha>') \<Longrightarrow>
+   wf_antijoini wm_\<alpha>' wm_\<beta>' ooov\<alpha>' ooov\<beta>' \<alpha> \<beta> f proj attrs bufs"
+  by (auto simp add: wf_antijoini_def)
+
+lemma wf_antijoin_init: "wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow>
+  wf_antijoini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj attrs bufs"
+  unfolding wf_antijoini_def wf_antijoin_def by (auto simp: oooverdicts_def)
+
+
 definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
   f (2 :: 2) = wm_\<beta> \<and>
@@ -1339,17 +1382,6 @@ definition "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<
   (\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2)) \<and>
   {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>} \<and>
   {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> wm_\<alpha>}"
-
-definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<longleftrightarrow>
-  f (1 :: 2) = wm_\<alpha> \<and>
-  f (2 :: 2) = wm_\<beta> \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> = FV_tra \<beta> \<and>
-  length (attrs 1) = length (attrs 2) \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  (\<forall>v u. (v,u) \<in> ooov \<longrightarrow> length v = length (attrs 1)) \<and>
-  {(v, tp). v \<in> case_option {} id (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
 
 lemma wf_joini_clean:
    "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
@@ -1362,6 +1394,33 @@ lemma wf_joini_clean:
    wf_joini wm_\<alpha>' wm_\<beta>' ooov\<alpha>' ooov\<beta>' \<alpha> \<beta> f attrs bufs"
   by (auto simp add: wf_joini_def)
 
+definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
+  f (1 :: 2) = wm \<pi> \<alpha> \<and>
+  f (2 :: 2) = wm \<pi> \<beta> \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
+  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
+
+definition JOIN :: "(2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
+  "JOIN attrs A B = {(u, i). length u = length (sane_union (attrs 1) (attrs 2)) \<and>
+    (\<exists>v w. (v, i) \<in> A \<and> (w, i) \<in> B \<and>
+    Map.empty(attrs 1 [\<mapsto>] v) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs 1)) \<and>
+    Map.empty(attrs 2 [\<mapsto>] w) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs 2)))}"
+
+
+
+definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<longleftrightarrow>
+  f (1 :: 2) = wm_\<alpha> \<and>
+  f (2 :: 2) = wm_\<beta> \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  FV_tra \<alpha> = FV_tra \<beta> \<and>
+  length (attrs 1) = length (attrs 2) \<and>
+  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
+  (\<forall>v u. (v,u) \<in> ooov \<longrightarrow> length v = length (attrs 1)) \<and>
+  {(v, tp). v \<in> case_option {} id (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+
 lemma wf_unioni_clean:
    "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs bufs \<Longrightarrow>
     wm_\<alpha>' = wm_\<alpha> \<Longrightarrow>
@@ -1370,14 +1429,6 @@ lemma wf_unioni_clean:
     \<forall>tp. tp \<ge> min wm_\<alpha> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov \<longleftrightarrow> (v, tp) \<in> ooov') \<Longrightarrow>
    wf_unioni wm_\<alpha>' wm_\<beta>' ooov' \<alpha> \<beta> f attrs bufs"
   by (auto simp add: wf_unioni_def)
-
-definition "wf_join \<pi> \<alpha> \<beta> f attrs bufs \<longleftrightarrow>
-  f (1 :: 2) = wm \<pi> \<alpha> \<and>
-  f (2 :: 2) = wm \<pi> \<beta> \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<alpha>. tp \<ge> wm \<pi> \<beta>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> wm \<pi> \<alpha>}"
 
 definition "UNION attrs A B = A \<union> map_prod (perm_tuple (attrs 2) (attrs 1)) id ` B"
 
@@ -1453,14 +1504,19 @@ lemma wf_sincei_init: "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_i
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
 | wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs) \<Longrightarrow>
-   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
-   wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
-   wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
+    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+    wf_join \<pi> \<alpha> \<beta> f attrs bufs \<Longrightarrow>
+    wf_state \<pi> M_Join (Join \<alpha> \<beta>)"
+| wf_AntiJoin: "M_AntiJoin = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (antijoin_op f proj bufs) \<Longrightarrow>
+    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+    wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow>
+    wf_state \<pi> M_AntiJoin (AntiJoin \<alpha> \<beta>)"
 | wf_Union: "M_Union = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (union_op f attrs X) \<Longrightarrow>
-   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
-   wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow>
+    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+    wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow>
    wf_state \<pi> M_Union (Union \<alpha> \<beta>)"
 | wf_Since: "M_Since = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (since_op f proj I obs attrs back_index sats_seqs dedup) \<Longrightarrow>
   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
@@ -1798,12 +1854,6 @@ lemma join_tuple_Some: "length a = length v
           restrict_out[of _ "set xs" "[sane_union (a @ [x]) xs [\<mapsto>] u]"])
     done
   done
-
-definition JOIN :: "(2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
-  "JOIN attrs A B = {(u, i). length u = length (sane_union (attrs 1) (attrs 2)) \<and>
-    (\<exists>v w. (v, i) \<in> A \<and> (w, i) \<in> B \<and>
-    Map.empty(attrs 1 [\<mapsto>] v) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs 1)) \<and>
-    Map.empty(attrs 2 [\<mapsto>] w) = (Map.empty(sane_union (attrs 1) (attrs 2) [\<mapsto>] u) |` set (attrs 2)))}"
 
 lemma join_op_step_Val:
   "wf_joini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f attrs bufs \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
@@ -3406,6 +3456,15 @@ next
     done
   ultimately show "?case"
     by blast
+next
+  case (wf_AntiJoin M_AntiJoin M_\<alpha> M_\<beta> f proj bufs \<pi> \<alpha> \<beta> attrs)
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
+  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
+  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+
+  
+  then show ?case sorry
 next
   case (wf_Union M_Union M_\<alpha> M_\<beta> f attrs X \<pi> \<alpha> \<beta> input \<pi>' out M_Union')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
