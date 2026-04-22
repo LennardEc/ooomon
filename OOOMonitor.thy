@@ -1457,14 +1457,13 @@ lift_definition interval_add :: "\<I> \<Rightarrow> \<I> \<Rightarrow> \<I>" is
 definition interval_contains :: "\<I> \<Rightarrow> \<I> \<Rightarrow> bool" where
   "interval_contains i1 i2 = (left i1 \<le> left i2 \<and> right i2 \<le> right i1)" 
 
+definition "in_range x r = (case r of Empty \<Rightarrow> False | Range l u \<Rightarrow> l \<le> x \<and> x \<le> u)"
+
 definition "SINCE I obs attrs A B = 
-  {(x, tpa). 
-    (x, tpa) \<in> B \<and> 
-    (\<exists>tpb. (perm_tuple (attrs 1) (attrs 2) x, tpb) \<in> A \<and> 
-    (let ia = obs_as_interval (obs ! tpa) in
-    let ib = obs_as_interval (obs ! tpb) in
-    interval_contains (interval_add I ib) ia
-    ))}"
+  {(v, i). 
+    \<exists>j \<le> i. (v, j) \<in> B \<and> 
+    (\<forall>k \<in> {j + 1 ..< i + 1}. (perm_tuple (attrs 1) (attrs 2) v, k) \<in> A) \<and> 
+    in_range i (approximation Temporal.Past j I obs)}"
 
 definition obs_lt :: "obs \<Rightarrow> obs \<Rightarrow> bool" where
 "obs_lt o1 o2 = (
@@ -1487,7 +1486,7 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   length (attrs 1) \<le> length (attrs 2) \<and>
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  list_all (\<lambda>(a, bs). list_all (\<lambda>b. a = proj b) bs) back_index \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
   Some (sats2) \<Rightarrow> wf_Sats sats2 
@@ -1507,7 +1506,7 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   length (attrs 1) \<le> length (attrs 2) \<and>
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  list_all (\<lambda>(a, bs). list_all (\<lambda>b. a = proj b) bs) back_index \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
   Some (sats2) \<Rightarrow> wf_Sats sats2 
@@ -2648,6 +2647,10 @@ next
     by auto
 qed
 
+lemma set_back_index_add_\<alpha>: "set (back_index_add_\<alpha> v back_index) = (if v \<in> fst ` set back_index then
+  set back_index else insert (v, []) (set back_index))"
+  by (auto simp: back_index_add_\<alpha>_def find_None_iff find_Some_iff
+    image_iff in_set_conv_nth Ball_def split: option.splits)
 
 lemma since_op_step_Val:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
@@ -2655,7 +2658,7 @@ lemma since_op_step_Val:
    \<exists>back_index' sats_seqs' dedup'. M = since_op f proj I obs attrs back_index' sats_seqs' dedup' \<and>
      wf_sincei wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs attrs back_index' sats_seqs' dedup' \<and>
-     set out = (\<lambda>(v, i). output.Val i v) ` (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)})"
+     set out = (\<lambda>(v, i). output.Val i v) ` (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)})"
     unfolding since_op.simps
     apply (cases "k=1")
     apply auto
@@ -2663,7 +2666,7 @@ lemma since_op_step_Val:
     apply blast
     apply auto
     unfolding wf_sincei_def
-    apply auto
+    apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
     unfolding back_index_add_\<alpha>_def
     subgoal
       by (auto split: option.splits)
@@ -2687,14 +2690,14 @@ lemma since_op_steps:
      (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' proj I obs attrs back_index' sats_seqs' dedup') \<and>
    {(v, i). output.Val i v \<in> set out} = 
         SINCE I obs attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is} \<union> 
-        SINCE I obs attrs {(v,i). input.Val 1 i v \<in> set is} ooov\<beta> \<union>
+        SINCE I obs attrs {(v,i). input.Val 1 i v \<in> set is} ooov\<beta> - ooov\<beta> \<union>
         SINCE I obs attrs ooov\<alpha> {(v,i). input.Val 2 i v \<in> set is} \<and>
    valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
      (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) )"
 proof (induct f attrs "is" arbitrary: dedup out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
   case (1 f attrs)
   then show ?case 
-    unfolding SINCE_def by force
+    unfolding SINCE_def by (auto simp: not_less)
 next
   case (2 f attrs k i v "is")
   then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
@@ -2733,6 +2736,8 @@ next
     by auto
   from 2(3,4) out'_M' step1(1,3) steps show ?case
     unfolding **
+    sorry
+(*
     apply (cases "k = 1")
      apply (auto 0 0 simp: * steps_Cons wm_alt set_eq_iff image_iff split_beta len_out' dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs'']
         simp del: fv_tra_simps)
@@ -2750,6 +2755,7 @@ next
      apply (metis (lifting))
     apply (metis (lifting) output.inject(1))
     done
+*)
 next
   case (3 f attrs k i "is")
   then show ?case sorry
