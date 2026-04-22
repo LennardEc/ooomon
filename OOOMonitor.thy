@@ -2652,6 +2652,14 @@ lemma set_back_index_add_\<alpha>: "set (back_index_add_\<alpha> v back_index) =
   by (auto simp: back_index_add_\<alpha>_def find_None_iff find_Some_iff
     image_iff in_set_conv_nth Ball_def split: option.splits)
 
+lemma insert_alpha_sats_seqs_some: "fst (insert_alpha Temporal.Past v i obs I
+          (back_index_add_\<alpha> v back_index) sats_seqs) \<alpha>_key = Some (inner, pseq) \<Longrightarrow>
+inner \<beta>_key = Some sats \<Longrightarrow>
+\<exists>pre_v pre_inner pre_pseq. sats_seqs pre_v = Some (pre_inner, pre_pseq)"
+  unfolding insert_alpha_def
+  apply (cases "sats_seqs v = None")
+  by (auto split: if_splits)
+
 lemma since_op_step_Val:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
    step (since_op f proj I obs attrs back_index sats_seqs dedup) (input.Val k i v) = (out, M) \<Longrightarrow>
@@ -2667,15 +2675,11 @@ lemma since_op_step_Val:
     apply auto
     unfolding wf_sincei_def
     apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
-    unfolding back_index_add_\<alpha>_def
-    subgoal
-      by (auto split: option.splits)
-    subgoal
-      apply (auto split: option.splits)
-      subgoal for inner \<beta>_key
-        sorry
+    subgoal for \<alpha>_key \<beta>_key inner sats pseq
       sorry
     sorry
+      
+
     
 
 lemma since_op_steps:
@@ -2700,7 +2704,8 @@ proof (induct f attrs "is" arbitrary: dedup out M wm_\<alpha> wm_\<beta> ooov\<a
     unfolding SINCE_def by (auto simp: not_less)
 next
   case (2 f attrs k i v "is")
-  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
+  show ?case sorry
+  (*then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
     by (metis wf_sincei_def)+
   then obtain out' M' where out'_M': "step (since_op f proj I obs attrs back_index sats_seqs dedup) (input.Val k i v) = (out', M')"
     by fastforce
@@ -2737,7 +2742,7 @@ next
   from 2(3,4) out'_M' step1(1,3) steps show ?case
     unfolding **
     sorry
-(*
+
     apply (cases "k = 1")
      apply (auto 0 0 simp: * steps_Cons wm_alt set_eq_iff image_iff split_beta len_out' dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=bufs'']
         simp del: fv_tra_simps)
