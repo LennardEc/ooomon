@@ -2660,13 +2660,18 @@ inner \<beta>_key = Some sats \<Longrightarrow>
   apply (cases "sats_seqs v = None")
   by (auto split: if_splits)
 
+lemma wf_Sats_empty[simp]: "wf_Sats (Sats [] [])"
+  by (auto simp: wf_Sats_def)
+
 lemma since_op_step_Val:
-  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
+  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow>
+   if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
    step (since_op f proj I obs attrs back_index sats_seqs dedup) (input.Val k i v) = (out, M) \<Longrightarrow>
    \<exists>back_index' sats_seqs' dedup'. M = since_op f proj I obs attrs back_index' sats_seqs' dedup' \<and>
      wf_sincei wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs attrs back_index' sats_seqs' dedup' \<and>
-     set out = (\<lambda>(v, i). output.Val i v) ` (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)})"
+     set out = (\<lambda>(v, i). output.Val i v) `
+       (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)})"
     unfolding since_op.simps
     apply (cases "k=1")
     apply auto
@@ -2676,6 +2681,22 @@ lemma since_op_step_Val:
     unfolding wf_sincei_def
     apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
     subgoal for \<alpha>_key \<beta>_key inner sats pseq
+      apply (cases "sats_seqs \<alpha>_key")
+       apply (auto simp: insert_alpha_def Let_def split: option.splits if_splits) []
+      subgoal for inner_pseq
+        apply (cases inner_pseq)
+        subgoal for inner0 pseq0
+          apply (cases "inner0 \<beta>_key")
+           apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
+dest!: map_of_SomeD
+ split: option.splits if_splits prod.splits) []
+          subgoal for sats0
+            apply (drule spec2[of _ \<alpha>_key \<beta>_key])
+            apply (drule spec2[of _ inner0 sats0])
+            apply simp
+           apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
+dest!: map_of_SomeD
+ split: option.splits if_splits prod.splits) []
       sorry
     sorry
       
