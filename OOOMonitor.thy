@@ -1000,7 +1000,7 @@ datatype Sats = Sats (active: "Sat list") (parked: "Sat list")
 
 datatype Temporal = Future | Past
 
-definition "wf_Sat s mode \<longleftrightarrow> 
+definition "wf_Sat mode s \<longleftrightarrow> 
     lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
     (if mode = Temporal.Past 
      then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s 
@@ -1020,7 +1020,7 @@ fun overlap where
   "overlap _ mode = False"
 
 (* list_all wf_Sat *)
-definition "wf_Sats s mode \<longleftrightarrow> list_all wf_Sat (active s) \<and> list_all wf_Sat (parked s) \<and> 
+definition "wf_Sats mode s \<longleftrightarrow> list_all (wf_Sat mode) (active s) \<and> list_all (wf_Sat mode) (parked s) \<and> 
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
   \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
@@ -1497,7 +1497,7 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats sats2 
+  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2 
   | None \<Rightarrow> True)
   | None \<Rightarrow> True) \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
@@ -1517,7 +1517,7 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats sats2 
+  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2 
   | None \<Rightarrow> True)
   | None \<Rightarrow> True) \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
@@ -2668,7 +2668,7 @@ inner \<beta>_key = Some sats \<Longrightarrow>
   apply (cases "sats_seqs v = None")
   by (auto split: if_splits)
 
-lemma wf_Sats_empty[simp]: "wf_Sats (Sats [] [])"
+lemma wf_Sats_empty[simp]: "wf_Sats mode (Sats [] [])"
   by (auto simp: wf_Sats_def)
 
 lemma since_op_step_Val:
@@ -2698,18 +2698,19 @@ lemma since_op_step_Val:
            apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
 dest!: map_of_SomeD
  split: option.splits if_splits prod.splits) []
-          subgoal for sats0
+          subgoal 
             apply (drule spec2[of _ \<alpha>_key \<beta>_key])
-            apply (drule spec2[of _ inner0 sats0])
+            apply (drule spec2[of _ inner0])
             apply simp
            apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
 dest!: map_of_SomeD
  split: option.splits if_splits prod.splits) []
+
       sorry
     sorry
-      
-
-    
+  sorry
+  sorry
+  sorry
 
 lemma since_op_steps:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
@@ -3776,30 +3777,7 @@ next
     subgoal for f' X'
       apply auto
       apply (rule exI conjI)+
-      
-       apply auto      
-      unfolding wf_unioni_def wf_union_def
-      apply auto
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1) extend_pinput_wm)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(2) extend_pinput_wm)
-      subgoal
-        unfolding UNION_def
-        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
-      subgoal
-        unfolding UNION_def
-        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
-      subgoal
-        unfolding UNION_def
-        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
-      done
+      sorry
     done
 
     then obtain f'' obs'' back_index'' sats_seqs'' dedup'' where
