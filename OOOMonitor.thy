@@ -1060,13 +1060,15 @@ fun collect_seq :: "tp \<Rightarrow> tp list \<Rightarrow> (tp \<Rightarrow> tp 
   "collect_seq tp [] cmp acc = acc"
 | "collect_seq tp (x#xs) cmp acc = (if cmp tp x then collect_seq tp xs cmp (acc @ [x]) else acc)"
 
+value "collect_seq 4 [5,5,6,7] (\<lambda>i x. i+1 = x) []"
+
 definition get_pseq :: "Temporal \<Rightarrow> tp \<Rightarrow> nat list \<Rightarrow> Ranges" where
   "get_pseq mode tp sequence = (
     if mode = Temporal.Past
-    then (let seq' = filter (\<lambda>i. i \<le> tp) (sort sequence);
+    then (let seq' = filter (\<lambda>i. i > tp) (sort sequence);
           seqs = collect_seq tp seq' (\<lambda> i x. i+1 = x) []
           in Ranges.Range tp (tp + length seqs))
-    else (let seq' = filter (\<lambda>i. i \<ge> tp) (sort sequence);
+    else (let seq' = filter (\<lambda>i. i < tp) (sort sequence);
           seqs = collect_seq tp seq' (\<lambda> i x. i-1 = x) []
           in Ranges.Range (tp - length seqs) tp))"
 
@@ -1467,7 +1469,8 @@ definition interval_contains :: "\<I> \<Rightarrow> \<I> \<Rightarrow> bool" whe
 
 definition "in_range x r = (case r of Empty \<Rightarrow> False | Range l u \<Rightarrow> l \<le> x \<and> x \<le> u)"
 
-definition "SINCE I obs attrs A B = 
+definition SINCE :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow>  ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
+"SINCE I obs attrs A B = 
   {(v, i). 
     \<exists>j \<le> i. (v, j) \<in> B \<and> 
     (\<forall>k \<in> {j + 1 ..< i + 1}. (perm_tuple (attrs 1) (attrs 2) v, k) \<in> A) \<and> 
@@ -1496,9 +1499,9 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-  Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2 
-  | None \<Rightarrow> True)
+  Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
+  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
+  | None \<Rightarrow> pseq = []) 
   | None \<Rightarrow> True) \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
       {(v, tp) \<in> SINCE I obs attrs ooov\<alpha> ooov\<beta>. 
@@ -1516,9 +1519,9 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-  Some ((sats, _)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2 
-  | None \<Rightarrow> True)
+  Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
+  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
+  | None \<Rightarrow> pseq = []) 
   | None \<Rightarrow> True) \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
       {(v, tp) \<in> SINCE I obs attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
@@ -2688,10 +2691,10 @@ lemma since_op_step_Val:
     apply auto
     unfolding wf_sincei_def
     apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
-    subgoal for \<alpha>_key \<beta>_key inner sats pseq
+    subgoal for \<alpha>_key \<beta>_key inner pseq
       apply (cases "sats_seqs \<alpha>_key")
        apply (auto simp: insert_alpha_def Let_def split: option.splits if_splits) []
-      subgoal for inner_pseq
+      (*subgoal for inner_pseq
         apply (cases inner_pseq)
         subgoal for inner0 pseq0
           apply (cases "inner0 \<beta>_key")
@@ -2704,13 +2707,10 @@ dest!: map_of_SomeD
             apply simp
            apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
 dest!: map_of_SomeD
- split: option.splits if_splits prod.splits) []
+ split: option.splits if_splits prod.splits) []*)
 
       sorry
     sorry
-  sorry
-  sorry
-  sorry
 
 lemma since_op_steps:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
@@ -3298,6 +3298,168 @@ lemma oooverdicts_Join:
     done
   done
 
+value "sane_union [3::nat, 4] [1, 2, 3, 4, 4, 5, 6]"
+
+(*
+lemma list_union_to_insert[simp]: "List.union (x # xs) ys = List.union xs (if x \<in> set ys then ys else x # ys)"
+  apply (auto split: if_splits)
+  by (metis List.union_def o_apply fold_Cons List.insert_def)+
+
+lemma list_union_empty2: "distinct xs \<Longrightarrow> List.union xs [] = rev xs"
+proof (induction xs)
+  case Nil
+  then show ?case 
+    by (metis rev_is_Nil_conv id_apply List.union_def fold.simps(1))
+next
+  case (Cons a xs)
+  then show ?case 
+    apply auto
+    sorry
+qed
+
+lemma list_union_subset: "set xs \<subseteq> set ys \<Longrightarrow> List.union xs ys = ys"
+proof (induction xs)
+  case Nil
+  then show ?case 
+    by (metis id_apply List.union_def fold.simps(1))
+next
+  case (Cons a xs)
+  then show ?case 
+  proof (induction ys)
+    case Nil
+    then show ?case 
+      by force
+  next
+    case (Cons a ys)
+    then show ?case 
+      by auto
+  qed
+qed
+
+lemma list_union_empty[simp]: "List.union [] xs = xs"
+  by (metis List.union_def id_apply fold.simps(1))
+
+
+lemma list_union_append[simp]: "List.union (xs @ ys) zs = List.union ys (List.union xs zs)"
+proof (induction xs)
+  case Nil
+  then show ?case 
+    by auto
+next
+  case (Cons a xs)
+  then show ?case 
+    apply auto
+  proof(induction ys)
+    case Nil
+    then show ?case 
+      by auto
+  next
+    case (Cons a ys)
+    then show ?case 
+      apply auto
+      subgoal
+         apply (auto simp: List.union_def in_set_conv_decomp)
+        by (metis List.insert_def List.union_def Un_iff list.set_intros(1)
+            set_union)
+      subgoal
+        apply (auto simp: List.union_def in_set_conv_decomp)
+        by (metis List.insert_def List.union_def Un_iff list.set_intros(1)
+            set_union)
+      subgoal
+        apply (auto simp: List.union_def in_set_conv_decomp)
+        by (metis List.insert_def List.union_def Un_iff list.set_intros(1,2) set_append
+            set_union)
+      subgoal
+        apply (auto simp: List.union_def in_set_conv_decomp)
+        by (metis List.insert_def List.union_def Un_iff in_set_conv_decomp set_ConsD
+            set_union)
+      done
+  qed
+qed
+
+lemma list_union_reverse: "distinct xs \<Longrightarrow> distinct ys \<Longrightarrow> disjnt (set xs) (set ys) \<Longrightarrow> 
+  List.union xs ys = rev (List.union ys (rev xs))"
+proof (induction xs)
+  case Nil
+  then show ?case 
+    apply auto
+  proof (induction ys)
+    case Nil
+    then show ?case by auto
+  next
+    case (Cons a ys)
+    then show ?case 
+      apply auto
+      sorry
+      
+  qed
+
+next
+  case (Cons a xs)
+  then show ?case sorry
+qed
+
+
+lemma list_union_disjoint[simp]: "distinct xs \<Longrightarrow> disjnt (set xs) (set ys) \<Longrightarrow> List.union xs ys = rev xs @ ys"
+proof (induction xs)
+  case Nil
+  then show ?case by auto
+next
+  case (Cons x xs)
+  then show ?case 
+    apply auto
+  proof (induction ys)
+    case Nil
+    then show ?case 
+      sorry
+  next
+    case (Cons y ys)
+    then show ?case 
+      apply auto
+      sorry
+  qed
+qed
+
+
+
+lemma sane_union_subset[simp]: "distinct xs \<Longrightarrow> distinct ys \<Longrightarrow> disjnt (set xs) (set ys) \<Longrightarrow> 
+  sane_union xs (xs @ ys) = xs @ ys"
+proof (induction xs)
+  case Nil
+  then show ?case 
+    by auto
+next
+  case (Cons x xs)
+  then show ?case 
+  proof (induction ys)
+    case Nil
+    then show ?case 
+      unfolding sane_union_def
+      by (auto simp add: list_union_subset subsetI)
+  next
+    case (Cons y ys)
+    then show ?case
+      unfolding sane_union_def
+      apply auto
+
+      
+  qed
+
+qed
+
+value "sane_union [1::nat,3] [1,2,3]"*)
+
+lemma oooverdicts_Since:
+  "oooverdicts \<pi> (Since \<alpha> I \<beta>) = SINCE I obs (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+  unfolding oooverdicts_def SINCE_def
+  apply (auto 0 3 simp: map_upds_map_conv)
+  subgoal for v i j
+    apply (rule exI[of _ j])
+    apply auto
+      apply (rule exI[of _ v])
+      apply auto
+    sorry
+  sorry
 
 
 lemma sane_union_ConsL: "sane_union (x # xs) ys = x # sane_union xs (removeAll x ys)"
@@ -3749,7 +3911,21 @@ next
     define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs dedup) (ii input)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
-    
+
+    from wf_Since(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
+    unfolding wf_since_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
+
+    have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
+      unfolding out_M'_def out_M''_def out_M'''_def wf_Since(1)
+      using wf_Since(8)
+      apply (cases input) 
+        apply(auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def)
+      subgoal for k i v
+        sledgehammer
+      sorry
+    sorry
+      
+
     have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_Since(7) by (auto dest: extend_pinput_oooverdicts)
@@ -3774,7 +3950,7 @@ next
     apply (drule meta_mp)
      apply (rule refl)
     apply (erule conjE exE)+
-    subgoal for f' X'
+    subgoal for f' back_index' sats_seqs' dedup'
       apply auto
       apply (rule exI conjI)+
       sorry
@@ -3801,10 +3977,55 @@ next
         (card (FV_tra (Since \<alpha> I \<beta>))) out" sorry
 
     moreover have "{(v, i). output.Val i v \<in> set out} =
-       oooverdicts \<pi>' (Since \<alpha> I \<beta>) - oooverdicts \<pi> (Since \<alpha> I \<beta>)" sorry
+       oooverdicts \<pi>' (Since \<alpha> I \<beta>) - oooverdicts \<pi> (Since \<alpha> I \<beta>)" 
+      unfolding out out_alt out_M'_def out_M''_def out_M'''_def
+      sorry
+      
 
     moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (Since \<alpha> I \<beta>))
-        (wm \<pi>' (Since \<alpha> I \<beta>))" sorry
+        (wm \<pi>' (Since \<alpha> I \<beta>))" 
+      using adv unfolding out_alt out_M'_def out_M''_def out_M'''_def
+      using wf_Since(6)[THEN wf_sincei_init, THEN since_op_steps[where ?is="(ii input) @ map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
+        THEN conjunct2, THEN conjunct2, THEN conjunct2]
+      apply (simp add: steps_append split_beta *)
+      apply (drule meta_spec)
+      apply (drule meta_mp)
+      subgoal
+        using valid wf_Since(6)
+        apply (intro valid_inputs_append)
+        subgoal 
+          apply (cases input)
+            apply auto
+          subgoal for tp ts
+            sorry
+          sorry
+        apply (erule valid_outputs_valid_inputs; simp add: wf_since_def)
+         apply (erule valid_outputs_valid_inputs; simp add: wf_since_def)
+         apply simp
+        apply auto
+           apply (cases input)
+             apply simp
+            apply simp
+           apply auto
+        subgoal sorry
+        subgoal sorry
+         apply (cases input)
+           apply simp
+          apply simp
+         apply auto
+        subgoal 
+          sorry
+        apply (cases input)
+          apply simp
+         apply simp
+        apply auto
+          sorry
+        
+      apply (auto simp add: 
+          Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Since(7)], symmetric]
+        Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Since(7)], symmetric])
+      sorry
+  
 
     ultimately show ?case by blast
 
