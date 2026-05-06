@@ -1179,7 +1179,7 @@ definition new_output :: "Sat \<Rightarrow> Ranges \<Rightarrow> bool" where
     overlap = overlapping r (Ranges.Range (lowest_tp sat) (highest_tp sat));
     prev_out = Ranges.Range (lowest_out sat) (highest_out sat);
     res = ranges_diff overlap prev_out 
-   in res = Empty)"
+   in res \<noteq> Empty)"
 
 definition update_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Ranges \<Rightarrow> Ranges \<Rightarrow> Sat \<times> tp list" where
   "update_sat mode sat prev_r curr_r = 
@@ -1266,7 +1266,7 @@ definition update_alpha_sats :: "Temporal \<Rightarrow> Sats \<Rightarrow> nat l
 
 definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
  ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping 
- \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<times> ('a list \<times> nat list) list" where
+ \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<times> ('a list \<times> tp list) list" where
   "insert_alpha mode \<alpha>_key tp obs_seq I back_index mapping = (
     case mapping \<alpha>_key of Some (inner_map, pseq) \<Rightarrow> let
       pseq' = List.insert tp pseq;
@@ -1295,44 +1295,38 @@ definition temporal_deduplication :: "('a list \<times> tp) list \<Rightarrow> (
        | Some s \<Rightarrow> (if tup \<in> s then False else True, dedup(tp \<mapsto> Set.insert tup s))
       in (if verdict then res @ [(tup, tp)] else res, dedup')) inputs ([], dedup)"
 
-primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "since_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
+primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a binary_operator" where
+  "since_op f proj I obs attrs back_index sats_seqs = Op (\<lambda>i. case i of 
      input.Val k i v \<Rightarrow> (if k=1 
       then (let back_index = back_index_add_\<alpha> v back_index;
-                (sats_seq', output) = insert_alpha Temporal.Past v i obs I back_index sats_seqs;
-                (output, dedup) = temporal_deduplication (into_output output) dedup 
-             in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)) 
+                (sats_seq', output) = insert_alpha Temporal.Past v i obs I back_index sats_seqs
+             in (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i v) is) output, since_op f proj I obs attrs back_index sats_seq')) 
       else (let \<alpha>_key = proj v;
                 back_index = back_index_add_\<beta> \<alpha>_key v back_index;
-                (sats_seq', output) = insert_beta Temporal.Past \<alpha>_key v i I obs sats_seqs;
-                (output, dedup) = temporal_deduplication (map (\<lambda>i. (v, i)) output) dedup 
-             in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs attrs back_index sats_seq' dedup)))
+                (sats_seq', output) = insert_beta Temporal.Past \<alpha>_key v i I obs sats_seqs
+             in (map (\<lambda>i. output.Val i v) output, since_op f proj I obs attrs back_index sats_seq')))
    | input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
-                         (sats_seq', output) = insert_time Temporal.Past i obs' I back_index  sats_seqs;
-                         (output, dedup) = temporal_deduplication (into_output output) dedup 
-                      in (map (\<lambda>(v, i). output.Val i v) output, since_op f proj I obs' attrs back_index sats_seq' dedup))
+                         (sats_seq', output) = insert_time Temporal.Past i obs' I back_index  sats_seqs
+                      in (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i v) is) output, since_op f proj I obs' attrs back_index sats_seq'))
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
        adv = if min (f 1) (f 2) < m then [output.Adv m] else []
-      in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs) dedup))"
+      in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs)))"
 
 
-primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "until_op f proj I obs attrs back_index sats_seqs dedup = Op (\<lambda>i. case i of 
+primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a binary_operator" where
+  "until_op f proj I obs attrs back_index sats_seqs = Op (\<lambda>i. case i of 
      input.Val k i v \<Rightarrow> (if k=1 
       then (let back_index = back_index_add_\<alpha> v back_index;
-                (sats_seqs, output) = insert_alpha Temporal.Future v i obs I back_index sats_seqs;
-                (outputs, dedup) = temporal_deduplication (into_output output) dedup 
-             in (map (\<lambda>(v, i). output.Val i v) outputs, until_op f proj I obs attrs back_index sats_seqs dedup)) 
+                (sats_seqs, output) = insert_alpha Temporal.Future v i obs I back_index sats_seqs
+             in (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i v) is) output, until_op f proj I obs attrs back_index sats_seqs)) 
       else (let \<alpha>_key = proj v;
                 back_index = back_index_add_\<beta> \<alpha>_key v back_index;
-                (sats_seqs, output) = insert_beta Temporal.Future \<alpha>_key v i I obs sats_seqs;
-                (output', dedup) = temporal_deduplication (map (\<lambda>i. (v, i)) output) dedup 
-             in (map (\<lambda>i. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs dedup)))
+                (sats_seqs, output) = insert_beta Temporal.Future \<alpha>_key v i I obs sats_seqs
+             in (map (\<lambda>i. output.Val i v) output, until_op f proj I obs attrs back_index sats_seqs)))
    |  input.TS i t \<Rightarrow> (let obs' = insert_into_obsseq i t obs;
-                         (sats_seqs, output) = insert_time Temporal.Future i obs' I back_index  sats_seqs;
-                         (outputs, dedup) = temporal_deduplication (into_output output) dedup 
-                      in (map (\<lambda>(v, i). output.Val i v) outputs, until_op f proj I obs' attrs back_index sats_seqs dedup))
-   | input.Adv k i  \<Rightarrow> ([], until_op f proj I obs attrs back_index sats_seqs dedup)
+                         (sats_seqs, output) = insert_time Temporal.Future i obs' I back_index  sats_seqs
+                      in (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i v) is) output, until_op f proj I obs' attrs back_index sats_seqs))
+   | input.Adv k i  \<Rightarrow> ([], until_op f proj I obs attrs back_index sats_seqs)
 )"
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
@@ -1341,9 +1335,9 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
-              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
+              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
 | "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
-              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty Map.empty)"
+              [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
 | "build _ = undefined"
 
 
@@ -1487,7 +1481,7 @@ fun obs_sorted where
   "obs_sorted (o1#o2#os) = (obs_lt o1 o2 \<and> obs_sorted (o2#os))" |
   "obs_sorted _ = True"
 
-definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
+definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
   f (2 :: 2) = wm_\<beta> \<and>
   proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
@@ -1501,13 +1495,15 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
   Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
-  | None \<Rightarrow> pseq = []) 
-  | None \<Rightarrow> True) \<and>
+  | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
+  | None \<Rightarrow> True)"
+(*
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
       {(v, tp) \<in> SINCE I obs attrs ooov\<alpha> ooov\<beta>. 
       tp \<ge> min wm_\<alpha> wm_\<beta>}"
+*)
 
-definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<longleftrightarrow>
+definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
   f (2 :: 2) = wm \<pi> \<beta> \<and>
   proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
@@ -1519,16 +1515,17 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-  Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
-  | None \<Rightarrow> pseq = []) 
-  | None \<Rightarrow> True) \<and>
+    Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
+        Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
+      | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> oooverdicts \<pi> \<alpha>} 
+  | None \<Rightarrow> True)"
+(* \<and>
   {(v, tp). v \<in> case_option {} id (dedup tp)} = 
       {(v, tp) \<in> SINCE I obs attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
-      tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
+      tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"*)
 
-lemma wf_sincei_init: "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow>
-  wf_sincei (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup"
+lemma wf_sincei_init: "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
+  wf_sincei (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
   unfolding wf_sincei_def wf_since_def by (auto simp: oooverdicts_def)
 
 inductive wf_state where
@@ -1548,10 +1545,10 @@ inductive wf_state where
     wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
     wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow>
    wf_state \<pi> M_Union (Union \<alpha> \<beta>)"
-| wf_Since: "M_Since = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (since_op f proj I obs attrs back_index sats_seqs dedup) \<Longrightarrow>
+| wf_Since: "M_Since = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (since_op f proj I obs attrs back_index sats_seqs) \<Longrightarrow>
   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow>
+   wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    wf_state \<pi> M_Since (Since \<alpha> I \<beta>)"
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
@@ -2675,12 +2672,12 @@ lemma wf_Sats_empty[simp]: "wf_Sats mode (Sats [] [])"
   by (auto simp: wf_Sats_def)
 
 lemma since_op_step_Val:
-  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow>
+  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
-   step (since_op f proj I obs attrs back_index sats_seqs dedup) (input.Val k i v) = (out, M) \<Longrightarrow>
-   \<exists>back_index' sats_seqs' dedup'. M = since_op f proj I obs attrs back_index' sats_seqs' dedup' \<and>
+   step (since_op f proj I obs attrs back_index sats_seqs) (input.Val k i v) = (out, M) \<Longrightarrow>
+   \<exists>back_index' sats_seqs' dedup'. M = since_op f proj I obs attrs back_index' sats_seqs' \<and>
      wf_sincei wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
-       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs attrs back_index' sats_seqs' dedup' \<and>
+       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs attrs back_index' sats_seqs' \<and>
      set out = (\<lambda>(v, i). output.Val i v) `
        (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)})"
     unfolding since_op.simps
@@ -2713,22 +2710,22 @@ dest!: map_of_SomeD
     sorry
 
 lemma since_op_steps:
-  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs dedup \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
-   steps (since_op f proj I obs attrs back_index sats_seqs dedup) is = (out, M) \<Longrightarrow>
+  "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
+   steps (since_op f proj I obs attrs back_index sats_seqs) is = (out, M) \<Longrightarrow>
    valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) out \<and>
-   (\<exists>f' back_index' sats_seqs' dedup'. M = since_op f' proj I obs attrs back_index' sats_seqs' dedup' \<and>
+   (\<exists>f' back_index' sats_seqs' dedup'. M = since_op f' proj I obs attrs back_index' sats_seqs' \<and>
      wf_sincei
      (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
      (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
      (ooov\<alpha> \<union> {(v, i). input.Val 1 i v \<in> set is})
-     (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' proj I obs attrs back_index' sats_seqs' dedup') \<and>
+     (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' proj I obs attrs back_index' sats_seqs') \<and>
    {(v, i). output.Val i v \<in> set out} = 
         SINCE I obs attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is} \<union> 
         SINCE I obs attrs {(v,i). input.Val 1 i v \<in> set is} ooov\<beta> - ooov\<beta> \<union>
         SINCE I obs attrs ooov\<alpha> {(v,i). input.Val 2 i v \<in> set is} \<and>
    valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
      (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) )"
-proof (induct f attrs "is" arbitrary: dedup out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
+proof (induct f attrs "is" arbitrary: out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
   case (1 f attrs)
   then show ?case 
     unfolding SINCE_def by (auto simp: not_less)
