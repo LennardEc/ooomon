@@ -1029,11 +1029,11 @@ type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list
 type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
 
 definition back_index_add_\<alpha> :: "'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<times> 'a list list) list" where
-  "back_index_add_\<alpha> \<alpha> back_index = (case find (\<lambda>(val, _). val = \<alpha>) back_index of None \<Rightarrow> [(\<alpha>, [])]@back_index | Some x \<Rightarrow> back_index)"
+  "back_index_add_\<alpha> \<alpha> back_index = (case find (\<lambda>(val, _). val = \<alpha>) back_index of None \<Rightarrow> [(\<alpha>, [])] @ back_index | Some x \<Rightarrow> back_index)"
 
 definition back_index_add_\<beta> :: "'a list \<Rightarrow> 'a list \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> ('a list \<times> 'a list list) list" where
   "back_index_add_\<beta> \<alpha> \<beta> back_index = (case find (\<lambda>(val, _). val=\<alpha>) back_index of 
-      None \<Rightarrow> [(\<alpha>, [\<beta>])]@back_index | Some x \<Rightarrow> map (\<lambda>(val, vals). if val=\<alpha> then (val, List.insert \<beta> vals) else (val, vals)) back_index)"
+      None \<Rightarrow> [(\<alpha>, [\<beta>])] @ back_index | Some x \<Rightarrow> map (\<lambda>(val, vals). if val=\<alpha> then (val, List.insert \<beta> vals) else (val, vals)) back_index)"
 
 definition back_index_all_\<alpha> :: "('a list \<times> 'a list list) list \<Rightarrow> 'a list list" where
   "back_index_all_\<alpha> back_index = map (\<lambda>(val, _). val) back_index"
@@ -1056,21 +1056,23 @@ definition ranges_diff :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" whe
      | (Empty, Empty) \<Rightarrow> Empty
 )"
 
-fun collect_seq :: "tp \<Rightarrow> tp list \<Rightarrow> (tp \<Rightarrow> tp \<Rightarrow> bool) \<Rightarrow> tp list \<Rightarrow> tp list" where
-  "collect_seq tp [] cmp acc = acc"
-| "collect_seq tp (x#xs) cmp acc = (if cmp tp x then collect_seq tp xs cmp (acc @ [x]) else acc)"
+fun collect_seq :: "Temporal \<Rightarrow> tp \<Rightarrow> tp list \<Rightarrow> (tp \<Rightarrow> tp \<Rightarrow> bool) \<Rightarrow> tp list \<Rightarrow> tp list" where
+  "collect_seq mode tp [] cmp acc = acc"
+| "collect_seq mode tp (x#xs) cmp acc = (if cmp tp x then collect_seq mode (if mode = Temporal.Past then tp+1 else tp-1) xs cmp (acc @ [x]) else acc)"
 
-value "collect_seq 4 [5,5,6,7] (\<lambda>i x. i+1 = x) []"
+value "collect_seq Temporal.Past 4 [5,6,7] (\<lambda>i x. i+1 = x) []"
 
 definition get_pseq :: "Temporal \<Rightarrow> tp \<Rightarrow> nat list \<Rightarrow> Ranges" where
   "get_pseq mode tp sequence = (
     if mode = Temporal.Past
     then (let seq' = filter (\<lambda>i. i > tp) (sort sequence);
-          seqs = collect_seq tp seq' (\<lambda> i x. i+1 = x) []
+          seqs = collect_seq mode tp seq' (\<lambda> i x. i+1 = x) []
           in Ranges.Range tp (tp + length seqs))
     else (let seq' = filter (\<lambda>i. i < tp) (sort sequence);
-          seqs = collect_seq tp seq' (\<lambda> i x. i-1 = x) []
+          seqs = collect_seq mode tp seq' (\<lambda> i x. i-1 = x) []
           in Ranges.Range (tp - length seqs) tp))"
+
+value \<open>get_pseq Temporal.Past 5 [0,1,2,3,4,5,6,7,8,9]\<close>
 
 definition pair_to_ranges :: "(nat \<times> nat) option \<Rightarrow> Ranges" where 
  "pair_to_ranges x = (case x of None \<Rightarrow> Empty | Some (x, y) \<Rightarrow> Ranges.Range x y) "
@@ -1102,11 +1104,16 @@ definition compute_sat :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I>
     (if overlap = Empty then (Sat tp tp seq' tp tp, Empty) 
     else (Sat tp tp (seq') (low overlap) (up overlap), overlap)))"
 
+value \<open>
+compute_sat Temporal.Past 0 (interval 0 10) [Literal 0 0, Interval 1 0 4 5, Literal 5 5] [1,2,3,4,5]
+\<close>
+
 definition insert_into_parked :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
  "insert_into_parked sats sat = (let parked' = sort_key highest_tp (parked sats @ [sat]) in (Sats (active sats) (parked'), []))"
 
-definition is_connected :: "Sat \<Rightarrow> Sat \<Rightarrow> bool" where
- "is_connected new old = ((lowest_out new) \<le> (highest_out old) \<or> (highest_out old)+(nat 1) = lowest_out new \<or> highest_out new \<ge> lowest_out old \<or> (highest_out new)+(nat 1) = lowest_out old)"
+definition is_connected :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarrow> bool" where
+ "is_connected mode new old = 
+    (if mode = Temporal.Past then past_overlap_pair new old else future_overlap_pair new old)"
 
 definition merge_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarrow> Sat \<times> tp list" where
  "merge_sat mode a b = (
@@ -1114,8 +1121,9 @@ definition merge_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarr
    (if Temporal.Past = mode then (max (seq a) (seq b)) else (min (seq a) (seq b)))
    (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b));
    out = [(lowest_out a) ..< (lowest_out b)] @ [(highest_out b)+1 ..< Suc (highest_out a)]
-   in (sat, out)
-)"
+   in (sat, out))"
+
+value \<open>merge_sat Temporal.Past (Sat 0 0 5 0 5) (Sat 6 6 10 6 10)\<close>
 
 fun chain_merge :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat list \<Rightarrow> tp list \<Rightarrow> Sat \<times> tp list" where
   "chain_merge mode sat [] acc = (sat, acc)"
@@ -1138,19 +1146,39 @@ definition merge_sat_into_active :: "Temporal \<Rightarrow> Sat \<Rightarrow> bo
     (prefix' @ [connects''] @ postfix', out')
 )"
 
+value \<open>
+merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, False, True, False] [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)]
+\<close>
+
 definition insert_into_active_inner :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat \<Rightarrow> (Sat list \<times> nat list)" where
   "insert_into_active_inner mode sats sat = (
-      let connecting = map (\<lambda>sa. is_connected sat sa) (sats);
+      let connecting = map (\<lambda>sa. is_connected mode sat sa) (sats);
           no_overlap = Option.is_none (find Not connecting)
       in 
         (if no_overlap 
          then (sort_key highest_tp (sats @ [sat]), [])
          else merge_sat_into_active mode sat connecting (sats)))"
 
+value \<open>
+  let mode = Temporal.Past;
+      sats = [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)];
+      sat = (Sat 4 4 4 4 4)
+  in
+    map (\<lambda>sa. is_connected mode sat sa) (sats)
+\<close>
+
+value \<open>
+insert_into_active_inner Temporal.Past ([(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)])  (Sat 4 4 4 4 4) 
+\<close>
+
 definition insert_into_active :: "Temporal \<Rightarrow> Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
  "insert_into_active mode sats sat = (
    let (sats', out') = insert_into_active_inner mode (active sats) sat
    in (Sats sats' (parked sats), out'))"
+
+value \<open>
+insert_into_active Temporal.Past (Sats [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)] [])  (Sat 4 4 4 4 4) 
+\<close>
 
 
 definition insert_beta_in_sats :: "Sats \<Rightarrow> Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> (Sats \<times> nat list)" where
@@ -1173,31 +1201,41 @@ definition insert_beta :: "Temporal \<Rightarrow> 'a list \<Rightarrow> 'a list 
    in (new_mapping, output)
 )"
 
+value \<open>
+let 
+sats =  (Sats [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)] []);
+mapping = Map.empty([1::nat] \<mapsto> ((Map.empty)([1,2] \<mapsto> sats), [])) in
+insert_beta Temporal.Past [1] [1,2] 4 (interval 0 0) [Literal 0 0, Interval 1 0 3 4, Literal 4 4, Literal 5 5] mapping 
+\<close>
+
 
 definition new_output :: "Sat \<Rightarrow> Ranges \<Rightarrow> bool" where
   "new_output sat r = (let
-    overlap = overlapping r (Ranges.Range (lowest_tp sat) (highest_tp sat));
+    overlap = overlapping r (Ranges.Range (lowest_tp sat) (seq sat));
     prev_out = Ranges.Range (lowest_out sat) (highest_out sat);
     res = ranges_diff overlap prev_out 
    in res \<noteq> Empty)"
 
 definition update_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Ranges \<Rightarrow> Ranges \<Rightarrow> Sat \<times> tp list" where
   "update_sat mode sat prev_r curr_r = 
-    (let (new_l, new_u, out') = (case (prev_r, curr_r) of 
+    (let (new_l, new_u, out) = (case (prev_r, curr_r) of 
         (Ranges.Range a _, Ranges.Range _ d) \<Rightarrow> 
           ((min a (lowest_out sat), 
            (max d (highest_out sat)), 
            [a ..< (lowest_out sat)] @ [(highest_out sat)+1 ..< Suc d]))
       | (Empty, Ranges.Range _ d) \<Rightarrow> (lowest_out sat, (max d (highest_out sat)), [(highest_out sat)+1 ..< Suc d])
       | (Ranges.Range a _, Empty) \<Rightarrow> (min a (lowest_out sat), highest_out sat, [a ..< (lowest_out sat)])
-      | (Empty, Empty) \<Rightarrow> (lowest_out sat, highest_out sat, []))
+      | (Empty, Empty) \<Rightarrow> (lowest_out sat, highest_out sat, []));
+      new_l' = (if mode = Temporal.Past then max new_l (lowest_tp sat) else max new_l (seq sat));
+      new_u' = (if mode = Temporal.Past then min new_u (seq sat) else min new_u (highest_tp sat));
+      out' = filter (\<lambda>v. v \<ge> new_l' \<and> v \<le> new_u') out
      in
-        (Sat (lowest_tp sat) (highest_tp sat) (seq sat) new_l new_u, out')
+        (Sat (lowest_tp sat) (highest_tp sat) (seq sat) new_l' new_u', out')
 )"
 
 fun split_on_opt_time :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list \<Rightarrow> tp list \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sat list \<times> Sat list \<times> tp list)" where 
   "split_on_opt_time mode [] old new acc obs_seq I = (old, new, acc)"
-| "split_on_opt_time mode (sat#xs) old new acc obs_seq I = (
+| "split_on_opt_time mode (sat#xs) old new acc obs_seq I = 
     (let prev_approx = approximation mode (lowest_tp sat) I obs_seq;
          curr_approx = approximation mode (highest_tp sat) I obs_seq
       in
@@ -1205,8 +1243,19 @@ fun split_on_opt_time :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat list
           let (sat', out) = update_sat mode sat prev_approx curr_approx; acc' = List.remdups (out @ acc) in
           split_on_opt_time mode xs old (sat' # new) acc' obs_seq I
         else 
-          split_on_opt_time mode xs (sat#old) new acc obs_seq I  
-))"
+          split_on_opt_time mode xs (sat#old) new acc obs_seq I)"
+
+value \<open>
+ let 
+  mode = Temporal.Past;
+  obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+  I = (interval 0 2);
+  sat = (Sat 2 2 3 0 0);
+  prev_approx = approximation mode (lowest_tp sat) I obs_seq;
+  curr_approx = approximation mode (highest_tp sat) I obs_seq
+ in 
+  update_sat mode sat prev_approx curr_approx\<close>
+
 
 fun append_parked :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list" where
   "append_parked sats [] = sats"
@@ -1225,6 +1274,38 @@ definition update_sats_time :: "Temporal \<Rightarrow> Sats \<Rightarrow> obs_se
     (new_active, out'') = apply_updates_list mode active (unparked @ updated) []
   in
     (Sats new_active parked, List.remdups (out @ out' @ out'')))"
+
+value \<open>
+  let 
+    mode = Temporal.Past;
+    sats = (Sats [] [(Sat 2 2 4 0 0)]);
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+    I = (interval 0 2)
+  in
+    update_sats_time mode sats obs_seq I
+\<close>
+
+value \<open>
+ let 
+  mode = Temporal.Past;
+  obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+  I = (interval 0 2);
+  sats =  (Sats [] [(Sat 0 0 3 0 0)])
+ in 
+  split_on_opt_time mode (parked sats) [] [] [] obs_seq I
+\<close>
+
+
+value \<open>
+ let 
+  mode = Temporal.Past;
+  obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+  I = (interval 0 2);
+  sats =  (Sats [] [(Sat 0 0 3 0 0)])
+ in 
+  update_sats_time mode sats obs_seq I
+\<close>
+
 
 definition insert_time :: "Temporal \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> ('a list \<times> 'a list list) list 
   \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<times> ('a list \<times> nat list) list" where 
@@ -1246,6 +1327,21 @@ definition insert_time :: "Temporal \<Rightarrow> tp \<Rightarrow> obs_seq \<Rig
     ((map_of (zip \<alpha>s new_mappings)), aggr_output))"
 
 
+value \<open>
+ let 
+  mode = Temporal.Past;
+  tp = 0;
+  obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2];
+  interval = (interval 0 2);
+  back_index = [([1::nat], [[1::nat,3]])];
+  sats =  (Sats [] [(Sat 0 0 3 0 0)]);
+  mapping = Map.empty([1::nat] \<mapsto> ((Map.empty)([1,3] \<mapsto> sats), [0,1,2,3]))
+ in 
+  insert_time mode tp obs_seq interval back_index mapping
+\<close>
+
+
+
 definition pseq_fn :: "Temporal \<Rightarrow> Sat \<Rightarrow> nat list \<Rightarrow> Sat" where
   "pseq_fn mode sat pseq = (
      let fix = if mode = Temporal.Past then (lowest_tp sat) else (highest_tp sat);
@@ -1253,6 +1349,12 @@ definition pseq_fn :: "Temporal \<Rightarrow> Sat \<Rightarrow> nat list \<Right
          seq'' = (if Temporal.Past = mode then max (seq sat) (up seq') else min (seq sat) (low seq'))
      in Sat (lowest_tp sat) (highest_tp sat) seq'' (lowest_out sat) (highest_out sat)
 )"
+
+
+value \<open>
+pseq_fn Temporal.Future (Sat 0 3 3 0 0) [0,1,2,3,4,5,6,7]
+\<close>
+
 
 definition update_alpha_sats :: "Temporal \<Rightarrow> Sats \<Rightarrow> nat list \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sats \<times> nat list)" where
  "update_alpha_sats mode sats pseq obs_seq I = (
@@ -1263,6 +1365,17 @@ definition update_alpha_sats :: "Temporal \<Rightarrow> Sats \<Rightarrow> nat l
    in   
       update_sats_time mode sats' obs_seq I
   )"
+
+value \<open>
+  let 
+    mode = Temporal.Past;
+    sats = (Sats [] [(Sat 2 2 2 0 0)]);
+    pseq = [3,4,5,6,7];
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+    I = (interval 0 2)
+  in
+    update_alpha_sats mode sats pseq obs_seq I
+\<close>
 
 definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
  ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping 
@@ -1279,6 +1392,43 @@ definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Ri
     in
      (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
    | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), []))"
+
+value \<open>
+  let 
+    mode = Temporal.Past;
+    \<alpha>_key = [1::nat];
+    tp = 3;
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+    I = (interval 0 2);
+    back_index = [([1::nat], [[1::nat, 3::nat]])];
+    sats = (Sats [] [(Sat 2 2 2 0 0)]);
+    pseq = [4::nat,5,6,7];
+    mapping = Map.empty([1::nat] \<mapsto> ((Map.empty)([1::nat,2] \<mapsto> sats), pseq));
+    pseq' = List.insert tp pseq;
+    all_\<beta> = back_index_all_\<beta> \<alpha>_key back_index;
+    inner_map =  ((Map.empty)([1::nat,3] \<mapsto> sats))
+  in
+   map (\<lambda>\<beta>. let sats = case inner_map \<beta> of None \<Rightarrow> (Sats [] []) | Some x \<Rightarrow> x ; 
+           (sats, output) = update_alpha_sats mode sats pseq' obs_seq I  
+    in (\<beta>, sats, output)) all_\<beta>
+\<close>
+
+
+
+value \<open>
+  let 
+    mode = Temporal.Past;
+    \<alpha>_key = [1::nat];
+    tp = 3;
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+    I = (interval 0 2);
+    back_index = [([1::nat], [[1::nat, 3::nat]])];
+    sats = (Sats [] [(Sat 2 2 2 0 0)]);
+    pseq = [4,5,6,7];
+    mapping = Map.empty([1::nat] \<mapsto> ((Map.empty)([1::nat,3] \<mapsto> sats), pseq))
+  in
+    insert_alpha mode \<alpha>_key tp obs_seq I back_index mapping
+\<close>
 
 
 definition into_output :: "('a list \<times> tp list) list \<Rightarrow> ('a list \<times> tp) list" where
@@ -1334,7 +1484,7 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (\<lambda>_. Map.empty))"
-| "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
+| "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
 | "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
@@ -4178,7 +4328,7 @@ value "steps (build simple_until)
 
 
 definition simple_since_overlap :: "tra" where
-  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 1 \<infinity>) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 \<infinity>) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
 value "steps (build simple_since_overlap)
 [
  pinput.TS 0 0,
