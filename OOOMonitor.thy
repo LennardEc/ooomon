@@ -1000,11 +1000,14 @@ datatype Sats = Sats (active: "Sat list") (parked: "Sat list")
 
 datatype Temporal = Future | Past
 
-definition "wf_Sat mode s \<longleftrightarrow> 
+definition "wf_Sat ooov\<alpha> ooov\<beta> mode s \<longleftrightarrow> 
     lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
     (if mode = Temporal.Past 
      then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s 
-     else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_tp s)"
+     else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_tp s) \<and>
+    (\<exists>v. (v, lowest_tp s) \<in> ooov\<beta>) \<and> (\<exists>v. (v, highest_tp s) \<in> ooov\<beta>) \<and> (\<forall>i \<in> {lowest_tp s + 1..seq s}. \<exists>v. (v, i) \<in> ooov\<alpha>)
+"
+
 
 definition wf_overlapping :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
   "wf_overlapping a b c d \<equiv> min a b \<le> max c d \<and> min c d \<le> max a b"
@@ -1020,7 +1023,7 @@ fun overlap where
   "overlap _ mode = False"
 
 (* list_all wf_Sat *)
-definition "wf_Sats mode s \<longleftrightarrow> list_all (wf_Sat mode) (active s) \<and> list_all (wf_Sat mode) (parked s) \<and> 
+definition "wf_Sats ooov\<alpha> ooov\<beta> mode s \<longleftrightarrow> list_all (wf_Sat ooov\<alpha> ooov\<beta> mode) (active s) \<and> list_all (wf_Sat ooov\<alpha> ooov\<beta> mode) (parked s) \<and> 
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
   \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
@@ -1644,7 +1647,7 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
+  Some (sats2) \<Rightarrow> wf_Sats ooov\<alpha> ooov\<beta> Temporal.Past sats2
   | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
   | None \<Rightarrow> True)"
 (*
@@ -1666,7 +1669,7 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
-        Some (sats2) \<Rightarrow> wf_Sats Temporal.Past sats2
+        Some (sats2) \<Rightarrow> wf_Sats (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) Temporal.Past sats2
       | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> oooverdicts \<pi> \<alpha>} 
   | None \<Rightarrow> True)"
 (* \<and>
@@ -2818,7 +2821,7 @@ inner \<beta>_key = Some sats \<Longrightarrow>
   apply (cases "sats_seqs v = None")
   by (auto split: if_splits)
 
-lemma wf_Sats_empty[simp]: "wf_Sats mode (Sats [] [])"
+lemma wf_Sats_empty[simp]: "wf_Sats ooov\<alpha> ooov\<beta> mode (Sats [] [])"
   by (auto simp: wf_Sats_def)
 
 lemma since_op_step_Val:
@@ -4037,7 +4040,7 @@ from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
   ultimately show "?case"
     by blast
 next
-  case (wf_Since M_Since M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs dedup \<pi> \<alpha> \<beta> input \<pi>' out M_Since')
+  case (wf_Since M_Since M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs \<pi> \<alpha> \<beta> input \<pi>' out M_Since')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
@@ -4055,7 +4058,7 @@ next
       by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
 
 
-    define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs dedup) (ii input)"
+    define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs) (ii input)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
 
@@ -4068,7 +4071,7 @@ next
       apply (cases input) 
         apply(auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def)
       subgoal for k i v
-        sledgehammer
+        
       sorry
     sorry
       
@@ -4077,9 +4080,9 @@ next
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_Since(7) by (auto dest: extend_pinput_oooverdicts)
 
-    have "\<exists>f'' obs'' back_index'' sats_seqs'' dedup''. 
-      snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup'' \<and> 
-      wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
+    have "\<exists>f'' obs'' back_index'' sats_seqs''. 
+      snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
+      wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       unfolding out_M'_def out_M''_def
     using wf_Since(6)[THEN wf_sincei_init, THEN since_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]] wf_Since(7)
     apply (simp add: steps_append split_beta *)
@@ -4097,15 +4100,15 @@ next
     apply (drule meta_mp)
      apply (rule refl)
     apply (erule conjE exE)+
-    subgoal for f' back_index' sats_seqs' dedup'
+    subgoal for f' back_index' sats_seqs'
       apply auto
       apply (rule exI conjI)+
       sorry
     done
 
-    then obtain f'' obs'' back_index'' sats_seqs'' dedup'' where
-    since_op: "snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''" and
-    wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs'' dedup''"
+    then obtain f'' obs'' back_index'' sats_seqs'' where
+    since_op: "snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
+    wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
 
     have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
