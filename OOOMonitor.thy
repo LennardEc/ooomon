@@ -1353,12 +1353,6 @@ definition pseq_fn :: "Temporal \<Rightarrow> Sat \<Rightarrow> nat list \<Right
      in Sat (lowest_tp sat) (highest_tp sat) seq'' (lowest_out sat) (highest_out sat)
 )"
 
-
-value \<open>
-pseq_fn Temporal.Future (Sat 0 3 3 0 0) [0,1,2,3,4,5,6,7]
-\<close>
-
-
 definition update_alpha_sats :: "Temporal \<Rightarrow> Sats \<Rightarrow> nat list \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (Sats \<times> nat list)" where
  "update_alpha_sats mode sats pseq obs_seq I = (
     let 
@@ -1416,8 +1410,6 @@ value \<open>
     in (\<beta>, sats, output)) all_\<beta>
 \<close>
 
-
-
 value \<open>
   let 
     mode = Temporal.Past;
@@ -1433,20 +1425,102 @@ value \<open>
     insert_alpha mode \<alpha>_key tp obs_seq I back_index mapping
 \<close>
 
-
 definition into_output :: "('a list \<times> tp list) list \<Rightarrow> ('a list \<times> tp) list" where
  "into_output xs = concat (map (\<lambda>x. map (\<lambda>tp. (fst x, tp)) (snd x)) xs)"
 
-(*todo eager clean-up*)
-definition clean_up_temporal :: "tp \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping " where
- "clean_up_temporal f_tp back_index mapping = mapping"
+(* In the condition we will only consider tps below the frontier that are guaranteed to be defined *)
+definition clean_up_sats :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> ('a list \<times> Sats) option" where
+  "clean_up_sats mode f_tp I obs_seq \<beta> sats = (
+    let 
+      cond = (if mode = Temporal.Future then (\<lambda>sat. \<not>((highest_tp sat) < f_tp))
+              else (\<lambda>sat. let 
+                      tp = (highest_tp sat);
+                      (tp_ts, _) = approximate_ts tp obs_seq;
+                      (f_ts, _) = approximate_ts f_tp obs_seq
+                    in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));
+        active' = filter cond (active sats);
+        parked' = filter cond (parked sats)
+      in
+       if active' = [] \<and> parked' = [] then None else Some (\<beta>, Sats active' parked'))"
 
-definition temporal_deduplication :: "('a list \<times> tp) list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> ('a list \<times> tp) list \<times> (tp \<rightharpoonup> 'a list set) " where
- "temporal_deduplication inputs dedup = fold (\<lambda>(tup, tp) (res, dedup) .
-      let 
-       (verdict, dedup') = case dedup tp of None \<Rightarrow> (True, dedup(tp \<mapsto> {tup}))
-       | Some s \<Rightarrow> (if tup \<in> s then False else True, dedup(tp \<mapsto> Set.insert tup s))
-      in (if verdict then res @ [(tup, tp)] else res, dedup')) inputs ([], dedup)"
+value \<open>
+ let 
+  mode = Temporal.Past;
+  I = interval 0 2;
+  obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, Literal 4 4, Literal 5 5, Literal 6 6];
+  f_tp = 3;
+  \<beta> = [0::nat];
+  sats =  (Sats [(Sat 0 0 2 0 2)] [])
+ in  
+   clean_up_sats mode f_tp I obs_seq \<beta> sats  
+\<close>
+
+definition clean_up_pseq :: "tp \<Rightarrow> tp list \<Rightarrow> tp list" where
+ "clean_up_pseq f_tp pseq = filter (\<lambda>n. f_tp \<le> n) pseq"
+
+definition clean_up_inner_mapping :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list list \<Rightarrow> ('a list \<rightharpoonup> Sats) \<Rightarrow> ('a list list \<times> ('a list \<rightharpoonup> Sats))" where
+ "clean_up_inner_mapping mode f_tp I obs_seq \<beta>s mapping = (
+    let 
+      flat_mapping = map (\<lambda>\<beta>. case mapping \<beta> of 
+                 None \<Rightarrow> None 
+               | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs_seq \<beta> sats
+          ) \<beta>s;
+      flat_mapping' = filter (\<lambda>i.  i \<noteq> None) flat_mapping;
+      flat_mapping'' = map the flat_mapping';
+      \<beta>s' = map (\<lambda>(\<beta>, _). \<beta>) flat_mapping''
+    in
+      (\<beta>s', map_of flat_mapping'')
+)"
+
+definition clean_up_temporal :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
+ "clean_up_temporal mode f_tp I obs_seq back_index mapping = (
+   let
+      \<alpha>s = back_index_all_\<alpha> back_index;
+      mapping' = map (
+       \<lambda>\<alpha>. case mapping \<alpha> of 
+           None \<Rightarrow> None 
+         | Some (inner, pseq) \<Rightarrow> 
+            (let 
+               pseq' = clean_up_pseq f_tp pseq;
+               (\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs_seq (back_index_all_\<beta> \<alpha> back_index) inner   
+             in
+               if \<beta>s' = [] \<and> pseq' = [] then
+                  None
+               else
+                  Some ((\<alpha>, \<beta>s'), (inner', pseq')) 
+            )    
+      ) \<alpha>s;
+      mapping'' = filter (\<lambda>entry. entry \<noteq> None) mapping';
+      mapping''' = map the mapping'';
+      back_index' = map fst mapping''';
+      new_map = map (\<lambda>((\<alpha>, _), x). (\<alpha>, x)) mapping'''
+   in (back_index', map_of new_map))"
+
+
+value \<open>
+let 
+ I = interval 0 1;
+ obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, Literal 4 4, Literal 5 5, Literal 6 6];
+ f_tp = 4;
+ mode = Temporal.Past;
+ back_index = [([0::nat], [[0::nat, 1::nat], [0::nat, 2::nat]]), ([2::nat],[[2::nat, 4::nat]])];
+ pseq = [0::nat,1,2,3];
+ mapping = map_of [
+   ([0::nat], ( 
+     map_of [
+             ([0::nat, 1::nat], (Sats [(Sat 0 0 2 0 2)] [])),
+             ([0::nat, 2::nat], (Sats [(Sat 5 5 5 5 5)] []))
+            ], pseq)),
+    ([2::nat], ( 
+     map_of [
+             ([2::nat, 4::nat], (Sats [(Sat 2 2 2 2 2)] [(Sat 1 1 1 1 1)]))
+            ], pseq))
+  ];
+ (back_index', sats_seq') = clean_up_temporal mode f_tp I obs_seq back_index mapping
+in
+ case (sats_seq' [2::nat]) of None \<Rightarrow> [10::nat] | Some (x, y) \<Rightarrow> y
+\<close>
+
 
 primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a binary_operator" where
   "since_op f proj I obs attrs back_index sats_seqs = Op (\<lambda>i. case i of 
@@ -1462,8 +1536,9 @@ primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
                          (sats_seq', output) = insert_time Temporal.Past i obs' I back_index  sats_seqs
                       in (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i v) is) output, since_op f proj I obs' attrs back_index sats_seq'))
    | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
-       adv = if min (f 1) (f 2) < m then [output.Adv m] else []
-      in (adv, since_op f' proj I obs attrs back_index (clean_up_temporal m back_index sats_seqs)))"
+       adv = if min (f 1) (f 2) < m then [output.Adv m] else [];
+       (back_index', sats_seqs') = clean_up_temporal Temporal.Past m I obs back_index sats_seqs
+      in (adv, since_op f' proj I obs attrs back_index' sats_seqs'))"
 
 
 primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a binary_operator" where
