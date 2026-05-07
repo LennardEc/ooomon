@@ -1153,41 +1153,42 @@ value \<open>
 merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, False, True, False] [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)]
 \<close>
 
-definition insert_into_active_inner :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat \<Rightarrow> (Sat list \<times> nat list)" where
-  "insert_into_active_inner mode sats sat = (
+definition insert_into_active_inner :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat \<Rightarrow> bool \<Rightarrow> (Sat list \<times> nat list)" where
+  "insert_into_active_inner mode sats sat init_f  = (
       let connecting = map (\<lambda>sa. is_connected mode sat sa) (sats);
-          no_overlap = Option.is_none (find Not connecting)
+          no_overlap = list_all (\<lambda>b. b = False) connecting
       in 
         (if no_overlap 
-         then (sort_key highest_tp (sats @ [sat]), [])
+         then (sort_key highest_tp (sats @ [sat]), if init_f then [lowest_out sat ..< highest_out sat + 1] else [])
          else merge_sat_into_active mode sat connecting (sats)))"
 
 value \<open>
   let mode = Temporal.Past;
       sats = [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)];
-      sat = (Sat 4 4 4 4 4)
+      sat = (Sat 4 4 4 4 4);
+      connecting = [True, True, False]
   in
-    map (\<lambda>sa. is_connected mode sat sa) (sats)
+   (Option.is_none (find Not connecting))
 \<close>
 
 value \<open>
-insert_into_active_inner Temporal.Past ([(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)])  (Sat 4 4 4 4 4) 
+insert_into_active_inner Temporal.Past ([(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)])  (Sat 9 9 9 9 9) 
 \<close>
 
-definition insert_into_active :: "Temporal \<Rightarrow> Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
- "insert_into_active mode sats sat = (
-   let (sats', out') = insert_into_active_inner mode (active sats) sat
+definition insert_into_active :: "Temporal \<Rightarrow> Sats \<Rightarrow> Sat \<Rightarrow> bool \<Rightarrow> (Sats \<times> nat list)" where
+ "insert_into_active mode sats sat init_f = (
+   let (sats', out') = insert_into_active_inner mode (active sats) sat init_f
    in (Sats sats' (parked sats), out'))"
 
 value \<open>
-insert_into_active Temporal.Past (Sats [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)] [])  (Sat 4 4 4 4 4) 
+insert_into_active Temporal.Past (Sats [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)] [])  (Sat 9 9 9 9 9) 
 \<close>
 
 
 definition insert_beta_in_sats :: "Sats \<Rightarrow> Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> (Sats \<times> nat list)" where
  "insert_beta_in_sats sats mode tp I obs seqs = (
    let (sat, out) = compute_sat mode tp I obs seqs
-   in (if out = Empty then insert_into_parked sats sat else insert_into_active mode sats sat)
+   in (if out = Empty then insert_into_parked sats sat else insert_into_active mode sats sat True)
 )"
 
 definition insert_beta :: "Temporal \<Rightarrow> 'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> nat list" where
@@ -1267,7 +1268,7 @@ fun append_parked :: "Sat list \<Rightarrow> Sat list \<Rightarrow> Sat list" wh
 fun apply_updates_list :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat list \<Rightarrow> nat list \<Rightarrow> (Sat list \<times> nat list)" where
   "apply_updates_list mode sats [] res = (sats, res)"
 | "apply_updates_list mode sats (x#xs) res = 
-    (let (sats', res') = insert_into_active_inner mode sats x in apply_updates_list mode sats' xs (res @ res'))"
+    (let (sats', res') = insert_into_active_inner mode sats x False in apply_updates_list mode sats' xs (res @ res'))"
 
 definition update_sats_time :: "Temporal \<Rightarrow> Sats \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I>  \<Rightarrow> (Sats \<times> nat list)" where 
  "update_sats_time mode sats obs_seq I = (
@@ -1281,7 +1282,7 @@ definition update_sats_time :: "Temporal \<Rightarrow> Sats \<Rightarrow> obs_se
 value \<open>
   let 
     mode = Temporal.Past;
-    sats = (Sats [] [(Sat 2 2 4 0 0)]);
+    sats = (Sats [(Sat 2 2 3 2 2)] []);
     obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
     I = (interval 0 2)
   in
@@ -1344,7 +1345,6 @@ value \<open>
 \<close>
 
 
-
 definition pseq_fn :: "Temporal \<Rightarrow> Sat \<Rightarrow> nat list \<Rightarrow> Sat" where
   "pseq_fn mode sat pseq = (
      let fix = if mode = Temporal.Past then (lowest_tp sat) else (highest_tp sat);
@@ -1362,6 +1362,29 @@ definition update_alpha_sats :: "Temporal \<Rightarrow> Sats \<Rightarrow> nat l
    in   
       update_sats_time mode sats' obs_seq I
   )"
+
+
+value \<open>
+  let 
+    mode = Temporal.Past;
+    \<alpha>_key = [4::nat];
+    tp = 3;
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, Literal 4 4];
+    I = (interval 0 5);
+    back_index = [([4::nat], [[4::nat, 5::nat]])];
+    sats = (Sats [(Sat 1 1 2 1 2)] []);
+    pseq = [0::nat,1,2];
+    mapping = Map.empty([4::nat] \<mapsto> ((Map.empty)([4::nat,5] \<mapsto> sats), pseq));
+    pseq' = List.insert tp pseq;
+    all_\<beta> = back_index_all_\<beta> \<alpha>_key back_index;
+    inner_map =  ((Map.empty)([4::nat,5] \<mapsto> sats))
+  in
+   map (\<lambda>\<beta>. let sats = case inner_map \<beta> of None \<Rightarrow> (Sats [] []) | Some x \<Rightarrow> x ; 
+           (sats, output) = update_alpha_sats mode sats pseq' obs_seq I  
+    in (\<beta>, sats, output)) all_\<beta>
+\<close>
+
+
 
 value \<open>
   let 
@@ -1390,36 +1413,52 @@ definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Ri
      (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
    | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), []))"
 
+(*
+definition simple_since_overlap :: "tra" where
+  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+value "steps (build simple_since_overlap)
+[
+ pinput.TS 0 0,
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''b'' 1 (map EInt [4,5]),
+ pinput.Val STR ''a'' 3 (map EInt [4])
+]"
+
+*)
+
+
 value \<open>
   let 
     mode = Temporal.Past;
-    \<alpha>_key = [1::nat];
+    \<alpha>_key = [4::nat];
     tp = 3;
-    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
-    I = (interval 0 2);
-    back_index = [([1::nat], [[1::nat, 3::nat]])];
-    sats = (Sats [] [(Sat 2 2 2 0 0)]);
-    pseq = [4::nat,5,6,7];
-    mapping = Map.empty([1::nat] \<mapsto> ((Map.empty)([1::nat,2] \<mapsto> sats), pseq));
-    pseq' = List.insert tp pseq;
-    all_\<beta> = back_index_all_\<beta> \<alpha>_key back_index;
-    inner_map =  ((Map.empty)([1::nat,3] \<mapsto> sats))
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, Literal 4 4];
+    I = (interval 0 5);
+    back_index = [([4::nat], [[4::nat, 5::nat]])];
+    sats = (Sats [] [(Sat 1 1 2 1 2)]);
+    pseq = [0,1,2];
+    mapping = Map.empty([4::nat] \<mapsto> ((Map.empty)([4::nat,5] \<mapsto> sats), pseq))
   in
-   map (\<lambda>\<beta>. let sats = case inner_map \<beta> of None \<Rightarrow> (Sats [] []) | Some x \<Rightarrow> x ; 
-           (sats, output) = update_alpha_sats mode sats pseq' obs_seq I  
-    in (\<beta>, sats, output)) all_\<beta>
+    insert_alpha mode \<alpha>_key tp obs_seq I back_index mapping
 \<close>
+
 
 value \<open>
   let 
     mode = Temporal.Past;
     \<alpha>_key = [1::nat];
     tp = 3;
-    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3];
+    obs_seq = [Literal 0 0, Literal 1 1, Literal 2 2, Literal 3 3, Literal 4 4];
     I = (interval 0 2);
     back_index = [([1::nat], [[1::nat, 3::nat]])];
     sats = (Sats [] [(Sat 2 2 2 0 0)]);
-    pseq = [4,5,6,7];
+    pseq = [0,1,2,3];
     mapping = Map.empty([1::nat] \<mapsto> ((Map.empty)([1::nat,3] \<mapsto> sats), pseq))
   in
     insert_alpha mode \<alpha>_key tp obs_seq I back_index mapping
@@ -1567,6 +1606,24 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
 | "build _ = undefined"
+
+
+definition simple_since_overlap :: "tra" where
+  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+value "steps (build simple_since_overlap)
+[
+ pinput.TS 0 0,
+ pinput.TS 1 1,
+ pinput.TS 2 2,
+ pinput.TS 3 3,
+ pinput.TS 4 4,
+ pinput.Val STR ''a'' 2 (map EInt [4]),
+ pinput.Val STR ''a'' 0 (map EInt [4]),
+ pinput.Val STR ''a'' 1 (map EInt [4]),
+ pinput.Val STR ''b'' 1 (map EInt [4,5]),
+ pinput.Val STR ''a'' 3 (map EInt [4]),
+ pinput.Val STR ''b'' 0 (map EInt [4,5])
+]"
 
 
 definition "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<longleftrightarrow>
