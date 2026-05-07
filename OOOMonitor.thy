@@ -1012,11 +1012,11 @@ definition "wf_Sat ooov\<alpha> ooov\<beta> mode s \<longleftrightarrow>
 definition wf_overlapping :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
   "wf_overlapping a b c d \<equiv> min a b \<le> max c d \<and> min c d \<le> max a b"
 
-definition "future_overlap_pair s1 s2 = (((wf_overlapping (seq s1) (highest_tp s1) (seq s2) (highest_tp s2)) \<or> (wf_overlapping (seq s1) (highest_tp s1 + 1) (seq s2) (highest_tp s2))) 
-\<and> ((wf_overlapping (lowest_out s1) (highest_out s1) (lowest_out s2) (highest_out s2)) \<or> (wf_overlapping (lowest_out s1) (highest_out s1 + 1) (lowest_out s2) (highest_out s2))))"
+definition "future_overlap_pair s1 s2 = ((wf_overlapping (seq s1) (highest_tp s1 + 1) (seq s2) (highest_tp s2)) 
+\<and> (wf_overlapping (lowest_out s1) (highest_out s1 + 1) (lowest_out s2) (highest_out s2)))"
 
-definition "past_overlap_pair s1 s2 = (((wf_overlapping (lowest_tp s1) (seq s1) (lowest_tp s2) (seq s2)) \<or> (wf_overlapping (lowest_tp s1) (seq s1 + 1) (lowest_tp s2) (seq s2))) 
-\<and> ((wf_overlapping (lowest_out s1) (highest_out s1) (lowest_out s2) (highest_out s2)) \<or> (wf_overlapping (lowest_out s1) (highest_out s1 + 1) (lowest_out s2) (highest_out s2))))"
+definition "past_overlap_pair s1 s2 = ((wf_overlapping (lowest_tp s1) (seq s1 + 1) (lowest_tp s2) (seq s2))
+\<and> (wf_overlapping (lowest_out s1) (highest_out s1 + 1) (lowest_out s2) (highest_out s2)))"
 
 fun overlap where 
   "overlap (s1#s2#s') mode = ((if mode = Temporal.Past then past_overlap_pair s1 s2 else future_overlap_pair s1 s2) \<or> overlap (s2#s') mode)" | 
@@ -1156,7 +1156,7 @@ merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, False, True, False] 
 definition insert_into_active_inner :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat \<Rightarrow> bool \<Rightarrow> (Sat list \<times> nat list)" where
   "insert_into_active_inner mode sats sat init_f  = (
       let connecting = map (\<lambda>sa. is_connected mode sat sa) (sats);
-          no_overlap = list_all (\<lambda>b. b = False) connecting
+          no_overlap = list_all Not connecting
       in 
         (if no_overlap 
          then (sort_key highest_tp (sats @ [sat]), if init_f then [lowest_out sat ..< highest_out sat + 1] else [])
