@@ -1000,12 +1000,13 @@ datatype Sats = Sats (active: "Sat list") (parked: "Sat list")
 
 datatype Temporal = Future | Past
 
-definition "wf_Sat ooov\<alpha> ooov\<beta> mode s \<longleftrightarrow> 
+definition "wf_Sat mode proj ooov\<alpha> ooov\<beta> s \<longleftrightarrow> 
     lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
     (if mode = Temporal.Past 
      then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s 
      else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_tp s) \<and>
-    (\<exists>v. (v, lowest_tp s) \<in> ooov\<beta>) \<and> (\<exists>v. (v, highest_tp s) \<in> ooov\<beta>) \<and> (\<forall>i \<in> {lowest_tp s + 1..seq s}. \<exists>v. (v, i) \<in> ooov\<alpha>)
+    (\<exists>v. (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and> 
+    (\<forall>i \<in> {lowest_tp s..seq s}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>))
 "
 
 
@@ -1023,7 +1024,7 @@ fun overlap where
   "overlap _ mode = False"
 
 (* list_all wf_Sat *)
-definition "wf_Sats ooov\<alpha> ooov\<beta> mode s \<longleftrightarrow> list_all (wf_Sat ooov\<alpha> ooov\<beta> mode) (active s) \<and> list_all (wf_Sat ooov\<alpha> ooov\<beta> mode) (parked s) \<and> 
+definition "wf_Sats mode proj ooov\<alpha> ooov\<beta> s \<longleftrightarrow> list_all (wf_Sat mode proj ooov\<alpha> ooov\<beta>) (active s) \<and> list_all (wf_Sat mode proj ooov\<alpha> ooov\<beta>) (parked s) \<and> 
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
   \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
@@ -1151,6 +1152,12 @@ definition merge_sat_into_active :: "Temporal \<Rightarrow> Sat \<Rightarrow> bo
 
 value \<open>
 merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, False, True, False] [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)]
+\<close>
+
+value "is_connected Temporal.Past (Sat 4 4 4 4 4) (Sat 5 7 7 5 7)"
+
+value \<open>
+merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, True, True, False] [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3),  (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)]
 \<close>
 
 definition insert_into_active_inner :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat \<Rightarrow> bool \<Rightarrow> (Sat list \<times> nat list)" where
@@ -1413,25 +1420,6 @@ definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Ri
      (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
    | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), []))"
 
-(*
-definition simple_since_overlap :: "tra" where
-  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
-value "steps (build simple_since_overlap)
-[
- pinput.TS 0 0,
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''a'' 3 (map EInt [4])
-]"
-
-*)
-
 
 value \<open>
   let 
@@ -1608,24 +1596,6 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build _ = undefined"
 
 
-definition simple_since_overlap :: "tra" where
-  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
-value "steps (build simple_since_overlap)
-[
- pinput.TS 0 0,
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''b'' 0 (map EInt [4,5])
-]"
-
-
 definition "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
   f (2 :: 2) = wm_\<beta> \<and>
@@ -1778,8 +1748,8 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-  Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
-  Some (sats2) \<Rightarrow> wf_Sats ooov\<alpha> ooov\<beta> Temporal.Past sats2
+  Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
+  Some (sats) \<Rightarrow> wf_Sats Temporal.Past proj ooov\<alpha> ooov\<beta> sats
   | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
   | None \<Rightarrow> True)"
 (*
@@ -1800,8 +1770,8 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((sats, pseq)) \<Rightarrow> (case sats \<beta>_key of
-        Some (sats2) \<Rightarrow> wf_Sats (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) Temporal.Past sats2
+    Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> wf_Sats Temporal.Past proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) sats
       | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> oooverdicts \<pi> \<alpha>} 
   | None \<Rightarrow> True)"
 (* \<and>
@@ -2953,7 +2923,7 @@ inner \<beta>_key = Some sats \<Longrightarrow>
   apply (cases "sats_seqs v = None")
   by (auto split: if_splits)
 
-lemma wf_Sats_empty[simp]: "wf_Sats ooov\<alpha> ooov\<beta> mode (Sats [] [])"
+lemma wf_Sats_empty[simp]: "wf_Sats mode proj ooov\<alpha> ooov\<beta> (Sats [] [])"
   by (auto simp: wf_Sats_def)
 
 lemma since_op_step_Val:
@@ -4463,7 +4433,7 @@ value "steps (build simple_until)
 
 
 definition simple_since_overlap :: "tra" where
-  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 \<infinity>) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
+  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
 value "steps (build simple_since_overlap)
 [
  pinput.TS 0 0,
@@ -4475,11 +4445,10 @@ value "steps (build simple_since_overlap)
  pinput.Val STR ''a'' 0 (map EInt [4]),
  pinput.Val STR ''a'' 1 (map EInt [4]),
  pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''b'' 3 (map EInt [4,6]),
  pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''a'' 4 (map EInt [4]),
  pinput.Val STR ''b'' 0 (map EInt [4,5])
 ]"
+
 
 value "steps (build simple_since_overlap)
 [
