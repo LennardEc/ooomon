@@ -1000,14 +1000,6 @@ datatype Sats = Sats (active: "Sat list") (parked: "Sat list")
 
 datatype Temporal = Future | Past
 
-definition "wf_Sat mode proj ooov\<alpha> ooov\<beta> s \<longleftrightarrow> 
-    lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
-    (if mode = Temporal.Past 
-     then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s 
-     else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_tp s) \<and>
-    (\<exists>v. (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and> 
-    (\<forall>i \<in> {lowest_tp s..seq s}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>))
-"
 
 
 definition wf_overlapping :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
@@ -1023,11 +1015,6 @@ fun overlap where
   "overlap (s1#s2#s') mode = ((if mode = Temporal.Past then past_overlap_pair s1 s2 else future_overlap_pair s1 s2) \<or> overlap (s2#s') mode)" | 
   "overlap _ mode = False"
 
-(* list_all wf_Sat *)
-definition "wf_Sats mode proj ooov\<alpha> ooov\<beta> s \<longleftrightarrow> list_all (wf_Sat mode proj ooov\<alpha> ooov\<beta>) (active s) \<and> list_all (wf_Sat mode proj ooov\<alpha> ooov\<beta>) (parked s) \<and> 
-  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
-  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
-  \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
 
 type_synonym 'a \<alpha>_\<beta>_mapping = "('a list \<rightharpoonup> (('a list \<rightharpoonup> Sats) \<times> nat list))"
 type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
@@ -1060,6 +1047,8 @@ definition ranges_diff :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" whe
      | (Empty, Empty) \<Rightarrow> Empty
 )"
 
+definition "in_range x r = (case r of Empty \<Rightarrow> False | Range l u \<Rightarrow> l \<le> x \<and> x \<le> u)"
+
 fun collect_seq :: "Temporal \<Rightarrow> tp \<Rightarrow> tp list \<Rightarrow> (tp \<Rightarrow> tp \<Rightarrow> bool) \<Rightarrow> tp list \<Rightarrow> tp list" where
   "collect_seq mode tp [] cmp acc = acc"
 | "collect_seq mode tp (x#xs) cmp acc = (if cmp tp x then collect_seq mode (if mode = Temporal.Past then tp+1 else tp-1) xs cmp (acc @ [x]) else acc)"
@@ -1089,6 +1078,27 @@ definition approximation :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<
         else (enat_sub low_ts (right I), up_ts - left I))
     in (if lower \<le> upper then pair_to_ranges (associated_time_points lower upper obs) 
         else Ranges.Empty))"
+
+
+definition "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarrow> 
+    lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
+    (if mode = Temporal.Past 
+     then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s 
+     else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_tp s) \<and>
+    (\<exists>v. (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and> 
+    (\<forall>i \<in> {lowest_tp s + 1..highest_tp s}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
+    (\<forall>i \<in> {highest_tp s + 1..seq s}. (proj v, i) \<in> ooov\<alpha> \<and> (v, i) \<notin> ooov\<beta>) \<and>
+    (\<forall>i \<in> {lowest_out s..highest_out s}. \<exists>j. (v, i) \<in> ooov\<beta> \<and> in_range j (approximation Temporal.Past i I obs))
+)
+"
+
+
+(* list_all wf_Sat *)
+definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarrow> list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (active s) \<and> list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (parked s) \<and> 
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
+  \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
+
 
 definition overlapping :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" where
   "overlapping l r = (case (l, r) of
@@ -1737,7 +1747,6 @@ lift_definition interval_add :: "\<I> \<Rightarrow> \<I> \<Rightarrow> \<I>" is
 definition interval_contains :: "\<I> \<Rightarrow> \<I> \<Rightarrow> bool" where
   "interval_contains i1 i2 = (left i1 \<le> left i2 \<and> right i2 \<le> right i1)" 
 
-definition "in_range x r = (case r of Empty \<Rightarrow> False | Range l u \<Rightarrow> l \<le> x \<and> x \<le> u)"
 
 definition SINCE :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow>  ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
 "SINCE I obs attrs A B = 
@@ -1770,7 +1779,7 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
-  Some (sats) \<Rightarrow> wf_Sats Temporal.Past proj ooov\<alpha> ooov\<beta> sats
+  Some (sats) \<Rightarrow> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
   | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
   | None \<Rightarrow> True)"
 (*
@@ -1792,7 +1801,7 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> wf_Sats Temporal.Past proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) sats
+        Some (sats) \<Rightarrow> wf_Sats Temporal.Past proj I obs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) sats
       | None \<Rightarrow> True) \<and> set pseq = {i. (\<alpha>_key, i) \<in> oooverdicts \<pi> \<alpha>} 
   | None \<Rightarrow> True)"
 (* \<and>
@@ -2944,7 +2953,7 @@ inner \<beta>_key = Some sats \<Longrightarrow>
   apply (cases "sats_seqs v = None")
   by (auto split: if_splits)
 
-lemma wf_Sats_empty[simp]: "wf_Sats mode proj ooov\<alpha> ooov\<beta> (Sats [] [])"
+lemma wf_Sats_empty[simp]: "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> (Sats [] [])"
   by (auto simp: wf_Sats_def)
 
 lemma since_op_step_Val:
