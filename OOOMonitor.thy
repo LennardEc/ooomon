@@ -1121,18 +1121,29 @@ definition is_connected :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Right
 
 definition merge_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarrow> Sat \<times> tp list" where
  "merge_sat mode a b = (
-   let sat = Sat (min (lowest_tp a) (lowest_tp b)) (max (highest_tp a) (highest_tp b)) 
-   (if Temporal.Past = mode then (max (seq a) (seq b)) else (min (seq a) (seq b)))
-   (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b));
-   out = [(lowest_out a) ..< (lowest_out b)] @ [(highest_out b)+1 ..< Suc (highest_out a)]
-   in (sat, out))"
+   let 
+    sat = Sat (min (lowest_tp a) (lowest_tp b)) (max (highest_tp a) (highest_tp b))
+    (if Temporal.Past = mode then (max (seq a) (seq b)) else (min (seq a) (seq b)))
+    (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b));
+    out = [(lowest_out b) ..< (highest_out b)+1]
+   in 
+    (sat, out)
+)"
 
-value \<open>merge_sat Temporal.Past (Sat 0 0 5 0 5) (Sat 6 6 10 6 10)\<close>
+value \<open>merge_sat Temporal.Past (Sat 6 6 10 6 10) (Sat 0 0 5 0 5)\<close>
+value \<open>merge_sat Temporal.Past (Sat 2 3 3 2 3) (Sat 4 4 4 4 4) \<close>
 
 fun chain_merge :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat list \<Rightarrow> tp list \<Rightarrow> Sat \<times> tp list" where
   "chain_merge mode sat [] acc = (sat, acc)"
 | "chain_merge mode sat (x#xs) acc = (
     let (sat', out') = (merge_sat mode sat x) in chain_merge mode sat' xs (List.union out' acc))"
+
+value \<open>
+chain_merge Temporal.Past (Sat 4 4 4 4 4) [(Sat 3 3 3 3 3), (Sat 5 5 5 5 5)] []
+\<close>
+
+definition novel_output :: "nat list \<Rightarrow> nat list \<Rightarrow> nat list" where
+ "novel_output a b = filter (\<lambda>i. i \<notin> set b) a"
 
 definition merge_sat_into_active :: "Temporal \<Rightarrow> Sat \<Rightarrow> bool list \<Rightarrow> Sat list \<Rightarrow> Sat list \<times> nat list" where 
  "merge_sat_into_active mode sat connects sats = (
@@ -1142,16 +1153,18 @@ definition merge_sat_into_active :: "Temporal \<Rightarrow> Sat \<Rightarrow> bo
     connects = takeWhile (\<lambda>(b, sats). b) without_prefix;
     postfix = dropWhile (\<lambda>(b, sats). b) without_prefix;
 
-    prefix' = map (\<lambda>(b, sat). sat) prefix;
-    connects' = map (\<lambda>(b, sat). sat) connects;
-    postfix' = map (\<lambda>(b, sat). sat) postfix;
-    (connects'', out') = chain_merge mode sat connects' []
+    prefix' = map snd prefix;
+    connects' = map snd connects;
+    postfix' = map snd postfix;
+    new_out = [(lowest_out sat) ..< (highest_out sat)+1];
+    (connects'', old_out') = chain_merge mode sat connects' [];
+    diff = novel_output new_out old_out'
   in
-    (prefix' @ [connects''] @ postfix', out')
+    (prefix' @ [connects''] @ postfix', diff)
 )"
 
 value \<open>
-merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, False, True, False] [(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)]
+merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, True, True, False] [(Sat 0 0 0 0 0), (Sat 3 3 3 3 3), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)]
 \<close>
 
 value "is_connected Temporal.Past (Sat 4 4 4 4 4) (Sat 5 7 7 5 7)"
@@ -1546,6 +1559,14 @@ let
  (back_index', sats_seq') = clean_up_temporal mode f_tp I obs_seq back_index mapping
 in
  case (sats_seq' [2::nat]) of None \<Rightarrow> [10::nat] | Some (x, y) \<Rightarrow> y
+\<close>
+
+
+value \<open>
+let 
+ s = merge_sat_into_active Temporal.Past (Sat 6 6 6 6 6) [False, True, False, True, False] [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3), (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)]
+in 
+merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, True, True, False] [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3), (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)]
 \<close>
 
 
