@@ -1011,8 +1011,13 @@ definition "future_overlap_pair s1 s2 = ((wf_overlapping (seq s1) (highest_tp s1
 definition "past_overlap_pair s1 s2 = ((wf_overlapping (lowest_tp s1) (seq s1 + 1) (lowest_tp s2) (seq s2))
 \<and> (wf_overlapping (lowest_out s1) (highest_out s1 + 1) (lowest_out s2) (highest_out s2)))"
 
+
+definition is_connected :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarrow> bool" where
+ "is_connected mode new old = 
+    (if mode = Temporal.Past then past_overlap_pair new old else future_overlap_pair new old)"
+
 fun overlap where 
-  "overlap (s1#s2#s') mode = ((if mode = Temporal.Past then past_overlap_pair s1 s2 else future_overlap_pair s1 s2) \<or> overlap (s2#s') mode)" | 
+  "overlap (s1#s2#s') mode = (is_connected mode s1 s2 \<or> overlap (s2#s') mode)" | 
   "overlap _ mode = False"
 
 
@@ -1086,15 +1091,19 @@ definition "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarr
      then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s 
      else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_tp s) \<and>
     (\<exists>v. (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and> 
-    (\<forall>i \<in> {lowest_tp s + 1..highest_tp s}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
-    (\<forall>i \<in> {highest_tp s + 1..seq s}. (proj v, i) \<in> ooov\<alpha> \<and> (v, i) \<notin> ooov\<beta>) \<and>
-    (\<forall>i \<in> {lowest_out s..highest_out s}. \<exists>j. (v, i) \<in> ooov\<beta> \<and> in_range j (approximation Temporal.Past i I obs))
+    (\<forall>i \<in> {lowest_tp s + 1..highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
+    (if mode = Temporal.Past 
+      then \<forall>i \<in> {highest_tp s + 1..seq s}. (proj v, i) \<in> ooov\<alpha> \<and> (v, i) \<notin> ooov\<beta>
+      else \<forall>i \<in> {seq s..lowest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<and> (v, i) \<notin> ooov\<beta>) \<and>
+    (\<forall>i \<in> {lowest_out s..highest_out s}. \<exists>j. (v, j) \<in> ooov\<beta> \<and> in_range j (approximation mode i I obs))
 )
 "
 
 
 (* list_all wf_Sat *)
-definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarrow> list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (active s) \<and> list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (parked s) \<and> 
+definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarrow> 
+  list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (active s) \<and> 
+  list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (parked s) \<and> 
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
   \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
@@ -1125,9 +1134,6 @@ compute_sat Temporal.Past 0 (interval 0 10) [Literal 0 0, Interval 1 0 4 5, Lite
 definition insert_into_parked :: "Sats \<Rightarrow> Sat \<Rightarrow> (Sats \<times> nat list)" where
  "insert_into_parked sats sat = (let parked' = sort_key highest_tp (parked sats @ [sat]) in (Sats (active sats) (parked'), []))"
 
-definition is_connected :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarrow> bool" where
- "is_connected mode new old = 
-    (if mode = Temporal.Past then past_overlap_pair new old else future_overlap_pair new old)"
 
 definition merge_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> Sat \<Rightarrow> Sat \<times> tp list" where
  "merge_sat mode a b = (
@@ -1183,6 +1189,10 @@ value \<open>
 merge_sat_into_active Temporal.Past (Sat 4 4 4 4 4) [False, True, True, False] [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3),  (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)]
 \<close>
 
+value \<open>
+merge_sat_into_active Temporal.Past (Sat 6 6 6 6 6) [False, False, True, False] [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3),  (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)]
+\<close>
+
 definition insert_into_active_inner :: "Temporal \<Rightarrow> Sat list \<Rightarrow> Sat \<Rightarrow> bool \<Rightarrow> (Sat list \<times> nat list)" where
   "insert_into_active_inner mode sats sat init_f  = (
       let connecting = map (\<lambda>sa. is_connected mode sat sa) (sats);
@@ -1203,6 +1213,14 @@ value \<open>
 
 value \<open>
 insert_into_active_inner Temporal.Past ([(Sat 0 0 0 0 0), (Sat 2 2 2 2 2), (Sat 5 5 5 5 5), (Sat 7 7 7 7 7)])  (Sat 9 9 9 9 9) 
+\<close>
+
+value \<open>
+insert_into_active_inner Temporal.Past  [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3), (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)] (Sat 6 6 6 6 6)  True
+\<close>
+
+value \<open>
+insert_into_active_inner Temporal.Past  [(Sat 0 0 0 0 0), (Sat 2 3 3 2 3), (Sat 6 6 6 6 6), (Sat 5 7 7 5 7), (Sat 9 9 9 9 9)] (Sat 4 4 4 4 4)  True
 \<close>
 
 definition insert_into_active :: "Temporal \<Rightarrow> Sats \<Rightarrow> Sat \<Rightarrow> bool \<Rightarrow> (Sats \<times> nat list)" where
