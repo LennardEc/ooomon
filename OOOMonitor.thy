@@ -1100,13 +1100,15 @@ definition "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarr
 "
 
 
-(* list_all wf_Sat *)
-definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarrow> 
-  list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (active s) \<and> 
-  list_all (wf_Sat mode proj I obs ooov\<alpha> ooov\<beta>) (parked s) \<and> 
-  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active s) \<and>
-  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked s) \<and> 
-  \<not>overlap (active s) mode \<and> \<not>overlap (parked s) mode"
+definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> sats \<longleftrightarrow> 
+  (\<forall>s \<in> set (active sats) \<union> set (parked sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s) \<and> 
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked sats) \<and> 
+  \<not>overlap (active sats) mode \<and> \<not>overlap (parked sats) mode \<and>
+  (\<forall>v \<in> fst ` ooov\<beta>. \<exists>s \<in> set (active sats) \<union> set (parked sats).
+   \<forall>i. (v,i) \<in> ooov\<beta> \<longrightarrow> i \<in> {lowest_tp s..highest_tp s}) \<and>
+  (\<forall>v \<in> fst ` ooov\<alpha>. \<exists>s \<in> set (active sats) \<union> set (parked sats).
+   \<forall>i. (v,i) \<in> ooov\<alpha> \<longrightarrow> i \<in> {lowest_tp s..seq s})"
 
 
 definition overlapping :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" where
