@@ -2973,14 +2973,14 @@ inner \<beta>_key = Some sats \<Longrightarrow>
   apply (cases "sats_seqs v = None")
   by (auto split: if_splits)
 
-lemma wf_Sats_empty[simp]: "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> (Sats [] [])"
+lemma wf_Sats_empty[simp]: "wf_Sats mode proj I obs {} {} (Sats [] [])"
   by (auto simp: wf_Sats_def)
 
 lemma since_op_step_Val:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow> length v = length (attrs k) \<Longrightarrow>
    step (since_op f proj I obs attrs back_index sats_seqs) (input.Val k i v) = (out, M) \<Longrightarrow>
-   \<exists>back_index' sats_seqs' dedup'. M = since_op f proj I obs attrs back_index' sats_seqs' \<and>
+   \<exists>back_index' sats_seqs'. M = since_op f proj I obs attrs back_index' sats_seqs' \<and>
      wf_sincei wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs attrs back_index' sats_seqs' \<and>
      set out = (\<lambda>(v, i). output.Val i v) `
@@ -2993,10 +2993,11 @@ lemma since_op_step_Val:
     apply auto
     unfolding wf_sincei_def
     apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
-    subgoal for \<alpha>_key \<beta>_key inner pseq
+    subgoal for \<alpha>_key \<beta>_key inner pseq i
       apply (cases "sats_seqs \<alpha>_key")
        apply (auto simp: insert_alpha_def Let_def split: option.splits if_splits) []
-      (*subgoal for inner_pseq
+      
+      subgoal for inner_pseq
         apply (cases inner_pseq)
         subgoal for inner0 pseq0
           apply (cases "inner0 \<beta>_key")
@@ -3005,14 +3006,107 @@ dest!: map_of_SomeD
  split: option.splits if_splits prod.splits) []
           subgoal 
             apply (drule spec2[of _ \<alpha>_key \<beta>_key])
-            apply (drule spec2[of _ inner0])
             apply simp
            apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
 dest!: map_of_SomeD
- split: option.splits if_splits prod.splits) []*)
-
+ split: option.splits if_splits prod.splits) []
+            done
+           apply auto
+           apply (smt (verit, best) mem_Collect_eq)
+          apply (auto simp: insert_alpha_def split: option.splits)
+           apply (metis option.distinct(1) option.inject prod.inject)
+          by (smt (verit, best) fst_conv fun_upd_other option.distinct(1)
+              option.inject)
+        done
+      done
+    subgoal for \<alpha>_key \<beta>_key inner pseq j
+      apply (auto simp: insert_alpha_def split: option.splits if_splits)
+       apply blast
+      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def
+dest!: map_of_SomeD 
+ split: option.splits if_splits prod.splits) []
+         apply (metis mem_Collect_eq)
+        apply (metis mem_Collect_eq)
+      subgoal for inner0 pseq0 \<alpha>_key0 \<beta>_key0
+        apply (auto simp: back_index_add_\<alpha>_def split: option.splits if_splits prod.splits) []
+         apply blast
+        by blast
+      by (smt (verit, best) mem_Collect_eq)
+    subgoal 
+      by (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+dest!: map_of_SomeD 
+ split: option.splits if_splits prod.splits) +
+    subgoal for \<alpha>_key \<beta>_key inner pseq j
+      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+      dest!: map_of_SomeD 
+       split: option.splits if_splits prod.splits) +
+      subgoal 
+        apply (drule spec2[of _ \<alpha>_key \<beta>_key])
+        apply simp
+        sorry
+            apply (metis mem_Collect_eq)
+      subgoal 
+        
+        sorry
+      apply (metis mem_Collect_eq)
+         apply blast 
+        apply blast 
+      subgoal by (smt (verit, del_insts) mem_Collect_eq)
+      by (smt (verit, del_insts) mem_Collect_eq)
+    subgoal
       sorry
-    sorry
+    subgoal for \<alpha>_key \<beta>_key inner pseq i
+      apply (cases "sats_seqs \<alpha>_key")
+       apply (auto simp: insert_alpha_def Let_def split: option.splits if_splits) []
+      
+      subgoal for inner_pseq
+        apply (cases inner_pseq)
+        subgoal for inner0 pseq0
+          apply (cases "inner0 \<beta>_key")
+           apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
+dest!: map_of_SomeD
+ split: option.splits if_splits prod.splits) []
+          subgoal 
+            apply (drule spec2[of _ \<alpha>_key \<beta>_key])
+            apply simp
+           apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def
+dest!: map_of_SomeD
+ split: option.splits if_splits prod.splits) []
+            done
+        done
+      done
+    done
+      subgoal for \<alpha>_key \<beta>_key inner pseq pseq0 j
+      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+      dest!: map_of_SomeD 
+       split: option.splits if_splits prod.splits) +
+        by blast
+      subgoal
+        by (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+          dest!: map_of_SomeD 
+          split: option.splits if_splits prod.splits) +
+      subgoal
+        apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+          dest!: map_of_SomeD 
+          split: option.splits if_splits prod.splits) +
+        by blast
+      subgoal
+        sorry
+      subgoal
+        apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+          dest!: map_of_SomeD 
+          split: option.splits if_splits prod.splits) +
+        unfolding SINCE_def
+           apply auto
+        sorry
+      subgoal
+        apply (rule exI conjI)+
+         apply blast
+        apply (auto simp: back_index_add_\<beta>_def split: prod.splits option.splits)
+        sorry
+      done
+
+
 
 lemma since_op_steps:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
