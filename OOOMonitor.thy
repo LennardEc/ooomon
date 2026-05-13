@@ -1099,16 +1099,20 @@ definition "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s \<longleftrightarr
 )
 "
 
+definition SEQ :: "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat \<times> nat) set" where
+"SEQ proj A B = 
+  {(v, i, j). j \<le> i \<and> (v, j) \<in> B \<and> (\<forall>k \<in> {j + 1 ..< i + 1}. (proj v, k) \<in> A)}"
 
 definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> sats \<longleftrightarrow> 
   (\<forall>s \<in> set (active sats) \<union> set (parked sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s) \<and> 
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active sats) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (parked sats) \<and> 
   \<not>overlap (active sats) mode \<and> \<not>overlap (parked sats) mode \<and>
-  (\<forall>v \<in> fst ` ooov\<beta>. \<exists>s \<in> set (active sats) \<union> set (parked sats).
-   \<forall>i. (v,i) \<in> ooov\<beta> \<longrightarrow> i \<in> {lowest_tp s..highest_tp s}) \<and>
-  (\<forall>v \<in> fst ` ooov\<alpha>. \<exists>s \<in> set (active sats) \<union> set (parked sats).
-   \<forall>i. (v,i) \<in> ooov\<alpha> \<longrightarrow> i \<in> {lowest_tp s..seq s})"
+  (\<forall>(v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta>.
+    if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and>
+      in_range i' (approximation Temporal.Past j I obs)
+    then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+    else \<exists>s \<in> set (parked sats). lowest_tp s = j) \<comment> \<open>TODO: simpler parked data structure\<close>"
 
 
 definition overlapping :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" where
