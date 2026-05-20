@@ -1841,7 +1841,7 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index) \<and>
-  (fst ` ooov\<beta> = {b. \<exists>bs \<in> snd ` set back_index. b \<in> set bs}) \<and>
+  (fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
   Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
@@ -1860,7 +1860,7 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (fst ` (oooverdicts \<pi> \<alpha>) \<union> proj ` fst ` (oooverdicts \<pi> \<beta>) = fst ` set back_index) \<and>
-  (fst ` (oooverdicts \<pi> \<beta>) = {b. \<exists>bs \<in> snd ` set back_index. b \<in> set bs}) \<and>
+  (fst ` (oooverdicts \<pi> \<beta>) = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` (oooverdicts \<pi> \<beta>) \<and> wf_Sats Temporal.Past proj I obs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) sats
@@ -3031,7 +3031,8 @@ lemma since_op_step_Val:
     apply blast
     apply auto
     unfolding wf_sincei_def
-       apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
+    apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
+    
     subgoal
       apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
       dest!: map_of_SomeD 
@@ -3041,19 +3042,28 @@ lemma since_op_step_Val:
       apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
       dest!: map_of_SomeD 
        split: option.splits if_splits prod.splits) +
-      apply (auto simp: set_eq_iff)
-         apply (simp add: find_None_iff)
-        apply (auto simp: find_Some_iff dest!: nth_mem)
-      sorry
-      
-      
-    subgoal for bs \<alpha>_key
+      done
+    subgoal
       apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
       dest!: map_of_SomeD 
        split: option.splits if_splits prod.splits) +
-         apply (simp add: find_None_iff)
-        apply (drule spec[of _ v])
+      done
+    subgoal
+      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+      dest!: map_of_SomeD 
+       split: option.splits if_splits prod.splits) +
       sorry
+    subgoal
+      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+      dest!: map_of_SomeD 
+       split: option.splits if_splits prod.splits) +
+      sorry
+    subgoal
+      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
+      dest!: map_of_SomeD 
+       split: option.splits if_splits prod.splits) +
+      sorry
+    
     sorry
 
 
