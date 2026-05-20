@@ -904,6 +904,16 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
   unfolding clean_up_buffer2_def
   by auto
 
+primcorec exists_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a unary_operator" where
+  "exists_op f bufs = Op (\<lambda>i. case i of
+      input.Val k i v \<Rightarrow> (let v' = ... 
+      in (if v' \<in> (case bufs i of Some x \<Rightarrow> x | None \<Rightarrow> {}) 
+          then ([], exists_op f bufs) 
+          else ([output.Val i v'], exists_op f (bufs(i \<mapsto> (case x i of Some x \<Rightarrow> Set.insert v' x | None \<Rightarrow> {v'}))))))
+    | input.Adv k i \<Rightarrow> ([output.Adv i], exists_op f (clean_up_buffer bufs i))
+    | input.TS i t \<Rightarrow> ([], exists_op f bufs)
+)"
+
 
 definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
   "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
