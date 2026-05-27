@@ -1841,12 +1841,13 @@ definition "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index) \<and>
-  (fst ` ooov\<beta> = {b. \<exists>a \<in> fst ` set back_index. b \<in> set (back_index_all_\<beta> a back_index)}) \<and>
+  (fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
-  Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
-  | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov\<beta>) \<and> \<alpha>_key \<in> fst ` ooov\<alpha> \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
-  | None \<Rightarrow> \<alpha>_key \<notin> fst ` ooov\<alpha> \<and> (\<forall>b \<in> fst ` ooov\<beta>. proj b \<notin> fst ` ooov\<alpha>))"
+  Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
+  | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov\<beta>) \<and> \<alpha>_key \<in> fst ` set back_index \<and> (if \<alpha>_key \<in> fst ` ooov\<alpha> then set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} else True)
+  | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index)"
 
 definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   f (1 :: 2) = wm \<pi> \<alpha> \<and>
@@ -1860,16 +1861,19 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   (fst ` (oooverdicts \<pi> \<alpha>) \<union> proj ` fst ` (oooverdicts \<pi> \<beta>) = fst ` set back_index) \<and>
-  (fst ` (oooverdicts \<pi> \<beta>) = {b. \<exists>a \<in> fst ` set back_index. b \<in> set (back_index_all_\<beta> a back_index)}) \<and>
+  (fst ` (oooverdicts \<pi> \<beta>) = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` (oooverdicts \<pi> \<beta>) \<and> wf_Sats Temporal.Past proj I obs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) sats
-  | None \<Rightarrow> \<beta>_key \<notin> fst ` (oooverdicts \<pi> \<beta>)) \<and> \<alpha>_key \<in> fst ` (oooverdicts \<pi> \<alpha>) \<and> set pseq = {i. (\<alpha>_key, i) \<in> (oooverdicts \<pi> \<alpha>)} 
-  | None \<Rightarrow> \<alpha>_key \<notin> fst ` (oooverdicts \<pi> \<alpha>) \<and> (\<forall>b \<in> fst ` (oooverdicts \<pi> \<beta>). proj b \<notin> fst ` (oooverdicts \<pi> \<alpha>)))"
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` (oooverdicts \<pi> \<beta>) \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats Temporal.Past proj I obs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) sats
+  | None \<Rightarrow> \<beta>_key \<notin> fst ` (oooverdicts \<pi> \<beta>)) \<and> \<alpha>_key \<in> fst ` set back_index \<and> (if \<alpha>_key \<in> fst ` (oooverdicts \<pi> \<alpha>) then set pseq = {i. (\<alpha>_key, i) \<in> (oooverdicts \<pi> \<alpha>)} else True)
+  | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index)"
 
 lemma wf_sincei_init: "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
   wf_sincei (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
-  unfolding wf_sincei_def wf_since_def by (auto simp: oooverdicts_def split: option.splits)
+  unfolding wf_sincei_def wf_since_def 
+  apply (auto simp: oooverdicts_def split: option.splits)
+  done
   
 
 inductive wf_state where
@@ -3026,14 +3030,16 @@ lemma wf_sinceiI:
   distinct (attrs 1) \<and> distinct (attrs 2) \<Longrightarrow>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<Longrightarrow>
   (fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index) \<Longrightarrow>
-  (fst ` ooov\<beta> = {b. \<exists>a \<in> fst ` set back_index. b \<in> set (back_index_all_\<beta> a back_index)}) \<Longrightarrow>
+  (fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<Longrightarrow>
+  distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
-  Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
-  | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov\<beta>) \<and> \<alpha>_key \<in> fst ` ooov\<alpha> \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
-  | None \<Rightarrow> \<alpha>_key \<notin> fst ` ooov\<alpha> \<and> (\<forall>b \<in> fst ` ooov\<beta>. proj b \<notin> fst ` ooov\<alpha>)) \<Longrightarrow>
+  Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
+  | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov\<beta>) \<and> \<alpha>_key \<in> fst ` set back_index \<and> (if \<alpha>_key \<in> fst ` ooov\<alpha> then set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} else True)
+  | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index) \<Longrightarrow>
   wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
-  by (auto simp add: wf_sincei_def)
+  apply (auto simp add: wf_sincei_def)
+  by presburger
 
 lemma wf_sinceiE:
 "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
@@ -3047,14 +3053,86 @@ lemma wf_sinceiE:
   distinct (attrs 1) \<and> distinct (attrs 2) \<Longrightarrow>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<Longrightarrow>
   (fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index) \<Longrightarrow>
-  (fst ` ooov\<beta> = {b. \<exists>a \<in> fst ` set back_index. b \<in> set (back_index_all_\<beta> a back_index)}) \<Longrightarrow>
+  (fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<Longrightarrow>
+  distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
   Some ((inner, pseq)) \<Rightarrow> (case inner \<beta>_key of
-  Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
-  | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov\<beta>) \<and> \<alpha>_key \<in> fst ` ooov\<alpha> \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} 
-  | None \<Rightarrow> \<alpha>_key \<notin> fst ` ooov\<alpha> \<and> (\<forall>b \<in> fst ` ooov\<beta>. proj b \<notin> fst ` ooov\<alpha>)) \<Longrightarrow> thesis) \<Longrightarrow>
+  Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> sats
+  | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov\<beta>) \<and> \<alpha>_key \<in> fst ` set back_index \<and> (if \<alpha>_key \<in> fst ` ooov\<alpha> then set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>} else True)
+  | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index) \<Longrightarrow> thesis) \<Longrightarrow>
   thesis"
   by (auto simp add: wf_sincei_def)
+
+lemma wf_SatsI: 
+"(\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s) \<and> 
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and> 
+  \<not>overlap (active sats) mode \<and> \<not>overlap_seqs (parked sats) mode \<and>
+  (\<forall>(v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta>.
+    if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and>
+      in_range i' (approximation Temporal.Past j I obs)
+    then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+    else \<exists>s \<in> set (parked sats). beta_tp s = j) \<Longrightarrow> wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> sats"
+  by (auto simp add: wf_Sats_def)
+
+lemma wf_SatsE: 
+"wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> sats \<Longrightarrow> ((\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> s) \<and> 
+  sorted_wrt (\<lambda>x y. highest_tp x < highest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and> 
+  \<not>overlap (active sats) mode \<and> \<not>overlap_seqs (parked sats) mode \<and>
+  (\<forall>(v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta>.
+    if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and>
+      in_range i' (approximation Temporal.Past j I obs)
+    then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+    else \<exists>s \<in> set (parked sats). beta_tp s = j) \<Longrightarrow> thesis) \<Longrightarrow> thesis"
+  by (auto simp add: wf_Sats_def)
+
+lemma insert_alpha_iff: "fst (insert_alpha Temporal.Past v i obs I
+                  (back_index_add_\<alpha> v back_index) sats_seqs)
+             \<alpha>_key = None \<longleftrightarrow> \<alpha>_key \<noteq> v \<and> sats_seqs \<alpha>_key = None"
+  apply (auto simp: wf_sincei_def)
+  apply (auto simp: insert_alpha_def back_index_add_\<alpha>_def find_None_iff split: option.splits)
+       apply (metis (no_types, lifting) fst_conv fun_upd_same option.distinct(1))
+      
+  apply (smt (verit, ccfv_SIG) fst_conv fun_upd_other fun_upd_same
+      option.distinct(1))
+  apply (smt (verit, ccfv_SIG) fst_conv fun_upd_other map_upd_Some_unfold
+      option.distinct(1))
+apply (smt (verit, ccfv_SIG) fst_conv fun_upd_other map_upd_Some_unfold
+      option.distinct(1))
+apply (smt (verit, ccfv_SIG) fst_conv fun_upd_other map_upd_Some_unfold
+      option.distinct(1))
+apply (smt (verit, ccfv_SIG) fst_conv fun_upd_other map_upd_Some_unfold
+      option.distinct(1))
+apply (smt (verit, ccfv_SIG) fst_conv fun_upd_other map_upd_Some_unfold
+      option.distinct(1))
+  done
+
+lemma back_index_all_beta_iff: "
+distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
+    (\<alpha>_key, bs) \<in> set back_index \<Longrightarrow>
+    \<beta>_key \<in> set bs \<Longrightarrow>
+    \<beta>_key \<in> set (back_index_all_\<beta> \<alpha>_key back_index)
+"
+  apply (auto simp: back_index_all_\<beta>_def)
+  apply (rule exI[of _ bs])
+  apply (auto simp: back_index_all_\<alpha>_def)
+  apply (rule exI[of _ \<alpha>_key])
+  apply (induct back_index)
+   apply auto
+  done
+  
+
+lemma back_index_beta_verdicts: "
+distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
+  fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)} \<Longrightarrow>
+  (proj \<beta>_key, bs3) \<in> set back_index \<Longrightarrow>
+         \<beta>_key \<in> set bs3 \<Longrightarrow> \<beta>_key \<in> fst ` ooov\<beta>
+"
+  by (auto simp: back_index_all_beta_iff)
+  
+
+
 
 lemma since_op_step_Val:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
@@ -3064,7 +3142,7 @@ lemma since_op_step_Val:
      wf_sincei wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs attrs back_index' sats_seqs' \<and>
      set out = (\<lambda>(v, i). output.Val i v) `
-       (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)})"
+       (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - SINCE I obs attrs {} ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)} - SINCE I obs attrs ooov\<alpha> {})"
     unfolding since_op.simps
     apply (cases "k=1")
     apply auto
@@ -3077,58 +3155,218 @@ lemma since_op_step_Val:
                   apply (auto simp: set_back_index_add_\<alpha> split: option.splits) [11]
       subgoal premises prems
         using prems(3,15,16,17)
+        thm prems
         by (auto simp: back_index_all_\<beta>_def back_index_add_\<alpha>_def elim!: bexI[rotated] split: option.splits)
+      subgoal
+        apply (auto simp: back_index_add_\<alpha>_def back_index_all_\<alpha>_def split: option.splits)
+        by (simp add: find_None_iff)
       subgoal premises prems
         apply safe
         subgoal for \<alpha>_key \<beta>_key
-          apply (cases "\<alpha>_key = v")
+          apply (cases "\<alpha>_key \<in> fst ` ooov\<alpha>")
           subgoal
-            using prems(3)
+            apply (simp add: set_eq_iff insert_alpha_iff back_index_add_\<alpha>_def split: option.splits)
+            using prems(16)
+            apply (auto simp: find_None_iff)
+
+                                apply (subgoal_tac "\<alpha>_key \<in> fst ` set back_index")
+                                apply auto
+                                apply (metis UnCI fst_conv image_eqI)
+                                apply (auto simp: insert_alpha_def split: option.splits if_splits)
+            using prems(19)[rule_format, of \<alpha>_key]
+            apply auto
+                                apply (metis fst_conv image_eqI)
+                                apply(auto simp: Let_def split: if_splits)
+                                apply (metis fst_conv image_eqI)
+                                apply force
+            
+            apply (metis (mono_tags, lifting) fst_conv image_def mem_Collect_eq
+                option.simps(4))
+
+                                apply fastforce
+            subgoal for bs inner pseq j inner0 pseq0
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
+              apply (auto split: if_splits)
+               apply (metis fst_conv image_eqI)
+              apply (metis fst_conv image_eqI)
+              done
+            
+            apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+                                apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+            apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+            apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+            apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+            
+                                apply (metis (no_types, lifting) ext UnCI fst_def pair_imageI)
+            
+                                apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+                                apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+                                apply (smt (verit, del_insts) fst_conv image_def mem_Collect_eq)
+
+            
+                                apply (metis option.simps(5))
+            
+                                apply fastforce
+            
+                                apply (metis option.simps(5))
+            subgoal for j inner sats pseq
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
+              apply (auto split: if_splits)
+              done
+            subgoal for j inner sats pseq
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
+              apply (auto split: if_splits)
+              by fastforce
+            subgoal for j inner sats pseq
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
+              apply (auto split: if_splits)
+              done
+subgoal for j inner sats pseq
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
+              apply (auto split: if_splits)
+               apply (erule wf_SatsE)
+               apply (rule wf_SatsI)
+               apply auto
+              unfolding wf_Sat_def SEQ_def
+                 apply auto
+              apply fast
+              subgoal for j1 j2 beta j3 j4 j5
+                apply (cases "proj beta = v")
+                using prems(16, 17) prems(19)[rule_format, of v \<beta>_key]
+                 apply (auto simp: set_eq_iff)
+                subgoal premises prems2
+                  using prems2(22, 25) prems2(24)[rule_format, of "proj beta"]
+                  apply (auto simp: back_index_all_\<beta>_def find_Some_iff dest!: nth_mem)
+                  apply (metis (no_types, lifting) UnCI fst_conv image_insert insert_iff
+                      mk_disjoint_insert prems(16))
+apply (metis (no_types, lifting) UnCI fst_conv image_insert insert_iff
+                      mk_disjoint_insert prems(16))
+                  done
+                subgoal premises prems2
+                  using prems2(17)[rule_format, of j4 j5 beta] prems2(18, 20, 21, 22)
+                  apply (auto split: if_splits)
+                  done
+                done
+
+subgoal for j1 j2 beta j3 j4 
+                apply (cases "proj beta = v")
+                using prems(16, 17) prems(19)[rule_format, of v \<beta>_key]
+                 apply (auto simp: set_eq_iff)
+                subgoal premises prems2
+                  using prems2(20, 23) prems2(22)[rule_format, of "proj beta"]
+                  apply (auto simp: back_index_all_\<beta>_def find_Some_iff dest!: nth_mem)
+                  apply (metis (no_types, lifting) UnCI fst_conv image_insert insert_iff
+                      mk_disjoint_insert prems(16))
+apply (metis (no_types, lifting) UnCI fst_conv image_insert insert_iff
+                      mk_disjoint_insert prems(16))
+                  done
+                subgoal premises prems2
+                  using prems2(17)[rule_format, of j4 j3 beta] prems2(18, 20, 21, 19)
+                  apply (auto split: if_splits)
+                  done
+                done
+              using mk_disjoint_insert by fastforce
+            
+                                apply fastforce
+            using prems(19)[rule_format, of v]
+                                apply auto
+                                apply fastforce
+            apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+                                apply fastforce
+            apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+apply (metis (no_types, lifting) fst_conv image_insert insert_iff mem_Collect_eq
+                mk_disjoint_insert)
+apply (metis (no_types, lifting) fst_conv image_insert insert_iff
+                mk_disjoint_insert)
+            using mk_disjoint_insert apply fastforce
+            
+                                apply force
+            
+            apply (metis (mono_tags, lifting) fst_conv image_def mem_Collect_eq
+                option.simps(4))
+                                apply (auto simp: find_Some_iff back_index_all_\<beta>_def dest: nth_mem split: if_splits option.splits prod.splits)
+            apply (metis (mono_tags, lifting) find_None_iff fst_conv nth_mem
+                split_beta)
+                                apply (auto simp: map_of_eq_None_iff image_iff split_beta dest!: nth_mem)
+            using prems(15, 17)
+                                apply (auto simp: set_eq_iff)
+            subgoal premises prems2
+              using prems2(7)[rule_format, of \<beta>_key] prems2(17)[rule_format, of \<beta>_key] prems2(6, 8, 15, 16)
+              apply (auto simp: back_index_all_\<beta>_def find_Some_iff2)
+              apply (auto split: option.splits)
+
+                apply (metis (no_types, lifting) ext fst_def pair_imageI)
+              
+              apply (metis (mono_tags, lifting) fst_conv linorder_neqE_nat prems2(1,5) snd_conv
+                  split_beta)
+              using image_iff by fastforce
+            
+            apply (metis (no_types, lifting) fst_conv image_eqI option.simps(4))
+            
+                                apply (metis (lifting) fst_conv mem_Collect_eq)
+                                apply (metis (lifting) fst_conv mem_Collect_eq)
+            apply (metis (lifting) fst_conv mem_Collect_eq)
+            apply (metis (lifting) fst_conv mem_Collect_eq)
+                             apply (metis eq_fst_iff nth_mem)
+            apply (metis (lifting) fst_conv mem_Collect_eq)
+                           apply (metis (lifting) fst_conv mem_Collect_eq)
+                          apply (metis eq_fst_iff nth_mem)
+                         apply (auto dest!: map_of_SomeD split: option.splits prod.splits)
+            subgoal premises prems2
+              using prems2(8) prems2(9)[rule_format, of \<beta>_key] prems2(15, 16)
+              apply (auto simp: back_index_all_\<beta>_def find_Some_iff2 dest!: nth_mem)
+              by (smt (verit, best) case_prodE fst_conv in_set_conv_nth le_trans linorder_neqE_nat
+                  nat_less_le prems2(10,14) split_beta)
+            subgoal premises prems2
+              using prems2(8) prems2(9)[rule_format, of \<beta>_key] prems2(15, 16)
+              apply (auto simp: back_index_all_\<beta>_def find_Some_iff2 dest!: nth_mem)
+              by (smt (verit, best) case_prodE fst_conv in_set_conv_nth le_trans linorder_neqE_nat
+                  nat_less_le prems2(10,14) split_beta)
+                        apply (metis (no_types, lifting) image_iff option.simps(5))
+                       apply (metis (mono_tags, lifting) option.simps(5))
+                      apply (metis (mono_tags, lifting) option.simps(5))
+                     apply (metis fst_conv nth_mem surj_pair)
+            
+            subgoal premises prems2 for j bs1 bs2 inner pseq q1 q2 bs3 j1 sats
+              using prems2(4, 8, 15, 17)
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key] prems(18)
+              using prems(15)[rule_format, of "(\<alpha>_key, bs3)"]
+              using prems(17)
+              using back_index_beta_verdicts[where ?proj="proj" and ?\<beta>_key="\<beta>_key" and ?back_index="back_index" and ?ooov\<beta>="ooov\<beta>" and ?bs3.0="bs3"]
+              apply auto
+              done
+
+            subgoal premises prems2 for j bs1 sats inner pseq q1 q2 bs2 j1 sats1 outs
+              using prems2
+              using prems2(4, 8, 15, 17)
+              using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
+              apply auto
+              apply (rule wf_SatsI)
+              apply (erule wf_SatsE)
+              apply auto
+              unfolding wf_Sat_def SEQ_def
+              subgoal for j2 sat
+                apply auto
+                subgoal
+                  sorry
+                sorry
+              sorry
             sorry
-          subgoal
-            using prems(3) prems(18)[rule_format, of \<alpha>_key \<beta>_key]
-            apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-              split: option.splits if_splits prod.splits)
-
-            oops
-
-    unfolding wf_sincei_def
-    apply (auto simp: set_back_index_add_\<alpha> split: option.splits)
-    subgoal sorry
-    subgoal sorry
-    subgoal
-      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-      dest!: map_of_SomeD 
-       split: option.splits if_splits prod.splits) +
+          sorry
+        done
       done
-    subgoal
-      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-      dest!: map_of_SomeD 
-       split: option.splits if_splits prod.splits) +
-      
-      done
-    subgoal
-      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-      dest!: map_of_SomeD 
-       split: option.splits if_splits prod.splits) +
-      done
-    subgoal
-      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-      dest!: map_of_SomeD 
-       split: option.splits if_splits prod.splits) +
-      sorry
-    subgoal
-      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-      dest!: map_of_SomeD 
-       split: option.splits if_splits prod.splits) +
-      sorry
-    subgoal
-      apply (auto simp: insert_alpha_def Let_def update_alpha_sats_def update_sats_time_def back_index_all_\<beta>_def back_index_all_\<alpha>_def back_index_add_\<alpha>_def
-      dest!: map_of_SomeD 
-       split: option.splits if_splits prod.splits) +
-      sorry
-    
     sorry
+               
 
 
 lemma since_op_steps:
@@ -3937,7 +4175,6 @@ lemma length_sane_union: "distinct xs \<Longrightarrow> length (sane_union xs ys
   by (metis distinct_card sane_union_def distinct_union distinct_rev set_sane_union)
 
 (*lemma order_input_since: "steps *)
-
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
