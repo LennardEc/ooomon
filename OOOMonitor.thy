@@ -3130,9 +3130,28 @@ distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
          \<beta>_key \<in> set bs3 \<Longrightarrow> \<beta>_key \<in> fst ` ooov\<beta>
 "
   by (auto simp: back_index_all_beta_iff)
+
+lemma SINCE_empty: "SINCE I obs attrs {} ooov\<beta> = {(v, i) \<in> ooov\<beta>. in_range i (approximation Temporal.Past i I obs)}"
+  by (force simp: SINCE_def not_less Suc_le_eq)
+
+(*needs rule about in_range and approximation*)
+lemma SINCE_singleton: "SINCE I obs attrs {(v, i)} ooov\<beta> = 
+  {(w, i + 1) | w. (w, i + 1) \<in> ooov\<beta> \<and> perm_tuple (attrs 1) (attrs 2) w = v \<and>
+     in_range i (approximation Temporal.Past (i + 1) I obs)} \<union>
+  {(v, i) \<in> ooov\<beta>. in_range i (approximation Temporal.Past i I obs)}"
+  apply (clarsimp simp: SINCE_def not_less Suc_le_eq)
+  apply safe
+  subgoal for v j k
+    apply (cases "j = Suc i")
+    apply (metis Suc_mono atLeastLessThan_iff le_Suc_eq nat_less_le)
+    apply simp
+    apply (cases "j = k")
+     apply simp
+    subgoal
+      sorry
+    done
+  oops
   
-
-
 
 lemma since_op_step_Val:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
@@ -3145,6 +3164,7 @@ lemma since_op_step_Val:
        (if k = 1 then SINCE I obs attrs {(v, i)} ooov\<beta> - SINCE I obs attrs {} ooov\<beta> else SINCE I obs attrs ooov\<alpha> {(v, i)} - SINCE I obs attrs ooov\<alpha> {})"
     unfolding since_op.simps
     apply (cases "k=1")
+    subgoal
     apply auto
     apply (rule exI conjI)+
     apply blast
@@ -3347,27 +3367,37 @@ apply (metis (no_types, lifting) fst_conv image_insert insert_iff
               done
 
             subgoal premises prems2 for j bs1 sats inner pseq q1 q2 bs2 j1 sats1 outs
-              using prems2
-              using prems2(4, 8, 15, 17)
+              using prems2(4, 8, 15, 17, 18)
               using prems(19)[rule_format, of \<alpha>_key \<beta>_key]
               apply auto
               apply (rule wf_SatsI)
               apply (erule wf_SatsE)
               apply auto
-              unfolding wf_Sat_def SEQ_def
-              subgoal for j2 sat
-                apply auto
-                subgoal
-                  sorry
-                sorry
-              sorry
-            sorry
-          sorry
+              subgoal sorry
+              subgoal sorry
+              subgoal sorry
+              subgoal sorry
+              subgoal sorry
+              subgoal sorry
+              subgoal sorry
+              done
+            subgoal sorry
+            subgoal sorry
+            subgoal sorry
+            subgoal sorry
+            subgoal sorry
+            subgoal sorry
+            subgoal sorry
+            done
+          subgoal sorry
+          done
         done
       done
-    sorry
-               
-
+    subgoal sorry
+    subgoal sorry
+    done
+  subgoal  (* k = 2 *)  sorry
+  done
 
 lemma since_op_steps:
   "wf_sincei wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
