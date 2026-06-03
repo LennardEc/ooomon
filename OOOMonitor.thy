@@ -908,14 +908,14 @@ definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<
   "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
 
-primcorec exists_op :: "nat list \<Rightarrow> (2 \<Rightarrow> tp) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a unary_operator" where
-  "exists_op attrs f bufs = Op (\<lambda>i. case i of
-      input.Val k i v \<Rightarrow> (let v' = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v 
-      in (if v' \<in> (case bufs i of Some x \<Rightarrow> x | None \<Rightarrow> {}) 
-          then ([], exists_op attrs f bufs) 
-          else ([output.Val i v'], exists_op attrs f (bufs(i \<mapsto> (case bufs i of Some x \<Rightarrow> Set.insert v' x | None \<Rightarrow> {v'}))))))
-    | input.Adv k i \<Rightarrow> ([output.Adv i], exists_op attrs f (clean_up_buffer bufs i))
-    | input.TS i t \<Rightarrow> ([], exists_op attrs f bufs)
+primcorec exists_op :: "nat list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a unary_operator" where
+  "exists_op attrs bufs = Op (\<lambda>i. case i of
+      input.Val k i v \<Rightarrow> (let v' = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v
+      in (if v' \<in> (case bufs i of Some x \<Rightarrow> x | None \<Rightarrow> {})
+          then ([], exists_op attrs bufs)
+          else ([output.Val i v'], exists_op attrs (bufs(i \<mapsto> (case bufs i of Some x \<Rightarrow> Set.insert v' x | None \<Rightarrow> {v'}))))))
+    | input.Adv k i \<Rightarrow> ([output.Adv i], exists_op attrs (clean_up_buffer bufs i))
+    | input.TS i t \<Rightarrow> ([], exists_op attrs bufs)
 )"
 
 
@@ -1689,6 +1689,7 @@ primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
+| "build (Exists \<alpha>) = comp_op (\<lambda>k. build \<alpha>) (exists_op (fv_tra \<alpha>) Map.empty)"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
@@ -1881,6 +1882,20 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
     {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
     tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
+
+definition "EXISTS attrs A = map_prod (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs)) id ` A"
+
+definition "wf_existsi wmi ooov \<alpha> attrs bufs \<longleftrightarrow>
+  attrs = fv_tra \<alpha> \<and>
+  {(v, tp). v \<in> case_option {} id (bufs tp)} = {(v, tp) \<in> ooov. tp \<ge> wmi}"
+
+definition "wf_exists \<pi> \<alpha> attrs bufs \<longleftrightarrow>
+  attrs = fv_tra \<alpha> \<and>
+  {(v, tp). v \<in> case_option {} id (bufs tp)} =
+    {(v, tp) \<in> EXISTS attrs (oooverdicts \<pi> \<alpha>). tp \<ge> wm \<pi> \<alpha>}"
+
+
+
 definition obs_as_interval :: "obs \<Rightarrow> \<I>" where
   "obs_as_interval ob = (case ob of 
     Literal _ x \<Rightarrow> interval x x | 
@@ -1982,6 +1997,11 @@ inductive wf_state where
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
    wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    wf_state \<pi> M_Since (Since \<alpha> I \<beta>)"
+| wf_Exists: "M_Exists = comp_op (\<lambda>k. M_\<alpha>) (exists_op attrs bufs) \<Longrightarrow>
+    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+    wf_exists \<pi> \<alpha> attrs bufs \<Longrightarrow>
+   wf_state \<pi> M_Exists (Exists \<alpha>)"
+
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
   by transfer (auto simp: Let_def split: if_splits)
@@ -4108,6 +4128,160 @@ qed
 
 
 
+lemma exists_op_step_Adv:
+  assumes wf: "wf_existsi wmi ooov \<alpha> attrs bufs" and lt: "wmi < i"
+    and step: "step (exists_op attrs bufs) (input.Adv k i) = (out, M)"
+  shows "\<exists>bufs'. M = exists_op attrs bufs' \<and>
+     wf_existsi i ooov \<alpha> attrs bufs' \<and>
+     bufs' = clean_up_buffer bufs i \<and>
+     out = [output.Adv i]"
+proof -
+  from step have eqs: "out = [output.Adv i]" "M = exists_op attrs (clean_up_buffer bufs i)"
+    by simp_all
+  have "wf_existsi i ooov \<alpha> attrs (clean_up_buffer bufs i)"
+    using wf[unfolded wf_existsi_def] lt
+    unfolding wf_existsi_def
+    by (auto split: option.splits simp: set_eq_iff) fastforce
+  with eqs show ?thesis by blast
+qed
+
+lemma exists_op_step_Val:
+  assumes wf: "wf_existsi wmi ooov \<alpha> attrs bufs" and le: "wmi \<le> i"
+    and len: "length v = length attrs"
+    and v': "v' = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v"
+    and step: "step (exists_op attrs bufs) (input.Val k i v) = (out, M)"
+  shows "\<exists>bufs'. M = exists_op attrs bufs' \<and>
+     wf_existsi wmi (insert (v', i) ooov) \<alpha> attrs bufs' \<and>
+     set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})"
+proof -
+  have attrs: "attrs = fv_tra \<alpha>"
+    using wf by (simp add: wf_existsi_def)
+  have mem: "(v' \<in> (case bufs i of Some x \<Rightarrow> x | None \<Rightarrow> {})) = ((v', i) \<in> ooov)"
+    using wf[unfolded wf_existsi_def] le 
+    by (auto simp: set_eq_iff split: option.splits) force
+  let ?bufs' = "bufs(i \<mapsto> (case bufs i of Some x \<Rightarrow> Set.insert v' x | None \<Rightarrow> {v'}))"
+  have step': "(out, M) =
+      (if (v', i) \<in> ooov then ([], exists_op attrs bufs)
+       else ([output.Val i v'], exists_op attrs ?bufs'))"
+    using step 
+    apply (simp add: Let_def v'[symmetric] mem)
+    using mem v' by fastforce
+  show ?thesis
+  proof (cases "(v', i) \<in> ooov")
+    case True
+    with step' have o: "out = []" and m: "M = exists_op attrs bufs" by simp_all
+    show ?thesis using True wf o m by (auto simp: insert_absorb)
+  next
+    case False
+    with step' have o: "out = [output.Val i v']" and m: "M = exists_op attrs ?bufs'" by simp_all
+    have wfb: "wf_existsi wmi (insert (v', i) ooov) \<alpha> attrs ?bufs'"
+      unfolding wf_existsi_def
+      using attrs wf[unfolded wf_existsi_def] le
+      by (auto simp: set_eq_iff split: option.splits if_splits) fastforce
+      show ?thesis using o m wfb False by auto
+  qed
+qed
+
+lemma exists_op_steps:
+  "wf_existsi wmi ooov \<alpha> attrs bufs \<Longrightarrow>
+   valid_outputs wmi (length attrs) outs \<Longrightarrow>
+   steps (exists_op attrs bufs) (map (oi k\<^sub>0) outs) = (out, M) \<Longrightarrow>
+   valid_outputs wmi (length (filter (\<lambda>x. x \<noteq> 0) attrs)) out \<and>
+   (\<exists>bufs'. M = exists_op attrs bufs' \<and>
+      wf_existsi (Max (insert wmi {i. output.Adv i \<in> set outs}))
+        (ooov \<union> EXISTS attrs {(v, i). output.Val i v \<in> set outs}) \<alpha> attrs bufs') \<and>
+   {(v, i). output.Val i v \<in> set out} = EXISTS attrs {(v, i). output.Val i v \<in> set outs} - ooov \<and>
+   valid_Adv {i. output.Adv i \<in> set out} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
+proof (induct outs arbitrary: wmi ooov bufs out M)
+  case Nil
+  then show ?case by (auto simp: EXISTS_def)
+next
+  case (Cons x outs)
+  have fin: "finite {i. output.Adv i \<in> set outs}"
+    by (rule finite_subset[of _ "tp_of ` set outs"]) (force simp: image_iff)+
+  show ?case
+  proof (cases x)
+    case (Val j w)
+    define w' where "w' = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) w"
+    from Cons.prems(2) Val have wmj: "wmi \<le> j" and lw: "length w = length attrs"
+      and vo: "valid_outputs wmi (length attrs) outs" by auto
+    obtain o1 M1 where s1: "step (exists_op attrs bufs) (input.Val k\<^sub>0 j w) = (o1, M1)" by fastforce
+    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+    from Cons.prems(3) Val s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
+    from exists_op_step_Val[OF Cons.prems(1) wmj lw w'_def s1] obtain bufs1 where
+      M1: "M1 = exists_op attrs bufs1"
+      and wf1: "wf_existsi wmi (insert (w', j) ooov) \<alpha> attrs bufs1"
+      and o1: "o1 = (if (w', j) \<in> ooov then [] else [output.Val j w'])"
+      by (smt (verit) exists_op.sel fst_conv input.case(1) insert_absorb
+          list.inject list.set_cases list.simps(15) s1 set_empty2
+          set_inc)
+    from Cons.hyps[OF wf1 vo s2[unfolded M1]] obtain bufs2 where
+      vo2: "valid_outputs wmi (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2"
+      and M2: "M2 = exists_op attrs bufs2"
+      and wf2: "wf_existsi (Max (insert wmi {i. output.Adv i \<in> set outs}))
+              (insert (w', j) ooov \<union> EXISTS attrs {(v, i). output.Val i v \<in> set outs}) \<alpha> attrs bufs2"
+      and val2: "{(v, i). output.Val i v \<in> set o2}
+              = EXISTS attrs {(v, i). output.Val i v \<in> set outs} - insert (w', j) ooov"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
+      by blast
+    have lw': "length w' = length (filter (\<lambda>x. x \<noteq> 0) attrs)" by (simp add: w'_def perm_tuple_def)
+    have EX: "EXISTS attrs {(v, i). output.Val i v \<in> set (x # outs)}
+            = insert (w', j) (EXISTS attrs {(v, i). output.Val i v \<in> set outs})"
+      by (auto simp: Val EXISTS_def w'_def map_prod_def image_iff)
+    have AD: "{i. output.Adv i \<in> set (x # outs)} = {i. output.Adv i \<in> set outs}" by (auto simp: Val)
+    show ?thesis unfolding outM EX AD
+      apply (intro conjI)
+      subgoal using vo2 wmj lw' by (auto simp: o1)
+      subgoal using M2 wf2 by (auto simp: Un_insert_left Un_insert_right)
+      subgoal using val2 o1 by (cases "(w', j) \<in> ooov") auto
+      subgoal using adv2 by (auto simp: o1)
+      done
+  next
+    case (Adv j)
+    from Cons.prems(2) Adv have wmj: "wmi < j" and vo: "valid_outputs j (length attrs) outs" by auto
+    obtain o1 M1 where s1: "step (exists_op attrs bufs) (input.Adv k\<^sub>0 j) = (o1, M1)" by fastforce
+    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+    from Cons.prems(3) Adv s1 s2 have outM: "out = o1 @ o2" "M = M2"
+      apply (metis (no_types, lifting) fst_conv list.simps(9) oi.simps(2)
+          snd_conv split_beta steps_Cons)
+      by (metis (no_types, lifting) Adv Cons.prems(3) list.simps(9) oi.simps(2)
+          s1 s2 snd_conv split_beta steps_Cons)
+    from exists_op_step_Adv[OF Cons.prems(1) wmj s1] obtain bufs1 where
+      M1: "M1 = exists_op attrs bufs1"
+      and wf1: "wf_existsi j ooov \<alpha> attrs bufs1"
+      and o1: "o1 = [output.Adv j]" by blast
+    from Cons.hyps[OF wf1 vo s2[unfolded M1]] obtain bufs2 where
+      vo2: "valid_outputs j (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2"
+      and M2: "M2 = exists_op attrs bufs2"
+      and wf2: "wf_existsi (Max (insert j {i. output.Adv i \<in> set outs}))
+              (ooov \<union> EXISTS attrs {(v, i). output.Val i v \<in> set outs}) \<alpha> attrs bufs2"
+      and val2: "{(v, i). output.Val i v \<in> set o2}
+              = EXISTS attrs {(v, i). output.Val i v \<in> set outs} - ooov"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} j (Max (insert j {i. output.Adv i \<in> set outs}))"
+      by blast
+    have EX: "EXISTS attrs {(v, i). output.Val i v \<in> set (x # outs)}
+            = EXISTS attrs {(v, i). output.Val i v \<in> set outs}" by (auto simp: Adv)
+    have AD: "{i. output.Adv i \<in> set (x # outs)} = insert j {i. output.Adv i \<in> set outs}" by (auto simp: Adv)
+    have MX: "Max (insert wmi (insert j {i. output.Adv i \<in> set outs}))
+            = Max (insert j {i. output.Adv i \<in> set outs})"
+      using wmj fin 
+      apply (subst Max.insert) 
+        apply (auto simp: max_def)
+      by (meson Max_ge finite_insert insertCI less_imp_le_nat
+          order_trans)
+    show ?thesis unfolding outM EX AD MX
+      apply (intro conjI)
+      subgoal using vo2 wmj by (auto simp: o1)
+      subgoal using M2 wf2 by auto
+      subgoal using val2 o1 by auto
+      subgoal using adv2 wmj fin by (auto simp: o1 valid_Adv_def)
+      done
+  qed
+qed
+
+
+
+
 lemma set_back_index_add_\<alpha>: "set (back_index_add_\<alpha> v back_index) = (if v \<in> fst ` set back_index then
   set back_index else insert (v, []) (set back_index))"
   by (auto simp: back_index_add_\<alpha>_def find_None_iff find_Some_iff
@@ -5282,6 +5456,104 @@ lemma oooverdicts_Union:
     done
   done
 
+definition shift_fvs :: "nat list \<Rightarrow> nat list" where
+  "shift_fvs xs = map (\<lambda>x. x - 1) (filter (\<lambda>x. 0 < x) xs)"
+
+lemma shift_fvs_Nil[simp]: "shift_fvs [] = []"
+  by (simp add: shift_fvs_def)
+lemma shift_fvs_single[simp]: "shift_fvs [x] = (if 0 < x then [x - 1] else [])"
+  by (simp add: shift_fvs_def)
+lemma shift_fvs_append[simp]: "shift_fvs (xs @ ys) = shift_fvs xs @ shift_fvs ys"
+  by (simp add: shift_fvs_def)
+lemma shift_fvs_rev[simp]: "shift_fvs (rev xs) = rev (shift_fvs xs)"
+  by (simp add: shift_fvs_def rev_map rev_filter)
+lemma shift_fvs_concat: "shift_fvs (concat xss) = concat (map shift_fvs xss)"
+  apply (simp add: shift_fvs_def filter_concat map_concat o_def)
+  by (metis One_nat_def shift_fvs_def)
+lemma set_shift_fvs: "set (shift_fvs xs) = (\<lambda>x. x - 1) ` {x \<in> set xs. 0 < x}"
+  by (auto simp: shift_fvs_def)
+lemma in_set_shift_fvs_pos: "0 < x \<Longrightarrow> ((x - 1) \<in> set (shift_fvs xs)) = (x \<in> set xs)"
+  by (auto simp: shift_fvs_def image_iff) (metis Suc_pred)
+
+lemma shift_fvs_insert:
+  "shift_fvs (List.insert x xs)
+   = (if 0 < x then List.insert (x - 1) (shift_fvs xs) else shift_fvs xs)"
+  apply (auto simp: List.insert_def shift_fvs_def in_set_shift_fvs_pos)
+  using Suc_pred by fastforce
+
+lemma shift_fvs_union[simp]:
+  "shift_fvs (List.union xs ys) = List.union (shift_fvs xs) (shift_fvs ys)"
+  apply (induct xs arbitrary: ys)
+  apply (simp_all add: List.union_def shift_fvs_insert shift_fvs_def)
+  using One_nat_def shift_fvs_def shift_fvs_insert by presburger
+
+lemma shift_fvs_sane_union[simp]:
+  "shift_fvs (sane_union xs ys) = sane_union (shift_fvs xs) (shift_fvs ys)"
+  by (simp add: sane_union_def)
+
+lemma map_remdups_inj:
+  "inj_on f (set xs) \<Longrightarrow> map f (remdups xs) = remdups (map f xs)"
+  by (induct xs) (auto simp: inj_on_def)
+
+lemma shift_fvs_remdups: "shift_fvs (remdups xs) = remdups (shift_fvs xs)"
+  unfolding shift_fvs_def
+  apply (auto simp: remdups_filter[symmetric] map_remdups_inj inj_on_def)
+  by (smt (verit) Suc_pred inj_on_def map_remdups_inj mem_Collect_eq set_filter)
+
+lemma shift_fvs_sane_remdups[simp]:
+  "shift_fvs (sane_remdups xs) = sane_remdups (shift_fvs xs)"
+  by (simp add: sane_remdups_def shift_fvs_remdups)
+
+lemma fvi_trm_Suc: "fvi_trm (Suc b) t = shift_fvs (fvi_trm b t)"
+  by (induct t) (auto simp: Suc_le_eq)
+
+lemma fvi_tra_Suc: "fvi_tra (Suc b) \<alpha> = shift_fvs (fvi_tra b \<alpha>)"
+  by (induct \<alpha> arbitrary: b)
+     (auto simp: fvi_trm_Suc shift_fvs_concat o_def cong: map_cong)
+
+lemma fv_tra_Exists_shift:
+  "fv_tra (Exists \<alpha>) = map (\<lambda>x. x - 1) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>))"
+  using fvi_tra_Suc[of 0 \<alpha>] by (simp add: fv_tra_def shift_fvs_def)
+
+lemma map_fvi_trm_Suc:
+  "map (fvi_trm (Suc b)) ts = map (\<lambda>t. shift_fvs (fvi_trm b t)) ts"
+  by (rule map_cong[OF refl]) (simp add: fvi_trm_Suc)
+
+lemma exists_tuple:
+  "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (the \<circ> w) (fv_tra \<alpha>))
+   = map (the \<circ> (\<lambda>n. w (Suc n))) (fv_tra (Exists \<alpha>))"
+proof -
+  have "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (the \<circ> w) (fv_tra \<alpha>))
+      = map (the \<circ> w) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>))"
+      by (simp add: perm_tuple_def comp_def)
+  also have "\<dots> = map (the \<circ> (\<lambda>n. w (Suc n))) (fv_tra (Exists \<alpha>))"
+    unfolding fv_tra_Exists_shift map_map
+    by (intro map_cong[OF refl]) (auto simp: comp_def)
+  finally show ?thesis .
+qed
+
+lemma oooverdicts_Exists:
+  "oooverdicts \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
+  unfolding oooverdicts_def EXISTS_def
+   apply (auto simp: map_prod_def split_beta image_iff perm_tuple_map)
+  subgoal for v i z                          
+    apply (rule exI[of _ "map (the \<circ> case_nat (Some z) v) (fv_tra \<alpha>)"])
+    apply (rule conjI)
+     apply (rule exI[of _ "case_nat (Some z) v"])
+     apply (intro conjI refl, assumption)
+     apply (auto simp: fvi_Suc subset_eq domIff split: nat.splits)[1]
+    using exists_tuple[of \<alpha> "case_nat (Some z) v"] apply (simp add: comp_def)
+    done
+  subgoal for v i                               
+    apply (rule exI[of _ "\<lambda>n. v (Suc n)"])
+    apply (intro conjI)
+      apply (rule exists_tuple)
+     apply (rule exI[of _ "the (v 0)"])
+    apply (smt (verit) domIff nat.case_eq_if nat.collapse ooomon_cong
+        option.collapse set_fv_tra subset_eq)
+    by (simp add: domIff fvi_Suc subset_eq)
+  done
+
 lemma JOIN_DiffL:
   "(\<forall>(v,i) \<in> A. length v = length (attrs 1)) \<Longrightarrow>
    (\<forall>(v,i) \<in> B. length v = length (attrs 1)) \<Longrightarrow>
@@ -5343,9 +5615,44 @@ lemma oooverdicts_AntiJoin:
    apply (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD)
   by blast
 
+lemma all_1: "(x :: 1) = 0"                         \<comment> \<open>type 1 has a single element\<close>
+  by (metis (full_types) num1_eq_iff)
+lemma UNIV_1: "(UNIV :: 1 set) = {0}"
+  using all_1 by blast
 
+lemma enum_1: "(Enum.enum :: 1 list) = [0]"
+proof (cases "Enum.enum :: 1 list")
+  case Nil
+  then show ?thesis using in_enum[of "0::1"] by simp
+next
+  case (Cons a as)
+  then show ?thesis using enum_distinct[where 'a = 1] 
+    apply (cases as) 
+     apply (auto simp: all_1 distinct_length_2_or_more)
+     apply (metis all_1)
+    by (metis all_1 distinct_length_2_or_more enum_distinct)
+qed
 
-(*lemma order_input_since: "steps *)
+lemma EXISTS_Un: "EXISTS attrs (A \<union> B) = EXISTS attrs A \<union> EXISTS attrs B"
+  by (auto simp: EXISTS_def)
+
+lemma card_FV_tra_Exists: "card (FV_tra (Exists \<alpha>)) = length (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
+  using distinct_card[OF distinct_fv_tra, of "Exists \<alpha>"] by (simp add: fv_tra_Exists_shift)
+
+lemma wf_exists_existsi:
+  "wf_exists \<pi> \<alpha> attrs bufs \<longleftrightarrow> wf_existsi (wm \<pi> \<alpha>) (oooverdicts \<pi> (Exists \<alpha>)) \<alpha> attrs bufs"
+  by (auto simp: wf_exists_def wf_existsi_def oooverdicts_Exists)
+
+lemma fun_upd_1: "(f :: 1 \<Rightarrow> 'b)(k := y) = (\<lambda>_. y)"
+  by (simp add: fun_eq_iff all_1)
+
+lemma step_comp_op_1:
+  "step (comp_op (\<lambda>k::1. N) (exists_op attrs bufs)) input =
+   (fst (steps (exists_op attrs bufs) (map (oi 0) (fst (step N input)))),
+    comp_op (\<lambda>k. snd (step N input))
+            (snd (steps (exists_op attrs bufs) (map (oi 0) (fst (step N input))))))"
+  by (cases input) (simp_all add: fun_upd_1 enum_1  steps_Cons Let_def split_beta)
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -5987,7 +6294,66 @@ next
   
 
     ultimately show ?case by blast
+next
+  case (wf_Exists M_Exists M_\<alpha> attrs bufs \<pi> \<alpha> input \<pi>' out M')
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>'  where "M_\<alpha>' = snd (step M_\<alpha> input)"
 
+  from wf_Exists(3)[OF wf_Exists(5), of out_\<alpha> M_\<alpha>']
+  have wf\<alpha>: "wf_state \<pi>' M_\<alpha>' \<alpha>"
+    and val\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
+    and out\<alpha>: "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
+    and adv\<alpha>: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+    by (auto simp: out_\<alpha>_def M_\<alpha>'_def)
+
+  have attrs: "attrs = fv_tra \<alpha>" using wf_Exists(4) by (simp add: wf_exists_def)
+  have len\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (length attrs) out_\<alpha>"
+    using val\<alpha> attrs by (simp add: distinct_card)
+
+  define osM where "osM = steps (exists_op attrs bufs) (map (oi (0::1)) out_\<alpha>)"
+  have out_eq: "out = fst osM" and M'_eq: "M' = comp_op (\<lambda>k. M_\<alpha>') (snd osM)"
+    using wf_Exists(6) unfolding wf_Exists(1) osM_def out_\<alpha>_def M_\<alpha>'_def
+     apply (simp_all add: step_comp_op_1)
+    using step_comp_op_1 by auto
+
+  from exists_op_steps[OF wf_exists_existsi[THEN iffD1, OF wf_Exists(4)] len\<alpha>, of "0::1" "fst osM" "snd osM"]
+  obtain bufs' where
+    val_out: "valid_outputs (wm \<pi> \<alpha>) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) (fst osM)"
+    and snd_osM: "snd osM = exists_op attrs bufs'"
+    and wf': "wf_existsi (Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}))
+                (oooverdicts \<pi> (Exists \<alpha>) \<union> EXISTS attrs {(v, i). output.Val i v \<in> set out_\<alpha>}) \<alpha> attrs bufs'"
+    and val_set: "{(v, i). output.Val i v \<in> set (fst osM)}
+                = EXISTS attrs {(v, i). output.Val i v \<in> set out_\<alpha>} - oooverdicts \<pi> (Exists \<alpha>)"
+    and adv_out: "valid_Adv {i. output.Adv i \<in> set (fst osM)} (wm \<pi> \<alpha>)
+                    (Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}))"
+    by (auto simp: osM_def)
+
+  have wm_le: "wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>" using wf_Exists(5) by (rule extend_pinput_wm)
+  have Max_eq: "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
+    using Max_insert_Adv_eq[OF adv\<alpha> wm_le] by simp
+  have exact: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
+    using out\<alpha> wf_Exists(5) by (auto dest: extend_pinput_oooverdicts)
+  have union_eq: "oooverdicts \<pi> (Exists \<alpha>) \<union> EXISTS attrs {(v, i). output.Val i v \<in> set out_\<alpha>}
+                = oooverdicts \<pi>' (Exists \<alpha>)"
+    using exact by (simp add: attrs oooverdicts_Exists flip: EXISTS_Un)
+
+  have wfe': "wf_exists \<pi>' \<alpha> attrs bufs'"
+    using wf' Max_eq union_eq by (simp add: wf_exists_existsi)
+
+  show ?case
+  proof (intro conjI)
+    show "wf_state \<pi>' M' (Exists \<alpha>)"
+      using M'_eq snd_osM wf\<alpha> wfe' by (auto intro!: wf_state.wf_Exists)
+    show "valid_outputs (wm \<pi> (Exists \<alpha>)) (card (FV_tra (Exists \<alpha>))) out"
+      using val_out 
+      apply (simp add: out_eq card_FV_tra_Exists attrs)
+      by (metis fv_tra_Exists_shift fv_tra_def fvi_tra_Suc length_fv_tra
+          length_map set_fvi_tra shift_fvs_def)
+    show "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Exists \<alpha>) - oooverdicts \<pi> (Exists \<alpha>)"
+      using val_set union_eq by (auto simp: out_eq)
+    show "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Exists \<alpha>)) (wm \<pi>' (Exists \<alpha>))"
+      using adv_out Max_eq by (simp add: out_eq)
+  qed
 qed
 
 
@@ -6038,8 +6404,8 @@ next
     by (simp add: ANTIJOIN_def)
 next
   case (7 \<alpha>)
-  then show ?case sorry
-next
+  then show ?case by (auto intro!: wf_state.wf_Exists simp: wf_exists_def EXISTS_def)
+next  
   case (8 \<alpha> I \<beta>)
   then show ?case sorry
 next
