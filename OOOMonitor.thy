@@ -964,6 +964,38 @@ definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<
   "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
 
+text \<open>Operator for @{const FilterEq}: dual to exists_op in shape (no time, forwards
+  @{const input.Adv}), but instead of projecting+deduplicating it just FILTERS the incoming
+  verdicts by the equality predicate @{term \<open>(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)\<close>}
+  (mirroring @{thm ooomon.simps(5)}). The free variables are unchanged (@{term t1}, @{term t2} range
+  over @{term \<open>FV_tra \<alpha>\<close>}), so the verdict tuple is forwarded as-is and no buffer is needed.\<close>
+primcorec filtereq_op :: "nat list \<Rightarrow> bool \<Rightarrow> Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> event_data unary_operator" where
+  "filtereq_op attrs neg t1 t2 = Op (\<lambda>i. case i of
+      input.Val k i v \<Rightarrow>
+        (if (if neg then Not else id)
+              (eval_trm (Map.empty(attrs [\<mapsto>] v)) t1 = eval_trm (Map.empty(attrs [\<mapsto>] v)) t2)
+         then ([output.Val i v], filtereq_op attrs neg t1 t2)
+         else ([], filtereq_op attrs neg t1 t2))
+    | input.Adv k i \<Rightarrow> ([output.Adv i], filtereq_op attrs neg t1 t2)
+    | input.TS i t \<Rightarrow> ([], filtereq_op attrs neg t1 t2))"
+
+
+definition "ext_tuple attrs out_attrs x t w =
+  map (the \<circ> ((Map.empty(attrs [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(attrs [\<mapsto>] w)) t))) out_attrs"
+
+definition "ext_ok attrs x t w =
+  (x \<notin> set attrs \<or> (Map.empty(attrs [\<mapsto>] w)) x = Some (eval_trm (Map.empty(attrs [\<mapsto>] w)) t))"
+
+primcorec extendeq_op :: "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> event_data unary_operator" where
+  "extendeq_op attrs out_attrs x t = Op (\<lambda>i. case i of
+      input.Val k i w \<Rightarrow>
+        (if ext_ok attrs x t w
+         then ([output.Val i (ext_tuple attrs out_attrs x t w)], extendeq_op attrs out_attrs x t)
+         else ([], extendeq_op attrs out_attrs x t))
+    | input.Adv k i \<Rightarrow> ([output.Adv i], extendeq_op attrs out_attrs x t)
+    | input.TS i s \<Rightarrow> ([], extendeq_op attrs out_attrs x t))"
+
+
 primcorec exists_op :: "nat list \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a unary_operator" where
   "exists_op attrs bufs = Op (\<lambda>i. case i of
       input.Val k i v \<Rightarrow> (let v' = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v
@@ -1699,6 +1731,8 @@ primcorec until_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
 | "build (Exists \<alpha>) = comp_op (\<lambda>k. build \<alpha>) (exists_op (fv_tra \<alpha>) Map.empty)"
+| "build (FilterEq \<alpha> neg t1 t2) = comp_op (\<lambda>k. build \<alpha>) (filtereq_op (fv_tra \<alpha>) neg t1 t2)"
+| "build (ExtendEq \<alpha> x t) = comp_op (\<lambda>k. build \<alpha>) (extendeq_op (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
@@ -1706,7 +1740,6 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
 | "build (Until \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (until_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
-| "build _ = undefined"
 
 definition "ANTIJOIN proj A B = {(v,i). (v,i) \<in> A \<and> (\<forall>w. (w,i) \<in> B \<longrightarrow> w \<noteq> proj v)}"
 
@@ -1859,6 +1892,22 @@ definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
 
 
 definition "EXISTS attrs A = map_prod (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs)) id ` A"
+
+definition "FILTER neg t1 t2 attrs A =
+  {(v, i) \<in> A. (if neg then Not else id)
+     (eval_trm (Map.empty(attrs [\<mapsto>] v)) t1 = eval_trm (Map.empty(attrs [\<mapsto>] v)) t2)}"
+
+lemma FILTER_Un: "FILTER neg t1 t2 attrs (A \<union> B) = FILTER neg t1 t2 attrs A \<union> FILTER neg t1 t2 attrs B"
+  unfolding FILTER_def by auto
+
+lemma FILTER_Diff: "FILTER neg t1 t2 attrs (A - B) = FILTER neg t1 t2 attrs A - FILTER neg t1 t2 attrs B"
+  unfolding FILTER_def by auto
+
+definition "EXTEND out_attrs attrs x t A =
+  (\<lambda>(w, i). (ext_tuple attrs out_attrs x t w, i)) ` {(w, i) \<in> A. ext_ok attrs x t w}"
+
+lemma EXTEND_Un: "EXTEND out_attrs attrs x t (A \<union> B) = EXTEND out_attrs attrs x t A \<union> EXTEND out_attrs attrs x t B"
+  unfolding EXTEND_def by auto
 
 definition "wf_existsi wmi ooov \<alpha> attrs bufs \<longleftrightarrow>
   attrs = fv_tra \<alpha> \<and>
@@ -11731,6 +11780,18 @@ inductive wf_state where
     wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
     wf_exists \<pi> \<alpha> attrs bufs \<Longrightarrow>
    wf_state \<pi> M_Exists (Exists \<alpha>)"
+| wf_FilterEq: "M_FilterEq = comp_op (\<lambda>k. M_\<alpha>) (filtereq_op attrs neg t1 t2) \<Longrightarrow>
+    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+    attrs = fv_tra \<alpha> \<Longrightarrow>
+    Formula.fv_trm t1 \<subseteq> FV_tra \<alpha> \<Longrightarrow>
+    Formula.fv_trm t2 \<subseteq> FV_tra \<alpha> \<Longrightarrow>
+   wf_state \<pi> M_FilterEq (FilterEq \<alpha> neg t1 t2)"
+| wf_ExtendEq: "M_ExtendEq = comp_op (\<lambda>k. M_\<alpha>) (extendeq_op attrs out_attrs x t) \<Longrightarrow>
+    wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
+    attrs = fv_tra \<alpha> \<Longrightarrow>
+    out_attrs = fv_tra (ExtendEq \<alpha> x t) \<Longrightarrow>
+    Formula.fv_trm t \<subseteq> FV_tra \<alpha> \<Longrightarrow>
+   wf_state \<pi> M_ExtendEq (ExtendEq \<alpha> x t)"
 
 
 lemma extend_pinput_Val_wm_pred: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi>' = wm_pred \<pi>"
@@ -14027,6 +14088,135 @@ next
 qed
 
 
+
+lemma filtereq_op_steps:
+  "valid_outputs wmi (length attrs) outs \<Longrightarrow>
+   steps (filtereq_op attrs neg t1 t2) (map (oi k\<^sub>0) outs) = (out, M) \<Longrightarrow>
+   valid_outputs wmi (length attrs) out \<and>
+   M = filtereq_op attrs neg t1 t2 \<and>
+   {(v, i). output.Val i v \<in> set out} = FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set outs} \<and>
+   valid_Adv {i. output.Adv i \<in> set out} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
+proof (induct outs arbitrary: wmi out M)
+  case Nil
+  then show ?case by (auto simp: FILTER_def)
+next
+  case (Cons x outs)
+  have fin: "finite {i. output.Adv i \<in> set outs}"
+    by (rule finite_subset[of _ "tp_of ` set outs"]) (force simp: image_iff)+
+  show ?case
+  proof (cases x)
+    case (Val j w)
+    let ?p = "(if neg then Not else id) (eval_trm (Map.empty(attrs [\<mapsto>] w)) t1 = eval_trm (Map.empty(attrs [\<mapsto>] w)) t2)"
+    from Cons.prems(1) Val have wmj: "wmi \<le> j" and lw: "length w = length attrs"
+      and vo: "valid_outputs wmi (length attrs) outs" by auto
+    obtain o1 M1 where s1: "step (filtereq_op attrs neg t1 t2) (input.Val k\<^sub>0 j w) = (o1, M1)" by fastforce
+    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+    from Cons.prems(2) Val s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
+    have o1: "o1 = (if ?p then [output.Val j w] else [])" and M1: "M1 = filtereq_op attrs neg t1 t2"
+      using s1 by (auto simp: filtereq_op.simps Let_def split: if_splits)
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+      vo2: "valid_outputs wmi (length attrs) o2"
+      and M2: "M2 = filtereq_op attrs neg t1 t2"
+      and val2: "{(v, i). output.Val i v \<in> set o2} = FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set outs}"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
+      by blast
+    have FL: "FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set (x # outs)}
+            = (if ?p then insert (w, j) else id) (FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set outs})"
+      by (auto simp: Val FILTER_def)
+    have AD: "{i. output.Adv i \<in> set (x # outs)} = {i. output.Adv i \<in> set outs}" by (auto simp: Val)
+    show ?thesis unfolding outM FL AD
+      by (intro conjI)
+         (use vo2 wmj lw M2 val2 adv2 in \<open>auto simp: o1\<close>)
+  next
+    case (Adv j)
+    from Cons.prems(1) Adv have wmj: "wmi < j" and vo: "valid_outputs j (length attrs) outs" by auto
+    obtain o1 M1 where s1: "step (filtereq_op attrs neg t1 t2) (input.Adv k\<^sub>0 j) = (o1, M1)" by fastforce
+    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+    from Cons.prems(2) Adv s1 s2 have outM: "out = o1 @ o2" "M = M2"
+       apply (metis (no_types, lifting) fst_conv list.simps(9) oi.simps(2) snd_conv split_beta steps_Cons)
+      by (metis (no_types, lifting) Adv Cons.prems(2) list.simps(9) oi.simps(2) s1 s2 snd_conv split_beta steps_Cons)
+    have o1: "o1 = [output.Adv j]" and M1: "M1 = filtereq_op attrs neg t1 t2" using s1 by simp_all
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+      vo2: "valid_outputs j (length attrs) o2"
+      and M2: "M2 = filtereq_op attrs neg t1 t2"
+      and val2: "{(v, i). output.Val i v \<in> set o2} = FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set outs}"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} j (Max (insert j {i. output.Adv i \<in> set outs}))"
+      by blast
+    have FL: "FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set (x # outs)}
+            = FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set outs}" by (auto simp: Adv FILTER_def)
+    have AD: "{i. output.Adv i \<in> set (x # outs)} = insert j {i. output.Adv i \<in> set outs}" by (auto simp: Adv)
+    have MX: "Max (insert wmi (insert j {i. output.Adv i \<in> set outs})) = Max (insert j {i. output.Adv i \<in> set outs})"
+      using wmj fin by (subst Max.insert) (auto simp: max_def, meson Max_ge finite_insert insertCI less_imp_le_nat order_trans)
+    show ?thesis unfolding outM FL AD MX
+      by (intro conjI)
+         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def\<close>)
+  qed
+qed
+
+lemma extendeq_op_steps:
+  "valid_outputs wmi (length attrs) outs \<Longrightarrow>
+   steps (extendeq_op attrs out_attrs x t) (map (oi k\<^sub>0) outs) = (out, M) \<Longrightarrow>
+   valid_outputs wmi (length out_attrs) out \<and>
+   M = extendeq_op attrs out_attrs x t \<and>
+   {(v, i). output.Val i v \<in> set out} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs} \<and>
+   valid_Adv {i. output.Adv i \<in> set out} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
+proof (induct outs arbitrary: wmi out M)
+  case Nil
+  then show ?case by (auto simp: EXTEND_def)
+next
+  case (Cons y outs)
+  have fin: "finite {i. output.Adv i \<in> set outs}"
+    by (rule finite_subset[of _ "tp_of ` set outs"]) (force simp: image_iff)+
+  show ?case
+  proof (cases y)
+    case (Val j w)
+    from Cons.prems(1) Val have wmj: "wmi \<le> j" and lw: "length w = length attrs"
+      and vo: "valid_outputs wmi (length attrs) outs" by auto
+    obtain o1 M1 where s1: "step (extendeq_op attrs out_attrs x t) (input.Val k\<^sub>0 j w) = (o1, M1)" by fastforce
+    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+    from Cons.prems(2) Val s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
+    have o1: "o1 = (if ext_ok attrs x t w then [output.Val j (ext_tuple attrs out_attrs x t w)] else [])"
+      and M1: "M1 = extendeq_op attrs out_attrs x t"
+      using s1 by (auto simp: extendeq_op.simps Let_def split: if_splits)
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+      vo2: "valid_outputs wmi (length out_attrs) o2"
+      and M2: "M2 = extendeq_op attrs out_attrs x t"
+      and val2: "{(v, i). output.Val i v \<in> set o2} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs}"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
+      by blast
+    have EX: "EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set (y # outs)}
+            = (if ext_ok attrs x t w then insert (ext_tuple attrs out_attrs x t w, j) else id)
+                (EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs})"
+      by (auto simp: Val EXTEND_def)
+    have AD: "{i. output.Adv i \<in> set (y # outs)} = {i. output.Adv i \<in> set outs}" by (auto simp: Val)
+    show ?thesis unfolding outM EX AD
+      by (intro conjI)
+         (use vo2 wmj M2 val2 adv2 in \<open>auto simp: o1 ext_tuple_def\<close>)
+  next
+    case (Adv j)
+    from Cons.prems(1) Adv have wmj: "wmi < j" and vo: "valid_outputs j (length attrs) outs" by auto
+    obtain o1 M1 where s1: "step (extendeq_op attrs out_attrs x t) (input.Adv k\<^sub>0 j) = (o1, M1)" by fastforce
+    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+    from Cons.prems(2) Adv s1 s2 have outM: "out = o1 @ o2" "M = M2"
+       apply (metis (no_types, lifting) fst_conv list.simps(9) oi.simps(2) snd_conv split_beta steps_Cons)
+      by (metis (no_types, lifting) Adv Cons.prems(2) list.simps(9) oi.simps(2) s1 s2 snd_conv split_beta steps_Cons)
+    have o1: "o1 = [output.Adv j]" and M1: "M1 = extendeq_op attrs out_attrs x t" using s1 by simp_all
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+      vo2: "valid_outputs j (length out_attrs) o2"
+      and M2: "M2 = extendeq_op attrs out_attrs x t"
+      and val2: "{(v, i). output.Val i v \<in> set o2} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs}"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} j (Max (insert j {i. output.Adv i \<in> set outs}))"
+      by blast
+    have EX: "EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set (y # outs)}
+            = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs}" by (auto simp: Adv EXTEND_def)
+    have AD: "{i. output.Adv i \<in> set (y # outs)} = insert j {i. output.Adv i \<in> set outs}" by (auto simp: Adv)
+    have MX: "Max (insert wmi (insert j {i. output.Adv i \<in> set outs})) = Max (insert j {i. output.Adv i \<in> set outs})"
+      using wmj fin by (subst Max.insert) (auto simp: max_def, meson Max_ge finite_insert insertCI less_imp_le_nat order_trans)
+    show ?thesis unfolding outM EX AD MX
+      by (intro conjI)
+         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def\<close>)
+  qed
+qed
 
 lemma insert_alpha_sats_seqs_some: "fst (insert_alpha Temporal.Past v i obs I
           (back_index_add_\<alpha> v back_index) sats_seqs) \<alpha>_key = Some (inner, pseq) \<Longrightarrow>
@@ -19529,6 +19719,63 @@ lemma sane_union_absorb: "set ys \<subseteq> set xs \<Longrightarrow> distinct x
 lemma length_sane_union_absorb: "set ys \<subseteq> set xs \<Longrightarrow> distinct xs \<Longrightarrow> length (sane_union xs ys) = length xs"
   by (simp add: sane_union_absorb)
 
+lemma eval_trm_tuple:
+  assumes "Formula.fv_trm t \<subseteq> set attrs" and "set attrs \<subseteq> dom v"
+  shows "eval_trm (Map.empty(attrs [\<mapsto>] map (the \<circ> v) attrs)) t = eval_trm v t"
+proof (rule eval_trm_cong, rule ballI)
+  fix x assume "x \<in> fv_trm t"
+  with assms have xa: "x \<in> set attrs" and xd: "x \<in> dom v" by auto
+  show "(Map.empty(attrs [\<mapsto>] map (the \<circ> v) attrs)) x = v x"
+    using xa xd by (auto simp: map_upds_map_conv restrict_map_def domIff)
+qed
+
+lemma fv_tra_FilterEq:
+  assumes "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+  shows "fv_tra (FilterEq \<alpha> neg t1 t2) = fv_tra \<alpha>"
+proof -
+  have s1: "set (fvi_trm 0 t1) \<subseteq> set (fv_tra \<alpha>)" "set (fvi_trm 0 t2) \<subseteq> set (fv_tra \<alpha>)"
+    using assms by (metis fv_trm_list_def set_fv_trm_list set_fv_tra)+
+  show ?thesis
+    using s1 distinct_fv_tra by (simp add: fv_tra_def sane_union_absorb)
+qed
+
+lemma FV_tra_FilterEq:
+  assumes "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+  shows "FV_tra (FilterEq \<alpha> neg t1 t2) = FV_tra \<alpha>"
+  using fv_tra_FilterEq[OF assms] by (simp flip: set_fv_tra)
+
+lemma oooverdicts_FilterEq:
+  assumes t1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and t2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+  shows "oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2) = FILTER neg t1 t2 (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
+proof (intro set_eqI iffI)
+  fix x assume "x \<in> oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
+  then obtain v i where x: "x = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+    and mon: "ooomon \<pi> v i \<alpha>" and pred: "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
+    and dom: "FV_tra \<alpha> \<subseteq> dom v"
+    unfolding oooverdicts_def using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
+  have "(map (the \<circ> v) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
+    unfolding oooverdicts_def using mon dom by blast
+  moreover have "(if neg then Not else id)
+      (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t1
+       = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t2)"
+    using pred dom t1 t2 by (simp add: eval_trm_tuple set_fv_tra)
+  ultimately show "x \<in> FILTER neg t1 t2 (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
+    unfolding FILTER_def x by simp
+next
+  fix x assume "x \<in> FILTER neg t1 t2 (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
+  then obtain u i where x: "x = (u, i)" and mem: "(u, i) \<in> oooverdicts \<pi> \<alpha>"
+    and pred: "(if neg then Not else id)
+       (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] u)) t1 = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] u)) t2)"
+    unfolding FILTER_def by auto
+  from mem obtain v where u: "u = map (the \<circ> v) (fv_tra \<alpha>)" and mon: "ooomon \<pi> v i \<alpha>"
+    and dom: "FV_tra \<alpha> \<subseteq> dom v" unfolding oooverdicts_def by auto
+  have "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
+    using pred dom t1 t2 unfolding u by (simp add: eval_trm_tuple set_fv_tra)
+  with mon dom show "x \<in> oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
+    unfolding oooverdicts_def x u using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
+qed
+
+
 lemma perm_tuple_restrict:
   assumes "set ys \<subseteq> set xs"
   shows "perm_tuple xs ys (map f xs) = map f ys"
@@ -19540,6 +19787,199 @@ proof -
   finally show ?thesis .
 qed
 
+lemma ext_tuple_recover:
+  assumes ok: "ext_ok attrs x t w" and lw: "length w = length attrs"
+    and d: "distinct attrs" and sub: "set attrs \<subseteq> set out_attrs"
+  shows "perm_tuple out_attrs attrs (ext_tuple attrs out_attrs x t w) = w"
+proof -
+  have "perm_tuple out_attrs attrs (ext_tuple attrs out_attrs x t w)
+      = map (the \<circ> ((Map.empty(attrs [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(attrs [\<mapsto>] w)) t))) attrs"
+    unfolding ext_tuple_def by (rule perm_tuple_restrict[OF sub])
+  also have "\<dots> = map (the \<circ> (Map.empty(attrs [\<mapsto>] w))) attrs"
+  proof (intro list.map_cong0)
+    fix a assume a: "a \<in> set attrs"
+    show "(the \<circ> ((Map.empty(attrs [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(attrs [\<mapsto>] w)) t))) a
+        = (the \<circ> (Map.empty(attrs [\<mapsto>] w))) a"
+    proof (cases "a = x")
+      case True
+      with ok a have "(Map.empty(attrs [\<mapsto>] w)) x = Some (eval_trm (Map.empty(attrs [\<mapsto>] w)) t)"
+        by (auto simp: ext_ok_def)
+      then show ?thesis using True by simp
+    next
+      case False then show ?thesis by simp
+    qed
+  qed
+  also have "\<dots> = w" using lw d by (simp add: map_upds_map_same)
+  finally show ?thesis .
+qed
+
+lemma ext_tuple_inj:
+  assumes e: "ext_tuple attrs out_attrs x t w = ext_tuple attrs out_attrs x t w'"
+    and ok: "ext_ok attrs x t w" and ok': "ext_ok attrs x t w'"
+    and lw: "length w = length attrs" and lw': "length w' = length attrs"
+    and d: "distinct attrs" and sub: "set attrs \<subseteq> set out_attrs"
+  shows "w = w'"
+proof -
+  have "w = perm_tuple out_attrs attrs (ext_tuple attrs out_attrs x t w)"
+    by (rule ext_tuple_recover[OF ok lw d sub, symmetric])
+  also have "\<dots> = perm_tuple out_attrs attrs (ext_tuple attrs out_attrs x t w')" using e by simp
+  also have "\<dots> = w'" by (rule ext_tuple_recover[OF ok' lw' d sub])
+  finally show ?thesis .
+qed
+
+lemma EXTEND_Diff:
+  assumes A: "\<And>w i. (w, i) \<in> A \<Longrightarrow> length w = length attrs"
+    and B: "\<And>w i. (w, i) \<in> B \<Longrightarrow> length w = length attrs"
+    and d: "distinct attrs" and sub: "set attrs \<subseteq> set out_attrs"
+  shows "EXTEND out_attrs attrs x t (A - B) = EXTEND out_attrs attrs x t A - EXTEND out_attrs attrs x t B"
+proof -
+  let ?f = "\<lambda>(w, i). (ext_tuple attrs out_attrs x t w, i)"
+  let ?SA = "{(w, i) \<in> A. ext_ok attrs x t w}"
+  let ?SB = "{(w, i) \<in> B. ext_ok attrs x t w}"
+  have inj: "inj_on ?f (?SA \<union> ?SB)"
+  proof (rule inj_onI)
+    fix p q assume p: "p \<in> ?SA \<union> ?SB" and q: "q \<in> ?SA \<union> ?SB" and eq: "?f p = ?f q"
+    obtain w i where pe: "p = (w, i)" by (cases p)
+    obtain w' i' where qe: "q = (w', i')" by (cases q)
+    from eq pe qe have e: "ext_tuple attrs out_attrs x t w = ext_tuple attrs out_attrs x t w'"
+      and ii: "i = i'" by auto
+    have lw: "length w = length attrs" and lw': "length w' = length attrs"
+      and ok: "ext_ok attrs x t w" and ok': "ext_ok attrs x t w'"
+      using p q pe qe A B by auto
+    have "w = w'" by (rule ext_tuple_inj[OF e ok ok' lw lw' d sub])
+    then show "p = q" using pe qe ii by simp
+  qed
+  have filt: "{(w, i) \<in> A - B. ext_ok attrs x t w} = ?SA - ?SB" by auto
+  have "EXTEND out_attrs attrs x t (A - B) = ?f ` (?SA - ?SB)"
+    unfolding EXTEND_def filt by simp
+  also have "\<dots> = ?f ` ?SA - ?f ` ?SB"
+  proof (rule inj_on_image_set_diff[OF inj])
+    show "?SA - ?SB \<subseteq> ?SA \<union> ?SB" by auto
+    show "?SB \<subseteq> ?SA \<union> ?SB" by auto
+  qed
+  also have "\<dots> = EXTEND out_attrs attrs x t A - EXTEND out_attrs attrs x t B"
+    unfolding EXTEND_def by simp
+  finally show ?thesis .
+qed
+
+
+lemma fv_tra_ExtendEq_set:
+  assumes "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
+  shows "set (fv_tra (ExtendEq \<alpha> x t)) = insert x (FV_tra \<alpha>)"
+  using assms by (auto simp: set_fv_tra)
+
+lemma recon_valuation:
+  assumes "FV_tra \<alpha> \<subseteq> dom v" and "a \<in> FV_tra \<alpha>"
+  shows "(Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) a = v a"
+  using assms by (auto simp: map_upds_map_conv restrict_map_def domIff)
+
+lemma oooverdicts_ExtendEq:
+  assumes fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
+  shows "oooverdicts \<pi> (ExtendEq \<alpha> x t)
+       = EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (oooverdicts \<pi> \<alpha>)"
+proof -
+  have OA: "set (fv_tra (ExtendEq \<alpha> x t)) = insert x (FV_tra \<alpha>)"
+    by (rule fv_tra_ExtendEq_set[OF fvt])
+  show ?thesis
+  proof (intro set_eqI iffI)
+    fix p assume "p \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t)), i)"
+      and mon: "ooomon \<pi> v i \<alpha>" and ext: "the (v x) = eval_trm v t"
+      and dom: "insert x (FV_tra \<alpha>) \<subseteq> dom v"
+      unfolding oooverdicts_def using OA by auto
+    have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom by auto
+    define w where "w = map (the \<circ> v) (fv_tra \<alpha>)"
+    have wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" unfolding oooverdicts_def w_def using mon subv by auto
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v a" if "a \<in> FV_tra \<alpha>" for a
+      unfolding w_def by (rule recon_valuation[OF subv that])
+    have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = eval_trm v t"
+      unfolding w_def by (rule eval_trm_tuple[OF fvt subv])
+    have ok: "ext_ok (fv_tra \<alpha>) x t w"
+    proof (cases "x \<in> FV_tra \<alpha>")
+      case True
+      have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = v x" using recon True by simp
+      also have "\<dots> = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
+      also have "\<dots> = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" using ext evalm by simp
+      finally show ?thesis unfolding ext_ok_def by simp
+    next
+      case False then show ?thesis unfolding ext_ok_def by simp
+    qed
+    have m'v: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v a"
+      if a: "a \<in> insert x (FV_tra \<alpha>)" for a
+    proof (cases "a = x")
+      case True
+      have "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x
+          = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" by simp
+      also have "\<dots> = Some (the (v x))" using evalm ext by simp
+      also have "\<dots> = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
+      finally show ?thesis using True by simp
+    next
+      case False with a have "a \<in> FV_tra \<alpha>" by simp
+      then show ?thesis using recon False by simp
+    qed
+    have tupF: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t))"
+      unfolding ext_tuple_def
+    proof (intro list.map_cong0)
+      fix a assume "a \<in> set (fv_tra (ExtendEq \<alpha> x t))"
+      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by (auto simp: set_fv_tra)
+      then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (the \<circ> v) a"
+        using m'v by (simp add: comp_def)
+    qed
+    have pe: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)" using p tupF by simp
+    show "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (oooverdicts \<pi> \<alpha>)"
+      unfolding EXTEND_def using wmem ok pe by auto
+  next
+    fix p assume "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (oooverdicts \<pi> \<alpha>)"
+    then obtain w i where p: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)"
+      and wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" and ok: "ext_ok (fv_tra \<alpha>) x t w"
+      unfolding EXTEND_def by auto
+    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and mon: "ooomon \<pi> v' i \<alpha>"
+      and dom': "FV_tra \<alpha> \<subseteq> dom v'" unfolding oooverdicts_def by auto
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
+      unfolding wv by (rule recon_valuation[OF dom' that])
+    have lw: "length w = length (fv_tra \<alpha>)" by (simp add: wv)
+    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by (simp add: dom_map_upds)
+    have evalm: "eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t
+               = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t"
+    proof (rule eval_trm_cong, rule ballI)
+      fix y assume "y \<in> fv_trm t"
+      with fvt have "y \<in> FV_tra \<alpha>" by auto
+      then show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) y
+               = (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) y"
+        using ok unfolding ext_ok_def by auto
+    qed
+    have monm: "ooomon \<pi> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) i \<alpha>"
+    proof -
+      have "ooomon \<pi> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) i \<alpha>
+          = ooomon \<pi> v' i \<alpha>"
+      proof (rule ooomon_cong, rule ballI)
+        fix a assume a: "a \<in> FV_tra \<alpha>"
+        show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v' a"
+        proof (cases "a = x")
+          case True
+          have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
+            using ok a True unfolding ext_ok_def by auto
+          then show ?thesis using recon a True by simp
+        next
+          case False then show ?thesis using recon a by simp
+        qed
+      qed
+      with mon show ?thesis by simp
+    qed
+    have extm: "the (((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x)
+              = eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t"
+      using evalm by simp
+    have domm': "insert x (FV_tra \<alpha>) \<subseteq> dom ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))"
+      using domm by auto
+    have tuple: "map (the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) (fv_tra (ExtendEq \<alpha> x t))
+               = ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w"
+      by (simp add: ext_tuple_def)
+    have "(ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i) \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)"
+      unfolding oooverdicts_def using monm extm domm' OA tuple
+      by (metis (mono_tags, lifting) mem_Collect_eq ooomon.simps(2))
+    then show "p \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)" using p by simp
+  qed
+qed
 lemma oooverdicts_AntiJoin:
   assumes "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
   shows "oooverdicts \<pi> (AntiJoin \<alpha> \<beta>) =
@@ -33460,6 +33900,20 @@ next
 
 qed
 
+lemma step_comp_op_1_filtereq:
+  "step (comp_op (\<lambda>k::1. N) (filtereq_op attrs neg t1 t2)) input =
+   (fst (steps (filtereq_op attrs neg t1 t2) (map (oi 0) (fst (step N input)))),
+    comp_op (\<lambda>k. snd (step N input))
+            (snd (steps (filtereq_op attrs neg t1 t2) (map (oi 0) (fst (step N input))))))"
+  by (cases input) (simp_all add: fun_upd_1 enum_1 steps_Cons Let_def split_beta)
+
+lemma step_comp_op_1_extendeq:
+  "step (comp_op (\<lambda>k::1. N) (extendeq_op attrs out_attrs x t)) input =
+   (fst (steps (extendeq_op attrs out_attrs x t) (map (oi 0) (fst (step N input)))),
+    comp_op (\<lambda>k. snd (step N input))
+            (snd (steps (extendeq_op attrs out_attrs x t) (map (oi 0) (fst (step N input))))))"
+  by (cases input) (simp_all add: fun_upd_1 enum_1 steps_Cons Let_def split_beta)
+
 lemma ooomon_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -34434,6 +34888,115 @@ next
     show "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Exists \<alpha>)) (wm \<pi>' (Exists \<alpha>))"
       using adv_out Max_eq by (simp add: out_eq)
   qed
+next
+  case (wf_FilterEq M_FilterEq M_\<alpha> attrs neg t1 t2 \<pi> \<alpha> input \<pi>' out M')
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>'  where "M_\<alpha>' = snd (step M_\<alpha> input)"
+
+  from wf_FilterEq(3)[OF wf_FilterEq(7), of out_\<alpha> M_\<alpha>']
+  have wf\<alpha>: "wf_state \<pi>' M_\<alpha>' \<alpha>"
+    and val\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
+    and out\<alpha>: "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
+    and adv\<alpha>: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+    by (auto simp: out_\<alpha>_def M_\<alpha>'_def)
+
+  have attrs: "attrs = fv_tra \<alpha>" by (rule wf_FilterEq(4))
+  have fvt1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" by (rule wf_FilterEq(5))
+  have fvt2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>" by (rule wf_FilterEq(6))
+  have len\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (length attrs) out_\<alpha>"
+    using val\<alpha> attrs by (simp add: distinct_card)
+
+  define osM where "osM = steps (filtereq_op attrs neg t1 t2) (map (oi (0::1)) out_\<alpha>)"
+  have step_eq: "step M_FilterEq input = (fst osM, comp_op (\<lambda>k. M_\<alpha>') (snd osM))"
+    unfolding wf_FilterEq(1) osM_def out_\<alpha>_def M_\<alpha>'_def
+    by (rule step_comp_op_1_filtereq)
+  have out_eq: "out = fst osM" and M'_eq: "M' = comp_op (\<lambda>k. M_\<alpha>') (snd osM)"
+    using wf_FilterEq(8) step_eq by auto
+
+  have steps_osM: "steps (filtereq_op attrs neg t1 t2) (map (oi (0::1)) out_\<alpha>) = (fst osM, snd osM)"
+    by (simp add: osM_def)
+  note FS = filtereq_op_steps[OF len\<alpha> steps_osM]
+  have val_out: "valid_outputs (wm \<pi> \<alpha>) (length attrs) (fst osM)" using FS by blast
+  have snd_osM: "snd osM = filtereq_op attrs neg t1 t2" using FS by blast
+  have val_set: "{(v, i). output.Val i v \<in> set (fst osM)} = FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set out_\<alpha>}" using FS by blast
+  have adv_out: "valid_Adv {i. output.Adv i \<in> set (fst osM)} (wm \<pi> \<alpha>) (Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}))" using FS by blast
+
+  have wm_le: "wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>" using wf_FilterEq(7) by (rule extend_pinput_wm)
+  have Max_eq: "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
+    using Max_insert_Adv_eq[OF adv\<alpha> wm_le] by simp
+
+  have M'F: "M' = comp_op (\<lambda>k. M_\<alpha>') (filtereq_op attrs neg t1 t2)"
+    using M'_eq snd_osM by simp
+
+  show ?case
+  proof (intro conjI)
+    show "wf_state \<pi>' M' (FilterEq \<alpha> neg t1 t2)"
+      using M'F wf\<alpha> attrs fvt1 fvt2 by (auto intro!: wf_state.wf_FilterEq)
+    show "valid_outputs (wm \<pi> (FilterEq \<alpha> neg t1 t2)) (card (FV_tra (FilterEq \<alpha> neg t1 t2))) out"
+    proof -
+      have "card (FV_tra (FilterEq \<alpha> neg t1 t2)) = length attrs"
+        unfolding attrs using fv_tra_FilterEq[OF fvt1 fvt2]
+        by (metis distinct_card distinct_fv_tra)
+      then show ?thesis using val_out by (simp add: out_eq del: set_fv_tra)
+    qed
+    show "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (FilterEq \<alpha> neg t1 t2) - oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
+      using val_set out\<alpha> by (simp add: out_eq attrs oooverdicts_FilterEq[OF fvt1 fvt2] FILTER_Diff)
+    show "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (FilterEq \<alpha> neg t1 t2)) (wm \<pi>' (FilterEq \<alpha> neg t1 t2))"
+      using adv_out Max_eq by (simp add: out_eq)
+  qed
+next
+  case (wf_ExtendEq M_ExtendEq M_\<alpha> attrs out_attrs x t \<pi> \<alpha> input \<pi>' out M')
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>'  where "M_\<alpha>' = snd (step M_\<alpha> input)"
+  from wf_ExtendEq(3)[OF wf_ExtendEq(7), of out_\<alpha> M_\<alpha>']
+  have wf\<alpha>: "wf_state \<pi>' M_\<alpha>' \<alpha>"
+    and val\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
+    and out\<alpha>: "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
+    and adv\<alpha>: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+    by (auto simp: out_\<alpha>_def M_\<alpha>'_def)
+  have attrs: "attrs = fv_tra \<alpha>" by (rule wf_ExtendEq(4))
+  have outa: "out_attrs = fv_tra (ExtendEq \<alpha> x t)" by (rule wf_ExtendEq(5))
+  have fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>" by (rule wf_ExtendEq(6))
+  have dattrs: "distinct attrs" using attrs by simp
+  have len\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (length attrs) out_\<alpha>"
+    using val\<alpha> attrs by (simp add: distinct_card)
+  define osM where "osM = steps (extendeq_op attrs out_attrs x t) (map (oi (0::1)) out_\<alpha>)"
+  have step_eq: "step M_ExtendEq input = (fst osM, comp_op (\<lambda>k. M_\<alpha>') (snd osM))"
+    unfolding wf_ExtendEq(1) osM_def out_\<alpha>_def M_\<alpha>'_def
+    by (rule step_comp_op_1_extendeq)
+  have out_eq: "out = fst osM" and M'_eq: "M' = comp_op (\<lambda>k. M_\<alpha>') (snd osM)"
+    using wf_ExtendEq(8) step_eq by auto
+  have steps_osM: "steps (extendeq_op attrs out_attrs x t) (map (oi (0::1)) out_\<alpha>) = (fst osM, snd osM)"
+    by (simp add: osM_def)
+  note ES = extendeq_op_steps[OF len\<alpha> steps_osM]
+  have val_out: "valid_outputs (wm \<pi> \<alpha>) (length out_attrs) (fst osM)" using ES by blast
+  have snd_osM: "snd osM = extendeq_op attrs out_attrs x t" using ES by blast
+  have val_set: "{(v, i). output.Val i v \<in> set (fst osM)} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set out_\<alpha>}" using ES by blast
+  have adv_out: "valid_Adv {i. output.Adv i \<in> set (fst osM)} (wm \<pi> \<alpha>) (Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}))" using ES by blast
+  have wm_le: "wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>" using wf_ExtendEq(7) by (rule extend_pinput_wm)
+  have Max_eq: "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
+    using Max_insert_Adv_eq[OF adv\<alpha> wm_le] by simp
+  have M'F: "M' = comp_op (\<lambda>k. M_\<alpha>') (extendeq_op attrs out_attrs x t)"
+    using M'_eq snd_osM by simp
+  have lenoo: "\<And>w j. (w, j) \<in> oooverdicts \<pi> \<alpha> \<Longrightarrow> length w = length attrs"
+    using attrs by (auto simp: oooverdicts_def)
+  have lenoo': "\<And>w j. (w, j) \<in> oooverdicts \<pi>' \<alpha> \<Longrightarrow> length w = length attrs"
+    using attrs by (auto simp: oooverdicts_def)
+  have sub: "set attrs \<subseteq> set out_attrs"
+    using attrs outa fvt by (auto simp: fv_tra_ExtendEq_set)
+  show ?case
+  proof (intro conjI)
+    show "wf_state \<pi>' M' (ExtendEq \<alpha> x t)"
+      using M'F wf\<alpha> attrs outa fvt by (auto intro!: wf_state.wf_ExtendEq)
+    show "valid_outputs (wm \<pi> (ExtendEq \<alpha> x t)) (card (FV_tra (ExtendEq \<alpha> x t))) out"
+      using val_out by (simp add: out_eq outa)
+    show "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (ExtendEq \<alpha> x t) - oooverdicts \<pi> (ExtendEq \<alpha> x t)"
+      using val_set out\<alpha>
+      by (simp add: out_eq oooverdicts_ExtendEq[OF fvt]
+          EXTEND_Diff[OF lenoo' lenoo dattrs sub, unfolded attrs outa] attrs outa)
+    show "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (ExtendEq \<alpha> x t)) (wm \<pi>' (ExtendEq \<alpha> x t))"
+      using adv_out Max_eq by (simp add: out_eq)
+  qed
 qed
 
 lemma "wf_tra \<alpha> \<Longrightarrow> wf_state oooempty (build \<alpha>) \<alpha>"
@@ -34443,10 +35006,12 @@ proof (induct \<alpha> rule: wf_tra.induct)
     by (auto intro!: wf_state.wf_Pred)
 next
   case (2 \<alpha> x t)
-  then show ?case sorry
+  then show ?case
+    by (auto intro!: wf_state.wf_ExtendEq)
 next
   case (3 \<alpha> neg t1 t2)
-  then show ?case sorry
+  then show ?case
+    by (auto intro!: wf_state.wf_FilterEq)
 next
   case (4 \<alpha> \<beta>)
   then show ?case
