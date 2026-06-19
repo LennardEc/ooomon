@@ -144,11 +144,16 @@ definition nat_mult :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_mult
 
 lemma safe_approximation_future: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow>
 (\<forall>i \<in> {\<tau>L..\<tau>H}. {enat_sub \<tau>L b .. \<tau>L - a} \<inter> {enat_sub \<tau>H b .. \<tau>H - a} \<subseteq> {enat_sub i b .. i - a})"
-  unfolding enat_sub_def
-  apply (cases "b")
-  apply auto
-  by (metis diff_le_mono enat.simps(4) max.coboundedI2)
-
+proof (cases b)
+  case (enat n)
+  from this show ?thesis
+    by (auto simp add: enat_sub_def max_def min_def)
+next
+  case infinity
+  from this show ?thesis
+    unfolding enat_sub_def
+    by auto
+qed
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
 
@@ -415,13 +420,17 @@ lemma ooo\<Gamma>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<Gam
 lemma ooo\<tau>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<tau> \<pi> i = None"
   by (transfer) (auto simp: Let_def split: if_splits)
 lemma last_nontrivial:
-  "ooolength \<pi> = Suc n \<Longrightarrow> ooo\<Gamma> \<pi> n = {} \<Longrightarrow> ooo\<tau> \<pi> n = None \<Longrightarrow> False"
-  apply (transfer)
-  apply (auto simp: Let_def last_conv_nth split: if_splits)
-  apply (metis Suc_diff_diff add_diff_cancel_left' diff_zero
-      surjective_pairing)
-  apply simp
-  done
+  assumes "ooolength \<pi> = Suc n" "ooo\<Gamma> \<pi> n = {}" "ooo\<tau> \<pi> n = None"
+  shows "False"
+proof -
+  have *: "length ys - Suc 0 = n - length xs"
+    if "length xs + length ys = Suc n"
+    for xs :: "('a set \<times> nat) list" and ys :: "('a set \<times> nat option) list"
+    using that by auto
+  from assms show ?thesis
+    by (transfer fixing: n) (auto simp: Let_def last_conv_nth not_less less_diff_conv2 *
+      elim!: notE[of "_ = _"] intro: prod_eqI dest: arg_cong[where f = fst] split: if_splits)
+qed
 
 lemma ooolength_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolength \<pi> = ooolength \<pi>'"
   apply (rule linorder_cases[rotated], assumption)
