@@ -48,7 +48,7 @@ next
     from Cons.prems(2) Val s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
     have o1: "o1 = (if ext_ok attrs x t w then [output.Val j (ext_tuple attrs out_attrs x t w)] else [])"
       and M1: "M1 = extendeq_op attrs out_attrs x t"
-      using s1 by (auto simp: extendeq_op.simps Let_def split: if_splits)
+      using s1 by (auto simp: Let_def split: if_splits)
     from Cons.hyps[OF vo s2[unfolded M1]] obtain
       vo2: "valid_outputs wmi (length out_attrs) o2"
       and M2: "M2 = extendeq_op attrs out_attrs x t"
@@ -85,7 +85,7 @@ next
       using wmj fin by (subst Max.insert) (auto simp: max_def, meson Max_ge finite_insert insertCI less_imp_le_nat order_trans)
     show ?thesis unfolding outM EX AD MX
       by (intro conjI)
-         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def\<close>)
+         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def subset_iff\<close>)
   qed
 qed
 
@@ -213,7 +213,7 @@ proof -
       unfolding ext_tuple_def
     proof (intro list.map_cong0)
       fix a assume "a \<in> set (fv_tra (ExtendEq \<alpha> x t))"
-      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by (auto simp: set_fv_tra)
+      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by auto
       then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (the \<circ> v) a"
         using m'v by (simp add: comp_def)
     qed
@@ -230,7 +230,7 @@ proof -
     have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
       unfolding wv by (rule recon_valuation[OF dom' that])
     have lw: "length w = length (fv_tra \<alpha>)" by (simp add: wv)
-    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by (simp add: dom_map_upds)
+    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by simp
     have evalm: "eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t
                = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t"
     proof (rule eval_trm_cong, rule ballI)

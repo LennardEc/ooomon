@@ -1811,7 +1811,7 @@ text \<open>S8 output-permutation lifting: the operator's Val-emissions wrap tup
 lemma maps_Val_set:
   "set (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i (g v)) is) xs)
    = (\<lambda>(v, i). output.Val i (g v)) ` {(v, i). \<exists>is. (v, is) \<in> set xs \<and> i \<in> set is}"
-  by (force simp: List.maps_eq)
+  by force
 
 lemma Val_image_eq_iff:
   "((\<lambda>(v, i). output.Val i v) ` A = (\<lambda>(v, i). output.Val i v) ` B) \<longleftrightarrow> A = B"
@@ -1828,13 +1828,13 @@ proof -
 qed
 
 lemma maps_concat: "List.maps f (concat xss) = concat (map (List.maps f) xss)"
-  by (induct xss) (auto simp: List.maps_eq)
+  by (induct xss) auto
 
 lemma set_maps_zip_map: "set (List.maps (\<lambda>(w, is). map (g w) is) (zip xs (map h xs))) = (\<Union>x\<in>set xs. (g x) ` set (h x))"
 proof -
   have "List.maps (\<lambda>(w, is). map (g w) is) (zip xs (map h xs)) = concat (map (\<lambda>x. map (g x) (h x)) xs)"
-    by (induct xs) (auto simp: List.maps_eq)
-  thus ?thesis by (auto simp: set_concat)
+    by (induct xs) auto
+  thus ?thesis by auto
 qed
 
 lemma valid_outputs_all_Val:
@@ -1853,7 +1853,7 @@ lemma length_sane_union_sub:
   shows "length (sane_union xs ys) = length ys"
 proof -
   have alt: "sane_union xs ys = xs @ filter (\<lambda>x. x \<notin> set xs) ys" by (rule sane_union_alt[OF dy])
-  have d: "distinct (sane_union xs ys)" unfolding alt using dx dy by (auto simp: distinct_filter)
+  have d: "distinct (sane_union xs ys)" unfolding alt using dx dy by auto
   have s: "set (sane_union xs ys) = set ys"
   proof -
     have "set (sane_union xs ys) = set xs \<union> set ys" unfolding alt by auto
@@ -2084,7 +2084,7 @@ qed
 lemma fv_tra_ExtendEq_set:
   assumes "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
   shows "set (fv_tra (ExtendEq \<alpha> x t)) = insert x (FV_tra \<alpha>)"
-  using assms by (auto simp: set_fv_tra)
+  using assms by auto
 
 lemma recon_valuation:
   assumes "FV_tra \<alpha> \<subseteq> dom v" and "a \<in> FV_tra \<alpha>"
@@ -2105,8 +2105,8 @@ next
   then show ?thesis using enum_distinct[where 'a = 1] 
     apply (cases as) 
      apply (auto simp: all_1 distinct_length_2_or_more)
-     apply (metis all_1)
-    by (metis all_1 distinct_length_2_or_more enum_distinct)
+     apply (metis (full_types) all_1)
+    by (metis (full_types) all_1 distinct_length_2_or_more enum_distinct)
 qed
 
 lemma fun_upd_1: "(f :: 1 \<Rightarrow> 'b)(k := y) = (\<lambda>_. y)"
@@ -2318,7 +2318,7 @@ proof -
     from mem obtain x where "(x \<in> set out_\<beta> \<and> input.Adv k i = oi 2 x) \<or> (x \<in> set out_\<alpha> \<and> input.Adv k i = oi 1 x)" by auto
     thus ?thesis by (cases x) auto
   qed
-  hence "i \<le> wm \<pi>' \<beta> \<or> i \<le> wm \<pi>' \<alpha>" using adv\<alpha> adv\<beta> unfolding valid_Adv_def by auto
+  hence "i \<le> wm \<pi>' \<beta> \<or> i \<le> wm \<pi>' \<alpha>" using adv\<alpha> adv\<beta> unfolding valid_Adv_def subset_iff by auto
   thus ?thesis using wm_wm_pred[of \<pi>' \<beta>] wm_wm_pred[of \<pi>' \<alpha>] by auto
 qed
 
@@ -2341,7 +2341,7 @@ lemma perm_tuple_cancel:
   shows "perm_tuple ys xs (perm_tuple xs ys v) = v"
 proof -
   have "perm_tuple ys xs (perm_tuple xs ys v) = map (\<lambda>x. perm_tuple xs ys v ! index ys x) xs"
-    by (simp add: perm_tuple_def map_map comp_def)
+    by (simp add: perm_tuple_def comp_def)
   also have "\<dots> = map (\<lambda>x. v ! index xs x) xs"
   proof (intro list.map_cong0)
     fix x assume xin: "x \<in> set xs"
@@ -2350,7 +2350,7 @@ proof -
       unfolding perm_tuple_def by (intro nth_map) (simp add: xys index_less_size_conv)
     also have "\<dots> = v ! index xs (ys ! index ys x)"
       by (simp add: xys index_less_size_conv)
-    also have "\<dots> = v ! index xs x" by (simp add: nth_index xys)
+    also have "\<dots> = v ! index xs x" by (simp add: xys)
     finally show "perm_tuple xs ys v ! index ys x = v ! index xs x" .
   qed
   also have "\<dots> = v"
@@ -2375,7 +2375,7 @@ text \<open>Future output-gap sortedness, +1 form.\<close>
 lemma valid_Adv_trans:
   assumes "valid_Adv A m m1" and "valid_Adv B m1 m2" and "m \<le> m1" and "m1 \<le> m2"
   shows "valid_Adv (A \<union> B) m m2"
-  using assms unfolding valid_Adv_def by auto
+  using assms unfolding valid_Adv_def subset_iff by auto
 
 lemma valid_Adv_imp_le: "valid_Adv A m m' \<Longrightarrow> m \<le> m'"
   by (cases "m \<le> m'") (auto simp: valid_Adv_def)

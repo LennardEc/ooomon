@@ -47,7 +47,7 @@ next
     obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
     from Cons.prems(2) Val s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
     have o1: "o1 = (if ?p then [output.Val j w] else [])" and M1: "M1 = filtereq_op attrs neg t1 t2"
-      using s1 by (auto simp: filtereq_op.simps Let_def split: if_splits)
+      using s1 by (auto simp: Let_def split: if_splits)
     from Cons.hyps[OF vo s2[unfolded M1]] obtain
       vo2: "valid_outputs wmi (length attrs) o2"
       and M2: "M2 = filtereq_op attrs neg t1 t2"
@@ -83,7 +83,7 @@ next
       using wmj fin by (subst Max.insert) (auto simp: max_def, meson Max_ge finite_insert insertCI less_imp_le_nat order_trans)
     show ?thesis unfolding outM FL AD MX
       by (intro conjI)
-         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def\<close>)
+         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def subset_iff\<close>)
   qed
 qed
 
@@ -101,7 +101,7 @@ proof (intro set_eqI iffI)
   moreover have "(if neg then Not else id)
       (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t1
        = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t2)"
-    using pred dom t1 t2 by (simp add: eval_trm_tuple set_fv_tra)
+    using pred dom t1 t2 by (simp add: eval_trm_tuple)
   ultimately show "x \<in> FILTER neg t1 t2 (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
     unfolding FILTER_def x by simp
 next
@@ -113,7 +113,7 @@ next
   from mem obtain v where u: "u = map (the \<circ> v) (fv_tra \<alpha>)" and mon: "ooomon \<pi> v i \<alpha>"
     and dom: "FV_tra \<alpha> \<subseteq> dom v" unfolding oooverdicts_def by auto
   have "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
-    using pred dom t1 t2 unfolding u by (simp add: eval_trm_tuple set_fv_tra)
+    using pred dom t1 t2 unfolding u by (simp add: eval_trm_tuple)
   with mon dom show "x \<in> oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
     unfolding oooverdicts_def x u using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
 qed

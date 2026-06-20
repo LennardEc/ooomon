@@ -130,7 +130,7 @@ next
     show ?thesis unfolding outM EX AD
       apply (intro conjI)
       subgoal using vo2 wmj lw' by (auto simp: o1)
-      subgoal using M2 wf2 by (auto simp: Un_insert_left Un_insert_right)
+      subgoal using M2 wf2 by auto
       subgoal using val2 o1 by (cases "(w', j) \<in> ooov") auto
       subgoal using adv2 by (auto simp: o1)
       done
@@ -173,7 +173,7 @@ next
       subgoal using M2 wf2 by auto
       subgoal using val2 o1 by auto
       subgoal using adv2 wmj fin
-        by (auto simp: o1 valid_Adv_def)
+        by (auto simp: o1 valid_Adv_def subset_iff)
       done
   qed
 qed
