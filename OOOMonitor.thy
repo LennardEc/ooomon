@@ -1,4 +1,4 @@
-chapter \<open>Out-of-Order Monitor \<close>
+chapter \<open>Out-of-Order Monitor\<close>
 
 theory OOOMonitor
   imports
@@ -12,7 +12,6 @@ begin
 (*stolen from Code_Cardinality but without the parts that breaks the rest of the code setup when using Containers*)
 context
 begin
-
 qualified definition card_UNIV' :: "'a card_UNIV"
 where "card_UNIV' = Phantom('a) CARD('a)"
 
@@ -1459,7 +1458,7 @@ proof -
     fix k assume "k \<in> {lowest_tp (fst (merge_sat mode a b)) + 1 .. lowest_out (fst (merge_sat mode a b))}"
     hence k1: "min (lowest_tp a) (lowest_tp b) < k" and k2: "k \<le> min (lowest_out a) (lowest_out b)"
       by (simp_all add: m1 m2)
-    from k2 have k2a: "k \<le> lowest_out a" and k2b: "k \<le> lowest_out b" by (simp_all add: min.bounded_iff)
+    from k2 have k2a: "k \<le> lowest_out a" and k2b: "k \<le> lowest_out b" by simp_all
     show "(proj v, k) \<in> ooov\<alpha>"
     proof (cases "lowest_tp a < k")
       case True with k2a a show ?thesis by auto
@@ -2994,7 +2993,7 @@ proof -
     then have mem: "i \<in> {lowest_tp a .. seq a} \<or> i \<in> {lowest_tp b .. seq b}"
       using laD lbD ha_sa hb_sb aF(1) bF(1)
       apply (auto simp: min_def max_def) 
-       apply (metis Suc_leD)
+       apply (metis (full_types) Suc_leD)
       by (metis (full_types) diff_le_self le_trans)
     then show "(proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>"
     proof
@@ -3010,10 +3009,10 @@ proof -
     fix i assume "i \<in> {max (highest_tp a) (highest_tp b) + 1 .. max (seq a) (seq b)}"
     then have "i \<in> {highest_tp a + 1 .. seq a} \<or> i \<in> {highest_tp b + 1 .. seq b}"
       apply (auto simp: max_def)
-         apply metis
+         apply (metis (full_types))
         apply (smt (verit, best) nat_int_comparison(3) of_nat_Suc)
       using dual_order.trans apply fastforce
-      by metis
+      by (metis (full_types))
     then show "(proj v, i) \<in> ooov\<alpha>" using aF(10) bF(10) by blast
   qed
   have meq: "fst (merge_sat Temporal.Past a b)
@@ -3128,7 +3127,7 @@ proof -
              | (Gap) "highest_tp a < j \<and> j < lowest_tp b \<or> highest_tp b < j \<and> j < lowest_tp a"
         using jlo jhi aF(3) bF(3) 
         apply (auto simp: min_def max_def)
-        by (metis leI)
+        by (metis (full_types) leI)
       then show "i \<in> {lowest_out ?r..highest_out ?r}"
       proof cases
         case Ain
@@ -3841,7 +3840,7 @@ proof -
     subgoal using parts(4) by auto                                 (* \<not>overlap active untouched *)
     subgoal using eok_act by simp
     subgoal using run_park run_new by (auto)
-    subgoal using c8base beta\<beta>_new by (auto simp: set_sort)
+    subgoal using c8base beta\<beta>_new by auto
     subgoal using parts(5)
       by (smt (verit) Sats.sel(1,2) Un_iff local.wf set_append set_sort wf_Sats_def)
     subgoal using wf by (simp add: wf_Sats_def)
@@ -5233,10 +5232,10 @@ lemma eok_lowest_out_mono:
       and tp_le: "lowest_tp a \<le> lowest_tp b"
   shows "lowest_out a \<le> lowest_out b"
 proof -
-  from eok_a obtain a1 b1 a2 b2 where
+  from eok_a obtain a1 b1 a2 b2 :: nat where
       ra: "qual_band I obs (lowest_tp a) (Ranges.Range (lowest_tp a) (seq a)) = Ranges.Range a1 b1"
     and loa: "lowest_out a = max a1 (lowest_tp a)" unfolding sat_endpoints_ok_def by blast
-  from eok_b obtain a1' b1' a2' b2' where
+  from eok_b obtain a1' b1' a2' b2' :: nat where
       rb: "qual_band I obs (lowest_tp b) (Ranges.Range (lowest_tp b) (seq b)) = Ranges.Range a1' b1'"
     and lob: "lowest_out b = max a1' (lowest_tp b)" unfolding sat_endpoints_ok_def by blast
   note mwf = approximate_ts_mono_wf[OF wfobs]
@@ -6012,7 +6011,7 @@ proof -
        and eoka: "sat_endpoints_ok I obs a"
        and tabh: "highest_tp a \<le> highest_tp b"
        and tlbh: "lowest_tp b \<le> highest_tp a"
-    from eoka obtain a1 b1 a2 b2 where
+    from eoka obtain a1 b1 a2 b2 :: nat where
         apx: "qual_band I obs (highest_tp a) (Ranges.Range (lowest_tp a) (seq a)) = Ranges.Range a2 b2"
       and hoa: "highest_out a = min b2 (seq a)"
       and a2le: "a2 \<le> highest_out a"
@@ -6123,9 +6122,9 @@ proof -
     hence S: "finite S" "S \<noteq> {}" "\<forall>x\<in>S. lowest_tp x \<le> highest_tp x"
       using CV uV by (auto simp: Cs_def wf_Sat_Past_unfold)
     obtain e where e: "e\<in>S" using S(2) by blast
-    have "Min (lowest_tp`S) \<le> lowest_tp e" using e S(1) by (simp add: Min_le)
+    have "Min (lowest_tp`S) \<le> lowest_tp e" using e S(1) by simp
     also have "\<dots> \<le> highest_tp e" using S(3) e by simp
-    also have "\<dots> \<le> Max (highest_tp`S)" using e S(1) by (simp add: Max_ge)
+    also have "\<dots> \<le> Max (highest_tp`S)" using e S(1) by simp
     finally show "Min (lowest_tp`S) \<le> Max (highest_tp`S)" .
   qed
   (* set / distinct *)
@@ -6465,9 +6464,9 @@ proof -
         have fin: "finite S" and ne: "S \<noteq> {}" and lh: "\<forall>e\<in>S. lowest_out e \<le> highest_out e"
           using CV S by (auto simp: wf_Sat_Past_unfold)
         obtain e where e: "e \<in> S" using ne by blast
-        have "Min (lowest_out`S) \<le> lowest_out e" using e fin by (simp add: Min_le)
+        have "Min (lowest_out`S) \<le> lowest_out e" using e fin by simp
         also have "\<dots> \<le> highest_out e" using lh e by simp
-        also have "\<dots> \<le> Max (highest_out`S)" using e fin by (simp add: Max_ge)
+        also have "\<dots> \<le> Max (highest_out`S)" using e fin by simp
         finally show "Min (lowest_out`S) \<le> Max (highest_out`S)" .
       qed
       (* full output and tp orders on Css *)
@@ -6598,7 +6597,7 @@ proof -
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
             have "Max (highest_tp`x) < Min (lowest_tp`S)" using tpR_pre_mid xin S by auto
-            also have "\<dots> \<le> lowest_tp z" using zS finS by (simp add: Min_le)
+            also have "\<dots> \<le> lowest_tp z" using zS finS by simp
             finally show ?thesis .
           qed
         qed
@@ -6619,7 +6618,7 @@ proof -
             assume "\<exists>S\<in>set Css_mid. z \<in> S"
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
-            have "highest_tp z \<le> Max (highest_tp`S)" using zS finS by (simp add: Max_ge)
+            have "highest_tp z \<le> Max (highest_tp`S)" using zS finS by simp
             also have "\<dots> < Min (lowest_tp`y)" using tpR_mid_post S yin by auto
             finally show ?thesis .
           qed
@@ -6642,7 +6641,7 @@ proof -
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
             have "Suc (Max (highest_out`x)) < Min (lowest_out`S)" using outQ_pre_mid xin S by auto
-            also have "\<dots> \<le> lowest_out z" using zS finS by (simp add: Min_le)
+            also have "\<dots> \<le> lowest_out z" using zS finS by simp
             finally show ?thesis .
           qed
         qed
@@ -6663,7 +6662,7 @@ proof -
             assume "\<exists>S\<in>set Css_mid. z \<in> S"
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
-            have "highest_out z \<le> Max (highest_out`S)" using zS finS by (simp add: Max_ge)
+            have "highest_out z \<le> Max (highest_out`S)" using zS finS by simp
             hence "Suc (highest_out z) \<le> Suc (Max (highest_out`S))" by simp
             also have "\<dots> < Min (lowest_out`y)" using outQ_mid_post S yin by auto
             finally show ?thesis .
@@ -7311,7 +7310,7 @@ proof -
        and eoka: "sat_endpoints_ok I obs a"
        and tabh: "highest_tp a \<le> highest_tp b"
        and tlbh: "lowest_tp b \<le> highest_tp a"
-    from eoka obtain a1 b1 a2 b2 where
+    from eoka obtain a1 b1 a2 b2 :: nat where
         apx: "qual_band I obs (highest_tp a) (Ranges.Range (lowest_tp a) (seq a)) = Ranges.Range a2 b2"
       and hoa: "highest_out a = min b2 (seq a)"
       and a2le: "a2 \<le> highest_out a"
@@ -7621,9 +7620,9 @@ proof -
   proof (intro allI impI)
     fix j q assume a1: "lowest_tp (hd cl) \<le> j" and a2: "j \<le> highest_tp (last cl)"
        and a3: "(v,q,j) \<in> SEQ proj ooov\<alpha> B" and a4: "tp_qualifies I obs j q"
-    have "Min (lowest_tp ` S) \<le> lowest_tp (hd cl)" using hdin fin by (simp add: Min_le)
+    have "Min (lowest_tp ` S) \<le> lowest_tp (hd cl)" using hdin fin by simp
     hence b1: "Min (lowest_tp ` S) \<le> j" using a1 by linarith
-    have "highest_tp (last cl) \<le> Max (highest_tp ` S)" using lastin fin by (simp add: Max_ge)
+    have "highest_tp (last cl) \<le> Max (highest_tp ` S)" using lastin fin by simp
     hence b2: "j \<le> Max (highest_tp ` S)" using a2 by linarith
     have "\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using cover b1 b2 a3 a4 by blast
     thus "\<exists>e\<in>set cl. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using setcl by simp
@@ -7689,25 +7688,25 @@ proof (induct S rule: measure_induct_rule[where f = card])
     proof -
       have "Min (lowest_tp ` S') \<le> lowest_tp x"
         using eS' fin' lec by (meson Min_le finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Min_insert min.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have bht: "Max (highest_tp ` S) = Max (highest_tp ` S')"
     proof -
       have "highest_tp x \<le> Max (highest_tp ` S')"
         using eS' fin' hec by (meson Max_ge finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Max_insert max.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have blo: "Min (lowest_out ` S) = Min (lowest_out ` S')"
     proof -
       have "Min (lowest_out ` S') \<le> lowest_out x"
         using eS' fin' dlo by (meson Min_le finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Min_insert min.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have bho: "Max (highest_out ` S) = Max (highest_out ` S')"
     proof -
       have "highest_out x \<le> Max (highest_out ` S')"
         using eS' fin' dho by (meson Max_ge finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Max_insert max.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have conv': "output_convex S'"
       unfolding output_convex_def
@@ -7751,7 +7750,7 @@ proof (induct S rule: measure_induct_rule[where f = card])
     have ge: "seq (set_merge S') \<le> Max (seq ` S)"
     proof -
       have "seq ` S = insert (seq x) (seq ` S')" using Sins by simp
-      hence "Max (seq ` S) = max (seq x) (Max (seq ` S'))" using fin' ne' by (simp add: Max_insert)
+      hence "Max (seq ` S) = max (seq x) (Max (seq ` S'))" using fin' ne' by simp
       thus ?thesis by (simp add: set_merge_def)
     qed
     have reach: "\<forall>k\<in>{highest_tp (set_merge S') + 1 .. Max (seq ` S)}. (proj v, k) \<in> ooov\<alpha>"
@@ -8852,7 +8851,7 @@ proof -
       have loi: "i \<le> lo" and hiS: "hi \<le> ?S"
         using qual_band_in_range[OF wfobs] lomem himem by (auto simp: in_range_def)
       show ?thesis unfolding sat_endpoints_ok_def lone_shape Sat.sel
-        using qb ov_R loi hiS lohi by (auto simp: max.absorb1 min.absorb1)
+        using qb ov_R loi hiS lohi by auto
     qed
     have eok_act'': "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_def)
     have run_park'': "\<forall>s\<in>set (parked sats). \<forall>k\<in>{beta_tp s + 1..sequence s}. (proj v, k) \<in> ooov\<alpha>"
@@ -9334,9 +9333,9 @@ proof -
   have res_eq: "fst (update_sat Temporal.Past (pseq_fn_sat Temporal.Past sat pseq') ?prevB ?currB) = ?res"
   proof -
     have e1: "max (min a1 (lowest_out sat)) ?lt = lowest_out sat"
-      using a1lo lo_eq by (simp add: min.absorb1)
+      using a1lo lo_eq by simp
     have e2: "min (max b2' (highest_out sat)) R = b2'"
-      using hob2' b2'R by (simp add: max.absorb1)
+      using hob2' b2'R by simp
     show ?thesis by (simp add: update_sat_def Let_def s'eq apl' aph' e1 e2)
   qed
   have bound: "\<And>q tp. ?lt \<le> tp \<Longrightarrow> tp \<le> ?ht \<Longrightarrow> tp \<le> q \<Longrightarrow>
@@ -9532,17 +9531,16 @@ proof -
     have b2'R: "b2' \<le> R" using qual_band_in_range[OF wfobs] b2'mem by (auto simp: in_range_def)
     have ovc: "overlapping (Ranges.Range a2 b2') (Ranges.Range ?lt R) = Ranges.Range a2 b2'"
       using a2lt b2'R qual_band_le[OF aph']
-      by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
-                    Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
+      by (simp add: overlapping_def Let_def Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
     have nb: "b2' \<le> highest_out sat"
       using ncurr by (simp add: new_output_def s'eq aph' ovc)
     have hoR: "highest_out sat \<le> R" using P(4) seqR by simp
     have res_id: "fst (update_sat Temporal.Past ?s' ?prevB ?currB) = ?s'"
     proof -
       have e1: "max (min a1 (lowest_out sat)) ?lt = lowest_out sat"
-        using a1lo lo_eq by (simp add: min.absorb1)
+        using a1lo lo_eq by simp
       have e2: "min (max b2' (highest_out sat)) R = highest_out sat"
-        using nb hoR by (simp add: max.absorb2 min.absorb1)
+        using nb hoR by simp
       show ?thesis using s'eq apl' aph' e1 e2 by (simp add: update_sat_def Let_def)
     qed
     have wfs': "wf_Sat Temporal.Past proj I obs ooov\<alpha>' ooov\<beta> v ?s'"
@@ -9602,9 +9600,9 @@ proof -
                 = Sat ?lt ?ht R (lowest_out sat) b2'"
   proof -
     have e1: "max (min a1 (lowest_out sat)) ?lt = lowest_out sat"
-      using a1lo lo_eq by (simp add: min.absorb1)
+      using a1lo lo_eq by simp
     have e2: "min (max b2' (highest_out sat)) R = b2'"
-      using hob2' b2'R by (simp add: max.absorb1)
+      using hob2' b2'R by simp
     show ?thesis by (simp add: update_sat_def Let_def s'eq apl' aph' e1 e2)
   qed
   have a2le: "a2 \<le> b2'" using a2ho hob2' by simp
@@ -9612,7 +9610,7 @@ proof -
   show ?thesis
     using res_eq s'eq apl' aph' lo_eq a2le minb2'
     unfolding sat_endpoints_ok_def
-    by (auto simp: Sat.sel)
+    by auto
 qed
 
 lemma update_sat_alpha_step_eok:
@@ -9683,8 +9681,7 @@ proof -
     have a2lt: "?lt \<le> a2" using qual_band_in_range[OF wfobs] a2mem by (auto simp: in_range_def)
     have ovc: "overlapping (Ranges.Range a2 b2') (Ranges.Range ?lt R) = Ranges.Range a2 b2'"
       using a2lt b2'R qual_band_le[OF aph']
-      by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
-                    Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
+      by (simp add: overlapping_def Let_def Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
     have nb: "b2' \<le> highest_out sat"
       using ncurr by (simp add: new_output_def s'eq aph' ovc)
     have hoeq': "highest_out sat = b2'" using nb hob2' by simp
@@ -10071,7 +10068,7 @@ proof -
   have ilo: "i \<le> lo" and hiS: "hi \<le> ?S" using loQ hiQ by auto
   show ?thesis
     unfolding sat_endpoints_ok_def lone_eq Sat.sel
-    using qb ov_R ilo hiS lohi by (auto simp: max.absorb1 min.absorb1)
+    using qb ov_R ilo hiS lohi by auto
 qed
 
 text \<open>C6 companion of @{thm split_passive_new_wf}: the unparked Sats (Inr / @{const compute_sat}) all
@@ -14091,7 +14088,8 @@ next
       subgoal using vo2 wmj by (auto simp: o1)
       subgoal using M2 wf2 by auto
       subgoal using val2 o1 by auto
-      subgoal using adv2 wmj fin by (auto simp: o1 valid_Adv_def)
+      subgoal using adv2 wmj fin
+        by (auto simp: o1 valid_Adv_def)
       done
   qed
 qed
@@ -27782,9 +27780,9 @@ proof -
   proof (intro allI impI)
     fix j q assume a1: "lowest_tp (last cl) \<le> j" and a2: "j \<le> highest_tp (hd cl)"
        and a3: "(v,q,j) \<in> SEQ_fut proj ooov\<alpha> B" and a4: "tp_qualifies I obs q j"
-    have "Min (lowest_tp ` S) \<le> lowest_tp (last cl)" using lastin fin by (simp add: Min_le)
+    have "Min (lowest_tp ` S) \<le> lowest_tp (last cl)" using lastin fin by simp
     hence b1: "Min (lowest_tp ` S) \<le> j" using a1 by linarith
-    have "highest_tp (hd cl) \<le> Max (highest_tp ` S)" using hdin fin by (simp add: Max_ge)
+    have "highest_tp (hd cl) \<le> Max (highest_tp ` S)" using hdin fin by simp
     hence b2: "j \<le> Max (highest_tp ` S)" using a2 by linarith
     have "\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using cover b1 b2 a3 a4 by blast
     thus "\<exists>e\<in>set cl. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using setcl' by simp
@@ -27851,25 +27849,25 @@ proof (induct S rule: measure_induct_rule[where f = card])
     proof -
       have "Min (lowest_tp ` S') \<le> lowest_tp x"
         using eS' fin' lec by (meson Min_le finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Min_insert min.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have bht: "Max (highest_tp ` S) = Max (highest_tp ` S')"
     proof -
       have "highest_tp x \<le> Max (highest_tp ` S')"
         using eS' fin' hec by (meson Max_ge finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Max_insert max.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have blo: "Min (lowest_out ` S) = Min (lowest_out ` S')"
     proof -
       have "Min (lowest_out ` S') \<le> lowest_out x"
         using eS' fin' dlo by (meson Min_le finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Min_insert min.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have bho: "Max (highest_out ` S) = Max (highest_out ` S')"
     proof -
       have "highest_out x \<le> Max (highest_out ` S')"
         using eS' fin' dho by (meson Max_ge finite_imageI imageI le_trans)
-      thus ?thesis using Sins fin' ne' by (simp add: Max_insert max.absorb2)
+      thus ?thesis using Sins fin' ne' by simp
     qed
     have conv': "output_convex S'"
       unfolding output_convex_def
@@ -27913,7 +27911,7 @@ proof (induct S rule: measure_induct_rule[where f = card])
     have ge: "Min (seq ` S) \<le> seq (set_merge_fut S')"
     proof -
       have "seq ` S = insert (seq x) (seq ` S')" using Sins by simp
-      hence "Min (seq ` S) = min (seq x) (Min (seq ` S'))" using fin' ne' by (simp add: Min_insert)
+      hence "Min (seq ` S) = min (seq x) (Min (seq ` S'))" using fin' ne' by simp
       thus ?thesis by (simp add: set_merge_fut_def min.coboundedI2)
     qed
     have reach: "\<forall>k\<in>{Min (seq ` S) ..< lowest_tp (set_merge_fut S')}. (proj v, k) \<in> ooov\<alpha>"
@@ -28148,7 +28146,7 @@ proof (rule ccontr)
   have eoke: "sat_endpoints_ok_fut I obs e" using Swf e by auto
   have wff: "wf_Sat_fut proj I obs ooov\<alpha> ooov\<beta> v f" and eokf: "sat_endpoints_ok_fut I obs f" using Twf f by auto
   have eht: "highest_tp e \<le> Max (highest_tp`S)" using e Sf by (simp)
-  have ftp: "Min (lowest_tp`T) \<le> lowest_tp f" using f Tf by (simp add: Min_le)
+  have ftp: "Min (lowest_tp`T) \<le> lowest_tp f" using f Tf by simp
   have flh: "lowest_tp f \<le> highest_tp f" using wff by (auto simp: wf_Sat_fut_unfold)
   have htle: "highest_tp e \<le> highest_tp f" using eht tpb ftp flh by linarith
   from eok_highest_out_mono_fut[OF wfobs eoke eokf htle] have hoef: "highest_out e \<le> highest_out f" .
@@ -28157,7 +28155,7 @@ proof (rule ccontr)
   obtain e1 where e1: "e1 \<in> S" using Sf(2) by blast
   have wfe1: "wf_Sat_fut proj I obs ooov\<alpha> ooov\<beta> v e1" using Swf e1 by auto
   have e1lh: "lowest_out e1 \<le> highest_out e1" using wfe1 by (auto simp: wf_Sat_fut_unfold)
-  have m1: "Min (lowest_out`S) \<le> lowest_out e1" using e1 Sf by (simp add: Min_le)
+  have m1: "Min (lowest_out`S) \<le> lowest_out e1" using e1 Sf by simp
   have m2: "highest_out e1 \<le> Max (highest_out`S)" using e1 Sf by (simp)
   have m4: "Min (lowest_out`S) \<le> Max (highest_out`S)" using m1 e1lh m2 by linarith
   show False using ob step1 m4 by linarith
@@ -28289,9 +28287,9 @@ proof -
     hence S: "finite S" "S \<noteq> {}" "\<forall>x\<in>S. lowest_tp x \<le> highest_tp x"
       using CV uV by (auto simp: Cs_def wf_Sat_fut_unfold)
     obtain e where e: "e\<in>S" using S(2) by blast
-    have "Min (lowest_tp`S) \<le> lowest_tp e" using e S(1) by (simp add: Min_le)
+    have "Min (lowest_tp`S) \<le> lowest_tp e" using e S(1) by simp
     also have "\<dots> \<le> highest_tp e" using S(3) e by simp
-    also have "\<dots> \<le> Max (highest_tp`S)" using e S(1) by (simp add: Max_ge)
+    also have "\<dots> \<le> Max (highest_tp`S)" using e S(1) by simp
     finally show "Min (lowest_tp`S) \<le> Max (highest_tp`S)" .
   qed
   (* set / distinct *)
@@ -28694,9 +28692,9 @@ proof -
         have fin: "finite S" and ne: "S \<noteq> {}" and lh: "\<forall>e\<in>S. lowest_out e \<le> highest_out e"
           using CV S by (auto simp: wf_Sat_fut_unfold)
         obtain e where e: "e \<in> S" using ne by blast
-        have "Min (lowest_out`S) \<le> lowest_out e" using e fin by (simp add: Min_le)
+        have "Min (lowest_out`S) \<le> lowest_out e" using e fin by simp
         also have "\<dots> \<le> highest_out e" using lh e by simp
-        also have "\<dots> \<le> Max (highest_out`S)" using e fin by (simp add: Max_ge)
+        also have "\<dots> \<le> Max (highest_out`S)" using e fin by simp
         finally show "Min (lowest_out`S) \<le> Max (highest_out`S)" .
       qed
       (* full output and tp orders on Css *)
@@ -28827,7 +28825,7 @@ proof -
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
             have "Max (highest_tp`x) < Min (lowest_tp`S)" using tpR_pre_mid xin S by auto
-            also have "\<dots> \<le> lowest_tp z" using zS finS by (simp add: Min_le)
+            also have "\<dots> \<le> lowest_tp z" using zS finS by simp
             finally show ?thesis .
           qed
         qed
@@ -28848,7 +28846,7 @@ proof -
             assume "\<exists>S\<in>set Css_mid. z \<in> S"
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
-            have "highest_tp z \<le> Max (highest_tp`S)" using zS finS by (simp add: Max_ge)
+            have "highest_tp z \<le> Max (highest_tp`S)" using zS finS by simp
             also have "\<dots> < Min (lowest_tp`y)" using tpR_mid_post S yin by auto
             finally show ?thesis .
           qed
@@ -28871,7 +28869,7 @@ proof -
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
             have "Suc (Max (highest_out`x)) < Min (lowest_out`S)" using outQ_pre_mid xin S by auto
-            also have "\<dots> \<le> lowest_out z" using zS finS by (simp add: Min_le)
+            also have "\<dots> \<le> lowest_out z" using zS finS by simp
             finally show ?thesis .
           qed
         qed
@@ -28892,7 +28890,7 @@ proof -
             assume "\<exists>S\<in>set Css_mid. z \<in> S"
             then obtain S where S: "S \<in> set Css_mid" and zS: "z \<in> S" by blast
             have finS: "finite S" using midprop S by auto
-            have "highest_out z \<le> Max (highest_out`S)" using zS finS by (simp add: Max_ge)
+            have "highest_out z \<le> Max (highest_out`S)" using zS finS by simp
             hence "Suc (highest_out z) \<le> Suc (Max (highest_out`S))" by simp
             also have "\<dots> < Min (lowest_out`y)" using outQ_mid_post S yin by auto
             finally show ?thesis .
