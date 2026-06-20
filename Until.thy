@@ -542,7 +542,7 @@ next
       finally show ?thesis by simp
     qed
     from Cons.prems(2) have len: "(tp - 1) - length (collect_seq Temporal.Future (tp - 1) xs (\<lambda>i y. i - 1 = y) []) \<le> j"
-      unfolding cc by (simp add: diff_diff_left)
+      unfolding cc by simp
     show ?thesis
     proof (cases "j = tp - 1")
       case True with \<open>tp - 1 = x\<close> show ?thesis by simp
@@ -605,7 +605,7 @@ next
         by (rule collect_seq_acc)
       finally show ?thesis by simp
     qed
-    show ?thesis unfolding cc using IH by (simp add: diff_diff_left)
+    show ?thesis unfolding cc using IH by simp
   qed
 qed
 
@@ -1006,7 +1006,7 @@ proof -
              | (Gap) "highest_tp a < j \<and> j < lowest_tp b \<or> highest_tp b < j \<and> j < lowest_tp a"
         using jlo jhi aF(3) bF(3)
         apply (auto simp: min_def max_def)
-        by (metis leI)
+        by (metis (full_types) leI)
       then show "i \<in> {lowest_out ?r..highest_out ?r}"
       proof cases
         case Ain
@@ -1620,7 +1620,7 @@ proof -
     subgoal using parts(4) by auto
     subgoal using eok_act by simp
     subgoal using run_park run_new by (auto)
-    subgoal using c8base beta\<beta>_new by (auto simp: set_sort)
+    subgoal using c8base beta\<beta>_new by auto
     subgoal using parts(5)
       by (smt (verit) Sats.sel(1,2) Un_iff local.wf set_append set_sort wf_Sats_fut_def)
     subgoal using wf by (simp add: wf_Sats_fut_def)
@@ -1990,7 +1990,7 @@ proof -
        and eoka: "sat_endpoints_ok_fut I obs a"
        and tlba: "lowest_tp b \<le> lowest_tp a"
        and tabh: "lowest_tp a \<le> highest_tp b"
-    from eoka obtain a1 b1 a2 b2 where
+    from eoka obtain a1 b1 a2 b2 :: nat where
         apx1: "qual_band_fut I obs (lowest_tp a) (Ranges.Range (seq a) (highest_tp a)) = Ranges.Range a1 b1"
       and loa: "lowest_out a = max a1 (seq a)"
       unfolding sat_endpoints_ok_fut_def by blast
@@ -2516,10 +2516,10 @@ lemma eok_highest_out_mono_fut:
       and tp_le: "highest_tp a \<le> highest_tp b"
   shows "highest_out a \<le> highest_out b"
 proof -
-  from eok_a obtain a1 b1 a2 b2 where
+  from eok_a obtain a1 b1 a2 b2 :: nat where
       ra: "qual_band_fut I obs (highest_tp a) (Ranges.Range (seq a) (highest_tp a)) = Ranges.Range a2 b2"
     and hoa: "highest_out a = min b2 (highest_tp a)" unfolding sat_endpoints_ok_fut_def by blast
-  from eok_b obtain a1' b1' a2' b2' where
+  from eok_b obtain a1' b1' a2' b2' :: nat where
       rb: "qual_band_fut I obs (highest_tp b) (Ranges.Range (seq b) (highest_tp b)) = Ranges.Range a2' b2'"
     and hob: "highest_out b = min b2' (highest_tp b)" and a2'ho: "a2' \<le> highest_out b"
     unfolding sat_endpoints_ok_fut_def by blast
@@ -2626,10 +2626,10 @@ proof -
       thus ?thesis using fHO fold_max_ge_elem[of e1 xs highest_out "highest_out sat"] by simp
     qed
   qed
-  from eoke0 obtain a1 b1 a2x b2x where
+  from eoke0 obtain a1 b1 a2x b2x :: nat where
       e0a: "qual_band_fut I obs (lowest_tp e0) (Ranges.Range (seq e0) (highest_tp e0)) = Ranges.Range a1 b1"
     and e0lo: "lowest_out e0 = max a1 (seq e0)" unfolding sat_endpoints_ok_fut_def by blast
-  from eoke1 obtain a1y b1y a2 b2 where
+  from eoke1 obtain a1y b1y a2 b2 :: nat where
       e1a: "qual_band_fut I obs (highest_tp e1) (Ranges.Range (seq e1) (highest_tp e1)) = Ranges.Range a2 b2"
     and e1ho: "highest_out e1 = min b2 (highest_tp e1)" and e1a2: "a2 \<le> highest_out e1"
     unfolding sat_endpoints_ok_fut_def by blast
@@ -2700,7 +2700,7 @@ proof -
     fix k assume "k \<in> {highest_out (fst (merge_sat mode a b))..<highest_tp (fst (merge_sat mode a b))}"
     hence k1: "max (highest_out a) (highest_out b) \<le> k" and k2: "k < max (highest_tp a) (highest_tp b)"
       by (simp_all add: m1 m2)
-    from k1 have k1a: "highest_out a \<le> k" and k1b: "highest_out b \<le> k" by (simp_all add: max.bounded_iff)
+    from k1 have k1a: "highest_out a \<le> k" and k1b: "highest_out b \<le> k" by simp_all
     show "(proj v, k) \<in> ooov\<alpha>"
     proof (cases "k < highest_tp a")
       case True with k1a a show ?thesis by auto
@@ -3238,7 +3238,7 @@ proof -
   have Slo: "?S \<le> lo" and hii: "hi \<le> i" using loQ hiQ by auto
   show ?thesis
     unfolding sat_endpoints_ok_fut_def lone_eq Sat.sel
-    using qb ov_R Slo hii lohi by (auto simp: max.absorb1 min.absorb1)
+    using qb ov_R Slo hii lohi by auto
 qed
 
 text \<open>Future dual of @{thm [source] wf_Sats_insert_into_active_no_overlap_struct}: structural no-overlap insert.\<close>
@@ -5080,11 +5080,11 @@ proof -
   have res_eq: "fst (update_sat Temporal.Future (pseq_fn_sat Temporal.Future sat pseq') ?prevB ?currB) = ?res"
   proof -
     have e1: "max (min a1' (lowest_out sat)) R = a1'"
-      using a1'lo a1'R by (simp add: min.absorb1 max.absorb1)
+      using a1'lo a1'R by simp
     have hob2: "highest_out sat \<le> b2" using ho_eq by simp
     have e2: "min (max b2 (highest_out sat)) ?ht = highest_out sat"
     proof -
-      have "max b2 (highest_out sat) = b2" using hob2 by (simp add: max.absorb1)
+      have "max b2 (highest_out sat) = b2" using hob2 by simp
       thus ?thesis using ho_eq by simp
     qed
     show ?thesis by (simp add: update_sat_def Let_def s'eq apl' aph' e1 e2)
@@ -5262,16 +5262,16 @@ proof -
   have res_eq: "fst (update_sat Temporal.Future (pseq_fn_sat Temporal.Future sat pseq') ?prevB ?currB)
                 = Sat ?lt ?ht R a1' (highest_out sat)"
   proof -
-    have e1: "max (min a1' (lowest_out sat)) R = a1'" using a1'lo a1'R by (simp add: min.absorb1 max.absorb1)
+    have e1: "max (min a1' (lowest_out sat)) R = a1'" using a1'lo a1'R by simp
     have e2: "min (max b2 (highest_out sat)) ?ht = highest_out sat"
     proof -
-      have "max b2 (highest_out sat) = b2" using hob2 by (simp add: max.absorb1)
+      have "max b2 (highest_out sat) = b2" using hob2 by simp
       thus ?thesis using ho_eq by simp
     qed
     show ?thesis by (simp add: update_sat_def Let_def s'eq apl' aph' e1 e2)
   qed
   have a2'ho: "a2' \<le> highest_out sat" using a2a2' a2ho by simp
-  have maxa1'R: "max a1' R = a1'" using a1'R by (simp add: max.absorb1)
+  have maxa1'R: "max a1' R = a1'" using a1'R by simp
   have eokres: "sat_endpoints_ok_fut I obs (Sat ?lt ?ht R a1' (highest_out sat))"
     unfolding sat_endpoints_ok_fut_def Sat.sel
     using apl' aph' maxa1'R ho_eq a2'ho by auto
@@ -5350,7 +5350,7 @@ proof -
     hence nprev: "\<not> new_output_fut ?s' ?prevB" by simp
     have ovp: "overlapping (Ranges.Range a1' b1) (Ranges.Range R ?ht) = Ranges.Range a1' b1"
       using a1'R b1ht a1'b1
-      by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+      by (simp add: overlapping_def Let_def is_empty_def
                     Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
     have a1'ge: "lowest_out sat \<le> a1'"
       using nprev by (simp add: new_output_fut_def s'eq apl' ovp)
@@ -5359,10 +5359,10 @@ proof -
     have res_eq: "fst (update_sat Temporal.Future ?s' ?prevB ?currB) = ?s'"
     proof -
       have e1: "max (min a1' (lowest_out sat)) R = lowest_out sat"
-        using a1'eq a1'R by (simp add: max.absorb1)
+        using a1'eq a1'R by simp
       have e2: "min (max b2 (highest_out sat)) ?ht = highest_out sat"
       proof -
-        have "max b2 (highest_out sat) = b2" using hob2 by (simp add: max.absorb1)
+        have "max b2 (highest_out sat) = b2" using hob2 by simp
         thus ?thesis using ho_eq by simp
       qed
       show ?thesis by (simp add: update_sat_def Let_def s'eq apl' aph' e1 e2)
@@ -5444,12 +5444,12 @@ proof -
     hence nprev: "\<not> new_output_fut ?s' ?prevB" by simp
     have ovp: "overlapping (Ranges.Range a1' b1) (Ranges.Range R ?ht) = Ranges.Range a1' b1"
       using a1'R b1ht a1'b1
-      by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+      by (simp add: overlapping_def Let_def is_empty_def
                     Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
     have a1'ge: "lowest_out sat \<le> a1'"
       using nprev by (simp add: new_output_fut_def s'eq apl' ovp)
     have a1'eq: "a1' = lowest_out sat" using a1'ge a1'lo by simp
-    have maxa1'R: "max a1' R = lowest_out sat" using a1'eq a1'R by (simp add: max.absorb1)
+    have maxa1'R: "max a1' R = lowest_out sat" using a1'eq a1'R by simp
     have "sat_endpoints_ok_fut I obs ?s'"
       unfolding sat_endpoints_ok_fut_def s'eq Sat.sel
       using apl' aph' ho_eq a2'ho maxa1'R by auto
@@ -5614,7 +5614,7 @@ proof (induction n arbitrary: acc)
 next
   case (Suc n)
   have hd: "rev [a ..< a + Suc n] = (a + n) # rev [a ..< a + n]"
-    by (simp add: upt_Suc)
+    by simp
   have "collect_seq Temporal.Future (a + Suc n) (rev [a ..< a + Suc n]) (\<lambda>i x. i - 1 = x) acc
         = collect_seq Temporal.Future (a + n) (rev [a ..< a + n]) (\<lambda>i x. i - 1 = x) (acc @ [a + n])"
     unfolding hd by simp
@@ -5629,7 +5629,7 @@ lemma get_pseq_upt_fut:
   shows "get_pseq Temporal.Future S [L ..< Suc S] = Range L S"
 proof -
   have srt: "sort [L ..< Suc S] = [L ..< Suc S]" by (rule sorted_sort_id[OF sorted_upt])
-  have rv: "rev [L ..< Suc S] = S # rev [L ..< S]" using assms by (simp add: upt_Suc)
+  have rv: "rev [L ..< Suc S] = S # rev [L ..< S]" using assms by simp
   have allLt: "\<forall>i\<in>set (rev [L ..< S]). i < S" by auto
   have flt: "filter (\<lambda>i. i < S) (rev [L ..< Suc S]) = rev [L ..< S]"
     using rv allLt by (simp add: filter_id_conv)
@@ -8537,7 +8537,7 @@ proof -
     fix k assume "k \<in> {highest_out (fst (merge_sat mode a b)) ..< highest_tp (fst (merge_sat mode a b))}"
     hence k1: "max (highest_out a) (highest_out b) \<le> k" and k2: "k < max (highest_tp a) (highest_tp b)"
       by (simp_all add: m1 m2)
-    from k1 have k1a: "highest_out a \<le> k" and k1b: "highest_out b \<le> k" by (simp_all add: max.bounded_iff)
+    from k1 have k1a: "highest_out a \<le> k" and k1b: "highest_out b \<le> k" by simp_all
     show "(proj v, k) \<in> ooov\<alpha>"
     proof (cases "k < highest_tp a")
       case True with k1a a show ?thesis by auto
@@ -9596,7 +9596,7 @@ proof -
                   (snd (insert_alpha Temporal.Future v i obs I ?bi' sats_seqs)))
         = (\<Union>w\<in>set (back_index_all_\<beta> v back_index). (\<lambda>m. output.Val m w) ` set (snd (update_alpha_sats Temporal.Future
               (case inner_map w of None \<Rightarrow> Sats [] [] | Some x \<Rightarrow> x) (List.insert i pseq) obs I)))"
-      unfolding outp_eq by (auto simp: List.maps_eq case_prod_beta)
+      unfolding outp_eq by (auto simp: case_prod_beta)
     have lhsD: "(\<Union>w\<in>set (back_index_all_\<beta> v back_index). (\<lambda>m. output.Val m w) ` set (snd (update_alpha_sats Temporal.Future
               (case inner_map w of None \<Rightarrow> Sats [] [] | Some x \<Rightarrow> x) (List.insert i pseq) obs I)))
         = (\<Union>w\<in>set (back_index_all_\<beta> v back_index). (\<lambda>m. output.Val m w) ` (D w))"
@@ -10145,9 +10145,9 @@ proof -
   have res_eq: "fst (update_sat Temporal.Future sat (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht)) (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))) = ?res"
   proof -
     have e1: "max (min a1' (lowest_out sat)) (seq sat) = a1'"
-      using a1'lo seqa1' by (simp add: min.absorb1 max.absorb1)
+      using a1'lo seqa1' by simp
     have e2: "min (max b2' (highest_out sat)) ?ht = b2'"
-      using hob2' b2'ht by (simp add: max.absorb1 min.absorb1)
+      using hob2' b2'ht by simp
     show ?thesis unfolding apl' aph' by (simp add: update_sat_def Let_def e1 e2)
   qed
   have bound: "\<And>q tp. ?lt \<le> tp \<Longrightarrow> tp \<le> ?ht \<Longrightarrow> q \<le> tp \<Longrightarrow> tp_qualifies I obs' q tp \<Longrightarrow>
@@ -10339,12 +10339,12 @@ proof -
   have res_eq: "fst (update_sat Temporal.Future sat (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht)) (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht)))
               = Sat ?lt ?ht (seq sat) a1' b2'"
   proof -
-    have e1: "max (min a1' (lowest_out sat)) (seq sat) = a1'" using a1lo seqa1' by (simp add: min.absorb1 max.absorb1)
-    have e2: "min (max b2' (highest_out sat)) ?ht = b2'" using b2ho b2'ht by (simp add: max.absorb1 min.absorb1)
+    have e1: "max (min a1' (lowest_out sat)) (seq sat) = a1'" using a1lo seqa1' by simp
+    have e2: "min (max b2' (highest_out sat)) ?ht = b2'" using b2ho b2'ht by simp
     show ?thesis unfolding apl' aph' by (simp add: update_sat_def Let_def e1 e2)
   qed
-  have eqlo: "a1' = max a1' (seq sat)" using seqa1' by (simp add: max.absorb1)
-  have eqho: "b2' = min b2' ?ht" using b2'ht by (simp add: min.absorb1)
+  have eqlo: "a1' = max a1' (seq sat)" using seqa1' by simp
+  have eqho: "b2' = min b2' ?ht" using b2'ht by simp
   have a2'b2': "a2' \<le> b2'" using qual_band_fut_le[OF aph'] .
   show ?thesis unfolding res_eq sat_endpoints_ok_fut_def Sat.sel
     using apl' aph' eqlo eqho a2'b2' by auto
@@ -10412,7 +10412,7 @@ next
   have b2'ht: "b2' \<le> ?ht" using qual_band_fut_in_range[OF Sobs'] b2'mem by (auto simp: in_range_def)
   have ovc: "overlapping (Ranges.Range a2' b2') (Ranges.Range (seq sat) ?ht) = Ranges.Range a2' b2'"
     using seqa2' b2'ht qual_band_fut_le[OF aph']
-    by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+    by (simp add: overlapping_def Let_def is_empty_def
                   Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
   have nb: "b2' \<le> highest_out sat" using ncurr by (simp add: new_output_fut_def aph' ovc)
   have nprev: "\<not> new_output_fut sat (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))" using False by simp
@@ -10424,7 +10424,7 @@ next
   have b1'ht: "b1' \<le> ?ht" using qual_band_fut_in_range[OF Sobs'] b1'memP by (auto simp: in_range_def)
   have ovcP: "overlapping (Ranges.Range a1' b1') (Ranges.Range (seq sat) ?ht) = Ranges.Range a1' b1'"
     using seqa1' b1'ht qual_band_fut_le[OF apl']
-    by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+    by (simp add: overlapping_def Let_def is_empty_def
                   Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
   have na: "lowest_out sat \<le> a1'" using nprev by (simp add: new_output_fut_def apl' ovcP)
   have gl: "a1' \<le> a1 \<and> b1 \<le> b1'"
@@ -10438,9 +10438,9 @@ next
   have hob2': "highest_out sat \<le> b2'" using conjunct2[OF gh] b2ho0 by simp
   have b2'ho_eq: "b2' = highest_out sat" using nb hob2' by simp
   have e1: "max (min a1' (lowest_out sat)) (seq sat) = lowest_out sat"
-    using a1'lo_eq seqlo by (simp add: max.absorb1)
+    using a1'lo_eq seqlo by simp
   have e2: "min (max b2' (highest_out sat)) ?ht = highest_out sat"
-    using b2'ho_eq htho by (simp add: max.absorb1 min.absorb1)
+    using b2'ho_eq htho by simp
   have rid: "fst (update_sat Temporal.Future sat (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))
                                                  (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))) = sat"
     unfolding apl' aph' using e1 e2 by (cases sat) (simp add: update_sat_def Let_def)
@@ -10502,7 +10502,7 @@ next
   have b2'ht: "b2' \<le> ?ht" using qual_band_fut_in_range[OF Sobs'] b2'mem by (auto simp: in_range_def)
   have ovc: "overlapping (Ranges.Range a2' b2') (Ranges.Range (seq sat) ?ht) = Ranges.Range a2' b2'"
     using seqa2' b2'ht qual_band_fut_le[OF aph']
-    by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+    by (simp add: overlapping_def Let_def is_empty_def
                   Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
   have nb: "b2' \<le> highest_out sat" using ncurr by (simp add: new_output_fut_def aph' ovc)
   have gh: "a2' \<le> a2 \<and> b2 \<le> b2'"
@@ -10541,15 +10541,15 @@ next
     have b1'ht: "b1' \<le> ?ht" using qual_band_fut_in_range[OF Sobs'] b1'memP by (auto simp: in_range_def)
     have ovcP: "overlapping (Ranges.Range a1' b1') (Ranges.Range (seq sat) ?ht) = Ranges.Range a1' b1'"
       using seqa1' b1'ht qual_band_fut_le[OF apl']
-      by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+      by (simp add: overlapping_def Let_def is_empty_def
                     Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
     have na: "lowest_out sat \<le> a1'" using nprev by (simp add: new_output_fut_def apl' ovcP)
     have a1'lo_eq: "a1' = lowest_out sat" using a1lo na by simp
     have b2'ho_eq: "b2' = highest_out sat" using nb hob2' by simp
     have e1: "max (min a1' (lowest_out sat)) (seq sat) = lowest_out sat"
-      using a1'lo_eq seqlo by (simp add: max.absorb1)
+      using a1'lo_eq seqlo by simp
     have e2: "min (max b2' (highest_out sat)) ?ht = highest_out sat"
-      using b2'ho_eq htho by (simp add: max.absorb1 min.absorb1)
+      using b2'ho_eq htho by simp
     show ?thesis unfolding apl' aph' using e1 e2
       by (cases sat) (simp add: update_sat_def Let_def)
   qed
@@ -11235,7 +11235,7 @@ proof -
   qed
   have claimA: "(\<Union>s\<in>set nact. {lowest_out s..highest_out s})
       \<subseteq> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s}) \<union> set (out @ out' @ out'')"
-    using aul_sub kept_sub unp_out upd_sub by (auto simp: set_append) fastforce
+    using aul_sub kept_sub unp_out upd_sub by auto fastforce
   show ?thesis
   proof (rule equalityI)
     show "set (snd (update_sats_time Temporal.Future sats obs' I))
@@ -11324,7 +11324,7 @@ proof -
     fix x assume "x \<in> (\<Union>w\<in>fst ` ooov\<beta>. (\<lambda>m. output.Val m w) ` (D w))"
     then obtain w m where mD: "m \<in> D w" and xwm: "x = output.Val m w" by blast
     hence "(w, m) \<in> UNTIL I obs' attrs ooov\<alpha> ooov\<beta> - UNTIL I obs attrs ooov\<alpha> ooov\<beta>" by (simp add: Dchar)
-    thus "x \<in> (\<lambda>(w, m). output.Val m w) ` (UNTIL I obs' attrs ooov\<alpha> ooov\<beta> - UNTIL I obs attrs ooov\<alpha> ooov\<beta>)" using xwm by (auto intro: image_eqI)
+    thus "x \<in> (\<lambda>(w, m). output.Val m w) ` (UNTIL I obs' attrs ooov\<alpha> ooov\<beta> - UNTIL I obs attrs ooov\<alpha> ooov\<beta>)" using xwm by auto
   qed
   have outp_eq: "snd (insert_time Temporal.Future tp obs' I back_index sats_seqs)
       = concat (map (\<lambda>\<alpha>k. case sats_seqs \<alpha>k of None \<Rightarrow> [] | Some (inner, pseq) \<Rightarrow>
@@ -11345,7 +11345,7 @@ proof -
       apply (rule arg_cong[where f=concat])
       apply (rule map_cong[OF refl])
       apply (frule nn, elim exE)
-      apply (simp add: comp_def map_map)
+      apply (simp add: comp_def)
       done
   qed
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
@@ -11370,7 +11370,7 @@ proof -
   proof -
     have "set (List.maps (\<lambda>(w, is). map (\<lambda>m. output.Val m w) is) (snd (insert_time Temporal.Future tp obs' I back_index sats_seqs)))
         = (\<Union>\<alpha>k\<in>set (back_index_all_\<alpha> back_index). set (List.maps (\<lambda>(w, is). map (\<lambda>m. output.Val m w) is) (case sats_seqs \<alpha>k of None \<Rightarrow> [] | Some (inner, pseq) \<Rightarrow> zip (back_index_all_\<beta> \<alpha>k back_index) (map (\<lambda>\<beta>k. snd (case inner \<beta>k of None \<Rightarrow> (Sats [] [], []) | Some sats \<Rightarrow> update_sats_time Temporal.Future sats obs' I)) (back_index_all_\<beta> \<alpha>k back_index)))))"
-      unfolding outp_eq maps_concat by (simp add: set_concat image_image)
+      unfolding outp_eq maps_concat by (simp add: image_image)
     also have "... = (\<Union>\<alpha>k\<in>set (back_index_all_\<alpha> back_index). \<Union>\<beta>k\<in>set (back_index_all_\<beta> \<alpha>k back_index). (case sats_seqs \<alpha>k of Some (inner, pseq) \<Rightarrow> (\<lambda>m. output.Val m \<beta>k) ` set (snd (case inner \<beta>k of None \<Rightarrow> (Sats [] [], []) | Some sats \<Rightarrow> update_sats_time Temporal.Future sats obs' I)) | None \<Rightarrow> {}))"
     proof (rule SUP_cong[OF refl])
       fix \<alpha>k assume "\<alpha>k \<in> set (back_index_all_\<alpha> back_index)"
@@ -11904,7 +11904,7 @@ proof -
   let ?R = "low (get_pseq Temporal.Future ?b pseq')"
   have run': "\<forall>m. seq s0 \<le> m \<and> m < ?b \<longrightarrow> (proj v, m) \<in> ooov\<alpha>'" using run sub by auto
   have "?R \<le> seq s0" using run' by (rule get_pseq_run_complete_fut[where proj=proj and v=v, OF inv' dist'])
-  hence "min (seq s0) ?R = ?R" by (simp add: min.absorb2)
+  hence "min (seq s0) ?R = ?R" by simp
   thus ?thesis by (simp add: pseq_fn_sat_def Let_def)
 qed
 
@@ -12526,7 +12526,7 @@ next
     also have "\<dots> = Max (insert i {ia. input.Adv 1 ia \<in> set is})"
     proof -
       have "i \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})" by (rule Max_ge[OF finite.insertI[OF fina(1)] insertI1])
-      thus ?thesis using True wm_gt by (simp add: max.absorb2)
+      thus ?thesis using True wm_gt by simp
     qed
     finally show ?thesis using True advset(1) by simp
   next
@@ -12540,7 +12540,7 @@ next
     also have "\<dots> = Max (insert i {ia. input.Adv 2 ia \<in> set is})"
     proof -
       have "i \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})" by (rule Max_ge[OF finite.insertI[OF fina(2)] insertI1])
-      thus ?thesis using True wm_gt by (simp add: max.absorb2)
+      thus ?thesis using True wm_gt by simp
     qed
     finally show ?thesis using True advset(2) by simp
   next
@@ -12729,7 +12729,7 @@ proof -
       proof
         fix y assume yin: "y \<in> FV_tra \<alpha>"
         hence ymem: "y \<in> set (fv_tra \<alpha>)" by simp
-        have "the (wk y) = the (w' y)" using tup ymem by (auto simp: map_eq_conv)
+        have "the (wk y) = the (w' y)" using tup ymem by auto
         moreover obtain a where "wk y = Some a" using dmk yin by blast
         moreover obtain b where "w' y = Some b" using dm\<alpha> yin by blast
         ultimately show "wk y = w' y" by simp
@@ -12969,7 +12969,7 @@ next
     also have "\<dots> = Max (insert i {ia. input.Adv 1 ia \<in> set is})"
     proof -
       have "i \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})" by (rule Max_ge[OF finite.insertI[OF fina(1)] insertI1])
-      thus ?thesis using True wm_gt by (simp add: max.absorb2)
+      thus ?thesis using True wm_gt by simp
     qed
     finally show ?thesis using True advset(1) by simp
   next
@@ -12983,7 +12983,7 @@ next
     also have "\<dots> = Max (insert i {ia. input.Adv 2 ia \<in> set is})"
     proof -
       have "i \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})" by (rule Max_ge[OF finite.insertI[OF fina(2)] insertI1])
-      thus ?thesis using True wm_gt by (simp add: max.absorb2)
+      thus ?thesis using True wm_gt by simp
     qed
     finally show ?thesis using True advset(2) by simp
   next

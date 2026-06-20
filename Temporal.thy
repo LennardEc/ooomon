@@ -9600,7 +9600,7 @@ next
                               prefix'_def connects'_def postfix'_def split: prod.split)
   have part: "sats = prefix' @ connects' @ postfix'"
   proof -
-    have "sats = map snd (zip (map conn sats) sats)" by (simp add: map_snd_zip)
+    have "sats = map snd (zip (map conn sats) sats)" by simp
     also have "\<dots> = prefix' @ connects' @ postfix'"
       unfolding prefix'_def connects'_def postfix'_def
       by (metis (no_types) map_append takeWhile_dropWhile_id)

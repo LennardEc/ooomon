@@ -1793,7 +1793,7 @@ proof -
                   (snd (insert_alpha Temporal.Past v i obs I ?bi' sats_seqs)))
         = (\<Union>w\<in>set (back_index_all_\<beta> v back_index). (\<lambda>m. output.Val m w) ` set (snd (update_alpha_sats Temporal.Past
               (case inner_map w of None \<Rightarrow> Sats [] [] | Some x \<Rightarrow> x) (List.insert i pseq) obs I)))"
-      unfolding outp_eq by (auto simp: List.maps_eq case_prod_beta)
+      unfolding outp_eq by (auto simp: case_prod_beta)
     have lhsD: "(\<Union>w\<in>set (back_index_all_\<beta> v back_index). (\<lambda>m. output.Val m w) ` set (snd (update_alpha_sats Temporal.Past
               (case inner_map w of None \<Rightarrow> Sats [] [] | Some x \<Rightarrow> x) (List.insert i pseq) obs I)))
         = (\<Union>w\<in>set (back_index_all_\<beta> v back_index). (\<lambda>m. output.Val m w) ` (D w))"
@@ -2111,7 +2111,7 @@ proof -
   qed
   have pre': "wf_Sat_pre Temporal.Past proj I obs' ooov\<alpha> ooov\<beta> v (Sat (lowest_tp sat) (highest_tp sat) (seq sat) (max a1' (lowest_tp sat)) (min b2' (seq sat)))"
     using preo lo'ho' htho hosho by (auto simp: wf_Sat_pre_Past_unfold)
-  show ?thesis unfolding res_eq using pre' reach' rs' by (simp add: wf_Sat_def Sat.sel)
+  show ?thesis unfolding res_eq using pre' reach' rs' by (simp add: wf_Sat_def)
 qed
 
 (* kept_time_wf REMOVED (2026-06-12): superseded — its no-fire identity argument is inlined
@@ -2183,7 +2183,7 @@ next
     using qual_band_in_range[OF Sobs'] b2'mem by (auto simp: in_range_def)
   have ovc: "overlapping (Ranges.Range a2' b2') (Ranges.Range (lowest_tp sat) (seq sat)) = Ranges.Range a2' b2'"
     using a2'lt b2'seq qual_band_le[OF aph']
-    by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+    by (simp add: overlapping_def Let_def is_empty_def
                   Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
   have nb: "b2' \<le> highest_out sat"
     using ncurr by (simp add: new_output_def aph' ovc)
@@ -2199,7 +2199,7 @@ next
     using qual_band_in_range[OF Sobs'] b1'memP by (auto simp: in_range_def)
   have ovcP: "overlapping (Ranges.Range a1' b1') (Ranges.Range (lowest_tp sat) (seq sat)) = Ranges.Range a1' b1'"
     using a1'ltP b1'seqP qual_band_le[OF apl']
-    by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+    by (simp add: overlapping_def Let_def is_empty_def
                   Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
   have na: "lowest_out sat \<le> a1'"
     using nprev by (simp add: new_output_def apl' ovcP)
@@ -2208,9 +2208,9 @@ next
   have a1lo: "a1' \<le> lowest_out sat" using gl lo_eq by (simp add: max.coboundedI1)
   have a1'lo_eq: "a1' = lowest_out sat" using a1lo na by simp
   have e1: "max (min a1' (lowest_out sat)) (lowest_tp sat) = lowest_out sat"
-    using a1'lo_eq ltlo by (simp add: max.absorb1)
+    using a1'lo_eq ltlo by simp
   have e2: "min (max b2' (highest_out sat)) (seq sat) = highest_out sat"
-    using nb hoseq by (simp add: max.absorb2 min.absorb1)
+    using nb hoseq by simp
   have rid: "fst (update_sat Temporal.Past sat (qual_band I obs' (lowest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat)))
                                                (qual_band I obs' (highest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat)))) = sat"
     unfolding apl' aph' using e1 e2
@@ -2334,7 +2334,7 @@ next
     using qual_band_in_range[OF Sobs'] b2'mem by (auto simp: in_range_def)
   have ovc: "overlapping (Ranges.Range a2' b2') (Ranges.Range (lowest_tp sat) (seq sat)) = Ranges.Range a2' b2'"
     using a2'lt b2'seq qual_band_le[OF aph']
-    by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+    by (simp add: overlapping_def Let_def is_empty_def
                   Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
   have nb: "b2' \<le> highest_out sat"
     using ncurr by (simp add: new_output_def aph' ovc)
@@ -2378,15 +2378,15 @@ next
       using qual_band_in_range[OF Sobs'] b1'memP by (auto simp: in_range_def)
     have ovcP: "overlapping (Ranges.Range a1' b1') (Ranges.Range (lowest_tp sat) (seq sat)) = Ranges.Range a1' b1'"
       using a1'ltP b1'seqP qual_band_le[OF apl']
-      by (simp add: overlapping_def Let_def is_empty_def max.absorb1 max.absorb2 min.absorb1 min.absorb2
+      by (simp add: overlapping_def Let_def is_empty_def
                     Min_atLeastAtMost_nat Max_atLeastAtMost_nat)
     have na: "lowest_out sat \<le> a1'"
       using nprev by (simp add: new_output_def apl' ovcP)
     have a1'lo_eq: "a1' = lowest_out sat" using a1lo na by simp
     have e1: "max (min a1' (lowest_out sat)) (lowest_tp sat) = lowest_out sat"
-      using a1'lo_eq ltlo by (simp add: max.absorb1)
+      using a1'lo_eq ltlo by simp
     have e2: "min (max b2' (highest_out sat)) (seq sat) = highest_out sat"
-      using nb hoseq by (simp add: max.absorb2 min.absorb1)
+      using nb hoseq by simp
     show ?thesis unfolding apl' aph' using e1 e2
       by (cases sat) (simp add: update_sat_def Let_def)
   qed
@@ -3052,7 +3052,7 @@ proof -
   qed
   have claimA: "(\<Union>s\<in>set nact. {lowest_out s..highest_out s})
       \<subseteq> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s}) \<union> set (out @ out' @ out'')"
-    using aul_sub kept_sub unp_out upd_sub by (auto simp: set_append) fastforce
+    using aul_sub kept_sub unp_out upd_sub by auto fastforce
   show ?thesis
   proof (rule equalityI)
     show "set (snd (update_sats_time Temporal.Past sats obs' I))
@@ -3140,7 +3140,7 @@ proof -
     fix x assume "x \<in> (\<Union>w\<in>fst ` ooov\<beta>. (\<lambda>m. output.Val m w) ` (D w))"
     then obtain w m where mD: "m \<in> D w" and xwm: "x = output.Val m w" by blast
     hence "(w, m) \<in> SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>" by (simp add: Dchar)
-    thus "x \<in> (\<lambda>(w, m). output.Val m w) ` (SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)" using xwm by (auto intro: image_eqI)
+    thus "x \<in> (\<lambda>(w, m). output.Val m w) ` (SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)" using xwm by auto
   qed
   have outp_eq: "snd (insert_time Temporal.Past tp obs' I back_index sats_seqs)
       = concat (map (\<lambda>\<alpha>k. case sats_seqs \<alpha>k of None \<Rightarrow> [] | Some (inner, pseq) \<Rightarrow>
@@ -3161,7 +3161,7 @@ proof -
       apply (rule arg_cong[where f=concat])
       apply (rule map_cong[OF refl])
       apply (frule nn, elim exE)
-      apply (simp add: comp_def map_map)
+      apply (simp add: comp_def)
       done
   qed
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
@@ -3186,7 +3186,7 @@ proof -
   proof -
     have "set (List.maps (\<lambda>(w, is). map (\<lambda>m. output.Val m w) is) (snd (insert_time Temporal.Past tp obs' I back_index sats_seqs)))
         = (\<Union>\<alpha>k\<in>set (back_index_all_\<alpha> back_index). set (List.maps (\<lambda>(w, is). map (\<lambda>m. output.Val m w) is) (case sats_seqs \<alpha>k of None \<Rightarrow> [] | Some (inner, pseq) \<Rightarrow> zip (back_index_all_\<beta> \<alpha>k back_index) (map (\<lambda>\<beta>k. snd (case inner \<beta>k of None \<Rightarrow> (Sats [] [], []) | Some sats \<Rightarrow> update_sats_time Temporal.Past sats obs' I)) (back_index_all_\<beta> \<alpha>k back_index)))))"
-      unfolding outp_eq maps_concat by (simp add: set_concat image_image)
+      unfolding outp_eq maps_concat by (simp add: image_image)
     also have "... = (\<Union>\<alpha>k\<in>set (back_index_all_\<alpha> back_index). \<Union>\<beta>k\<in>set (back_index_all_\<beta> \<alpha>k back_index). (case sats_seqs \<alpha>k of Some (inner, pseq) \<Rightarrow> (\<lambda>m. output.Val m \<beta>k) ` set (snd (case inner \<beta>k of None \<Rightarrow> (Sats [] [], []) | Some sats \<Rightarrow> update_sats_time Temporal.Past sats obs' I)) | None \<Rightarrow> {}))"
     proof (rule SUP_cong[OF refl])
       fix \<alpha>k assume "\<alpha>k \<in> set (back_index_all_\<alpha> back_index)"
@@ -4327,7 +4327,7 @@ next
     also have "\<dots> = Max (insert i {ia. input.Adv 1 ia \<in> set is})"
     proof -
       have "i \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})" by (rule Max_ge[OF finite.insertI[OF fina(1)] insertI1])
-      thus ?thesis using True wm_gt by (simp add: max.absorb2)
+      thus ?thesis using True wm_gt by simp
     qed
     finally show ?thesis using True advset(1) by simp
   next
@@ -4341,7 +4341,7 @@ next
     also have "\<dots> = Max (insert i {ia. input.Adv 2 ia \<in> set is})"
     proof -
       have "i \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})" by (rule Max_ge[OF finite.insertI[OF fina(2)] insertI1])
-      thus ?thesis using True wm_gt by (simp add: max.absorb2)
+      thus ?thesis using True wm_gt by simp
     qed
     finally show ?thesis using True advset(2) by simp
   next
@@ -4492,7 +4492,7 @@ next
     have voa: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) (List.maps (\<lambda>(v, is). map (\<lambda>j. output.Val j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp_t)"
     proof (rule valid_outputs_all_Val, intro ballI)
       fix x assume xin: "x \<in> set (List.maps (\<lambda>(v, is). map (\<lambda>j. output.Val j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp_t)"
-      then obtain v j where xeq: "x = output.Val j v" by (auto simp: List.maps_eq)
+      then obtain v j where xeq: "x = output.Val j v" by auto
       have vmem: "output.Val j v \<in> set (List.maps (\<lambda>(v, is). map (\<lambda>j. output.Val j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp_t)" using xin xeq by simp
       have "(v, j) \<in> (\<lambda>(v, ia). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, ia)) ` (SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
       proof -
@@ -4505,7 +4505,7 @@ next
       have "length v = length (sane_union (attrs 1) (attrs 2))" using veq by simp
       thus "\<exists>i va. x = output.Val i va \<and> min wm_\<alpha> wm_\<beta> \<le> i \<and> length va = length (sane_union (attrs 1) (attrs 2))" using xeq wj by auto
     qed
-    have allvals: "\<forall>x\<in>set (List.maps (\<lambda>(v, is). map (\<lambda>j. output.Val j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp_t). \<exists>v e. x = output.Val e v" by (auto simp: List.maps_eq)
+    have allvals: "\<forall>x\<in>set (List.maps (\<lambda>(v, is). map (\<lambda>j. output.Val j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp_t). \<exists>v e. x = output.Val e v" by auto
     show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (sane_union (attrs 1) (attrs 2))) out"
       unfolding outM(1) by (rule valid_outputs_append[OF voa vo_i allvals])
   next
@@ -4531,7 +4531,7 @@ next
   next
     show "valid_Adv {ia. output.Adv ia \<in> set out} (min wm_\<alpha> wm_\<beta>) (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.TS k i # is)})) (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.TS k i # is)})))"
     proof -
-      have "{ia. output.Adv ia \<in> set out} = {ia. output.Adv ia \<in> set o_r}" unfolding outM(1) by (auto simp: List.maps_eq)
+      have "{ia. output.Adv ia \<in> set out} = {ia. output.Adv ia \<in> set o_r}" unfolding outM(1) by auto
       thus ?thesis using adv_i unfolding advset by simp
     qed
   qed
@@ -4620,13 +4620,13 @@ lemma wm_Until_le_min:
   apply auto
    apply (rule cInf_lower2[of \<open>ooolowertp \<pi> (wm \<pi> \<alpha>)\<close>])
      apply safe
-    apply (metis add_increasing2 enat_ord_simps(1) i0_lb less_zeroE nonzero_wm_pred_ooo\<tau> not_gr0 ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper
-      ooolower_ge ooolowertp_not_None option.exhaust_sel order_le_less)
+    apply (metis add_increasing2 enat_ord_simps(1) i0_lb less_zeroE nonzero_wm_pred_ooo\<tau> not_gr0 ooo\<tau>_Some_eq_oooupper
+      ooolower_ge ooolowertp_not_None option.exhaust_sel)
   using ooolowertp_le apply force
   apply (rule cInf_lower2[of \<open>ooolowertp \<pi> (wm \<pi> \<beta>)\<close>])
     apply safe
-   apply (metis add_increasing2 enat_ord_simps(1) i0_lb less_zeroE nonzero_wm_pred_ooo\<tau> not_gr0 ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper
-      ooolower_ge ooolowertp_not_None option.exhaust_sel order_le_less)
+   apply (metis add_increasing2 enat_ord_simps(1) i0_lb less_zeroE nonzero_wm_pred_ooo\<tau> not_gr0 ooo\<tau>_Some_eq_oooupper
+      ooolower_ge ooolowertp_not_None option.exhaust_sel)
   using ooolowertp_le apply force
   done
 
@@ -4944,7 +4944,7 @@ next
   hence ins0: "inside_tp 0 (obs ! 0)" using nz by (cases "obs ! 0") (auto simp: hd_conv_nth)
   have ne0: "e \<noteq> obs ! 0" using ne True ins0 by auto
   have e_tl: "e \<in> set (tl obs)" using mem ne0 nz by (metis hd_conv_nth list.collapse set_ConsD)
-  have tl_eq: "rev (butlast (rev obs)) = tl obs" by (simp add: butlast_rev)
+  have tl_eq: "rev (butlast (rev obs)) = tl obs" by simp
   show ?thesis
   proof (cases "1 < length obs")
     case llen: True
@@ -5591,7 +5591,7 @@ proof -
       proof
         fix y assume yin: "y \<in> FV_tra \<alpha>"
         hence ymem: "y \<in> set (fv_tra \<alpha>)" by simp
-        have "the (wk y) = the (w' y)" using tup ymem by (auto simp: map_eq_conv)
+        have "the (wk y) = the (w' y)" using tup ymem by auto
         moreover obtain a where "wk y = Some a" using dmk yin by blast
         moreover obtain b where "w' y = Some b" using dm\<alpha> yin by blast
         ultimately show "wk y = w' y" by simp
