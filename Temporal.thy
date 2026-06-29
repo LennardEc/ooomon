@@ -496,13 +496,21 @@ definition into_output :: "('a list \<times> tp list) list \<Rightarrow> ('a lis
 definition clean_up_sats :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> ('a list \<times> Sats) option" where
   "clean_up_sats mode f_tp I obs_seq \<beta> sats = (
     let 
-      cond_active = (if mode = Temporal.Future then (\<lambda>sat. \<not>((highest_tp sat) < f_tp))
+      cond_active = (if mode = Temporal.Future then (\<lambda>sat. let 
+                      tp = (highest_tp sat);
+                      (tp_ts, _) = approximate_ts tp obs_seq;
+                      (f_ts, _) = approximate_ts f_tp obs_seq
+                    in \<not>(tp < f_tp \<and> enat tp_ts < enat f_ts - right I))
               else (\<lambda>sat. let 
                       tp = (highest_tp sat);
                       (tp_ts, _) = approximate_ts tp obs_seq;
                       (f_ts, _) = approximate_ts f_tp obs_seq
                     in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));
-       cond_passive = (if mode = Temporal.Future then (\<lambda>sat. \<not>((beta_tp sat) < f_tp))
+       cond_passive = (if mode = Temporal.Future then (\<lambda>sat. let 
+                      tp = (beta_tp sat);
+                      (tp_ts, _) = approximate_ts tp obs_seq;
+                      (f_ts, _) = approximate_ts f_tp obs_seq
+                    in \<not>(tp < f_tp \<and> enat tp_ts < enat f_ts - right I))
               else (\<lambda>sat. let 
                       tp = (beta_tp sat);
                       (tp_ts, _) = approximate_ts tp obs_seq;
@@ -525,8 +533,8 @@ value \<open>
    clean_up_sats mode f_tp I obs_seq \<beta> sats  
 \<close>
 
-definition clean_up_pseq :: "tp \<Rightarrow> tp list \<Rightarrow> tp list" where
- "clean_up_pseq f_tp pseq = filter (\<lambda>n. f_tp \<le> n) pseq"
+definition clean_up_pseq :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp list \<Rightarrow> tp list" where
+ "clean_up_pseq f_tp I obs pseq = filter (\<lambda>n. \<not> (n < f_tp \<and> enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts f_tp obs)))) pseq"
 
 definition clean_up_inner_mapping :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list list \<Rightarrow> ('a list \<rightharpoonup> Sats) \<Rightarrow> ('a list list \<times> ('a list \<rightharpoonup> Sats))" where
  "clean_up_inner_mapping mode f_tp I obs_seq \<beta>s mapping = (
@@ -551,8 +559,8 @@ definition clean_up_temporal :: "Temporal \<Rightarrow> tp \<Rightarrow> Interva
            None \<Rightarrow> None 
          | Some (inner, pseq) \<Rightarrow> 
             (let 
-               pseq' = clean_up_pseq f_tp pseq;
-               (\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs_seq (back_index_all_\<beta> \<alpha> back_index) inner   
+               pseq' = clean_up_pseq f_tp I obs_seq pseq;
+               (\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs_seq (back_index_all_\<beta> \<alpha> back_index) inner
              in
                if \<beta>s' = [] \<and> pseq' = [] then
                   None
@@ -590,6 +598,105 @@ let
 in
  case (sats_seq' [2::nat]) of None \<Rightarrow> [10::nat] | Some (x, y) \<Rightarrow> y
 \<close>
+
+definition insert_neg_alpha :: "'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
+ ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping" where
+  "insert_neg_alpha \<alpha>_key tp obs_seq I back_index mapping = (
+    case mapping \<alpha>_key of None \<Rightarrow> mapping(\<alpha>_key \<mapsto> (Map.empty , [tp]))
+    |  Some (inner_map, pseq) \<Rightarrow> mapping(\<alpha>_key \<mapsto> (inner_map, List.insert tp pseq)))"
+
+definition insert_neg_beta_in_sats_naive :: "Sats \<Rightarrow> Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> (Sats \<times> nat list)" where
+ "insert_neg_beta_in_sats_naive sats mode tp I = (
+   if left I = 0 then
+     insert_into_active mode sats (Sat tp tp tp tp tp) True
+   else
+     insert_into_parked sats (Seq tp tp) 
+)"
+
+definition compute_neg_sat :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> (Seq + Sat) \<times> Ranges" where
+"compute_neg_sat mode tp I obs seqs = (
+  let seqs = Ranges.Range tp seqs;
+      overlap = (if mode = Temporal.Past then qual_band I obs tp seqs
+                 else qual_band_fut I obs tp seqs);
+      seq' = (if Temporal.Past = mode then up seqs else low seqs)
+  in 
+    ((if overlap = Empty then Inl (Seq tp seq') 
+      else Inr (Sat tp tp seq' (low overlap) (up overlap))), overlap))"
+
+
+definition insert_neg_beta_in_sats :: "Sats \<Rightarrow> Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> (Sats \<times> nat list)" where
+  "insert_neg_beta_in_sats sats mode tp I obs seq_val = (
+   let (result, out) = compute_neg_sat mode tp I obs seq_val
+   in (case result of
+         Inl seq_val \<Rightarrow> insert_into_parked sats seq_val
+       | Inr sat_val \<Rightarrow> insert_into_active mode sats sat_val True
+      ))"
+
+definition "get_anti_sequence mode gaps s e = 
+  (if mode = Temporal.Past then
+    (let above = filter (\<lambda>g. s < g) gaps
+      in max s (if above = [] then e else min e (Min (set above) - 1)))
+   else
+    (let below = filter (\<lambda>g. g < e) gaps
+      in if below = [] then s else max s (Max (set below) + 1))
+)"
+
+definition insert_neg_beta :: "Temporal \<Rightarrow> 'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> nat list" where
+  "insert_neg_beta mode \<alpha>_key \<beta>_key tp I obs \<alpha>f mapping  = (
+   case mapping \<alpha>_key of 
+   Some (inner_map, pseq) \<Rightarrow> 
+    let
+     seq_end = get_anti_sequence mode pseq tp \<alpha>f;
+     sats = (case inner_map \<beta>_key of Some sats \<Rightarrow> sats | None \<Rightarrow> Sats [] []);
+     (sats', output) = insert_neg_beta_in_sats sats mode tp I obs seq_end;
+     new_mapping = mapping(\<alpha>_key \<mapsto> (inner_map(\<beta>_key \<mapsto> sats'), pseq))
+   in
+     (new_mapping, output)
+  | None \<Rightarrow> let
+     seq_end = get_anti_sequence mode [] tp \<alpha>f;
+     (sats', output) = insert_neg_beta_in_sats (Sats [] []) mode tp I obs seq_end;
+     new_mapping = mapping(\<alpha>_key \<mapsto> ((Map.empty)(\<beta>_key \<mapsto> sats'), []))
+   in (new_mapping, output)
+)"
+
+
+definition anti_pseq_fn_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Sat" where
+  "anti_pseq_fn_sat mode sat pseq \<alpha>f = (
+     let fix = if mode = Temporal.Past then (highest_tp sat) else (lowest_tp sat);
+         seq' = get_anti_sequence mode pseq fix \<alpha>f;
+         seq'' = (if Temporal.Past = mode then max (seq sat) seq' else min (seq sat) seq')
+     in Sat (lowest_tp sat) (highest_tp sat) seq'' (lowest_out sat) (highest_out sat)
+)"
+
+definition anti_pseq_fn_seq :: "Temporal \<Rightarrow> Seq \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Seq" where
+  "anti_pseq_fn_seq mode seq_val pseq \<alpha>f = (Seq (beta_tp seq_val) (get_anti_sequence mode pseq (beta_tp seq_val) \<alpha>f))"
+
+definition neg_comp_res :: "Temporal \<Rightarrow> tp \<Rightarrow> Sats \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> (Sats \<times> nat list)" where
+ "neg_comp_res mode tp sats obs I pseq \<alpha>f = (
+    let 
+      parked' = map (\<lambda>sat. anti_pseq_fn_seq mode sat pseq \<alpha>f) (parked sats);
+      active' = map (\<lambda>sat. anti_pseq_fn_sat mode sat pseq \<alpha>f) (active sats);
+      sats' = Sats active' parked'
+   in update_sats_time mode sats' obs I)"
+
+definition neg_compute_results :: "Temporal \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> nat \<Rightarrow> ('a list \<times> 'a list list) list 
+  \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<times> ('a list \<times> nat list) list" where 
+  "neg_compute_results mode tp obs_seq I \<alpha>f back_index mapping = (
+   let
+    \<alpha>s = back_index_all_\<alpha> back_index;
+    res = map (\<lambda>\<alpha>. case mapping \<alpha> of None \<Rightarrow> undefined | Some (inner, pseq) \<Rightarrow> (let 
+          \<beta>s = back_index_all_\<beta> \<alpha> back_index; 
+          new_inner = map (\<lambda>\<beta>. (case inner \<beta> of 
+                     None \<Rightarrow> (Sats [] [], []) 
+                   | Some sats \<Rightarrow> neg_comp_res mode tp sats obs_seq I pseq \<alpha>f)) \<beta>s;
+          new_sats = map fst new_inner;          
+          outputs = zip \<beta>s (map snd new_inner);
+          mapping' = map_of (zip \<beta>s new_sats)
+         in  ((mapping', pseq), outputs))) \<alpha>s;
+    new_mappings = map fst res;
+    aggr_output  = concat (map snd res)
+   in
+    ((map_of (zip \<alpha>s new_mappings)), aggr_output))"
 
 definition obs_cover :: "tp \<Rightarrow> obs_seq \<Rightarrow> obs" where
   "obs_cover j obs = the (find (inside_tp j) obs)"

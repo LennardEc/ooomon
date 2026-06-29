@@ -171,23 +171,33 @@ definition oooTsInterval :: "'a oootrace \<Rightarrow> nat \<Rightarrow> (nat \<
 datatype (discs_sels) tra = Pred Formula.name "Formula.trm list"
   | ExtendEq tra nat Formula.trm
   | FilterEq tra bool Formula.trm Formula.trm
+  | Equality Formula.trm Formula.trm
   | Union tra tra
   | Join tra tra
   | AntiJoin tra tra
   | Exists tra
+  | Next \<I> tra
+  | Prev \<I> tra
   | Since tra \<I> tra
   | Until tra \<I> tra
+  | NegSince tra \<I> tra
+  | NegUntil tra \<I> tra
 
 fun mfotl_of_tra where
   "mfotl_of_tra (Pred r ts) = Formula.Pred r ts"
 | "mfotl_of_tra (ExtendEq \<alpha> x t) = Formula.And (mfotl_of_tra \<alpha>) (Formula.Eq (Formula.Var x) t)"
 | "mfotl_of_tra (FilterEq \<alpha> neg t1 t2) = Formula.And (mfotl_of_tra \<alpha>) ((if neg then Formula.Neg else id) (Formula.Eq t1 t2))"
+| "mfotl_of_tra (Equality t1 t2) = (Formula.Eq t1 t2)"
 | "mfotl_of_tra (Union \<alpha> \<beta>) = Formula.Or (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
 | "mfotl_of_tra (Join \<alpha> \<beta>) = Formula.And (mfotl_of_tra \<alpha>) (mfotl_of_tra \<beta>)"
 | "mfotl_of_tra (AntiJoin \<alpha> \<beta>) = Formula.And (mfotl_of_tra \<alpha>) (Formula.Neg (mfotl_of_tra \<beta>))"
 | "mfotl_of_tra (Exists \<alpha>) = Formula.Exists (mfotl_of_tra \<alpha>)"
+| "mfotl_of_tra (Next I \<beta>) = Formula.Next I (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (Prev I \<beta>) = Formula.Prev I (mfotl_of_tra \<beta>)"
 | "mfotl_of_tra (Since \<alpha> I \<beta>) = Formula.Since (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
 | "mfotl_of_tra (Until \<alpha> I \<beta>) = Formula.Until (mfotl_of_tra \<alpha>) I (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (NegSince \<alpha> I \<beta>) = Formula.Since (Formula.Neg (mfotl_of_tra \<alpha>)) I (mfotl_of_tra \<beta>)"
+| "mfotl_of_tra (NegUntil \<alpha> I \<beta>) = Formula.Until (Formula.Neg (mfotl_of_tra \<alpha>)) I (mfotl_of_tra \<beta>)"
 
 definition "sane_remdups = rev o remdups o rev"
 definition "sane_union l r = rev (List.union r (rev l))"
@@ -223,15 +233,23 @@ fun fvi_tra :: "nat \<Rightarrow> tra \<Rightarrow> nat list" where
   "fvi_tra i (Pred r ts) = sane_remdups (List.maps (fvi_trm i) ts)"
 | "fvi_tra i (ExtendEq \<alpha> x t) = sane_union (fvi_tra i \<alpha>) (sane_union (fvi_trm i (Formula.Var x)) (fvi_trm i t))"
 | "fvi_tra i (FilterEq \<alpha> neg t1 t2) = sane_union (sane_union (fvi_tra i \<alpha>) (fvi_trm i t1)) (fvi_trm i t2)"
+| "fvi_tra i (Equality t1 t2) = sane_union (fvi_trm i t1) (fvi_trm i t2)"
 | "fvi_tra i (Union \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (Join \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (AntiJoin \<alpha> \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (Exists \<alpha>) = fvi_tra (i + 1) \<alpha>"
+| "fvi_tra i (Next I \<beta>) = (fvi_tra i \<beta>)"
+| "fvi_tra i (Prev I \<beta>) = (fvi_tra i \<beta>)"
 | "fvi_tra i (Since \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
 | "fvi_tra i (Until \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (NegSince \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+| "fvi_tra i (NegUntil \<alpha> I \<beta>) = sane_union (fvi_tra i \<alpha>) (fvi_tra i \<beta>)"
+
+lemma distinct_fvi_trm[simp]: "distinct (fvi_trm b t)"
+  by (induct t) auto
 
 lemma distinct_fvi_tra[simp]: "distinct (fvi_tra i \<alpha>)"
-  by (induct \<alpha> arbitrary: i) auto
+  by (induct \<alpha> arbitrary: i) (auto simp: sane_remdups_def)
 
 definition "fv_trm_list = fvi_trm 0"
 definition "fv_tra \<alpha> = fvi_tra 0 \<alpha>"
@@ -247,6 +265,8 @@ lemma fv_tra_simps[simp]:
   "fv_tra (AntiJoin \<alpha> \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
   "fv_tra (Since \<alpha> I \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
   "fv_tra (Until \<alpha> I \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  "fv_tra (NegSince \<alpha> I \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+  "fv_tra (NegUntil \<alpha> I \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
   by (auto simp: fv_tra_def fv_trm_list_def)
 
 lemma set_fv_trm_list[simp]: "set (fv_trm_list t) = fv_trm t"
@@ -256,13 +276,17 @@ fun wf_tra where
   "wf_tra (Pred r ts) = (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t)"
 | "wf_tra (ExtendEq \<alpha> x t) = (wf_tra \<alpha> \<and> Formula.fv_trm t \<subseteq> FV_tra \<alpha>)"
 | "wf_tra (FilterEq \<alpha> neg t1 t2) = (wf_tra \<alpha> \<and> Formula.fv_trm t1 \<subseteq> FV_tra \<alpha> \<and> Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>)"
+| "wf_tra (Equality t1 t2) = (Formula.is_Const t1 \<and> Formula.is_Const t2)"
 | "wf_tra (Union \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> = FV_tra \<beta>)"
 | "wf_tra (Join \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta>)"
 | "wf_tra (AntiJoin \<alpha> \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<beta> \<subseteq> FV_tra \<alpha>)"
 | "wf_tra (Exists \<alpha>) = wf_tra \<alpha>"
+| "wf_tra (Next I \<beta>) = wf_tra \<beta>"
+| "wf_tra (Prev I \<beta>) = wf_tra \<beta>"
 | "wf_tra (Since \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
 | "wf_tra (Until \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
-(*| "wf_tra (Rel b) = True"*)
+| "wf_tra (NegSince \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
+| "wf_tra (NegUntil \<alpha> I \<beta>) = (wf_tra \<alpha> \<and> wf_tra \<beta> \<and> FV_tra \<alpha> \<subseteq> FV_tra \<beta>)"
 
 lemma set_fvi_trm[simp]: "set (fvi_trm i t) = Formula.fvi_trm i t"
   by (induct t) (auto simp: sane_union_def)
@@ -282,12 +306,17 @@ primrec wm where
   "wm \<pi> (Pred _ _) = wm_pred \<pi>"
 | "wm \<pi> (ExtendEq \<alpha> _ _) = wm \<pi> \<alpha>"
 | "wm \<pi> (FilterEq \<alpha> _ _ _) = wm \<pi> \<alpha>"
+| "wm \<pi> (Equality _ _) = wm_pred \<pi>"
 | "wm \<pi> (Union \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (Join \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (AntiJoin \<alpha> \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (Exists \<alpha>) = wm \<pi> \<alpha>"
+| "wm \<pi> (Prev I \<beta>) = wm \<pi> \<beta>"
+| "wm \<pi> (Next I \<beta>) = (wm \<pi> \<beta>) - 1"
 | "wm \<pi> (Since \<alpha> I \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
 | "wm \<pi> (Until \<alpha> I \<beta>) = Inf { i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}"
+| "wm \<pi> (NegSince \<alpha> I \<beta>) = min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
+| "wm \<pi> (NegUntil \<alpha> I \<beta>) = Inf { i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}"
 
 lemma nonzero_wm_pred_ooo\<tau>: "i < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> i \<noteq> None"
   by transfer auto
@@ -375,6 +404,11 @@ proof (induction \<alpha>)
     using wm_pred_ooolower ooolower_le_oooupper add_increasing2 enat_ord_simps(1) order_trans
       zero_le by metis
   thus ?case by (simp add: wellorder_Inf_le1)
+  case (NegUntil \<alpha> I \<beta>)
+  have \<open>\<forall>k. k < wm_pred \<pi> \<longrightarrow> the (ooo\<tau> \<pi> k) \<le> oooupper \<pi> (wm_pred \<pi>) + right I\<close>
+    using wm_pred_ooolower ooolower_le_oooupper add_increasing2 enat_ord_simps(1) order_trans
+      zero_le by metis
+  thus ?case by (simp add: wellorder_Inf_le1)
 qed auto
 
 primrec eval_trm :: "_ \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
@@ -393,6 +427,7 @@ primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow
   "ooomon \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> ooo\<Gamma> \<pi> i)"
 | "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
 | "ooomon \<pi> v i (FilterEq \<alpha> neg t1 t2) = (ooomon \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
+| "ooomon \<pi> v i (Equality t1 t2) = (ooo\<tau> \<pi> i \<noteq> None \<and> eval_trm v t1 = eval_trm v t2)"
 | "ooomon \<pi> v i (Union \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<or> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (Join \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta> \<and> wm \<pi> \<beta> > i)"
@@ -403,6 +438,18 @@ primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow
 | "ooomon \<pi> v i (Until \<alpha> I \<beta>) = (\<exists>j\<ge>i. 
 (\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
  ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>))"
+| "ooomon \<pi> v i (NegSince \<alpha> I \<beta>) = (\<exists>j\<le>i. 
+(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau> - \<tau>') I) \<and>
+ ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
+| "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>) = (\<exists>j\<ge>i. 
+(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
+ ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
+| "ooomon \<pi> v i (Prev I \<beta>) = (\<exists>j\<le>i. 
+(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau> - \<tau>') I) \<and>
+ ooomon \<pi> v j \<beta> \<and> i = (Suc j))"
+| "ooomon \<pi> v i (Next I \<beta>) = (\<exists>j\<ge>i. 
+(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
+ ooomon \<pi> v j \<beta> \<and> (Suc i) = j)"
 
 inductive pos_formula where
   "pos_formula (Pred r ts)"
@@ -467,6 +514,13 @@ proof (induct \<alpha> arbitrary: v v' i)
     apply auto
      apply (metis eval_trm_cong map_eq_conv)
     apply (metis eval_trm_cong map_eq_conv)
+    done
+next
+  case (Equality t1 t2)
+  then show ?case
+    apply auto
+       apply (metis eval_trm_cong Un_iff)
+      apply (metis eval_trm_cong Un_iff)
     done
 next
   case (ExtendEq \<alpha> x2 x3)
@@ -556,6 +610,9 @@ proof (induct \<alpha> arbitrary: i v w)
       wm_pred_oooembed_ooo\<Gamma>[rotated 2]
       map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
 next
+    case (Equality t1 t2)
+    then show ?case by (auto simp: ooosat_def eval_trm_alt[of _ v w] dest!: nonzero_wm_pred_ooo\<tau>)
+next
   case (ExtendEq \<alpha> x t)
   then show ?case
     by (auto simp: ooosat_def eval_trm_alt[of _ v w])
@@ -580,6 +637,30 @@ next
       unfolding wm.simps
       by (auto elim!: order.strict_trans2 order.strict_trans1 intro: wm_wm_pred)
     with Since(1-3,5) show ?case
+      apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un dest!: nonzero_wm_pred_ooo\<tau>)
+      subgoal by blast
+      subgoal
+        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
+      subgoal by blast
+      subgoal
+        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
+      done
+  qed
+next
+  case (NegSince \<alpha> I \<beta>)
+  show ?case
+    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
+  proof (intro ex_cong, goal_cases eq)
+    case (eq j)
+    with NegSince(4)
+    have wms: "i < wm_pred \<pi>" "j < wm_pred \<pi>" "i < wm \<pi> \<alpha>" "i < wm \<pi> \<beta>" "j < wm \<pi> \<alpha>" "j < wm \<pi> \<beta>"
+      unfolding wm.simps
+      by (auto elim!: order.strict_trans2 order.strict_trans1 intro: wm_wm_pred)
+    have guard: "(\<forall>k \<in> {j <.. i}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>)
+               = (\<forall>k \<in> {j <.. i}. \<not> ooomon \<pi> v k \<alpha>)"
+      using wms(3) by (auto simp: greaterThanAtMost_iff)
+    from wms NegSince(1-3,5) show ?case
+      unfolding guard
       apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un dest!: nonzero_wm_pred_ooo\<tau>)
       subgoal by blast
       subgoal
@@ -650,6 +731,98 @@ next
        done
     qed
   qed
+next
+  case (NegUntil \<alpha> I \<beta>)
+  show ?case
+    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
+  proof (intro ex_cong, goal_cases eq)
+    case (eq j)
+    with NegUntil(4)
+    have "i < wm_pred \<pi>"
+      by (auto elim!: order.strict_trans2 intro: wm_wm_pred simp del: wm.simps)
+    then obtain \<tau>1 where \<tau>1: "ooo\<tau> \<pi> i = Some \<tau>1"
+      using nonzero_wm_pred_ooo\<tau> by auto
+    moreover
+    { fix k
+      assume "\<tau> \<sigma> k \<le> \<tau> \<sigma> i + right I"
+      with NegUntil(4) have "k < wm \<pi> \<alpha> \<and> k < wm \<pi> \<beta>"
+        apply (simp add: less_eq_Suc_le[of i] split: if_splits)
+        apply (subst (asm) le_cInf_iff)
+          apply simp
+          apply (rule exI[of _ "wm_pred \<pi>"])
+          apply (metis wm_pred_ooolower add_increasing2 enat_ord_simps(1) le_iff_add ooolower_le_oooupper zero_le)
+         apply simp_all
+        apply (drule spec[of _ i])
+        apply (cases \<open>wm_pred \<pi>\<close>; auto simp add: \<tau>1)
+        subgoal for _ k'
+          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
+           apply auto
+          apply (smt (verit, best) NegUntil.prems(1) calculation enat_ord_simps(2) leI less_\<tau>D ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed order_le_less_trans order_less_asym')
+          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
+        subgoal for _ k'
+          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
+           apply auto
+           apply (metis (no_types, lifting) NegUntil.prems(1) calculation enat_ord_simps(2) less_\<tau>D
+                         not_le_imp_less ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed order.strict_trans
+                         order_le_less_trans)
+          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
+        done
+    } note * = this
+    show ?case
+    proof (cases "ooo\<tau> \<pi> j")
+      case None
+      with *[of j] NegUntil(1-3) \<tau>1 eq show ?thesis
+        unfolding ooosat_def
+        apply (auto simp add: ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower ooo\<tau>_oooembed enat_flip ooo\<tau>_Some_mono ooolower_le_\<tau> oooupper_ge_\<tau>)
+        apply (smt (verit, ccfv_SIG) \<tau>_mono enat_flip linorder_not_less nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order.strict_trans1 wm_wm_pred)
+        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order_less_le_trans wm_wm_pred)
+        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
+        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
+        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
+        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
+        apply (meson add_increasing2 enat_flip enat_ord_simps(1) nle_le nonzero_wm_pred_ooo\<tau> order_less_le_trans wm_wm_pred zero_le)
+        done
+    next
+      case (Some \<tau>2)
+      with * NegUntil(1-3, 5) \<tau>1 eq show ?thesis
+        apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un enat_flip ooo\<tau>_Some_mono dest!: nonzero_wm_pred_ooo\<tau>)
+        apply ((smt (verit, ccfv_SIG) * atLeastLessThan_iff less_or_eq_imp_le dual_order.strict_trans ooo\<tau>_oooembed order_less_le_trans \<tau>_mono ooo\<tau>_Some_eq_oooupper oooupper_ge_\<tau>) | blast | (metis ooo\<tau>_oooembed))+
+        done
+    qed
+  qed
+next
+  case (Prev I \<beta>)
+  have iw: "i < wm \<pi> \<beta>" using Prev.prems(2) by simp
+  show ?case
+  proof (cases i)
+    case 0
+    then show ?thesis by (simp add: ooosat_def)
+  next
+    case (Suc k)
+    have kw: "k < wm \<pi> \<beta>" using iw Suc by (metis Suc_lessD)
+    have kp: "k < wm_pred \<pi>" using kw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
+    have ip: "i < wm_pred \<pi>" using iw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
+    obtain ti where ti: "ooo\<tau> \<pi> i = Some ti" using ip nonzero_wm_pred_ooo\<tau> by auto
+    obtain tk where tk: "ooo\<tau> \<pi> k = Some tk" using kp nonzero_wm_pred_ooo\<tau> by auto
+    have fvb: "\<forall>x\<in>Formula.fv (mfotl_of_tra \<beta>). v x = Some (w ! x)" using Prev.prems(3) by simp
+    have IHk: "ooomon \<pi> v k \<beta> = ooosat \<sigma> w k \<beta>" using Prev.hyps(1)[OF Prev.prems(1) kw fvb] .
+    show ?thesis
+      using ti tk IHk Suc Prev.prems(1)
+      by (auto simp: ooosat_def ooolower_le_\<tau> oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed)
+  qed
+next
+  case (Next I \<beta>)
+  have iw: "i < (wm \<pi> \<beta>) - 1" using Next.prems(2) by simp
+  have siw: "Suc i < wm \<pi> \<beta>" using iw by linarith
+  have sip: "Suc i < wm_pred \<pi>" using siw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
+  have ip: "i < wm_pred \<pi>" using sip by simp
+  obtain ti where ti: "ooo\<tau> \<pi> i = Some ti" using ip nonzero_wm_pred_ooo\<tau> by auto
+  obtain tsi where tsi: "ooo\<tau> \<pi> (Suc i) = Some tsi" using sip nonzero_wm_pred_ooo\<tau> by auto
+  have fvb: "\<forall>x\<in>Formula.fv (mfotl_of_tra \<beta>). v x = Some (w ! x)" using Next.prems(3) by simp
+  have IHsi: "ooomon \<pi> v (Suc i) \<beta> = ooosat \<sigma> w (Suc i) \<beta>" using Next.hyps(1)[OF Next.prems(1) siw fvb] .
+  show ?case
+    using ti tsi IHsi Next.prems(1)
+    by (auto simp: ooosat_def ooolower_le_\<tau> oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed)
 qed (auto 6 0 simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed ball_Un
   wm_pred_oooembed_ooo\<Gamma> nonzero_wm_pred_ooo\<tau> split: if_splits cong: if_cong)
 
@@ -660,6 +833,9 @@ proof (induct \<alpha> arbitrary: v w i)
     by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
       wm_pred_oooembed_ooo\<Gamma>[rotated 2]
       map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
+next
+  case (Equality p ts)
+  then show ?case by (auto simp: ooosat_def eval_trm_alt[of _ v w])
 next
   case (ExtendEq \<alpha> x t)
   then show ?case
@@ -686,6 +862,48 @@ next
   case (Until \<alpha> I \<beta>)
   from Until(1,2)[of v _ w] Until(3-) show ?case
     by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+next
+  case (NegSince \<alpha> I \<beta>)
+  from NegSince(3) obtain j where j1: "j \<le> i"
+    and jint: "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    and jb: "ooomon \<pi> v j \<beta>"
+    and jg: "\<forall>k\<in>{j<..i}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
+    by auto
+  have jna: "\<forall>k\<in>{j<..i}. \<not> ooosat \<sigma> w k \<alpha>"
+  proof (intro ballI notI)
+    fix k assume k: "k \<in> {j<..i}" and s: "ooosat \<sigma> w k \<alpha>"
+    from k jg have kw: "k < wm \<pi> \<alpha>" and kno: "\<not> ooomon \<pi> v k \<alpha>" by auto
+    from kw kno s NegSince(4) NegSince(5) show False
+      apply (auto simp: le_wm_ooomon_ooosat ball_Un)
+      using le_wm_ooomon_ooosat by blast
+  qed
+  from NegSince(1,2)[of v _ w] NegSince(3-) j1 jint jb jna show ?case
+    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+next
+  case (NegUntil \<alpha> I \<beta>)
+  from NegUntil(3) obtain j where j1: "i \<le> j"
+    and jint: "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    and jb: "ooomon \<pi> v j \<beta>"
+    and jg: "\<forall>k\<in>{i..<j}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
+    by auto
+  have jna: "\<forall>k\<in>{i..<j}. \<not> ooosat \<sigma> w k \<alpha>"
+  proof (intro ballI notI)
+    fix k assume k: "k \<in> {i..<j}" and s: "ooosat \<sigma> w k \<alpha>"
+    from k jg have kw: "k < wm \<pi> \<alpha>" and kno: "\<not> ooomon \<pi> v k \<alpha>" by auto
+    from kw kno s NegUntil(4) NegUntil(5) show False
+      apply (auto simp: le_wm_ooomon_ooosat ball_Un)
+      using le_wm_ooomon_ooosat by blast
+  qed
+  from NegUntil(1,2)[of v _ w] NegUntil(3-) j1 jint jb jna show ?case
+    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
+next
+  case (Prev I \<beta>)
+  from Prev(1)[of v _ w] Prev(2-) show ?case
+    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un split: nat.splits)
+next
+  case (Next I \<beta>)
+  from Next(1)[of v _ w] Next(2-) show ?case
+    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un split: nat.splits)
 qed (auto simp: ooosat_def)
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
@@ -971,12 +1189,6 @@ lemma clean_up_buffer2_None_alt[simp]: "clean_up_buffer2 buf i k j = None \<long
 definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
   "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
-
-text \<open>Operator for @{const FilterEq}: dual to exists_op in shape (no time, forwards
-  @{const input.Adv}), but instead of projecting+deduplicating it just FILTERS the incoming
-  verdicts by the equality predicate @{term \<open>(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)\<close>}
-  (mirroring @{thm ooomon.simps(5)}). The free variables are unchanged (@{term t1}, @{term t2} range
-  over @{term \<open>FV_tra \<alpha>\<close>}), so the verdict tuple is forwarded as-is and no buffer is needed.\<close>
 primrec these :: "'a option list \<Rightarrow> 'a list" where
 "these [] = []" |
 "these (x # xs) = (case x of None \<Rightarrow> these xs | Some y \<Rightarrow> y # these xs)"
