@@ -70,7 +70,7 @@ proof -
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ooov\<alpha> \<and> live_tp m I obs ia})
      | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {ia. (\<alpha>_key, ia) \<in> ooov\<alpha> \<and> live_tp m I obs ia} = {}" by meson
-  from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by blast
+  from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   have c11: "\<forall>(a, bs)\<in>set ?bi'. \<forall>b\<in>set bs. a = proj b"
     using BIp by (auto simp: set_back_index_add_\<alpha> split: if_splits)
   have c14: "distinct (back_index_all_\<alpha> ?bi')"
@@ -127,9 +127,10 @@ proof -
         show ?thesis using True ssv keys seteq di old_v unfolding ab bb by (auto split: option.splits)
       qed
     qed
-  qed  have LIVEB': "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
+  qed  have LIVEB': "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow> (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
   proof (intro allI impI)
-    fix b j assume "(b, j) \<in> ooov\<beta> \<and> live_tp m I obs j"
+    fix b j assume A: "(b, j) \<in> ooov\<beta> \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j)"
+    have "(b, j) \<in> ooov\<beta> \<and> live_tp m I obs j" using A by simp
     then obtain inner pseq sats where old: "sats_seqs (proj b) = Some (inner, pseq)" and ib: "inner b = Some sats" using LIVEB by blast
     show "\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats"
     proof (cases "proj b = v")
@@ -2346,11 +2347,12 @@ proof -
   qed
   have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
        (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
-    using wf[unfolded wf_negi_gc_def] by blast
-  have NEW': "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs' j \<longrightarrow>
+    using wf[unfolded wf_negi_gc_def] by auto
+  have NEW': "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs' j) \<longrightarrow>
        (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
   proof (intro allI impI, elim conjE)
-    fix b j assume bj: "(b, j) \<in> ooov\<beta>" and aj: "live_tp m I obs' j"
+    fix b j assume bj: "(b, j) \<in> ooov\<beta>" and aj0: "(if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs' j)"
+    have aj: "live_tp m I obs' j" using aj0 by simp
     have aj_obs: "live_tp m I obs j" using aj liveq by simp
     from OLDdt bj aj_obs obtain inner_b pseq_b sats_b where
       sqb: "sats_seqs (proj b) = Some (inner_b, pseq_b)" and innb: "inner_b b = Some sats_b" by blast
@@ -2480,11 +2482,12 @@ proof -
   qed
   have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
        (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
-    using wf[unfolded wf_negi_gc_def] by blast
-  have NEW': "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
+    using wf[unfolded wf_negi_gc_def] by auto
+  have NEW': "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
        (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
   proof (intro allI impI, elim conjE)
-    fix b j assume bj: "(b, j) \<in> ooov\<beta>" and aj: "live_tp m I obs j"
+    fix b j assume bj: "(b, j) \<in> ooov\<beta>" and aj0: "(if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j)"
+    have aj: "live_tp m I obs j" using aj0 by simp
     have aj_obs: "live_tp m I obs j" using aj by simp
     from OLDdt bj aj_obs obtain inner_b pseq_b sats_b where
       sqb: "sats_seqs (proj b) = Some (inner_b, pseq_b)" and innb: "inner_b b = Some sats_b" by blast
@@ -3242,7 +3245,7 @@ proof -
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}" by meson
-  from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by blast
+  from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   have pj: "perm_tuple (attrs 2) (attrs 1) = proj" using S3 S5 S6 by simp
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF Sobs notlit tslo tshi])
   have ns: "\<And>w mm obs0. ((w, mm) \<in> NEGSINCE I obs0 attrs wm_\<alpha> ooov\<alpha> ooov\<beta>)
@@ -3422,7 +3425,7 @@ proof -
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}" by meson
-  from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by blast
+  from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   have pj: "perm_tuple (attrs 2) (attrs 1) = proj" using S3 S5 S6 by simp
   have ns: "\<And>w mm af. ((w, mm) \<in> NEGSINCE I obs attrs af ooov\<alpha> ooov\<beta>)
         = (\<exists>j. (w, mm, j) \<in> SEQ proj (absent_below af ooov\<alpha>) ooov\<beta> \<and> tp_qualifies I obs j mm)"
@@ -4712,7 +4715,7 @@ proof -
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}"
     by meson
   from wf[unfolded wf_negi_gc_def] have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
-       (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by blast
+       (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   have keys: "fst ` set ?bi' = insert (proj v) (fst ` set back_index)" by (metis fst_set_back_index_add_\<beta>)
   have BIp': "\<forall>(a, bs)\<in>set ?bi'. \<forall>b\<in>set bs. a = proj b" by (rule back_index_add_\<beta>_proj[OF BIp refl])
   have dist\<alpha>': "distinct (back_index_all_\<alpha> ?bi')" by (rule back_index_add_\<beta>_distinct_all_\<alpha>[OF dist\<alpha>])
@@ -4879,10 +4882,11 @@ proof -
       qed
     qed
   qed
-  have NEW': "\<forall>b j. (b, j) \<in> ?\<beta>' \<and> live_tp m I obs j \<longrightarrow>
+  have NEW': "\<forall>b j. (b, j) \<in> ?\<beta>' \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
        (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
   proof (intro allI impI, elim conjE)
-    fix b j assume bj: "(b, j) \<in> ?\<beta>'" and aj: "live_tp m I obs j"
+    fix b j assume bj: "(b, j) \<in> ?\<beta>'" and aj0: "(if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j)"
+    have aj: "live_tp m I obs j" using aj0 by simp
     show "\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats"
     proof (cases "(b, j) = (v, i)")
       case True
@@ -5139,7 +5143,7 @@ proof -
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}"
     by meson
   from wf[unfolded wf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
-       (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by blast
+       (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   define D where "D = {m. (v, m, i) \<in> SEQ proj (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) \<and> tp_qualifies I obs i m
                           \<and> \<not> (\<exists>j. (v, m, j) \<in> SEQ proj (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> \<and> tp_qualifies I obs j m)}"
   note hk = PKin[rule_format, of "proj v" v]
@@ -5157,7 +5161,7 @@ proof -
       thus False using None by simp
     qed
     have wfe: "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v (Sats [] [])"
-      by (rule wf_Sats_live_empty_no_liveb[OF nolb])
+      by (simp add: nolb wf_Sats_live_empty_no_liveb)
     have out_eq: "snd (insert_neg_beta Temporal.Past (proj v) v i I obs (f 1 - 1) sats_seqs)
         = snd (insert_neg_beta_in_sats (Sats [] []) Temporal.Past i I obs (get_anti_sequence Temporal.Past [] i (f 1 - 1)))"
       using None by (simp add: insert_neg_beta_def Let_def split: prod.split)
@@ -5179,7 +5183,7 @@ proof -
         thus False using Some p None by auto
       qed
       have wfe: "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v (Sats [] [])"
-        by (rule wf_Sats_live_empty_no_liveb[OF nolb])
+        using nolb wf_Sats_live_empty_no_liveb by blast
       have out_eq: "snd (insert_neg_beta Temporal.Past (proj v) v i I obs (f 1 - 1) sats_seqs)
           = snd (insert_neg_beta_in_sats (Sats [] []) Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (f 1 - 1)))"
         using Some p None by (simp add: insert_neg_beta_def Let_def split: prod.split)
@@ -6398,7 +6402,5 @@ lemma wf_negsince_gc_repack:
   using wfi sm refl
   unfolding wf_negsince_gc_def sats_maximal_def active_seq_maximal_def parked_seq_maximal_def obs_reflects_trace_def
   by fast
-
-unused_thms
 
 end

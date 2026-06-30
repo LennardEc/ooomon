@@ -607,7 +607,7 @@ definition insert_neg_beta_in_sats_naive :: "Sats \<Rightarrow> Temporal \<Right
 
 definition compute_neg_sat :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> (Seq + Sat) \<times> Ranges" where
 "compute_neg_sat mode tp I obs seqs = (
-  let seqs = Ranges.Range tp seqs;
+  let seqs = (if mode = Temporal.Past then Ranges.Range tp seqs else Ranges.Range seqs tp);
       overlap = (if mode = Temporal.Past then qual_band I obs tp seqs
                  else qual_band_fut I obs tp seqs);
       seq' = (if Temporal.Past = mode then up seqs else low seqs)
@@ -629,8 +629,9 @@ definition "get_anti_sequence mode gaps s e =
     (let above = filter (\<lambda>g. s < g) gaps
       in max s (if above = [] then e else min e (Min (set above) - 1)))
    else
-    (let below = filter (\<lambda>g. g < e) gaps
-      in if below = [] then s else max s (Max (set below) + 1))
+    (if Suc e < s then s
+     else let below = filter (\<lambda>g. g < s) gaps
+            in if below = [] then 0 else Max (set below) + 1)
 )"
 
 definition insert_neg_beta :: "Temporal \<Rightarrow> 'a list \<Rightarrow> 'a list \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping  \<times> nat list" where
@@ -656,12 +657,12 @@ definition anti_pseq_fn_sat :: "Temporal \<Rightarrow> Sat \<Rightarrow> nat lis
   "anti_pseq_fn_sat mode sat pseq \<alpha>f = (
      let fix = if mode = Temporal.Past then (highest_tp sat) else (lowest_tp sat);
          seq' = get_anti_sequence mode pseq fix \<alpha>f;
-         seq'' = (if Temporal.Past = mode then max (seq sat) seq' else min (seq sat) seq')
+         seq'' = (if Temporal.Past = mode then max (seq sat) seq' else max (seq sat) seq')
      in Sat (lowest_tp sat) (highest_tp sat) seq'' (lowest_out sat) (highest_out sat)
 )"
 
 definition anti_pseq_fn_seq :: "Temporal \<Rightarrow> Seq \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Seq" where
-  "anti_pseq_fn_seq mode seq_val pseq \<alpha>f = (Seq (beta_tp seq_val) (get_anti_sequence mode pseq (beta_tp seq_val) \<alpha>f))"
+  "anti_pseq_fn_seq mode seq_val pseq \<alpha>f = (Seq (beta_tp seq_val) (if mode = Temporal.Past then get_anti_sequence mode pseq (beta_tp seq_val) \<alpha>f else max (sequence seq_val) (get_anti_sequence mode pseq (beta_tp seq_val) \<alpha>f)))"
 
 definition neg_comp_res :: "Temporal \<Rightarrow> tp \<Rightarrow> Sats \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> (Sats \<times> nat list)" where
  "neg_comp_res mode tp sats obs I pseq \<alpha>f = (
