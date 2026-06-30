@@ -84,7 +84,7 @@ inductive wf_state where
     Formula.fv_trm t \<subseteq> FV_tra \<alpha> \<Longrightarrow>
    wf_state \<pi> M_ExtendEq (ExtendEq \<alpha> x t)"
 | wf_Equality: "M_Equality = equality_op t1 t2 \<Longrightarrow>   
-    Formula.is_Const t1 \<Longrightarrow> Formula.is_Const t2 \<Longrightarrow>
+    wf_tra (Equality t1 t2) \<Longrightarrow>
     wf_state \<pi> M_Equality (Equality t1 t2)"
 | wf_NegSince: "M_NegSince = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (neg_since_op f proj I obs attrs back_index sats_seqs) \<Longrightarrow>
   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
@@ -803,6 +803,35 @@ lemma fv_tra_Equality[simp]:
   apply (cases t1; cases t2) 
   apply (auto simp: fv_tra_def sane_union_def)
   by (metis sane_union_def rev.simps(1) sane_union_empty(2))
+
+lemma fv_len_Equality_vc:
+  "wf_tra (Equality t1 t2) \<Longrightarrow> \<not> (Formula.is_Const t1 \<and> Formula.is_Const t2) \<Longrightarrow>
+   length (fv_tra (Equality t1 t2)) = Suc 0"
+  by (cases t1; cases t2) (auto simp: fv_tra_def)
+
+lemma map_eval_Equality_vc:
+  "wf_tra (Equality t1 t2) \<Longrightarrow> \<not> (Formula.is_Const t1 \<and> Formula.is_Const t2) \<Longrightarrow>
+   eval_trm v t1 = eval_trm v t2 \<Longrightarrow>
+   map (the \<circ> v) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
+  by (cases t1; cases t2) (auto simp: fv_tra_def get_val_def)
+
+lemma oooverdicts_Equality_vc:
+  assumes wf: "wf_tra (Equality t1 t2)" and nc: "\<not> (Formula.is_Const t1 \<and> Formula.is_Const t2)"
+  shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. ooo\<tau> \<pi> j \<noteq> None}"
+proof -
+  have ev: "eval_trm (\<lambda>_. Some (get_val t1 t2)) t1 = eval_trm (\<lambda>_. Some (get_val t1 t2)) t2"
+    using wf nc by (cases t1; cases t2) (auto simp: get_val_def)
+  have m: "\<And>w. eval_trm w t1 = eval_trm w t2 \<Longrightarrow> map (the \<circ> w) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
+    using map_eval_Equality_vc[OF wf nc] by blast
+  show ?thesis
+    unfolding oooverdicts_def
+    apply (auto simp: ooomon.simps m)
+    subgoal for j
+      apply (rule exI[of _ "\<lambda>_. Some (get_val t1 t2)"])
+      apply (simp add: ev m[OF ev])
+      done
+    done
+qed
 
 lemma oooverdicts_Exists:
   "oooverdicts \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
@@ -1916,28 +1945,60 @@ next
 next 
     case (wf_Equality M_Equality t1 t2 \<pi> input \<pi>' out M')
   show ?case
-  proof (cases input)
-    case (Val p i v)
-    with wf_Equality show ?thesis
-      by (auto simp: oooverdicts_def fv_tra_Equality[OF wf_Equality(2,3)]
-          extend_pinput_Val_wm_pred extend_pinput_Val_wm_pred_le extend_pinput_Val_ooo\<tau>'
-          simp del: fv_tra_simps split: option.splits intro!: wf_state.wf_Equality)
+  proof (cases "Formula.is_Const t1 \<and> Formula.is_Const t2")
+    case True
+    hence c1: "Formula.is_Const t1" and c2: "Formula.is_Const t2" by simp_all
+    show ?thesis
+    proof (cases input)
+      case (Val p i v)
+      with wf_Equality show ?thesis
+        by (auto simp: oooverdicts_def fv_tra_Equality[OF c1 c2]
+            extend_pinput_Val_wm_pred extend_pinput_Val_wm_pred_le extend_pinput_Val_ooo\<tau>'
+            simp del: fv_tra_simps split: option.splits intro!: wf_state.wf_Equality)
+    next
+      case (Adv i)
+      with wf_Equality show ?thesis
+        by (auto simp: oooverdicts_def fv_tra_Equality[OF c1 c2]
+            extend_pinput_Adv_wm_pred extend_pinput_Adv_same extend_pinput_Adv_wm_pred_le
+            extend_pinput_Adv_ooo\<tau>'
+            simp del: fv_tra_simps split: option.splits intro!: wf_state.wf_Equality)
+    next
+      case (TS i t)
+      with wf_Equality show ?thesis
+        apply (auto simp: oooverdicts_def eq_ok_eval[OF c1 c2] fv_tra_Equality[OF c1 c2]
+            extend_pinput_TS_wm_pred extend_pinput_TS_ooo\<tau>'
+            simp del: fv_tra_simps wf_tra.simps split: if_splits intro!: wf_state.wf_Equality;
+            (simp add: extend_pinput_TS_validD | metis eq_ok_eval))
+         apply (metis eq_ok_eval)
+        using eq_ok_eval c1 c2 by blast+
+    qed
   next
-    case (Adv i)
-    with wf_Equality show ?thesis
-      by (auto simp: oooverdicts_def fv_tra_Equality[OF wf_Equality(2,3)]
-          extend_pinput_Adv_wm_pred extend_pinput_Adv_same extend_pinput_Adv_wm_pred_le
-          extend_pinput_Adv_ooo\<tau>'
-          simp del: fv_tra_simps split: option.splits intro!: wf_state.wf_Equality)
-  next
-    case (TS i t)
-    with wf_Equality show ?thesis
-      apply (auto simp: oooverdicts_def eq_ok_eval[OF wf_Equality(2,3)] fv_tra_Equality[OF wf_Equality(2,3)]
-          extend_pinput_TS_wm_pred extend_pinput_TS_ooo\<tau>'
-          simp del: fv_tra_simps split: if_splits intro!: wf_state.wf_Equality;
-          (simp add: extend_pinput_TS_validD | metis eq_ok_eval))
-       apply (metis eq_ok_eval)
-      using eq_ok_eval by force
+    case False
+    note wf = wf_Equality(2)
+    have ov: "\<And>\<rho>. oooverdicts \<rho> (Equality t1 t2) = {([get_val t1 t2], j) |j. ooo\<tau> \<rho> j \<noteq> None}"
+      using oooverdicts_Equality_vc[OF wf False] by blast
+    have fvc: "card (Formula.fv_trm t1 \<union> Formula.fv_trm t2) = Suc 0"
+      using wf False by (cases t1; cases t2) auto
+    show ?thesis
+    proof (cases input)
+      case (Val p i v)
+      with wf_Equality show ?thesis
+        by (auto simp: ov fvc extend_pinput_Val_wm_pred extend_pinput_Val_wm_pred_le
+            extend_pinput_Val_ooo\<tau>' simp del: fv_tra_simps wf_tra.simps
+            intro!: wf_state.wf_Equality)
+    next
+      case (Adv i)
+      with wf_Equality show ?thesis
+        by (auto simp: ov fvc extend_pinput_Adv_wm_pred extend_pinput_Adv_same
+            extend_pinput_Adv_wm_pred_le extend_pinput_Adv_ooo\<tau>' simp del: fv_tra_simps wf_tra.simps
+            intro!: wf_state.wf_Equality)
+    next
+      case (TS i t)
+      with wf_Equality False show ?thesis
+        by (auto simp: ov fvc extend_pinput_TS_wm_pred extend_pinput_TS_ooo\<tau>'
+            extend_pinput_TS_validD simp del: fv_tra_simps wf_tra.simps
+            intro!: wf_state.wf_Equality)
+    qed
   qed
 next
   case (wf_NegSince M_NegSince M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs \<pi> \<alpha> \<beta> input \<pi>' out M_NegSince')

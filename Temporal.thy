@@ -496,21 +496,13 @@ definition into_output :: "('a list \<times> tp list) list \<Rightarrow> ('a lis
 definition clean_up_sats :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> ('a list \<times> Sats) option" where
   "clean_up_sats mode f_tp I obs_seq \<beta> sats = (
     let 
-      cond_active = (if mode = Temporal.Future then (\<lambda>sat. let 
-                      tp = (highest_tp sat);
-                      (tp_ts, _) = approximate_ts tp obs_seq;
-                      (f_ts, _) = approximate_ts f_tp obs_seq
-                    in \<not>(tp < f_tp \<and> enat tp_ts < enat f_ts - right I))
+      cond_active = (if mode = Temporal.Future then (\<lambda>sat. \<not>((highest_tp sat) < f_tp))
               else (\<lambda>sat. let 
                       tp = (highest_tp sat);
                       (tp_ts, _) = approximate_ts tp obs_seq;
                       (f_ts, _) = approximate_ts f_tp obs_seq
                     in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));
-       cond_passive = (if mode = Temporal.Future then (\<lambda>sat. let 
-                      tp = (beta_tp sat);
-                      (tp_ts, _) = approximate_ts tp obs_seq;
-                      (f_ts, _) = approximate_ts f_tp obs_seq
-                    in \<not>(tp < f_tp \<and> enat tp_ts < enat f_ts - right I))
+       cond_passive = (if mode = Temporal.Future then (\<lambda>sat. \<not>((beta_tp sat) < f_tp))
               else (\<lambda>sat. let 
                       tp = (beta_tp sat);
                       (tp_ts, _) = approximate_ts tp obs_seq;
