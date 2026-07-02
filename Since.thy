@@ -15892,29 +15892,35 @@ next
   case (Prev I \<beta>)
   {
     case 1
-    then show ?case
-      by (smt (verit) Prev.hyps(1) dual_order.trans
-          extend_pinput_ooolower_leq extend_pinput_oooupper_leq
-          ooomon.simps(13))
+    show ?case
+    proof (cases i)
+      case 0
+      then show ?thesis using 1 by simp
+    next
+      case (Suc j)
+      have tc: "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+       and b: "ooomon \<pi> v j \<beta>" using 1 Suc by auto
+      have tc': "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I"
+        using tc by (meson assms dual_order.trans extend_pinput_ooolower_leq extend_pinput_oooupper_leq)
+      have b': "ooomon \<pi>' v j \<beta>" using Prev.hyps(1) b assms by blast
+      show ?thesis using Suc tc' b' by auto
+    qed
   next
     case 2
     show ?case
     proof (rule ccontr)
       assume "\<not> wm \<pi> (Prev I \<beta>) \<le> i"
       hence i_lt: "i < wm \<pi> \<beta>" by simp
-      from 2(1) obtain j where j:
-        "j \<le> i"
-        "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I"
-        "ooomon \<pi>' v j \<beta>"
-        "i = Suc j"
-        by auto
-      have j_lt: "j < wm \<pi> \<beta>" using i_lt j(4) by simp
+      obtain j where ij: "i = Suc j" using 2(1) by (cases i) auto
+      have tc2: "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I"
+       and b3: "ooomon \<pi>' v j \<beta>" using 2(1) ij by auto
+      have j_lt: "j < wm \<pi> \<beta>" using i_lt ij by simp
       have i_pred: "i < wm_pred \<pi>" using i_lt wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
       have j_pred: "j < wm_pred \<pi>" using j_lt wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
       have beta_old: "ooomon \<pi> v j \<beta>"
       proof (rule ccontr)
         assume na: "\<not> ooomon \<pi> v j \<beta>"
-        from Prev.hyps(2)[of v j, OF j(3) na] j_lt show False by (simp add: assms)
+        from Prev.hyps(2)[of v j, OF b3 na] j_lt show False by (simp add: assms)
       qed
       have i_eqs: "ooolower \<pi>' i = ooolower \<pi> i" "oooupper \<pi>' i = oooupper \<pi> i"
         using assms i_pred extend_pinput_ooolower_eq extend_pinput_oooupper_eq by blast+
@@ -15922,9 +15928,9 @@ next
         using assms j_pred extend_pinput_ooolower_eq extend_pinput_oooupper_eq by blast+
       have time_old:
         "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
-        using j(2) i_eqs j_eqs by simp
+        using tc2 i_eqs j_eqs by simp
       have "ooomon \<pi> v i (Prev I \<beta>)"
-        using j(1) j(4) time_old beta_old by auto
+        using ij time_old beta_old by auto
       with 2(2) show False by contradiction
     qed
   }
@@ -15968,16 +15974,15 @@ next
   case (Next I \<beta>)
   {
     case 1
-    then show ?case
-      apply auto
-      apply (meson dual_order.trans extend_pinput_ooolower_leq
-          extend_pinput_oooupper_leq)
-      apply (meson dual_order.trans extend_pinput_ooolower_leq
-          extend_pinput_oooupper_leq)
-  using Next.hyps(1) by blast
+    then have tc: "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I"
+      and b: "ooomon \<pi> v (Suc i) \<beta>" by auto
+    have tc': "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I"
+      using tc by (meson assms dual_order.trans extend_pinput_ooolower_leq extend_pinput_oooupper_leq)
+    have b': "ooomon \<pi>' v (Suc i) \<beta>" using Next.hyps(1) b assms by blast
+    show ?case using tc' b' by auto
   next
-        case 2
-        show ?case
+    case 2
+    show ?case
     proof (rule ccontr)
       assume not_wm: "\<not> wm \<pi> (Next I \<beta>) \<le> i"
       hence i_less_wm: "i < wm \<pi> (Next I \<beta>)" by simp
@@ -15991,29 +15996,22 @@ next
       have siw: "Suc i < wm \<pi> \<beta>" using iw by linarith
       have sip: "Suc i < wm_pred \<pi>"
         using siw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
-      obtain j where j:
-        "j \<ge> i"
-        "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau>' - \<tau>) I"
-        "ooomon \<pi>' v j \<beta>"
-        "Suc i = j"
-        using 2(1) by auto
-      have jeq: "j = Suc i" using j(4) by simp
-      have j_less_wm_beta: "j < wm \<pi> \<beta>" using siw jeq by simp
-      have beta_old: "ooomon \<pi> v j \<beta>"
+      have tc2: "\<forall>\<tau> \<tau>'. ooolower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> ooolower \<pi>' (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi>' (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I"
+       and b3: "ooomon \<pi>' v (Suc i) \<beta>" using 2(1) by auto
+      have beta_old: "ooomon \<pi> v (Suc i) \<beta>"
       proof (rule ccontr)
-        assume "\<not> ooomon \<pi> v j \<beta>"
-        from Next.hyps(2)[of v j, OF j(3) this] j_less_wm_beta show False by (simp add: assms)
+        assume "\<not> ooomon \<pi> v (Suc i) \<beta>"
+        from Next.hyps(2)[of v "Suc i", OF b3 this] siw show False by (simp add: assms)
       qed
-      have j_less_pred: "j < wm_pred \<pi>" using sip jeq by simp
       have j_eqs:
-        "ooolower \<pi>' j = ooolower \<pi> j"
-        "oooupper \<pi>' j = oooupper \<pi> j"
-        using assms j_less_pred extend_pinput_ooolower_eq extend_pinput_oooupper_eq by blast+
+        "ooolower \<pi>' (Suc i) = ooolower \<pi> (Suc i)"
+        "oooupper \<pi>' (Suc i) = oooupper \<pi> (Suc i)"
+        using assms sip extend_pinput_ooolower_eq extend_pinput_oooupper_eq by blast+
       have time_old:
-        "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
-        using j(2) i_eqs j_eqs by simp
+        "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I"
+        using tc2 i_eqs j_eqs by simp
       hence "ooomon \<pi> v i (Next I \<beta>)"
-        using j(1) j(4) beta_old by auto
+        using beta_old by auto
       with 2(2) show False by contradiction
     qed
   }

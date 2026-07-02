@@ -20,6 +20,8 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (ExtendEq \<alpha> x t) = comp_op (\<lambda>k. build \<alpha>) (extendeq_op (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
 | "build (Union \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (union_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
 | "build (Equality t1 t2) = equality_op t1 t2" 
+| "build (Prev I \<beta>) = comp_op (\<lambda>k. build \<beta>) (prev_op 0 I [InfInterval 0 0] [])"
+| "build (Next I \<beta>) = comp_op (\<lambda>k. build \<beta>) (next_op 0 I [InfInterval 0 0] [])"
 | "build (Join \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (join_op (\<lambda>_. 0) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
 | "build (Since \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (since_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I 
@@ -31,15 +33,6 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
 | "build (NegUntil \<alpha> I \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>) (neg_until_op (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I 
               [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty)"
 
-text \<open>Reduce the PER-CLUSTER cover (needed by @{thm cl_inv_endpoint_active_wf_gen} / @{thm fold_preserves_active_wf})
-  to the UNION cover (a firing is covered by SOME element of \<Union>Css').  Since @{const cl_inv} tp-separates the
-  clusters (their hulls are tp-disjoint), a firing j in cluster S's hull whose coverer e lies in cluster S' forces
-  S=S' (else j \<in> both hulls, contradicting separation).  So the easier union-cover (from apply_updates_list_covers
-  + active_beta_imp_fires) suffices to discharge the per-cluster cover.\<close>
-text \<open>Operator-level invariant for Until — dual of @{thm [source] wf_sincei_def}. Identical bookkeeping
-  (back_index/sats_seqs are mode-independent); only the per-sats geometric invariant changes
-  @{const wf_Sats} Past \<rightarrow> @{const wf_Sats_fut}. proj is the SAME @{term \<open>perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)\<close>}
-  as Since (NB build(Until) currently passes the swapped/buggy proj — fix at integration).\<close>
 inductive wf_state where
   wf_Pred: "M_Pred = pred_op p ts \<Longrightarrow> (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow> wf_state \<pi> M_Pred (Pred p ts)"
 | wf_Join: "M_Join = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (join_op f attrs bufs) \<Longrightarrow>
@@ -96,6 +89,14 @@ inductive wf_state where
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
    wf_neguntil_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    wf_state \<pi> M_NegUntil (NegUntil \<alpha> I \<beta>)"
+| wf_Prev: "M_Prev = comp_op (\<lambda>k. M_\<beta>) (prev_op f I obs pend) \<Longrightarrow>
+    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+    wf_special \<pi> Temporal.Past \<beta> I f obs pend \<Longrightarrow>
+   wf_state \<pi> M_Prev (Prev I \<beta>)"
+| wf_Next: "M_Next = comp_op (\<lambda>k. M_\<beta>) (next_op f I obs pend) \<Longrightarrow>
+    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
+    wf_special \<pi> Temporal.Future \<beta> I f obs pend \<Longrightarrow>
+   wf_state \<pi> M_Next (Next I \<beta>)"
 
 
 lemma antijoin_op_step_Adv:
@@ -892,6 +893,169 @@ proof -
     thus "enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts i obs) + right I" using low[OF l] up by simp
   qed
   show ?thesis unfolding wm.simps wm_until_op_def by (rule arg_cong[where f=Inf, OF seteq])
+qed
+
+text \<open>Composite core for the singleton temporal operators (Prev/Next): the parent first consumes the
+  TS prefix (\<open>ii input\<close>, firing newly-certain parked anchors against the refined obs), then the child's
+  output delta (\<open>map (oi 0) out_\<beta>\<close>).  Yields all four step_correct conjunct shapes, mode-parametrically.\<close>
+
+lemma special_step_correct_core:
+  assumes wfs:  "wf_special \<pi> mode \<beta> I f obs pend"
+      and ext:  "extend_pinput input \<pi> = Some \<pi>'"
+      and val\<beta>: "valid_outputs (wm \<pi> \<beta>) (length (fv_tra \<beta>)) out_\<beta>"
+      and out\<beta>: "{(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+      and adv\<beta>: "valid_Adv {i. output.Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
+      and sTS:  "steps (special_op mode f I obs pend) (ii input) = (vsi, P1)"
+      and sV:   "steps P1 (map (oi (0::1)) out_\<beta>) = (vs2, P2)"
+  shows "(\<exists>obs1 pend2. P2 = special_op mode (wm \<pi>' \<beta>) I obs1 pend2 \<and> wf_special \<pi>' mode \<beta> I (wm \<pi>' \<beta>) obs1 pend2) \<and>
+     valid_outputs (special_W mode (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) (vsi @ vs2) \<and>
+     {(v, i). output.Val i v \<in> set (vsi @ vs2)} = oooverdicts \<pi>' (special_form mode I \<beta>) - oooverdicts \<pi> (special_form mode I \<beta>) \<and>
+     valid_Adv {i. output.Adv i \<in> set (vsi @ vs2)} (special_W mode (wm \<pi> \<beta>)) (special_W mode (wm \<pi>' \<beta>))"
+proof -
+  from wfs have feq: "f = wm \<pi> \<beta>"
+    and wfsi: "wf_speciali mode (wm \<pi> \<beta>) (oooverdicts \<pi> \<beta>) I obs pend"
+    by (auto simp: wf_special_def)
+  have refl: "obs_reflects_trace \<pi> obs" by (rule wf_special_imp_obs_reflects[OF wfs])
+  have wfobs: "wf_obs_seq obs" using wfsi by (simp add: wf_speciali_def)
+  \<comment> \<open>(A) the TS prefix\<close>
+  have A: "\<exists>obs1 pend1. P1 = special_op mode (wm \<pi> \<beta>) I obs1 pend1 \<and>
+      wf_speciali mode (wm \<pi> \<beta>) (oooverdicts \<pi> \<beta>) I obs1 pend1 \<and>
+      obs_reflects_trace \<pi>' obs1 \<and>
+      {(v, i). output.Val i v \<in> set vsi} = special_emitted mode I obs1 (oooverdicts \<pi> \<beta>) - special_emitted mode I obs (oooverdicts \<pi> \<beta>) \<and>
+      (\<forall>x \<in> set vsi. \<exists>i w. x = output.Val i w \<and> special_W mode (wm \<pi> \<beta>) \<le> i \<and> length w = length (fv_tra \<beta>)) \<and>
+      special_emitted mode I obs (oooverdicts \<pi> \<beta>) \<subseteq> special_emitted mode I obs1 (oooverdicts \<pi> \<beta>)"
+  proof (cases input)
+    case (Val p i v)
+    have e: "vsi = []" "P1 = special_op mode f I obs pend" using sTS Val by (auto simp: steps_def)
+    have refl': "obs_reflects_trace \<pi>' obs" using obs_reflects_Val[OF refl] ext Val by blast
+    show ?thesis using e feq wfsi refl' by auto
+  next
+    case (Adv i)
+    have e: "vsi = []" "P1 = special_op mode f I obs pend" using sTS Adv by (auto simp: steps_def)
+    have refl': "obs_reflects_trace \<pi>' obs" using obs_reflects_Adv[OF refl] ext Adv by blast
+    show ?thesis using e feq wfsi refl' by auto
+  next
+    case (TS tp t)
+    have ext': "extend_pinput (pinput.TS tp t) \<pi> = Some \<pi>'" using ext TS by simp
+    have conds: "(\<forall>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u)
+       \<and> fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> t
+       \<and> enat t \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
+      by (rule obs_reflects_TS_conditions[OF refl wfobs ext'])
+    have notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
+      and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> t"
+      and tshi: "enat t \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
+      using conds by blast+
+    have ats: "\<And>k. approximate_ts k obs = oooTsInterval \<pi> k"
+      using refl unfolding obs_reflects_trace_def by blast
+    have exb: "\<And>p. p < wm \<pi> \<beta> \<Longrightarrow> snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
+    proof -
+      fix p assume "p < wm \<pi> \<beta>"
+      hence "p < wm_pred \<pi>" using wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
+      then obtain y where "ooo\<tau> \<pi> p = Some y" using nonzero_wm_pred_ooo\<tau> by auto
+      hence "oooTsInterval \<pi> p = (y, enat y)"
+        by (simp add: oooTsInterval_def ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper)
+      thus "snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))" by (simp add: ats)
+    qed
+    have sTS': "step (special_op mode f I obs pend) (input.TS tp t) = (vsi, P1)"
+      using sTS TS by (simp add: steps_One)
+    from special_op_step_TS[OF wfsi[folded feq] notlit tslo tshi exb[folded feq] sTS']
+    obtain pend1 where P1eq: "P1 = special_op mode f I (insert_into_obsseq tp t obs) pend1"
+      and wf1: "wf_speciali mode f (oooverdicts \<pi> \<beta>) I (insert_into_obsseq tp t obs) pend1"
+      and vsiV: "{(w, i). output.Val i w \<in> set vsi}
+        = special_emitted mode I (insert_into_obsseq tp t obs) (oooverdicts \<pi> \<beta>) - special_emitted mode I obs (oooverdicts \<pi> \<beta>)"
+      and vsiS: "\<forall>x \<in> set vsi. \<exists>i w. x = output.Val i w"
+      and vsiB: "\<forall>i w. output.Val i w \<in> set vsi \<longrightarrow> special_W mode f \<le> i \<and> (\<exists>j. (w, j) \<in> oooverdicts \<pi> \<beta>)"
+      unfolding feq[symmetric] by blast
+    have refl': "obs_reflects_trace \<pi>' (insert_into_obsseq tp t obs)"
+      by (rule obs_reflects_TS[OF refl wfobs ext'])
+    have mono: "special_emitted mode I obs (oooverdicts \<pi> \<beta>) \<subseteq> special_emitted mode I (insert_into_obsseq tp t obs) (oooverdicts \<pi> \<beta>)"
+      by (rule special_emitted_obs_mono[OF wfobs notlit tslo tshi])
+    have vsiSB: "\<forall>x \<in> set vsi. \<exists>i w. x = output.Val i w \<and> special_W mode (wm \<pi> \<beta>) \<le> i \<and> length w = length (fv_tra \<beta>)"
+    proof
+      fix x assume x: "x \<in> set vsi"
+      then obtain i w where xe: "x = output.Val i w" using vsiS by blast
+      hence "output.Val i w \<in> set vsi" using x by simp
+      hence "special_W mode f \<le> i" and "\<exists>j. (w, j) \<in> oooverdicts \<pi> \<beta>" using vsiB by blast+
+      thus "\<exists>i w. x = output.Val i w \<and> special_W mode (wm \<pi> \<beta>) \<le> i \<and> length w = length (fv_tra \<beta>)"
+        using xe feq oooverdicts_length by blast
+    qed
+    show ?thesis using P1eq wf1 vsiV vsiSB mono feq refl' by blast
+  qed
+  then obtain obs1 pend1 where P1eq: "P1 = special_op mode (wm \<pi> \<beta>) I obs1 pend1"
+    and wf1: "wf_speciali mode (wm \<pi> \<beta>) (oooverdicts \<pi> \<beta>) I obs1 pend1"
+    and refl1: "obs_reflects_trace \<pi>' obs1"
+    and vsiV: "{(v, i). output.Val i v \<in> set vsi}
+        = special_emitted mode I obs1 (oooverdicts \<pi> \<beta>) - special_emitted mode I obs (oooverdicts \<pi> \<beta>)"
+    and vsiSB: "\<forall>x \<in> set vsi. \<exists>i w. x = output.Val i w \<and> special_W mode (wm \<pi> \<beta>) \<le> i \<and> length w = length (fv_tra \<beta>)"
+    and monoE: "special_emitted mode I obs (oooverdicts \<pi> \<beta>) \<subseteq> special_emitted mode I obs1 (oooverdicts \<pi> \<beta>)"
+    by blast
+  \<comment> \<open>(B) the child-output feed\<close>
+  from special_op_steps[OF wf1 val\<beta> sV[unfolded P1eq]]
+  obtain pend2 where
+      vo2: "valid_outputs (special_W mode (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) vs2"
+      and P2eq: "P2 = special_op mode (Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>})) I obs1 pend2"
+      and wf2: "wf_speciali mode (Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>}))
+                  (oooverdicts \<pi> \<beta> \<union> {(w, i). output.Val i w \<in> set out_\<beta>}) I obs1 pend2"
+      and un2: "{(w, i). output.Val i w \<in> set vs2} \<union> special_emitted mode I obs1 (oooverdicts \<pi> \<beta>)
+        = special_emitted mode I obs1 (oooverdicts \<pi> \<beta> \<union> {(w, i). output.Val i w \<in> set out_\<beta>})"
+      and sub2: "{(w, i). output.Val i w \<in> set vs2} \<subseteq> special_emitted mode I obs1 {(w, i). output.Val i w \<in> set out_\<beta>}"
+      and adv2: "valid_Adv {i. output.Adv i \<in> set vs2} (special_W mode (wm \<pi> \<beta>))
+                  (special_W mode (Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>})))"
+    by blast
+  have wm_le: "wm \<pi> \<beta> \<le> wm \<pi>' \<beta>" using ext by (rule extend_pinput_wm)
+  have Max_eq: "Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>}) = wm \<pi>' \<beta>"
+    using Max_insert_Adv_eq[OF adv\<beta> wm_le] by simp
+  have exact: "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
+    using out\<beta> ext by (auto dest: extend_pinput_oooverdicts)
+  \<comment> \<open>the three emitted sets\<close>
+  define E where "E = special_emitted mode I obs (oooverdicts \<pi> \<beta>)"
+  define E1 where "E1 = special_emitted mode I obs1 (oooverdicts \<pi> \<beta>)"
+  define E' where "E' = special_emitted mode I obs1 (oooverdicts \<pi>' \<beta>)"
+  have EO: "E = oooverdicts \<pi> (special_form mode I \<beta>)"
+    unfolding E_def by (simp add: oooverdicts_special_qualifies[OF refl])
+  have EO': "E' = oooverdicts \<pi>' (special_form mode I \<beta>)"
+    unfolding E'_def by (simp add: oooverdicts_special_qualifies[OF refl1])
+  have EE1: "E \<subseteq> E1" using monoE unfolding E_def E1_def .
+  have E1E': "E1 \<subseteq> E'" unfolding E1_def E'_def
+    by (rule special_emitted_mono) (use exact in blast)
+  have unE: "{(w, i). output.Val i w \<in> set vs2} \<union> E1 = E'"
+    using un2 unfolding E1_def E'_def exact .
+  \<comment> \<open>conjunct 1: post-state well-formedness\<close>
+  have C1: "\<exists>obs1 pend2. P2 = special_op mode (wm \<pi>' \<beta>) I obs1 pend2 \<and> wf_special \<pi>' mode \<beta> I (wm \<pi>' \<beta>) obs1 pend2"
+  proof (intro exI conjI)
+    show "P2 = special_op mode (wm \<pi>' \<beta>) I obs1 pend2" using P2eq Max_eq by simp
+    show "wf_special \<pi>' mode \<beta> I (wm \<pi>' \<beta>) obs1 pend2"
+      unfolding wf_special_def
+      using wf2 Max_eq exact refl1 unfolding obs_reflects_trace_def by fastforce
+  qed
+  \<comment> \<open>conjunct 2: valid_outputs\<close>
+  have C2: "valid_outputs (special_W mode (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) (vsi @ vs2)"
+    by (rule valid_outputs_Val_prefix[OF vsiSB vo2])
+  \<comment> \<open>conjunct 3: the Val delta\<close>
+  have C3: "{(v, i). output.Val i v \<in> set (vsi @ vs2)} = oooverdicts \<pi>' (special_form mode I \<beta>) - oooverdicts \<pi> (special_form mode I \<beta>)"
+  proof -
+    have outsplit: "{(v, i). output.Val i v \<in> set (vsi @ vs2)}
+      = {(v, i). output.Val i v \<in> set vsi} \<union> {(v, i). output.Val i v \<in> set vs2}" by auto
+    have unA: "{(v, i). output.Val i v \<in> set (vsi @ vs2)} \<union> E = E'"
+      unfolding outsplit using vsiV[folded E_def E1_def] unE EE1 E1E' by auto
+    have d1: "{(v, i). output.Val i v \<in> set vsi} \<inter> E = {}"
+      using vsiV[folded E_def E1_def] by auto
+    have dfresh: "{(w, i). output.Val i w \<in> set out_\<beta>} \<inter> oooverdicts \<pi> \<beta> = {}"
+      using out\<beta> by auto
+    have d2: "{(v, i). output.Val i v \<in> set vs2} \<inter> E = {}"
+      using sub2 special_emitted_disjoint[OF dfresh, of mode I obs1 obs] unfolding E_def by blast
+    have dis: "{(v, i). output.Val i v \<in> set (vsi @ vs2)} \<inter> E = {}"
+      unfolding outsplit using d1 d2 by blast
+    show ?thesis using unA dis unfolding EO[symmetric] EO'[symmetric] by blast
+  qed
+  \<comment> \<open>conjunct 4: the Adv contract\<close>
+  have C4: "valid_Adv {i. output.Adv i \<in> set (vsi @ vs2)} (special_W mode (wm \<pi> \<beta>)) (special_W mode (wm \<pi>' \<beta>))"
+  proof -
+    have noadv: "{i. output.Adv i \<in> set vsi} = {}" using vsiSB by fastforce
+    have "{i. output.Adv i \<in> set (vsi @ vs2)} = {i. output.Adv i \<in> set vs2}" using noadv by auto
+    thus ?thesis using adv2 Max_eq by simp
+  qed
+  show ?thesis using C1 C2 C3 C4 by blast
 qed
 
 lemma step_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
@@ -2455,8 +2619,88 @@ next
       unfolding Mx\<alpha> Mx\<beta> obs3eq[symmetric] wmEQ wmEQ3 by simp
 
     ultimately show ?case by blast
-
-
+next
+  case (wf_Prev M_Prev M_\<beta> f I obs pend \<pi> \<beta> input \<pi>' out M')
+  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
+  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+  from wf_Prev(3)[OF wf_Prev(5), of out_\<beta> M_\<beta>']
+  have wf\<beta>: "wf_state \<pi>' M_\<beta>' \<beta>"
+    and val\<beta>: "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>"
+    and out\<beta>: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+    and adv\<beta>: "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
+    by (auto simp: out_\<beta>_def M_\<beta>'_def)
+  have len\<beta>: "valid_outputs (wm \<pi> \<beta>) (length (fv_tra \<beta>)) out_\<beta>"
+    using val\<beta> by (simp add: distinct_card)
+  obtain vsi P1 where sTS: "steps (special_op Temporal.Past f I obs pend) (ii input) = (vsi, P1)" by fastforce
+  obtain vs2 P2 where sV: "steps P1 (map (oi (0::1)) out_\<beta>) = (vs2, P2)" by fastforce
+  have stepM: "step M_Prev input = (vsi @ vs2, comp_op (\<lambda>k. M_\<beta>') P2)"
+    unfolding wf_Prev(1) step_comp_op_1_gen
+    by (simp add: sTS sV[unfolded out_\<beta>_def] M_\<beta>'_def split_beta)
+  have out_eq: "out = vsi @ vs2" and M'_eq: "M' = comp_op (\<lambda>k. M_\<beta>') P2"
+    using wf_Prev(6) stepM by auto
+  from special_step_correct_core[OF wf_Prev(4) wf_Prev(5) len\<beta> out\<beta> adv\<beta> sTS sV]
+  obtain obs1 pend2 where P2eq: "P2 = special_op Temporal.Past (wm \<pi>' \<beta>) I obs1 pend2"
+    and wfs': "wf_special \<pi>' Temporal.Past \<beta> I (wm \<pi>' \<beta>) obs1 pend2"
+    and vo: "valid_outputs (special_W Temporal.Past (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) (vsi @ vs2)"
+    and dl: "{(v, i). Val i v \<in> set (vsi @ vs2)} = oooverdicts \<pi>' (special_form Temporal.Past I \<beta>) - oooverdicts \<pi> (special_form Temporal.Past I \<beta>)"
+    and av: "valid_Adv {i. Adv i \<in> set (vsi @ vs2)} (special_W Temporal.Past (wm \<pi> \<beta>)) (special_W Temporal.Past (wm \<pi>' \<beta>))"
+    by blast
+  show ?case
+  proof (intro conjI)
+    show "wf_state \<pi>' M' (Prev I \<beta>)"
+      using M'_eq P2eq wf\<beta> wfs' by (auto intro!: wf_state.wf_Prev)
+    show "valid_outputs (wm \<pi> (Prev I \<beta>)) (card (FV_tra (Prev I \<beta>))) out"
+    proof -
+      have "card (FV_tra (Prev I \<beta>)) = length (fv_tra \<beta>)"
+        by (metis fv_tra_Prev distinct_card distinct_fv_tra)
+      thus ?thesis using vo by (simp add: out_eq special_W_def del: set_fv_tra)
+    qed
+    show "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Prev I \<beta>) - oooverdicts \<pi> (Prev I \<beta>)"
+      using dl by (simp add: out_eq)
+    show "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Prev I \<beta>)) (wm \<pi>' (Prev I \<beta>))"
+      using av by (simp add: out_eq special_W_def)
+  qed
+next
+  case (wf_Next M_Next M_\<beta> f I obs pend \<pi> \<beta> input \<pi>' out M')
+  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
+  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+  from wf_Next(3)[OF wf_Next(5), of out_\<beta> M_\<beta>']
+  have wf\<beta>: "wf_state \<pi>' M_\<beta>' \<beta>"
+    and val\<beta>: "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>"
+    and out\<beta>: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+    and adv\<beta>: "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
+    by (auto simp: out_\<beta>_def M_\<beta>'_def)
+  have len\<beta>: "valid_outputs (wm \<pi> \<beta>) (length (fv_tra \<beta>)) out_\<beta>"
+    using val\<beta> by (simp add: distinct_card)
+  obtain vsi P1 where sTS: "steps (special_op Temporal.Future f I obs pend) (ii input) = (vsi, P1)" by fastforce
+  obtain vs2 P2 where sV: "steps P1 (map (oi (0::1)) out_\<beta>) = (vs2, P2)" by fastforce
+  have stepM: "step M_Next input = (vsi @ vs2, comp_op (\<lambda>k. M_\<beta>') P2)"
+    unfolding wf_Next(1) step_comp_op_1_gen
+    by (simp add: sTS sV[unfolded out_\<beta>_def] M_\<beta>'_def split_beta)
+  have out_eq: "out = vsi @ vs2" and M'_eq: "M' = comp_op (\<lambda>k. M_\<beta>') P2"
+    using wf_Next(6) stepM by auto
+  from special_step_correct_core[OF wf_Next(4) wf_Next(5) len\<beta> out\<beta> adv\<beta> sTS sV]
+  obtain obs1 pend2 where P2eq: "P2 = special_op Temporal.Future (wm \<pi>' \<beta>) I obs1 pend2"
+    and wfs': "wf_special \<pi>' Temporal.Future \<beta> I (wm \<pi>' \<beta>) obs1 pend2"
+    and vo: "valid_outputs (special_W Temporal.Future (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) (vsi @ vs2)"
+    and dl: "{(v, i). Val i v \<in> set (vsi @ vs2)} = oooverdicts \<pi>' (special_form Temporal.Future I \<beta>) - oooverdicts \<pi> (special_form Temporal.Future I \<beta>)"
+    and av: "valid_Adv {i. Adv i \<in> set (vsi @ vs2)} (special_W Temporal.Future (wm \<pi> \<beta>)) (special_W Temporal.Future (wm \<pi>' \<beta>))"
+    by blast
+  show ?case
+  proof (intro conjI)
+    show "wf_state \<pi>' M' (Next I \<beta>)"
+      using M'_eq P2eq wf\<beta> wfs' by (auto intro!: wf_state.wf_Next)
+    show "valid_outputs (wm \<pi> (Next I \<beta>)) (card (FV_tra (Next I \<beta>))) out"
+    proof -
+      have "card (FV_tra (Next I \<beta>)) = length (fv_tra \<beta>)"
+        by (metis fv_tra_Next distinct_card distinct_fv_tra)
+      thus ?thesis using vo by (simp add: out_eq special_W_def del: set_fv_tra)
+    qed
+    show "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Next I \<beta>) - oooverdicts \<pi> (Next I \<beta>)"
+      using dl by (simp add: out_eq)
+    show "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Next I \<beta>)) (wm \<pi>' (Next I \<beta>))"
+      using av by (simp add: out_eq special_W_def)
+  qed
 qed
 
 lemma wf_state_build: "wf_tra \<alpha> \<Longrightarrow> wf_state oooempty (build \<alpha>) \<alpha>"
@@ -2493,10 +2737,12 @@ next
   then show ?case by (auto intro!: wf_state.wf_Exists simp: wf_exists_def EXISTS_def)
 next
   case (9 I \<beta>)
-  then show ?case sorry
+  then show ?case
+    using wf_special_init by (auto intro!: wf_state.wf_Next)
 next
   case (10 I \<beta>)
-  then show ?case sorry
+  then show ?case
+    using wf_special_init by (auto intro!: wf_state.wf_Prev)
 next
   case (11 \<alpha> I \<beta>)
    have w\<alpha>: "wf_tra \<alpha>" and w\<beta>: "wf_tra \<beta>" and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 11 by simp_all

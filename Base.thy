@@ -444,12 +444,12 @@ primrec ooomon :: "(Formula.name \<times> event_data list) oootrace \<Rightarrow
 | "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>) = (\<exists>j\<ge>i. 
 (\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
  ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
-| "ooomon \<pi> v i (Prev I \<beta>) = (\<exists>j\<le>i. 
+| "ooomon \<pi> v i (Prev I \<beta>) = (case i of 0 \<Rightarrow> False | Suc j \<Rightarrow>
 (\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau> - \<tau>') I) \<and>
- ooomon \<pi> v j \<beta> \<and> i = (Suc j))"
-| "ooomon \<pi> v i (Next I \<beta>) = (\<exists>j\<ge>i. 
-(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
- ooomon \<pi> v j \<beta> \<and> (Suc i) = j)"
+ ooomon \<pi> v j \<beta>)"
+| "ooomon \<pi> v i (Next I \<beta>) = (
+(\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> (Suc i) \<longrightarrow> mem(\<tau>' - \<tau>) I) \<and>
+ ooomon \<pi> v (Suc i) \<beta>)"
 
 inductive pos_formula where
   "pos_formula (Pred r ts)"
@@ -545,7 +545,7 @@ next
     apply (smt (verit, best) nat.case_eq_if nat.collapse)
     apply (smt (verit, best) nat.case_eq_if nat.collapse)
     done
-qed (auto 19 0)
+qed (auto 19 0 split: nat.splits)
 
 lift_definition ooono_progress :: "'a oootrace \<Rightarrow> 'a oootrace" is
   "\<lambda>(complete, incomplete). ([], map (apsnd Some) complete @ incomplete)"
@@ -2577,7 +2577,7 @@ lemma wm_oooempty[simp]: "wm oooempty \<alpha> = 0"
   by (metis le_zero_eq wm_pred_oooempty wm_wm_pred)
 
 lemma ooomon_oooempty: "\<not> ooomon oooempty v i \<alpha>"
-  by (induct \<alpha> arbitrary: v i) auto
+  by (induct \<alpha> arbitrary: v i) (auto split: nat.splits)
 
 lemma oooverdicts_oooempty[simp]: "oooverdicts oooempty \<alpha> = {}"
   unfolding oooverdicts_def
