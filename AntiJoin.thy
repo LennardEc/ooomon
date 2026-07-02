@@ -2,6 +2,7 @@ theory AntiJoin
   imports
     Base
 begin
+
 primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
   "antijoin_op f proj bufs = Op (\<lambda>i. case i of 
     input.Val k i v \<Rightarrow> (if k = 1 \<and> i < f 2

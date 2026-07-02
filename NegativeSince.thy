@@ -902,10 +902,11 @@ proof
   have b: "(v, beta_tp sv) \<in> ooov\<beta>" using wf svin by (simp add: wf_Sats_live_def)
   have run_i: "\<forall>k\<in>{beta_tp sv + 1 .. sequence (anti_pseq_fn_seq Temporal.Past sv pseq (i - 1))}. (proj v, k) \<in> absent_below i ooov\<alpha>"
        by (meson anti_pseq_fn_seq_extend_run inv)
-  have max_i: "(proj v, sequence (anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) + 1) \<notin> absent_below i ooov\<alpha>"
-    by (metis (no_types, lifting) Seq.sel(2) absent_below_def
-        anti_pseq_fn_seq_def case_prodE get_anti_sequence_Past_maximal inv
-        le_diff_conv linorder_not_less mem_Collect_eq prod.simps(1))
+     have max_i: "(proj v, sequence (anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) + 1) \<notin> absent_below i ooov\<alpha>"
+       by auto (smt (verit, ccfv_SIG) One_nat_def Seq.sel(2) Suc_eq_plus1
+           absent_below_def anti_pseq_fn_seq_def case_prodE
+           get_anti_sequence_Past_maximal inv le_diff_conv linorder_not_less
+           mem_Collect_eq snd_conv)
   have run_i': "\<forall>k. beta_tp sv < k \<and> k \<le> sequence (anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) \<longrightarrow> (proj v, k) \<in> absent_below i ooov\<alpha>"
     using run_i by auto
   have lower: "sequence (anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) \<le> up (get_pseq Temporal.Past (beta_tp sv) pseq_i')"

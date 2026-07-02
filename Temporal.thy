@@ -507,8 +507,7 @@ definition clean_up_sats :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<
                       tp = (beta_tp sat);
                       (tp_ts, _) = approximate_ts tp obs_seq;
                       (f_ts, _) = approximate_ts f_tp obs_seq
-                    in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));
-        active' = filter cond_active (active sats);
+                    in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));        active' = filter cond_active (active sats);
         parked' = filter cond_passive (parked sats)
       in
        if active' = [] \<and> parked' = [] then None else Some (\<beta>, Sats active' parked'))"
@@ -527,6 +526,53 @@ value \<open>
 
 definition clean_up_pseq :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp list \<Rightarrow> tp list" where
  "clean_up_pseq f_tp I obs pseq = filter (\<lambda>n. \<not> (n < f_tp \<and> enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts f_tp obs)))) pseq"
+
+definition clean_up_pseq_fut :: "tp \<Rightarrow> tp list \<Rightarrow> tp list" where
+  \<comment> \<open>Option A (reach-aware Future GC): keep every \<alpha> \<ge> the frontier f_tp PLUS the single topmost \<alpha> < f_tp.
+     Purely positional (no interval / live_tp) — this is exactly the set the downward walk from any live
+     anchor \<ge> f_tp needs (Max{\<alpha><anchor} is either an \<alpha> \<ge> f_tp or the topmost sub-frontier \<alpha>).\<close>
+  "clean_up_pseq_fut f_tp pseq = filter (\<lambda>n. f_tp \<le> n \<or> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)) pseq"
+
+lemma clean_up_pseq_fut_set:
+  "set (clean_up_pseq_fut f_tp pseq)
+     = {n \<in> set pseq. f_tp \<le> n} \<union> (if {k \<in> set pseq. k < f_tp} = {} then {} else {Max {k \<in> set pseq. k < f_tp}})"
+proof -
+  let ?B = "{k \<in> set pseq. k < f_tp}"
+  have finB: "finite ?B" by simp
+  have "set (clean_up_pseq_fut f_tp pseq) = {n \<in> set pseq. f_tp \<le> n \<or> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)}"
+    by (auto simp: clean_up_pseq_fut_def)
+  also have "\<dots> = {n \<in> set pseq. f_tp \<le> n} \<union> {n \<in> set pseq. n < f_tp \<and> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)}"
+    by auto
+  also have "{n \<in> set pseq. n < f_tp \<and> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)} = (if ?B = {} then {} else {Max ?B})"
+  proof (cases "?B = {}")
+    case True thus ?thesis by auto
+  next
+    case False
+    have "{n \<in> set pseq. n < f_tp \<and> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)} = {Max ?B}"
+    proof (rule set_eqI, rule iffI)
+      fix n assume "n \<in> {n \<in> set pseq. n < f_tp \<and> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)}"
+      hence nn: "n \<in> set pseq" "n < f_tp" and ge: "\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n" by auto
+      have "n \<in> ?B" using nn by simp
+      have "Max ?B \<le> n" using ge Max_in[OF finB False] by auto
+      moreover have "n \<le> Max ?B" using Max_ge[OF finB] \<open>n \<in> ?B\<close> by simp
+      ultimately show "n \<in> {Max ?B}" by simp
+    next
+      fix n assume "n \<in> {Max ?B}"
+      hence n: "n = Max ?B" by simp
+      have mem: "Max ?B \<in> ?B" by (rule Max_in[OF finB False])
+      hence "Max ?B \<in> set pseq" "Max ?B < f_tp" by auto
+      moreover have "\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> Max ?B" using Max_ge[OF finB] by auto
+      ultimately show "n \<in> {n \<in> set pseq. n < f_tp \<and> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)}" using n by auto
+    qed
+    thus ?thesis using False by simp
+  qed
+  finally show ?thesis by simp
+qed
+
+lemma clean_up_pseq_fut_distinct:
+  "distinct pseq \<Longrightarrow> distinct (clean_up_pseq_fut f_tp pseq)"
+  by (simp add: clean_up_pseq_fut_def)
+
 
 definition clean_up_inner_mapping :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list list \<Rightarrow> ('a list \<rightharpoonup> Sats) \<Rightarrow> ('a list list \<times> ('a list \<rightharpoonup> Sats))" where
  "clean_up_inner_mapping mode f_tp I obs_seq \<beta>s mapping = (

@@ -859,6 +859,41 @@ lemma wf_exists_existsi:
   "wf_exists \<pi> \<alpha> attrs bufs \<longleftrightarrow> wf_existsi (wm \<pi> \<alpha>) (oooverdicts \<pi> (Exists \<alpha>)) \<alpha> attrs bufs"
   by (auto simp: wf_exists_def wf_existsi_def oooverdicts_Exists)
 
+lemma wm_until_op_eq_wm_neguntil:
+  \<comment> \<open>NegUntil twin of \<open>wm_until_op_eq_wm\<close>: the spec watermarks of Until and NegUntil have identical
+     defining sets, and the proof only needs the ts-interval reflection (here from obs_reflects_trace).\<close>
+  assumes refl: "obs_reflects_trace \<pi> obs"
+  shows "wm_until_op I obs (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)) = wm \<pi> (NegUntil \<alpha> I \<beta>)"
+proof -
+  have ats: "\<And>k. approximate_ts k obs = oooTsInterval \<pi> k" using refl unfolding obs_reflects_trace_def by blast
+  have up: "\<And>j. snd (approximate_ts j obs) = oooupper \<pi> j" using ats by (simp add: oooTsInterval_def)
+  have rng: "\<And>k. k < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<Longrightarrow> k < wm_pred \<pi>"
+    by (meson less_le_trans min.cobounded1 wm_wm_pred)
+  have low: "\<And>l. l < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<Longrightarrow> enat (fst (approximate_ts l obs)) = enat (the (ooo\<tau> \<pi> l))"
+  proof -
+    fix l assume l: "l < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
+    from rng[OF l] obtain t where "ooo\<tau> \<pi> l = Some t" using nonzero_wm_pred_ooo\<tau> by blast
+    thus "enat (fst (approximate_ts l obs)) = enat (the (ooo\<tau> \<pi> l))"
+      using ats by (simp add: oooTsInterval_def ooo\<tau>_Some_eq_ooolower)
+  qed
+  have seteq: "{i. \<forall>l < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>). enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts i obs) + right I}
+             = {i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)}"
+  proof (intro Collect_cong iffI allI impI)
+    fix i k
+    assume L: "\<forall>l < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>). enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts i obs) + right I"
+      and k: "k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
+    from L k have "enat (fst (approximate_ts k obs)) \<le> snd (approximate_ts i obs) + right I" by blast
+    thus "the (ooo\<tau> \<pi> k) \<le> oooupper \<pi> i + right I" using low[OF conjunct2[OF k]] up by simp
+  next
+    fix i l
+    assume R: "\<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<longrightarrow> oooupper \<pi> i + right I \<ge> the (ooo\<tau> \<pi> k)"
+      and l: "l < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)"
+    from R l rng[OF l] have "the (ooo\<tau> \<pi> l) \<le> oooupper \<pi> i + right I" by blast
+    thus "enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts i obs) + right I" using low[OF l] up by simp
+  qed
+  show ?thesis unfolding wm.simps wm_until_op_def by (rule arg_cong[where f=Inf, OF seteq])
+qed
+
 lemma step_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -2209,8 +2244,218 @@ next
     ultimately show ?case by blast
 
 next
-  case wf_NegUntil
-  then show ?case sorry
+  case (wf_NegUntil M_NegUntil M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs \<pi> \<alpha> \<beta> input \<pi>' out M_NegUntil')
+  define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
+  define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
+  define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
+  define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
+
+  from wf_NegUntil(3)[OF wf_NegUntil(7), of out_\<alpha> M_\<alpha>']
+         wf_NegUntil(5)[OF wf_NegUntil(7), of out_\<beta> M_\<beta>']
+    have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
+      valid: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
+             "valid_outputs (wm \<pi> \<beta>) (card (FV_tra \<beta>)) out_\<beta>" and
+      out: "{(v, i). Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+           "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" and
+      adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
+           "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
+      by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
+
+    define out_M' where "out_M' = steps (neg_until_op f proj I obs attrs back_index sats_seqs) (ii input)"
+    define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
+    define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
+
+    from wf_NegUntil(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
+    unfolding wf_neguntil_gc_def wf_negi_gc_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
+
+    have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
+      and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and dist2: "distinct (attrs 2)"
+      and f1: "f 1 = wm \<pi> \<alpha>" and f2: "f 2 = wm \<pi> \<beta>"
+      and wfobs: "wf_obs_seq obs"
+      using wf_NegUntil(6) by (simp_all add: wf_neguntil_gc_def wf_negi_gc_def)
+    have refl: "obs_reflects_trace \<pi> obs" by (rule wf_neguntil_gc_imp_obs_reflects[OF wf_NegUntil(6)])
+    let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
+
+    have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
+      using wf_NegUntil(8)
+      unfolding out_M'_def out_M''_def out_M'''_def wf_NegUntil(1)
+      by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)
+      
+    have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
+        "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
+      using out wf_NegUntil(7) by (auto dest: extend_pinput_oooverdicts)
+
+    have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
+      using valid wf_NegUntil(6) 
+      apply auto
+      apply (elim valid_outputs_valid_inputs) 
+      apply (simp add: wf_neguntil_gc_def wf_negi_gc_def)+
+      by (simp add: valid_outputs_valid_inputs)
+      
+    have vin: "valid_inputs f attrs ?ins"
+      unfolding valid_inputs_TS_front by (rule valid_inputs_append[OF inp]) simp
+    have advb: "\<And>k i. input.Adv k i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) \<Longrightarrow> i \<le> wm_pred \<pi>'"
+      by (rule batch_adv_bound[OF adv(1) adv(2)])
+    have nots: "\<And>tp ts. input.TS tp ts \<notin> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)"
+      by (metis Un_iff set_append in_oi_TS)
+    have fwm: "min (f 1) (f 2) \<le> wm_pred \<pi>"
+      by (simp add: f1 f2 min.coboundedI1 wm_wm_pred)
+    have vts: "valid_ts f obs ?ins"
+      by (rule since_valid_ts_discharge[OF refl wfobs wf_NegUntil(7) advb nots fwm])
+    have okl: "obs_known_lit \<pi> obs"
+      using refl unfolding obs_known_lit_def obs_reflects_trace_def by blast
+    have compl: "\<forall>p < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+      using obs_known_lit_compl[OF okl] wm_wm_pred[of \<pi> \<alpha>] by fastforce
+    have D2: "\<forall>(va, j)\<in>oooverdicts \<pi> \<beta>. length va = length (attrs 2)"
+      using a2 by (auto simp: oooverdicts_def)
+    have steps_eq: "steps (neg_until_op f proj I obs attrs back_index sats_seqs) ?ins
+        = (fst out_M' @ fst out_M'' @ fst out_M''', snd out_M''')"
+      unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
+    note SOS = neg_until_op_steps_gc[OF conjI[OF wf_negi_gc_init_fut[OF wf_NegUntil(6)] wf_neguntil_gc_imp_sats_maximal[OF wf_NegUntil(6)]] vin vts steps_eq compl D2]
+
+    have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
+    have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
+      by (auto simp: ii_no_Val elim!: oi.elims[OF sym] intro: rev_image_eqI)
+    have val2: "{(v, i). input.Val 2 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<beta>}"
+      by (auto simp: ii_no_Val elim!: oi.elims[OF sym] intro: rev_image_eqI)
+    have adv1: "{i. input.Adv 1 i \<in> set ?ins} = {i. output.Adv i \<in> set out_\<alpha>}"
+      by (auto simp: ii_no_Adv elim!: oi.elims[OF sym] intro: rev_image_eqI)
+    have adv2: "{i. input.Adv 2 i \<in> set ?ins} = {i. output.Adv i \<in> set out_\<beta>}"
+      by (auto simp: ii_no_Adv elim!: oi.elims[OF sym] intro: rev_image_eqI)
+    have wmle: "wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>" "wm \<pi> \<beta> \<le> wm \<pi>' \<beta>"
+      by (rule extend_pinput_wm[OF wf_NegUntil(7)])+
+    have Mx\<alpha>: "Max (insert (wm \<pi> \<alpha>) {i. input.Adv 1 i \<in> set ?ins}) = wm \<pi>' \<alpha>"
+      unfolding adv1 by (rule Max_insert_Adv_eq[OF adv(1) wmle(1)])
+    have Mx\<beta>: "Max (insert (wm \<pi> \<beta>) {i. input.Adv 2 i \<in> set ?ins}) = wm \<pi>' \<beta>"
+      unfolding adv2 by (rule Max_insert_Adv_eq[OF adv(2) wmle(2)])
+    have U\<alpha>: "oooverdicts \<pi> \<alpha> \<union> {(v, i). input.Val 1 i v \<in> set ?ins} = oooverdicts \<pi>' \<alpha>"
+      unfolding val1 by (rule *(1))
+    have U\<beta>: "oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val 2 i v \<in> set ?ins} = oooverdicts \<pi>' \<beta>"
+      unfolding val2 by (rule *(2))
+
+    from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
+      Meq: "snd out_M''' = neg_until_op f3 proj I obs3 attrs bi3 ss3" and
+      wfi3: "wf_negi_gc Temporal.Future (wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
+      delta3: "{(v, i). output.Val i v \<in> set (fst out_M' @ fst out_M'' @ fst out_M''')}
+             = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) `
+               (NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>))" and
+      obs3eq: "obs3 = obs_after obs ?ins" and
+      sm3: "sats_maximal_fut proj (absent_below (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>)) ss3"
+      unfolding Mx\<alpha> Mx\<beta> U\<alpha> U\<beta> by blast
+
+    have obnoTS: "obs_after obs ?ins = obs_after obs (ii input)"
+      apply (simp add: obs_after_append obs_after_no_TS[OF nots])
+      by (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
+    have refl3: "obs_reflects_trace \<pi>' obs3"
+    proof (cases input)
+      case (Val p i v)
+      thus ?thesis using obs_reflects_Val[OF refl] wf_NegUntil(7) unfolding obs3eq obnoTS
+        by (metis ii.simps(2) obnoTS obs_after_Nil)
+    next
+      case (Adv i)
+      thus ?thesis using obs_reflects_Adv[OF refl] wf_NegUntil(7) unfolding obs3eq obnoTS
+        by (metis ii.simps(3) obnoTS obs_after_Nil)
+    next
+      case (TS tp t)
+      thus ?thesis using obs_reflects_TS[OF refl wfobs] wf_NegUntil(7) unfolding obs3eq obnoTS
+        by (metis ii.simps(1) obnoTS obs_after_Cons(3) obs_after_Nil)
+    qed
+
+    have wmEQ: "wm_until_op I obs (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)) = wm \<pi> (NegUntil \<alpha> I \<beta>)"
+      by (rule wm_until_op_eq_wm_neguntil[OF refl])
+    have wmEQ3: "wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) = wm \<pi>' (NegUntil \<alpha> I \<beta>)"
+      by (rule wm_until_op_eq_wm_neguntil[OF refl3])
+
+    have fvS: "fv_tra (NegUntil \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
+      unfolding a1 a2 by (simp add: fv_tra_def)
+    have cardS: "card (FV_tra (NegUntil \<alpha> I \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
+      by (metis distinct_card distinct_fv_tra fvS)
+
+    have "\<exists>f'' obs'' back_index'' sats_seqs''. 
+      snd out_M''' = neg_until_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
+      wf_neguntil_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
+      using Meq wf_neguntil_gc_repack[OF wfi3 sm3 refl3] by blast
+
+    then obtain f'' obs'' back_index'' sats_seqs'' where
+    until_opf: "snd out_M''' = neg_until_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
+    wfng: "wf_neguntil_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
+      by blast
+
+    have "wf_state \<pi>' M_NegUntil' (NegUntil \<alpha> I \<beta>)"
+      using wf_NegUntil(8) unfolding wf_NegUntil(1) comp_op.sel
+    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    apply (drule conjunct2)
+    apply hypsubst_thin
+    apply (rule wf_state.wf_NegUntil[OF _ wf wfng])
+    apply (rule arg_cong2[where f = comp_op])
+    apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
+    apply (cases input)
+    apply (use until_opf in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
+    done
+
+    moreover have "valid_outputs (wm \<pi> (NegUntil \<alpha> I \<beta>)) (card (FV_tra (NegUntil \<alpha> I \<beta>))) out"
+      using SOS cardS out_alt wmEQ by auto
+
+    moreover have "{(v, i). output.Val i v \<in> set out} =
+       oooverdicts \<pi>' (NegUntil \<alpha> I \<beta>) - oooverdicts \<pi> (NegUntil \<alpha> I \<beta>)"
+    proof -
+      have sb: "set (attrs 2) \<subseteq> set (sane_union (attrs 1) (attrs 2))"
+        by (simp)
+      have lenB: "\<And>v j. (v, j) \<in> oooverdicts \<pi> \<beta> \<Longrightarrow> length v = length (attrs 2)"
+        using D2 by auto
+      have lenB': "\<And>v j. (v, j) \<in> oooverdicts \<pi>' \<beta> \<Longrightarrow> length v = length (attrs 2)"
+        unfolding a2 by (auto simp: oooverdicts_def)
+      have lenA: "\<And>v i. (v, i) \<in> NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<Longrightarrow> length v = length (attrs 2)"
+        by (auto simp: NEGUNTIL_def dest: lenB)
+      have lenA': "\<And>v i. (v, i) \<in> NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<Longrightarrow> length v = length (attrs 2)"
+        by (auto simp: NEGUNTIL_def dest: lenB')
+      have inj: "\<And>v w. length v = length (attrs 2) \<Longrightarrow> length w = length (attrs 2) \<Longrightarrow>
+          perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v = perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w \<Longrightarrow> v = w"
+        by (metis perm_tuple_cancel[OF dist2 sb])
+      have imgdiff: "(\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` (NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>))
+                   = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
+                   - (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+      proof (intro equalityI subsetI)
+        fix x assume "x \<in> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` (NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>))"
+        then obtain v i where xeq: "x = (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
+          and vA': "(v, i) \<in> NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)"
+          and vnA: "(v, i) \<notin> NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)" by auto
+        have "x \<notin> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+        proof
+          assume "x \<in> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+          then obtain w j where weq: "x = (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, j)"
+            and wA: "(w, j) \<in> NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)" by auto
+          have ij: "i = j" using xeq weq by simp
+          have pe: "perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v = perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w"
+            using xeq weq by simp
+          have "v = w" by (rule inj[OF lenA'[OF vA'] lenA[OF wA] pe])
+          thus False using vnA wA ij by simp
+        qed
+        thus "x \<in> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+          using xeq vA' by auto
+      next
+        fix x assume "x \<in> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+        then obtain v i where xeq: "x = (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
+          and vA': "(v, i) \<in> NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)"
+          and xn: "x \<notin> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)" by auto
+        have "(v, i) \<notin> NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)" using xn xeq by auto
+        thus "x \<in> (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` (NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>))"
+          using vA' xeq by auto
+      qed
+      have ovd: "oooverdicts \<pi> (NegUntil \<alpha> I \<beta>) = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+        by (rule oooverdicts_NegUntil_NEGUNTIL[OF refl fv a1 a2])
+      have ovd': "oooverdicts \<pi>' (NegUntil \<alpha> I \<beta>) = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGUNTIL I obs3 attrs (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)"
+        by (rule oooverdicts_NegUntil_NEGUNTIL[OF refl3 fv a1 a2])
+      show ?thesis unfolding out_alt delta3 imgdiff ovd ovd' ..
+    qed
+
+    moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (NegUntil \<alpha> I \<beta>)) (wm \<pi>' (NegUntil \<alpha> I \<beta>))"
+      using SOS[THEN conjunct2, THEN conjunct2] out_alt
+      unfolding Mx\<alpha> Mx\<beta> obs3eq[symmetric] wmEQ wmEQ3 by simp
+
+    ultimately show ?case by blast
+
 
 qed
 
@@ -2323,7 +2568,27 @@ next
     by (rule wf_state.wf_NegSince[OF refl IH\<alpha> IH\<beta> wfs])
 next
   case (14 \<alpha> I \<beta>)
-  then show ?case sorry
+   have w\<alpha>: "wf_tra \<alpha>" and w\<beta>: "wf_tra \<beta>" and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 14 by simp_all
+  have IH\<alpha>: "wf_state oooempty (build \<alpha>) \<alpha>" and IH\<beta>: "wf_state oooempty (build \<beta>) \<beta>" using 14 by simp_all
+  have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
+  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
+  have len0: "ooolength oooempty = 0" by transfer simp
+  have low0: "ooolower oooempty k = 0" for k
+  proof -
+    have "ooo\<tau> oooempty ` {x. x \<le> k} = {None}" by (auto simp: image_iff)
+    hence e: "Option.these (ooo\<tau> oooempty ` {x. x \<le> k}) = {}" by (auto simp: Option.these_def)
+    show ?thesis unfolding ooolower_def e by simp
+  qed
+  have up0: "oooupper oooempty k = \<infinity>" for k
+    by (auto simp: oooupper_def len0 Option.these_def)
+  have tsint: "approximate_ts k [InfInterval 0 0] = oooTsInterval oooempty k" for k
+    by (simp add: approximate_ts_def oooTsInterval_def low0 up0)
+  have wfs: "wf_neguntil_gc oooempty \<alpha> \<beta> (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    unfolding wf_neguntil_gc_def wf_negi_gc_Future_unfold
+    using sub lenle
+    by (auto simp: wfobs0 tsint back_index_all_\<alpha>_def back_index_all_\<beta>_def)
+  show ?case unfolding build.simps
+    by (rule wf_state.wf_NegUntil[OF refl IH\<alpha> IH\<beta> wfs])
 qed
 
 
