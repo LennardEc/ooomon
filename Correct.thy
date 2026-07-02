@@ -58,7 +58,7 @@ inductive wf_state where
 | wf_Until: "M_Until = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (until_op f proj I obs attrs back_index sats_seqs) \<Longrightarrow>
   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_until \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
+   wf_until_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    wf_state \<pi> M_Until (Until \<alpha> I \<beta>)"
 | wf_Exists: "M_Exists = comp_op (\<lambda>k. M_\<alpha>) (exists_op attrs bufs) \<Longrightarrow>
     wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
@@ -1790,22 +1790,22 @@ next
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
 
     from wf_Until(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
-    unfolding wf_until_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
+    unfolding wf_until_gc_def wf_untili_gc_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
 
     have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and dist2: "distinct (attrs 2)"
       and f1: "f 1 = wm \<pi> \<alpha>" and f2: "f 2 = wm \<pi> \<beta>"
       and wfobs: "wf_obs_seq obs"
-      using wf_Until(6) by (simp_all add: wf_until_def)
-    have refl: "obs_reflects_trace \<pi> obs" by (rule wf_until_imp_obs_reflects[OF wf_Until(6)])
+      using wf_Until(6) by (simp_all add: wf_until_gc_def wf_untili_gc_def)
+    have refl: "obs_reflects_trace \<pi> obs" by (rule wf_until_gc_imp_obs_reflects[OF wf_Until(6)])
     let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
 
     have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
       using wf_Until(8)
       unfolding out_M'_def out_M''_def out_M'''_def wf_Until(1)
       by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)
-      
+
     have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_Until(7) by (auto dest: extend_pinput_oooverdicts)
@@ -1814,9 +1814,9 @@ next
       using valid wf_Until(6) 
       apply auto
       apply (elim valid_outputs_valid_inputs) 
-      apply (simp add: wf_until_def)+
+      apply (simp add: wf_until_gc_def wf_untili_gc_def)+
       by (simp add: valid_outputs_valid_inputs)
-      
+
     have vin: "valid_inputs f attrs ?ins"
       unfolding valid_inputs_TS_front by (rule valid_inputs_append[OF inp]) simp
     have advb: "\<And>k i. input.Adv k i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) \<Longrightarrow> i \<le> wm_pred \<pi>'"
@@ -1832,11 +1832,12 @@ next
     have compl: "\<forall>p < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
       using obs_known_lit_compl[OF okl] wm_wm_pred[of \<pi> \<alpha>] by fastforce
     have D2: "\<forall>(va, j)\<in>oooverdicts \<pi> \<beta>. length va = length (attrs 2)"
-      by (rule oooverdicts_imp_length_attrs2_until[OF wf_Until(6)])
+      using a2 by (auto simp: oooverdicts_def)
     have steps_eq: "steps (until_op f proj I obs attrs back_index sats_seqs) ?ins
         = (fst out_M' @ fst out_M'' @ fst out_M''', snd out_M''')"
       unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
-    note SOS = until_op_steps_strong[OF conjI[OF wf_untili_init[OF wf_Until(6)] wf_until_imp_sats_maximal_fut[OF wf_Until(6)]] vin vts steps_eq compl D2]
+    have fin\<pi>: "finite (oooverdicts \<pi> \<alpha>)" by (rule wf_until_gc_imp_fin[OF wf_Until(6)])
+    note SOS = until_op_steps[OF conjI[OF wf_untili_gc_init[OF wf_Until(6)] wf_until_gc_imp_sats_maximal[OF wf_Until(6)]] vin vts steps_eq compl D2 fin\<pi>]
 
     have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
     have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
@@ -1860,7 +1861,7 @@ next
 
     from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
       Meq: "snd out_M''' = until_op f3 proj I obs3 attrs bi3 ss3" and
-      wfi3: "wf_untili (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
+      wfi3: "wf_untili_gc (wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
       delta3: "{(v, i). output.Val i v \<in> set (fst out_M' @ fst out_M'' @ fst out_M''')}
              = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) `
                (UNTIL I obs3 attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - UNTIL I obs attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>))" and
@@ -1886,19 +1887,27 @@ next
         by (metis ii.simps(1) obnoTS obs_after_Cons(3) obs_after_Nil)
     qed
 
+    have wmEQ: "wm_until_op I obs (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)) = wm \<pi> (Until \<alpha> I \<beta>)"
+      by (rule wm_until_op_eq_wm_until[OF refl])
+    have wmEQ3: "wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) = wm \<pi>' (Until \<alpha> I \<beta>)"
+      by (rule wm_until_op_eq_wm_until[OF refl3])
+
     have fvS: "fv_tra (Until \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
       unfolding a1 a2 by (simp add: fv_tra_def)
     have cardS: "card (FV_tra (Until \<alpha> I \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
       by (metis distinct_card distinct_fv_tra fvS)
 
+    have fin\<pi>': "finite (oooverdicts \<pi>' \<alpha>)"
+      by (rule finite_oooverdicts_upd[OF fin\<pi> *(1)])
+
     have "\<exists>f'' obs'' back_index'' sats_seqs''. 
       snd out_M''' = until_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
-      wf_until \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
-      using Meq wf_until_repack[OF wfi3 sm3 refl3] by blast
+      wf_until_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
+      using Meq wf_until_gc_repack[OF wfi3 sm3 refl3 fin\<pi>'] by blast
 
     then obtain f'' obs'' back_index'' sats_seqs'' where
-    until_op: "snd out_M''' = until_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
-    wf_until: "wf_until \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
+    until_opg: "snd out_M''' = until_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
+    wfug: "wf_until_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
 
     have "wf_state \<pi>' M_Until' (Until \<alpha> I \<beta>)"
@@ -1906,15 +1915,15 @@ next
     apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
     apply (drule conjunct2)
     apply hypsubst_thin
-    apply (rule wf_state.wf_Until[OF _ wf wf_until])
+    apply (rule wf_state.wf_Until[OF _ wf wfug])
     apply (rule arg_cong2[where f = comp_op])
     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
     apply (cases input)
-    apply (use until_op in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
+    apply (use until_opg in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
     done
 
     moreover have "valid_outputs (wm \<pi> (Until \<alpha> I \<beta>)) (card (FV_tra (Until \<alpha> I \<beta>))) out"
-      using SOS[THEN conjunct1] by (simp only: wm_until_op_eq_wm[OF wf_Until(6)] out_alt cardS)
+      using SOS cardS out_alt wmEQ by auto
 
     moreover have "{(v, i). output.Val i v \<in> set out} =
        oooverdicts \<pi>' (Until \<alpha> I \<beta>) - oooverdicts \<pi> (Until \<alpha> I \<beta>)"
@@ -1970,7 +1979,8 @@ next
     qed
 
     moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (Until \<alpha> I \<beta>)) (wm \<pi>' (Until \<alpha> I \<beta>))"
-      using SOS[THEN conjunct2, THEN conjunct2] by (simp only: out_alt wm_until_op_eq_wm[OF wf_Until(6)] obs3eq[symmetric] Mx\<alpha> Mx\<beta> wm_until_op_eq_wm[OF wf_until_repack[OF wfi3 sm3 refl3]])
+      using SOS[THEN conjunct2, THEN conjunct2] out_alt
+      unfolding Mx\<alpha> Mx\<beta> obs3eq[symmetric] wmEQ wmEQ3 by simp
 
     ultimately show ?case by blast
 next
@@ -2768,25 +2778,10 @@ next
     by (rule wf_state.wf_Since[OF refl IH\<alpha> IH\<beta> wfs])
 next
   case (12 \<alpha> I \<beta>)
-   have w\<alpha>: "wf_tra \<alpha>" and w\<beta>: "wf_tra \<beta>" and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 12 by simp_all
+  have sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 12 by simp
   have IH\<alpha>: "wf_state oooempty (build \<alpha>) \<alpha>" and IH\<beta>: "wf_state oooempty (build \<beta>) \<beta>" using 12 by simp_all
-  have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
-  have len0: "ooolength oooempty = 0" by transfer simp
-  have low0: "ooolower oooempty k = 0" for k
-  proof -
-    have "ooo\<tau> oooempty ` {x. x \<le> k} = {None}" by (auto simp: image_iff)
-    hence e: "Option.these (ooo\<tau> oooempty ` {x. x \<le> k}) = {}" by (auto simp: Option.these_def)
-    show ?thesis unfolding ooolower_def e by simp
-  qed
-  have up0: "oooupper oooempty k = \<infinity>" for k
-    by (auto simp: oooupper_def len0 Option.these_def)
-  have tsint: "approximate_ts k [InfInterval 0 0] = oooTsInterval oooempty k" for k
-    by (simp add: approximate_ts_def oooTsInterval_def low0 up0)
-  have wfs: "wf_until oooempty \<alpha> \<beta> (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    unfolding wf_until_def
-    using sub lenle
-    by (auto simp: wfobs0 tsint back_index_all_\<alpha>_def back_index_all_\<beta>_def)
+  have wfs: "wf_until_gc oooempty \<alpha> \<beta> (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_until_gc_init_state[OF sub])
   show ?case unfolding build.simps
     by (rule wf_state.wf_Until[OF refl IH\<alpha> IH\<beta> wfs])
 next

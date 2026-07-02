@@ -3541,15 +3541,6 @@ text \<open>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<
 
 text \<open>STAGED 2026-06-24, engine-UNVERIFIED (engine in memory-collapse) — verify/tune these next session.\<close>
 
-definition alive_tp where
-  \<comment> \<open>buffer-survival at a single time-point tp (= clean_up_sats' Past drop-complement, generic over tp).
-     Unifies cond_active (tp = highest_tp) and cond_passive (tp = beta_tp), and is the coverage-anchor predicate.\<close>
-  "alive_tp fr I obs tp \<longleftrightarrow>
-     \<not> (tp < fr \<and> enat (fst (approximate_ts tp obs)) + right I < enat (fst (approximate_ts fr obs)))"
-
-definition alive_act where "alive_act fr I obs s \<longleftrightarrow> alive_tp fr I obs (highest_tp s)"
-definition alive_park where "alive_park fr I obs s \<longleftrightarrow> alive_tp fr I obs (beta_tp s)"
-
 lemma alive_tp_frontier_antimono:
   \<comment> \<open>alive_tp is ANTIMONOTONE in the frontier: alive at a larger frontier \<Longrightarrow> alive at a smaller one
      (more is dropped as the frontier grows).  The core of every clean_up absorption.\<close>
@@ -7252,12 +7243,6 @@ proof -
   finally show ?thesis .
 qed
 
-lemma map_of_clean_lookup:
-  \<comment> \<open>A Some-lookup in map_of (map the (filter (\<noteq>None) (map f xs))) traces back to some f a = Some (k,v).\<close>
-  assumes "map_of (map the (filter (\<lambda>i. i \<noteq> None) (map f xs))) k = Some v"
-  shows "\<exists>a\<in>set xs. f a = Some (k, v)"
-  using map_of_SomeD[OF assms] by (fastforce simp: image_iff split: option.splits)
-
 lemma clean_up_inner_mapping_preserves:
   \<comment> \<open>Lift clean_up_sats_preserves_wf_Sats' over the \<beta>-iteration: every surviving entry of the cleaned inner
      mapping satisfies wf_Sats' at the new frontier.\<close>
@@ -7289,21 +7274,6 @@ proof -
     show ?thesis by (rule clean_up_sats_preserves_wf_Sats'[OF cus' wfold le wfobs])
   qed
 qed
-
-lemma map_of_fst_strip:
-  \<comment> \<open>strip the key-projection map (\<lambda>((a,_),x).(a,x)) from a map_of Some-lookup.\<close>
-  assumes "map_of (map (\<lambda>((a,_),x). (a, x)) ys) k = Some w"
-  shows "\<exists>bs. ((k, bs), w) \<in> set ys"
-proof -
-  from assms have "(k, w) \<in> set (map (\<lambda>((a,_),x). (a, x)) ys)" by (rule map_of_SomeD)
-  thus ?thesis by (fastforce split: prod.splits)
-qed
-
-lemma some_in_clean:
-  \<comment> \<open>an element of (map the (filter (\<noteq>None) ys)) came from a Some in ys.\<close>
-  assumes "x \<in> set (map the (filter (\<lambda>i. i \<noteq> None) ys))"
-  shows "Some x \<in> set ys"
-  using assms by (auto simp: image_iff split: option.splits)
 
 lemma clean_up_temporal_mapping_lookup:
   \<comment> \<open>\<alpha>-level extraction: a Some-lookup in the cleaned sats_seqs (snd of clean_up_temporal) traces back to a
@@ -7389,22 +7359,6 @@ proof -
   thus ?thesis using ps by simp
 qed
 
-lemma back_index_dom_helper:
-  "fst ` set (map fst m3) = dom (map_of (map (\<lambda>((a,_),x). (a, x)) m3))"
-proof -
-  have "fst ` set (map fst m3) = (\<lambda>e. fst (fst e)) ` set m3" by (simp add: image_image)
-  moreover have "dom (map_of (map (\<lambda>((a,_),x). (a, x)) m3)) = (\<lambda>e. fst (fst e)) ` set m3"
-  proof -
-    have feq: "fst \<circ> (\<lambda>((a,_),x). (a, x)) = (\<lambda>e. fst (fst e))"
-      by (auto simp: fun_eq_iff split: prod.splits)
-    have "dom (map_of (map (\<lambda>((a,_),x). (a, x)) m3)) = fst ` set (map (\<lambda>((a,_),x). (a, x)) m3)"
-      by (rule dom_map_of_conv_image_fst)
-    also have "\<dots> = (\<lambda>e. fst (fst e)) ` set m3" by force
-    finally show ?thesis .
-  qed
-  ultimately show ?thesis by simp
-qed
-
 lemma clean_up_temporal_back_index_dom:
   \<comment> \<open>clean_up_temporal keeps back_index' and sats_seqs' on the SAME surviving \<alpha>-domain (both are built from
      the same filtered mapping'''), so the back_index domain conjunct relativises structurally.\<close>
@@ -7467,32 +7421,6 @@ proof -
   ultimately show ?thesis by simp
 qed
 
-lemma back_index_all_\<beta>_distinct_eq:
-  \<comment> \<open>under distinct \<alpha>-keys, back_index_all_\<beta> reads back the \<beta>-list of the (unique) entry for a.
-     Identifies back_index_all_\<beta> \<alpha> back_index' with the clean_up \<beta>s', for the wf_sincei' G1 conjunct.\<close>
-  assumes "(a, bs) \<in> set bi" and "distinct (back_index_all_\<alpha> bi)"
-  shows "back_index_all_\<beta> a bi = bs"
-  using assms unfolding back_index_all_\<beta>_def back_index_all_\<alpha>_def
-proof (induct bi)
-  case Nil thus ?case by simp
-next
-  case (Cons p ps)
-  obtain a' bs' where p: "p = (a', bs')" by (cases p)
-  show ?case
-  proof (cases "a' = a")
-    case True
-    have "a \<notin> set (map (\<lambda>(val, _). val) ps)" using Cons.prems(2) p True by auto
-    hence notin: "(a, bs) \<notin> set ps" by (force simp: case_prod_beta image_iff)
-    have "bs' = bs" using Cons.prems(1) p True notin by auto
-    thus ?thesis using p True by simp
-  next
-    case False
-    have m: "(a, bs) \<in> set ps" using Cons.prems(1) p False by auto
-    have d: "distinct (map (\<lambda>(val, _). val) ps)" using Cons.prems(2) by simp
-    from Cons.hyps[OF m d] p False show ?thesis by simp
-  qed
-qed
-
 lemma clean_up_inner_mapping_dom:
   \<comment> \<open>a surviving key of the cleaned inner \<beta>-map was present (Some) in the original — for the \<beta>-membership conjuncts.\<close>
   assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
@@ -7518,12 +7446,6 @@ proof -
     with Some show ?thesis by auto
   qed
 qed
-
-lemma map_clean_fst_some:
-  \<comment> \<open>generic (abstract ys): an element of the keys of (map the (filter (\<noteq>None) ys)) came from a Some in ys.\<close>
-  assumes "x \<in> set (map (\<lambda>(\<beta>,_). \<beta>) (map the (filter (\<lambda>i. i \<noteq> None) ys)))"
-  shows "\<exists>e. Some e \<in> set ys \<and> x = fst e"
-  using assms by (auto simp: case_prod_beta image_iff split: option.splits)
 
 lemma clean_up_inner_mapping_betas_subset:
   \<comment> \<open>the surviving \<beta>-keys of the cleaned inner map are a subset of the input \<beta>s (= back_index's \<beta>-list). For L42.\<close>
@@ -7555,9 +7477,6 @@ proof
     with bs xe \<beta>0 show ?thesis by simp
   qed
 qed
-
-lemma fst_map_mem: "y \<in> set (map fst zs) \<Longrightarrow> \<exists>e\<in>set zs. y = fst e"
-  by auto
 
 lemma clean_up_temporal_back_index_lookup:
   \<comment> \<open>back_index' entry lookup (analogous to clean_up_temporal_mapping_lookup, for back_index' = map fst mapping'''). For L42.\<close>
@@ -7595,29 +7514,6 @@ proof -
   qed
 qed
 
-lemma back_index_all_\<beta>_mem:
-  \<comment> \<open>a member of back_index_all_\<beta> a back_index comes from an (a, vals) entry of back_index. For L42.\<close>
-  assumes "b \<in> set (back_index_all_\<beta> a back_index)"
-  shows "\<exists>vals. (a, vals) \<in> set back_index \<and> b \<in> set vals"
-proof (cases "find (\<lambda>(val, _). val = a) back_index")
-  case None thus ?thesis using assms by (simp add: back_index_all_\<beta>_def)
-next
-  case (Some z)
-  obtain val' vals where z: "z = (val', vals)" by (cases z)
-  with Some have fv: "find (\<lambda>(val, _). val = a) back_index = Some (val', vals)" by simp
-  from assms Some z have bvals: "b \<in> set vals" by (simp add: back_index_all_\<beta>_def)
-  from fv have "(val', vals) \<in> set back_index" and "val' = a"
-     by (metis find_Some_iff nth_mem) (metis (mono_tags, lifting) Some case_prodD find_Some_iff2 z)
-  thus ?thesis using bvals by auto
-qed
-
-lemma map_fstfst_clean_eq_filter:
-  \<comment> \<open>if a per-key function f tags each surviving key \<alpha> with key \<alpha> (fst\<circ>fst (the (f \<alpha>)) = \<alpha>), the cleaned
-     key-list reduces to a filter of the input — used to inherit distinctness.\<close>
-  assumes "\<And>\<alpha>. \<alpha> \<in> set \<alpha>s \<Longrightarrow> f \<alpha> \<noteq> None \<Longrightarrow> fst (fst (the (f \<alpha>))) = \<alpha>"
-  shows "map (\<lambda>e. fst (fst e)) (map the (filter (\<lambda>i. i \<noteq> None) (map f \<alpha>s))) = filter (\<lambda>\<alpha>. f \<alpha> \<noteq> None) \<alpha>s"
-  using assms by (induct \<alpha>s) auto
-
 lemma clean_up_temporal_dropped_pseq_empty:
   \<comment> \<open>a key present in back_index but ABSENT (None) from the cleaned sats_seqs was DROPPED, which (per the
      clean_up_temporal drop condition \<beta>s'=[] \<and> pseq'=[]) forces its cleaned pseq empty.  This is what gives the
@@ -7650,20 +7546,6 @@ proof (rule ccontr)
     by (force simp: image_iff)
   hence "\<alpha> \<in> dom sats_seqs'" using ss_eq by (simp add: dom_map_of_conv_image_fst)
   thus False using lk by (simp add: domIff)
-qed
-
-lemma clean_up_sats_alive_survives:
-  \<comment> \<open>if a Sat has an alive (non-expired-at-f_tp) active or parked component, clean_up_sats keeps it (\<noteq>None):
-     the inline cond_active/cond_passive ARE alive_act/alive_park, so a witness keeps the corresponding filter nonempty.\<close>
-  assumes "(\<exists>s\<in>set (active sats). alive_act f_tp I obs s) \<or> (\<exists>s\<in>set (parked sats). alive_park f_tp I obs s)"
-  shows "\<exists>sats'. clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>, sats')"
-proof -
-  have "filter (\<lambda>sat. let tp = highest_tp sat; (tp_ts, _) = approximate_ts tp obs; (f_ts, _) = approximate_ts f_tp obs
-                      in \<not> (tp < f_tp \<and> enat tp_ts + right I < enat f_ts)) (active sats) \<noteq> []
-      \<or> filter (\<lambda>sat. let tp = beta_tp sat; (tp_ts, _) = approximate_ts tp obs; (f_ts, _) = approximate_ts f_tp obs
-                      in \<not> (tp < f_tp \<and> enat tp_ts + right I < enat f_ts)) (parked sats) \<noteq> []"
-    using assms by (auto simp: filter_empty_conv alive_act_def alive_park_def alive_tp_def case_prod_beta Let_def)
-  thus ?thesis by (auto simp: clean_up_sats_def Let_def case_prod_beta)
 qed
 
 lemma clean_up_inner_mapping_survivor:
@@ -13987,22 +13869,6 @@ proof -
     qed
   qed
   show ?thesis using key by blast
-qed
-
-lemma tp_qualifies_insert_det:
-  assumes wf: "wf_obs_seq obs"
-    and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
-    and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
-    and tshi: "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-    and exact_j: "snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-    and exact_i: "snd (approximate_ts i obs) = enat (fst (approximate_ts i obs))"
-  shows "tp_qualifies I (insert_into_obsseq tp ts obs) j i = tp_qualifies I obs j i"
-proof -
-  have wj: "approximate_ts j (insert_into_obsseq tp ts obs) = approximate_ts j obs"
-    by (rule approximate_ts_insert_exact[OF wf notlit tslo tshi exact_j])
-  have wi: "approximate_ts i (insert_into_obsseq tp ts obs) = approximate_ts i obs"
-    by (rule approximate_ts_insert_exact[OF wf notlit tslo tshi exact_i])
-  show ?thesis unfolding tp_qualifies_def wj wi ..
 qed
 
 lemma since_TS_delta_tp_lb:
