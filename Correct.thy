@@ -53,7 +53,7 @@ inductive wf_state where
 | wf_Since: "M_Since = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (since_op f proj I obs attrs back_index sats_seqs) \<Longrightarrow>
   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
    wf_state \<pi> M_\<beta> \<beta> \<Longrightarrow>
-   wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
+   wf_since_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
    wf_state \<pi> M_Since (Since \<alpha> I \<beta>)"
 | wf_Until: "M_Until = comp_op (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (until_op f proj I obs attrs back_index sats_seqs) \<Longrightarrow>
   wf_state \<pi> M_\<alpha> \<alpha> \<Longrightarrow>
@@ -1583,15 +1583,15 @@ next
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
 
     from wf_Since(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
-    unfolding wf_since_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
+    unfolding wf_since_gc_def wf_sincei'_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
 
     have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and dist2: "distinct (attrs 2)"
       and f1: "f 1 = wm \<pi> \<alpha>" and f2: "f 2 = wm \<pi> \<beta>"
       and wfobs: "wf_obs_seq obs"
-      using wf_Since(6) by (simp_all add: wf_since_def)
-    have refl: "obs_reflects_trace \<pi> obs" by (rule wf_since_imp_obs_reflects[OF wf_Since(6)])
+      using wf_Since(6) by (simp_all add: wf_since_gc_def wf_sincei'_def)
+    have refl: "obs_reflects_trace \<pi> obs" by (rule wf_since_gc_imp_obs_reflects[OF wf_Since(6)])
     let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
 
     have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
@@ -1607,7 +1607,7 @@ next
       using valid wf_Since(6) 
       apply auto
       apply (elim valid_outputs_valid_inputs) 
-      apply (simp add: wf_since_def)+
+      apply (simp add: wf_since_gc_def wf_sincei'_def)+
       by (simp add: valid_outputs_valid_inputs)
       
     have vin: "valid_inputs f attrs ?ins"
@@ -1625,11 +1625,11 @@ next
     have compl: "\<forall>p < min (wm \<pi> \<alpha>) (wm \<pi> \<beta>). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
       using obs_known_lit_compl[OF okl] wm_wm_pred[of \<pi> \<alpha>] by fastforce
     have D2: "\<forall>(va, j)\<in>oooverdicts \<pi> \<beta>. length va = length (attrs 2)"
-      by (rule oooverdicts_imp_length_attrs2[OF wf_Since(6)])
+      using a2 by (auto simp: oooverdicts_def)
     have steps_eq: "steps (since_op f proj I obs attrs back_index sats_seqs) ?ins
         = (fst out_M' @ fst out_M'' @ fst out_M''', snd out_M''')"
       unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
-    note SOS = since_op_steps[OF conjI[OF wf_sincei_init[OF wf_Since(6)] wf_since_imp_sats_maximal[OF wf_Since(6)]] vin vts steps_eq compl D2]
+    note SOS = since_op_steps[OF conjI[OF wf_sincei'_gc_init[OF wf_Since(6)] wf_since_gc_imp_sats_maximal[OF wf_Since(6)]] vin vts steps_eq compl D2]
 
     have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
     have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
@@ -1653,7 +1653,7 @@ next
 
     from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
       Meq: "snd out_M''' = since_op f3 proj I obs3 attrs bi3 ss3" and
-      wfi3: "wf_sincei (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
+      wfi3: "wf_sincei' (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 obs3 attrs bi3 ss3" and
       delta3: "{(v, i). output.Val i v \<in> set (fst out_M' @ fst out_M'' @ fst out_M''')}
              = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) `
                (SINCE I obs3 attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) - SINCE I obs attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>))" and
@@ -1685,13 +1685,13 @@ next
       by (metis distinct_card distinct_fv_tra fvS)
 
     have "\<exists>f'' obs'' back_index'' sats_seqs''. 
-      snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
-      wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
-      using Meq wf_since_repack[OF wfi3 sm3 refl3] by blast
+      snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and>
+      wf_since_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
+      using Meq wf_since_gc_repack[OF wfi3 sm3 refl3] by blast
 
     then obtain f'' obs'' back_index'' sats_seqs'' where
     since_op: "snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
-    wf_since: "wf_since \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
+    wf_since: "wf_since_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
 
     have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
@@ -2755,25 +2755,10 @@ next
     using wf_special_init by (auto intro!: wf_state.wf_Prev)
 next
   case (11 \<alpha> I \<beta>)
-   have w\<alpha>: "wf_tra \<alpha>" and w\<beta>: "wf_tra \<beta>" and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 11 by simp_all
+  have sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 11 by simp
   have IH\<alpha>: "wf_state oooempty (build \<alpha>) \<alpha>" and IH\<beta>: "wf_state oooempty (build \<beta>) \<beta>" using 11 by simp_all
-  have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
-  have len0: "ooolength oooempty = 0" by transfer simp
-  have low0: "ooolower oooempty k = 0" for k
-  proof -
-    have "ooo\<tau> oooempty ` {x. x \<le> k} = {None}" by (auto simp: image_iff)
-    hence e: "Option.these (ooo\<tau> oooempty ` {x. x \<le> k}) = {}" by (auto simp: Option.these_def)
-    show ?thesis unfolding ooolower_def e by simp
-  qed
-  have up0: "oooupper oooempty k = \<infinity>" for k
-    by (auto simp: oooupper_def len0 Option.these_def)
-  have tsint: "approximate_ts k [InfInterval 0 0] = oooTsInterval oooempty k" for k
-    by (simp add: approximate_ts_def oooTsInterval_def low0 up0)
-  have wfs: "wf_since oooempty \<alpha> \<beta> (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    unfolding wf_since_def
-    using sub lenle
-    by (auto simp: wfobs0 tsint back_index_all_\<alpha>_def back_index_all_\<beta>_def)
+  have wfs: "wf_since_gc oooempty \<alpha> \<beta> (\<lambda>_. 0) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_since_gc_init_state[OF sub])
   show ?case unfolding build.simps
     by (rule wf_state.wf_Since[OF refl IH\<alpha> IH\<beta> wfs])
 next
