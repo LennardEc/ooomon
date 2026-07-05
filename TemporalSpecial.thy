@@ -3,19 +3,6 @@ imports
   Temporal
 begin
 
-text \<open>Prev/Next: SINGLETON temporal operators, bespoke (no Sats/band machinery).  A \<beta>-verdict at
-  tp certifies exactly ONE candidate verdict at the adjacent target (Past/Prev: tp+1; Future/Next:
-  tp-1), gated by CERTAIN interval membership of the adjacent timestamp pair \<dash> the
-  \<forall>-refinements reading of \<open>ooomon (Prev/Next)\<close>, operationally @{const tp_qualifies} on the
-  pair (k, k+1) where k = min(anchor, target).  Emission is EAGER and OUT-OF-ORDER: the Val branch
-  emits immediately when current knowledge suffices; otherwise the anchor PARKS and every TS
-  refinement re-checks all parked anchors (a TS at any tp can tighten the neighbours' bounds).
-  Certainly-violated anchors simply stay parked (output-equivalent to dropping) until GC.  The
-  watermark is used ONLY for GC + the Adv pass-through: below the emitted watermark timestamps are
-  exact, so parked anchors with a sub-watermark target are already decided and can be dropped
-  (Prev emits Adv f' = wm \<beta> pass-through; Next emits Adv (f'-1), monus guard for the nat edge).
-  Future tp = 0 has no target (verdict tp-1 does not exist) and is ignored.\<close>
-
 definition special_target :: "Temporal \<Rightarrow> tp \<Rightarrow> tp" where
   "special_target mode tp = (if mode = Temporal.Past then tp + 1 else tp - 1)"
 
@@ -46,9 +33,6 @@ abbreviation prev_op :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<
 
 abbreviation next_op :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> tp) list \<Rightarrow> 'a unary_operator" where
   "next_op \<equiv> special_op Temporal.Future"
-
-
-text \<open>=== Invariant / spec layer for the singleton operators ===\<close>
 
 lemma fv_tra_Prev[simp]: "fv_tra (Prev I \<beta>) = fv_tra \<beta>"
   by (simp add: fv_tra_def)
@@ -112,9 +96,6 @@ next
   show ?thesis using False e1 e2 special_certain_def tp_qualifies_def by presburger
 qed
 
-text \<open>The spec bridges: under \<open>obs_reflects_trace\<close> the Prev/Next verdict sets are exactly the
-  emitted-image of the subformula verdicts through the certainty gate.\<close>
-
 lemma oooverdicts_Prev_qualifies:
   assumes refl: "obs_reflects_trace \<pi> obs"
   shows "oooverdicts \<pi> (Prev I \<beta>) = special_emitted Temporal.Past I obs (oooverdicts \<pi> \<beta>)"
@@ -171,8 +152,7 @@ proof -
   have swap: "\<And>i. (\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow>
              ooolower \<pi> (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I)
      \<longleftrightarrow> (\<forall>\<tau> \<tau>'. ooolower \<pi> (Suc i) \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> (Suc i) \<longrightarrow>
-             ooolower \<pi> i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> i \<longrightarrow> mem (\<tau> - \<tau>') I)"
-    by blast
+             ooolower \<pi> i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> i \<longrightarrow> mem (\<tau> - \<tau>') I)" by blast
   show ?thesis
   proof (rule set_eqI, clarify)
     fix w i
@@ -209,9 +189,6 @@ proof -
   qed
 qed
 
-text \<open>Instant-level invariant: the pend buffer holds exactly the received-but-undecided anchors
-  whose target has not been finalized; trace-level ties the operator state to the prefix.\<close>
-
 definition wf_speciali :: "Temporal \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> tp) list \<Rightarrow> bool" where
   "wf_speciali mode wmi ooov I obs pend \<longleftrightarrow>
      wf_obs_seq obs \<and>
@@ -233,7 +210,7 @@ lemma wf_special_imp_obs_reflects:
 lemma wf_special_init:
   "wf_special oooempty mode \<beta> I 0 [InfInterval 0 0] []"
 proof -
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
+  have wfobs0: "wf_obs_seq [InfInterval 0 0]" unfolding wf_obs_seq_def by auto
   have len0: "ooolength oooempty = 0" by transfer simp
   have low0: "ooolower oooempty k = 0" for k
   proof -
@@ -259,8 +236,6 @@ lemma step_comp_op_1_gen:
         (vs', P'') = steps P' (map (oi 0) (fst (step N input)))
     in (vsi @ vs', comp_op (\<lambda>k. snd (step N input)) P''))"
   by (cases input) (simp_all add: fun_upd_1 enum_1 steps_Cons Let_def split_beta)
-
-text \<open>=== Per-input step lemmas + the child-output feed lemma ===\<close>
 
 lemma special_W_mono: "wmi \<le> wmi' \<Longrightarrow> special_W mode wmi \<le> special_W mode wmi'"
   by (simp add: special_W_def diff_le_mono)
@@ -578,8 +553,6 @@ next
     show ?thesis using vo Mwf un sub adv by blast
   qed
 qed
-
-text \<open>=== Glue layer for the composite proofs ===\<close>
 
 definition special_form :: "Temporal \<Rightarrow> Interval.\<I> \<Rightarrow> tra \<Rightarrow> tra" where
   "special_form mode I \<beta> = (if mode = Temporal.Past then Prev I \<beta> else Next I \<beta>)"

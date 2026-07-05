@@ -1,5 +1,3 @@
-chapter \<open>Out-of-Order Monitor\<close>
-
 theory Base
   imports
     "MFODL_Monitor_Optimized.Monitor"
@@ -100,7 +98,6 @@ typedef 'a oootrace = "{(complete :: ('a set \<times> nat) list, incomplete :: (
 
 setup_lifting type_definition_oootrace
 
-(* wm_pred is the length of the complete part of the trace*)
 lift_definition wm_pred :: "'a oootrace \<Rightarrow> nat" is "\<lambda>(complete, _). length complete" .
 lift_definition ooolength :: "'a oootrace \<Rightarrow> nat" is
   "\<lambda>(complete, incomplete). length complete + length incomplete" .
@@ -130,9 +127,6 @@ lemma ooo\<Gamma>_oooempty[simp]: "ooo\<Gamma> oooempty i = {}"
 lemma ooo\<tau>_oooempty[simp]: "ooo\<tau> oooempty i = None"
   by transfer auto
 
-lemma safe_approximation_past: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow> (\<forall>i \<in> {\<tau>L..\<tau>H}. ({\<tau>L + a .. \<tau>L + b} \<inter> {\<tau>H + a .. \<tau>H + b}) \<subseteq> {i + a .. i + b})" by auto
-
-
 definition enat_sub :: "nat \<Rightarrow> enat \<Rightarrow> nat" where "enat_sub n m = (case m of enat m \<Rightarrow> n - m | \<infinity> \<Rightarrow> 0)"
 
 definition nat_sub :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_sub n m = n - m"
@@ -141,18 +135,6 @@ definition nat_add :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_add n
 
 definition nat_mult :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_mult n m = n * m"
 
-lemma safe_approximation_future: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow>
-(\<forall>i \<in> {\<tau>L..\<tau>H}. {enat_sub \<tau>L b .. \<tau>L - a} \<inter> {enat_sub \<tau>H b .. \<tau>H - a} \<subseteq> {enat_sub i b .. i - a})"
-proof (cases b)
-  case (enat n)
-  from this show ?thesis
-    by (auto simp add: enat_sub_def max_def min_def)
-next
-  case infinity
-  from this show ?thesis
-    unfolding enat_sub_def
-    by auto
-qed
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
 
@@ -297,9 +279,6 @@ lemma set_fvi_tra[simp]: "set (fvi_tra i \<alpha>) = Formula.fvi i (mfotl_of_tra
 lemma set_fv_tra[simp]: "set (fv_tra \<alpha>) = Formula.fv (mfotl_of_tra \<alpha>)"
   unfolding fv_tra_def by simp
 
-lemma wf_tra_safe_formula: "wf_tra \<alpha> \<Longrightarrow> safe_formula (mfotl_of_tra \<alpha>)"
-  by (induct \<alpha>) (auto simp: safe_assignment_def split: trm.splits)
-
 definition "ooosat \<sigma> v i \<alpha> = Formula.sat \<sigma> Map.empty v i (mfotl_of_tra \<alpha>)"
 
 primrec wm where
@@ -340,19 +319,59 @@ lemma reindex_le_length: "i < length xs \<Longrightarrow> P (xs ! i) \<Longright
 lemma reindex_mono: "j < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> P (xs ! j) \<Longrightarrow> i \<le> j \<Longrightarrow> reindex P xs i \<le> reindex P xs j"
   by (induct xs arbitrary: i j) (auto simp: reindex_Cons)
 
-lemma ooo\<tau>_Some_mono: "ooo\<tau> \<pi> i = Some \<tau>1 \<Longrightarrow> ooo\<tau> \<pi> j = Some \<tau>2 \<Longrightarrow> i \<le> j \<Longrightarrow> \<tau>1 \<le> \<tau>2"
-  apply transfer
-  apply (auto simp: Let_def sorted_append split: if_splits)
-  using sorted_nth_mono apply fastforce
-  using sorted_nth_mono apply fastforce
-  apply (metis (no_types, opaque_lifting) nth_mem option.sel snd_conv surj_pair)
-  apply (auto simp: sorted_iff_nth_mono[of "map (the o snd) _"])
-  subgoal for complete incomplete i \<tau>1 j \<tau>2
-    apply (drule spec2[of _ "reindex (\<lambda>x. snd x \<noteq> None) incomplete (i - length complete)"
-                            "reindex (\<lambda>x. snd x \<noteq> None) incomplete (j - length complete)"])
-    apply (auto simp: reindex_mono filter_reindex reindex_le_length)
-    done
-  done
+lemma ooo\<tau>_Some_mono:
+  assumes "ooo\<tau> \<pi> i = Some \<tau>1" and "ooo\<tau> \<pi> j = Some \<tau>2" and "i \<le> j"
+  shows "\<tau>1 \<le> \<tau>2"
+  using assms
+proof (transfer fixing: i j, goal_cases)
+  case (1 \<pi> \<tau>1 \<tau>2)
+  obtain c d where cd: "\<pi> = (c, d)" by fastforce
+  from 1(1) cd have S: "sorted (map snd c @ map (the \<circ> snd) (filter (\<lambda>x. snd x \<noteq> None) d))" by simp
+  from 1(2) cd have hi: "(if i < length c then Some (snd (c ! i)) else if i - length c < length d then snd (d ! (i - length c)) else None) = Some \<tau>1" by (smt (verit, ccfv_SIG) case_prod_conv)
+  from 1(3) cd have hj: "(if j < length c then Some (snd (c ! j)) else if j - length c < length d then snd (d ! (j - length c)) else None) = Some \<tau>2" by (smt (verit, del_insts) case_prod_conv)
+  from 1(4) have ij: "i \<le> j" .
+  show ?case
+  proof (cases "j < length c")
+    case True
+    with ij have iw: "i < length c" by simp
+    from hi iw have t1: "snd (c ! i) = \<tau>1" by simp
+    from hj True have t2: "snd (c ! j) = \<tau>2" by simp
+    from S have "sorted (map snd c)" by (simp add: sorted_append)
+    with iw True ij t1 t2 show ?thesis by (metis length_map nth_map sorted_nth_mono)
+  next
+    case False
+    with hj have jd: "j - length c < length d" and jt: "snd (d ! (j - length c)) = Some \<tau>2"
+      by (auto split: if_splits)
+    show ?thesis
+    proof (cases "i < length c")
+      case True
+      from hi True have t1: "snd (c ! i) = \<tau>1" by simp
+      have m1: "\<tau>1 \<in> set (map snd c)" using t1 True by (metis length_map nth_map nth_mem)
+      have "d ! (j - length c) \<in> set (filter (\<lambda>x. snd x \<noteq> None) d)"
+        using jd jt by (auto simp: in_set_conv_nth)
+      then have m2: "\<tau>2 \<in> set (map (the \<circ> snd) (filter (\<lambda>x. snd x \<noteq> None) d))"
+        using jt by force
+      from S m1 m2 show ?thesis using sorted_append by blast
+    next
+      case False
+      with hi have id: "i - length c < length d" and it: "snd (d ! (i - length c)) = Some \<tau>1"
+        by (auto split: if_splits)
+      let ?P = "\<lambda>x. snd x \<noteq> None"
+      from S have sf: "sorted (map (the \<circ> snd) (filter ?P d))" by (simp add: sorted_append)
+      have Pi: "?P (d ! (i - length c))" and Pj: "?P (d ! (j - length c))" using it jt by auto
+      have le: "i - length c \<le> j - length c" using ij by simp
+      have r_le: "reindex ?P d (i - length c) \<le> reindex ?P d (j - length c)"
+        by (rule reindex_mono[OF jd Pi Pj le])
+      have r_len: "reindex ?P d (j - length c) < length (filter ?P d)"
+        by (simp add: jd jt reindex_le_length)
+      have e1: "map (the \<circ> snd) (filter ?P d) ! reindex ?P d (i - length c) = \<tau>1"
+        by (simp add: filter_reindex id it reindex_le_length)
+      have e2: "map (the \<circ> snd) (filter ?P d) ! reindex ?P d (j - length c) = \<tau>2"
+        by (simp add: filter_reindex jd jt reindex_le_length)
+      from sf r_le r_len e1 e2 show ?thesis by (metis length_map sorted_nth_mono)
+    qed
+  qed
+qed
 
 lemma ooolower_le_oooupper:
   \<open>ooolower \<pi> i \<le> oooupper \<pi> i\<close>
@@ -461,47 +480,6 @@ inductive pos_formula where
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Since \<alpha> I \<beta>)"
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Until \<alpha> I \<beta>)"
 
-lemma ooo\<Gamma>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<Gamma> \<pi> i = {}"
-  by (transfer) (auto simp: Let_def split: if_splits)
-lemma ooo\<tau>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<tau> \<pi> i = None"
-  by (transfer) (auto simp: Let_def split: if_splits)
-lemma last_nontrivial:
-  assumes "ooolength \<pi> = Suc n" "ooo\<Gamma> \<pi> n = {}" "ooo\<tau> \<pi> n = None"
-  shows "False"
-proof -
-  have *: "length ys - Suc 0 = n - length xs"
-    if "length xs + length ys = Suc n"
-    for xs :: "('a set \<times> nat) list" and ys :: "('a set \<times> nat option) list"
-    using that by auto
-  from assms show ?thesis
-    by (transfer fixing: n) (auto simp: Let_def last_conv_nth not_less less_diff_conv2 *
-      elim!: notE[of "_ = _"] intro: prod_eqI dest: arg_cong[where f = fst] split: if_splits)
-qed
-
-lemma ooolength_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolength \<pi> = ooolength \<pi>'"
-  apply (rule linorder_cases[rotated], assumption)
-   apply (rule FalseE)
-   apply (drule spec[of _ "ooolength \<pi> - 1"])+
-  apply (cases "ooolength \<pi>")
-     apply (auto simp: ooo\<Gamma>_ooolength ooo\<tau>_ooolength dest:last_nontrivial) [2]
-   apply (rule FalseE)
-   apply (drule spec[of _ "ooolength \<pi>' - 1"])+
-  apply (cases "ooolength \<pi>'")
-     apply (auto simp: ooo\<Gamma>_ooolength ooo\<tau>_ooolength dest:last_nontrivial) [2]
-  done
-lemma oooupper_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> oooupper \<pi> i = oooupper \<pi>' i"
-  unfolding oooupper_def
-  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
-lemma ooolower_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolower \<pi> i = ooolower \<pi>' i"
-  unfolding ooolower_def
-  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
-
-lemma ooomon_pos_formula_cong: 
-  "pos_formula \<alpha> \<Longrightarrow> \<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow>
-  ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>"
-  by (induct \<alpha> arbitrary: v i pred: pos_formula)
-    (simp_all add: oooupper_cong[of \<pi> \<pi>'] ooolower_cong[of \<pi> \<pi>'])
-
 lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
   by (induct t) auto
 
@@ -511,78 +489,33 @@ lemma ooomon_cong:
 proof (induct \<alpha> arbitrary: v v' i)
   case (Pred x1 x2)
   then show ?case
-    apply auto
-     apply (metis eval_trm_cong map_eq_conv)
-    apply (metis eval_trm_cong map_eq_conv)
-    done
+    by (auto, metis eval_trm_cong map_eq_conv, metis eval_trm_cong map_eq_conv)
 next
   case (Equality t1 t2)
   then show ?case
-    apply auto
-       apply (metis eval_trm_cong Un_iff)
-      apply (metis eval_trm_cong Un_iff)
-    done
+    by (auto, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff)
 next
   case (ExtendEq \<alpha> x2 x3)
   then show ?case
-    apply auto
-       apply (metis eval_trm_cong Un_iff)
-      apply (metis eval_trm_cong Un_iff)
-    done
+    by (auto, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff)
 next
   case (FilterEq \<alpha> x2 x3 x4)
   then show ?case
-    apply auto
-       apply (metis eval_trm_cong Un_iff)
-      apply (metis eval_trm_cong Un_iff)
-     apply (metis eval_trm_cong Un_iff)
-    apply (metis eval_trm_cong Un_iff)
-    done
+    by (auto, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff)
 next
   case (Exists \<alpha>)
   then show ?case
-    apply (auto simp: Ball_def fvi_Suc)
-    apply (smt (verit, best) nat.case_eq_if nat.collapse)
-    apply (smt (verit, best) nat.case_eq_if nat.collapse)
-    done
+    by (auto simp: Ball_def fvi_Suc, smt (verit, best) nat.case_eq_if nat.collapse, smt (verit, best) nat.case_eq_if nat.collapse)
 qed (auto 19 0 split: nat.splits)
 
 lift_definition ooono_progress :: "'a oootrace \<Rightarrow> 'a oootrace" is
   "\<lambda>(complete, incomplete). ([], map (apsnd Some) complete @ incomplete)"
   by (auto simp: last_map apsnd_def map_prod_def split_beta comp_def last_append)
 
-lemma ooomon_pos_formula_ooono_progress:
-  "pos_formula \<alpha> \<Longrightarrow> ooomon (ooono_progress \<pi>) v i \<alpha> = ooomon \<pi> v i \<alpha>"
-  apply (erule ooomon_pos_formula_cong)
-  subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
-  subgoal by transfer (auto simp: Let_def nth_append split: if_splits)
-  done
-
-
 definition "oooverdicts \<pi> \<alpha> = {(map (the o v) (fv_tra \<alpha>), i) | v i. ooomon \<pi> v i \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
-
-lemma ooo\<Gamma>_oooembed: "x \<in> ooo\<Gamma> \<pi> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i"
-  unfolding oooembed_def ooo\<Gamma>_def
-  by (auto split: if_splits)
-
-lemma wm_pred_oooembed_ooo\<Gamma>: "i < wm_pred \<pi> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> ooo\<Gamma> \<pi> i"
-  unfolding oooembed_def ooo\<Gamma>_def
-  by (auto split: if_splits)
-
-lemma ooo\<tau>_oooembed: "ooo\<tau> \<pi> i = Some t \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<tau> \<sigma> i = t"
-  unfolding oooembed_def
-  by (auto split: if_splits option.splits)
 
 lemma enat_flip: "y \<le> x \<Longrightarrow> enat (x - y) \<le> e \<longleftrightarrow> enat x \<le> enat y + e"
   by (metis enat.simps(3) enat_add_left_cancel_le le_add_diff_inverse plus_enat_simps(1))
-
-lemma oooupper_ge_\<tau>:  "oooembed \<pi> \<sigma> \<Longrightarrow> oooupper \<pi> i \<ge> \<tau> \<sigma> i"
-  unfolding oooupper_def oooembed_def Option.these_def
-  by (fastforce split: option.splits intro!: Min.boundedI)
-
-lemma ooolower_le_\<tau>: "oooembed \<pi> \<sigma> \<Longrightarrow> ooolower \<pi> i \<le> \<tau> \<sigma> i"
-  unfolding ooolower_def oooembed_def Option.these_def
-  by (fastforce split: option.splits intro!: Max.boundedI)
 
 lemma ooo\<tau>_Some_le_ooolength: "ooo\<tau> \<pi> i = Some y \<Longrightarrow> i < ooolength \<pi>" 
   by(transfer)(auto simp: Let_def split: if_splits)
@@ -596,315 +529,6 @@ lemma ooo\<tau>_Some_eq_oooupper: "ooo\<tau> \<pi> i = Some y \<Longrightarrow> 
 lemma ooo\<tau>_Some_eq_ooolower : "ooo\<tau> \<pi> i = Some y \<Longrightarrow> ooolower \<pi> i = y" 
   unfolding ooolower_def Option.these_def
   by (auto simp add: Max_eq_iff image_iff dest: ooo\<tau>_Some_mono[OF sym])
-
-lemma eval_trm_alt: 
-  "\<forall>x \<in> fv_trm t. v x = Some (w ! x) \<Longrightarrow> eval_trm v t = Formula.eval_trm w t"
-  by (induct t) auto
-
-lemma le_wm_ooomon_ooosat:
-  "oooembed \<pi> \<sigma> \<Longrightarrow> i < wm \<pi> \<alpha> \<Longrightarrow> \<forall>x \<in> Formula.fv (mfotl_of_tra \<alpha>). v x = Some (w ! x) \<Longrightarrow> ooomon \<pi> v i \<alpha> = ooosat \<sigma> w i \<alpha>"
-proof (induct \<alpha> arbitrary: i v w)
-  case (Pred p ts)
-  then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
-      wm_pred_oooembed_ooo\<Gamma>[rotated 2]
-      map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
-next
-    case (Equality t1 t2)
-    then show ?case by (auto simp: ooosat_def eval_trm_alt[of _ v w] dest!: nonzero_wm_pred_ooo\<tau>)
-next
-  case (ExtendEq \<alpha> x t)
-  then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
-next
-  case (FilterEq \<alpha> b t1 t2)
-  then show ?case 
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
-next
-  case (Exists \<alpha>)
-  from Exists(2-) show ?case
-    unfolding ooosat_def ooomon.simps Formula.sat.simps mfotl_of_tra.simps
-    by (intro ex_cong1 Exists(1)[unfolded ooosat_def])
-      (auto simp: Ball_def fvi_Suc split: nat.splits)
-next
-  case (Since \<alpha> I \<beta>)
-  show ?case
-    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
-  proof (intro ex_cong, goal_cases eq)
-    case (eq j)
-    with Since(4)
-    have "i < wm_pred \<pi>" "j < wm_pred \<pi>" "i < wm \<pi> \<alpha>" "i < wm \<pi> \<beta>" "j < wm \<pi> \<alpha>" "j < wm \<pi> \<beta>"
-      unfolding wm.simps
-      by (auto elim!: order.strict_trans2 order.strict_trans1 intro: wm_wm_pred)
-    with Since(1-3,5) show ?case
-      apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un dest!: nonzero_wm_pred_ooo\<tau>)
-      subgoal by blast
-      subgoal
-        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
-      subgoal by blast
-      subgoal
-        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
-      done
-  qed
-next
-  case (NegSince \<alpha> I \<beta>)
-  show ?case
-    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
-  proof (intro ex_cong, goal_cases eq)
-    case (eq j)
-    with NegSince(4)
-    have wms: "i < wm_pred \<pi>" "j < wm_pred \<pi>" "i < wm \<pi> \<alpha>" "i < wm \<pi> \<beta>" "j < wm \<pi> \<alpha>" "j < wm \<pi> \<beta>"
-      unfolding wm.simps
-      by (auto elim!: order.strict_trans2 order.strict_trans1 intro: wm_wm_pred)
-    have guard: "(\<forall>k \<in> {j <.. i}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>)
-               = (\<forall>k \<in> {j <.. i}. \<not> ooomon \<pi> v k \<alpha>)"
-      using wms(3) by (auto simp: greaterThanAtMost_iff)
-    from wms NegSince(1-3,5) show ?case
-      unfolding guard
-      apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un dest!: nonzero_wm_pred_ooo\<tau>)
-      subgoal by blast
-      subgoal
-        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
-      subgoal by blast
-      subgoal
-        by (smt (verit, del_insts) greaterThanAtMost_iff le_neq_implies_less nat_le_linear order.asym order.trans)
-      done
-  qed
-next
-  case (Until \<alpha> I \<beta>)
-  show ?case
-    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
-  proof (intro ex_cong, goal_cases eq)
-    case (eq j)
-    with Until(4)
-    have "i < wm_pred \<pi>"
-      by (auto elim!: order.strict_trans2 intro: wm_wm_pred simp del: wm.simps)
-    then obtain \<tau>1 where \<tau>1: "ooo\<tau> \<pi> i = Some \<tau>1"
-      using nonzero_wm_pred_ooo\<tau> by auto
-    moreover
-    { fix k
-      assume "\<tau> \<sigma> k \<le> \<tau> \<sigma> i + right I"
-      with Until(4) have "k < wm \<pi> \<alpha> \<and> k < wm \<pi> \<beta>"
-        apply (simp add: less_eq_Suc_le[of i] split: if_splits)
-        apply (subst (asm) le_cInf_iff)
-          apply simp
-          apply (rule exI[of _ "wm_pred \<pi>"])
-          apply (metis wm_pred_ooolower add_increasing2 enat_ord_simps(1) le_iff_add ooolower_le_oooupper zero_le)
-         apply simp_all
-        apply (drule spec[of _ i])
-        apply (cases \<open>wm_pred \<pi>\<close>; auto simp add: \<tau>1)
-        subgoal for _ k'
-          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
-           apply auto
-          apply (smt (verit, best) Until.prems(1) calculation enat_ord_simps(2) leI less_\<tau>D ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed order_le_less_trans order_less_asym')
-          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
-        subgoal for _ k'
-          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
-           apply auto
-           apply (metis (no_types, lifting) Until.prems(1) calculation enat_ord_simps(2) less_\<tau>D
-                         not_le_imp_less ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed order.strict_trans
-                         order_le_less_trans)
-          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
-        done
-    } note * = this
-    show ?case
-    proof (cases "ooo\<tau> \<pi> j")
-      case None
-      with *[of j] Until(1-3) \<tau>1 eq show ?thesis
-        unfolding ooosat_def
-        apply (auto simp add: ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower ooo\<tau>_oooembed enat_flip ooo\<tau>_Some_mono ooolower_le_\<tau> oooupper_ge_\<tau>)
-        apply (smt (verit, ccfv_SIG) \<tau>_mono enat_flip linorder_not_less nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order.strict_trans1 wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-       done
-    next
-      case (Some \<tau>2)
-      with * Until(1-3, 5) \<tau>1 eq show ?thesis
-        apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un enat_flip ooo\<tau>_Some_mono dest!: nonzero_wm_pred_ooo\<tau>)
-        using ooo\<tau>_oooembed apply blast
-        apply (smt (verit, best) atLeastLessThan_iff less_or_eq_imp_le ooo\<tau>_oooembed order_less_le_trans)
-        using ooo\<tau>_oooembed apply blast
-        apply (smt (verit, ccfv_SIG) atLeastLessThan_iff dual_order.strict_trans ooo\<tau>_oooembed)
-       done
-    qed
-  qed
-next
-  case (NegUntil \<alpha> I \<beta>)
-  show ?case
-    unfolding ooosat_def ooomon.simps wm.simps sat.simps mfotl_of_tra.simps
-  proof (intro ex_cong, goal_cases eq)
-    case (eq j)
-    with NegUntil(4)
-    have "i < wm_pred \<pi>"
-      by (auto elim!: order.strict_trans2 intro: wm_wm_pred simp del: wm.simps)
-    then obtain \<tau>1 where \<tau>1: "ooo\<tau> \<pi> i = Some \<tau>1"
-      using nonzero_wm_pred_ooo\<tau> by auto
-    moreover
-    { fix k
-      assume "\<tau> \<sigma> k \<le> \<tau> \<sigma> i + right I"
-      with NegUntil(4) have "k < wm \<pi> \<alpha> \<and> k < wm \<pi> \<beta>"
-        apply (simp add: less_eq_Suc_le[of i] split: if_splits)
-        apply (subst (asm) le_cInf_iff)
-          apply simp
-          apply (rule exI[of _ "wm_pred \<pi>"])
-          apply (metis wm_pred_ooolower add_increasing2 enat_ord_simps(1) le_iff_add ooolower_le_oooupper zero_le)
-         apply simp_all
-        apply (drule spec[of _ i])
-        apply (cases \<open>wm_pred \<pi>\<close>; auto simp add: \<tau>1)
-        subgoal for _ k'
-          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
-           apply auto
-          apply (smt (verit, best) NegUntil.prems(1) calculation enat_ord_simps(2) leI less_\<tau>D ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed order_le_less_trans order_less_asym')
-          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
-        subgoal for _ k'
-          apply (subgoal_tac \<open>\<exists>y. ooo\<tau> \<pi> k' = Some y\<close>)
-           apply auto
-           apply (metis (no_types, lifting) NegUntil.prems(1) calculation enat_ord_simps(2) less_\<tau>D
-                         not_le_imp_less ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed order.strict_trans
-                         order_le_less_trans)
-          by (metis nonzero_wm_pred_ooo\<tau> not_None_eq)
-        done
-    } note * = this
-    show ?case
-    proof (cases "ooo\<tau> \<pi> j")
-      case None
-      with *[of j] NegUntil(1-3) \<tau>1 eq show ?thesis
-        unfolding ooosat_def
-        apply (auto simp add: ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower ooo\<tau>_oooembed enat_flip ooo\<tau>_Some_mono ooolower_le_\<tau> oooupper_ge_\<tau>)
-        apply (smt (verit, ccfv_SIG) \<tau>_mono enat_flip linorder_not_less nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order.strict_trans1 wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed ooolower_le_\<tau> oooupper_ge_\<tau> order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (metis \<tau>_mono enat_flip eq nonzero_wm_pred_ooo\<tau> ooo\<tau>_oooembed order_less_le_trans wm_wm_pred)
-        apply (meson add_increasing2 enat_flip enat_ord_simps(1) nle_le nonzero_wm_pred_ooo\<tau> order_less_le_trans wm_wm_pred zero_le)
-        done
-    next
-      case (Some \<tau>2)
-      with * NegUntil(1-3, 5) \<tau>1 eq show ?thesis
-        apply(auto simp: ooosat_def ooolower_le_\<tau>  oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed ball_Un enat_flip ooo\<tau>_Some_mono dest!: nonzero_wm_pred_ooo\<tau>)
-        apply ((smt (verit, ccfv_SIG) * atLeastLessThan_iff less_or_eq_imp_le dual_order.strict_trans ooo\<tau>_oooembed order_less_le_trans \<tau>_mono ooo\<tau>_Some_eq_oooupper oooupper_ge_\<tau>) | blast | (metis ooo\<tau>_oooembed))+
-        done
-    qed
-  qed
-next
-  case (Prev I \<beta>)
-  have iw: "i < wm \<pi> \<beta>" using Prev.prems(2) by simp
-  show ?case
-  proof (cases i)
-    case 0
-    then show ?thesis by (simp add: ooosat_def)
-  next
-    case (Suc k)
-    have kw: "k < wm \<pi> \<beta>" using iw Suc by (metis Suc_lessD)
-    have kp: "k < wm_pred \<pi>" using kw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
-    have ip: "i < wm_pred \<pi>" using iw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
-    obtain ti where ti: "ooo\<tau> \<pi> i = Some ti" using ip nonzero_wm_pred_ooo\<tau> by auto
-    obtain tk where tk: "ooo\<tau> \<pi> k = Some tk" using kp nonzero_wm_pred_ooo\<tau> by auto
-    have fvb: "\<forall>x\<in>Formula.fv (mfotl_of_tra \<beta>). v x = Some (w ! x)" using Prev.prems(3) by simp
-    have IHk: "ooomon \<pi> v k \<beta> = ooosat \<sigma> w k \<beta>" using Prev.hyps(1)[OF Prev.prems(1) kw fvb] .
-    show ?thesis
-      using ti tk IHk Suc Prev.prems(1)
-      by (auto simp: ooosat_def ooolower_le_\<tau> oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed)
-  qed
-next
-  case (Next I \<beta>)
-  have iw: "i < (wm \<pi> \<beta>) - 1" using Next.prems(2) by simp
-  have siw: "Suc i < wm \<pi> \<beta>" using iw by linarith
-  have sip: "Suc i < wm_pred \<pi>" using siw wm_wm_pred[of \<pi> \<beta>] by (meson order_less_le_trans)
-  have ip: "i < wm_pred \<pi>" using sip by simp
-  obtain ti where ti: "ooo\<tau> \<pi> i = Some ti" using ip nonzero_wm_pred_ooo\<tau> by auto
-  obtain tsi where tsi: "ooo\<tau> \<pi> (Suc i) = Some tsi" using sip nonzero_wm_pred_ooo\<tau> by auto
-  have fvb: "\<forall>x\<in>Formula.fv (mfotl_of_tra \<beta>). v x = Some (w ! x)" using Next.prems(3) by simp
-  have IHsi: "ooomon \<pi> v (Suc i) \<beta> = ooosat \<sigma> w (Suc i) \<beta>" using Next.hyps(1)[OF Next.prems(1) siw fvb] .
-  show ?case
-    using ti tsi IHsi Next.prems(1)
-    by (auto simp: ooosat_def ooolower_le_\<tau> oooupper_ge_\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooo\<tau>_oooembed)
-qed (auto 6 0 simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed ball_Un
-  wm_pred_oooembed_ooo\<Gamma> nonzero_wm_pred_ooo\<tau> split: if_splits cong: if_cong)
-
-lemma ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<forall>x \<in> Formula.fv (mfotl_of_tra \<alpha>). v x = Some (w ! x) \<Longrightarrow> ooosat \<sigma> w i \<alpha>"
-proof (induct \<alpha> arbitrary: v w i)
-  case (Pred p ts)
-  then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w] elim!: ooo\<Gamma>_oooembed[rotated]
-      wm_pred_oooembed_ooo\<Gamma>[rotated 2]
-      map_cong[THEN arg_cong[where f = "\<lambda>x. (p, x) \<in> _"], THEN iffD1, rotated -1])
-next
-  case (Equality p ts)
-  then show ?case by (auto simp: ooosat_def eval_trm_alt[of _ v w])
-next
-  case (ExtendEq \<alpha> x t)
-  then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
-next
-  case (FilterEq \<alpha> b t1 t2)
-  then show ?case
-    by (auto simp: ooosat_def eval_trm_alt[of _ v w])
-next
-  case (AntiJoin \<alpha> \<beta>)
-  from AntiJoin(1,2)[of v i w] AntiJoin(3-) le_wm_ooomon_ooosat[of \<pi> \<sigma> i \<beta> v w] show ?case
-    by (auto simp: ball_Un ooosat_def)
-next
-  case (Exists \<alpha>)
-  from Exists(2-) show ?case
-    unfolding ooosat_def ooomon.simps Formula.sat.simps mfotl_of_tra.simps
-    by (elim ex_forward Exists(1)[unfolded ooosat_def])
-      (auto simp: Ball_def fvi_Suc split: nat.splits)
-next
-  case (Since \<alpha> I \<beta>)
-  from Since(1,2)[of v _ w] Since(3-) show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
-next
-  case (Until \<alpha> I \<beta>)
-  from Until(1,2)[of v _ w] Until(3-) show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
-next
-  case (NegSince \<alpha> I \<beta>)
-  from NegSince(3) obtain j where j1: "j \<le> i"
-    and jint: "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
-    and jb: "ooomon \<pi> v j \<beta>"
-    and jg: "\<forall>k\<in>{j<..i}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
-    by auto
-  have jna: "\<forall>k\<in>{j<..i}. \<not> ooosat \<sigma> w k \<alpha>"
-  proof (intro ballI notI)
-    fix k assume k: "k \<in> {j<..i}" and s: "ooosat \<sigma> w k \<alpha>"
-    from k jg have kw: "k < wm \<pi> \<alpha>" and kno: "\<not> ooomon \<pi> v k \<alpha>" by auto
-    from kw kno s NegSince(4) NegSince(5) show False
-      apply (auto simp: le_wm_ooomon_ooosat ball_Un)
-      using le_wm_ooomon_ooosat by blast
-  qed
-  from NegSince(1,2)[of v _ w] NegSince(3-) j1 jint jb jna show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
-next
-  case (NegUntil \<alpha> I \<beta>)
-  from NegUntil(3) obtain j where j1: "i \<le> j"
-    and jint: "\<forall>\<tau> \<tau>'. ooolower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> oooupper \<pi> i \<longrightarrow> ooolower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> oooupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
-    and jb: "ooomon \<pi> v j \<beta>"
-    and jg: "\<forall>k\<in>{i..<j}. k < wm \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
-    by auto
-  have jna: "\<forall>k\<in>{i..<j}. \<not> ooosat \<sigma> w k \<alpha>"
-  proof (intro ballI notI)
-    fix k assume k: "k \<in> {i..<j}" and s: "ooosat \<sigma> w k \<alpha>"
-    from k jg have kw: "k < wm \<pi> \<alpha>" and kno: "\<not> ooomon \<pi> v k \<alpha>" by auto
-    from kw kno s NegUntil(4) NegUntil(5) show False
-      apply (auto simp: le_wm_ooomon_ooosat ball_Un)
-      using le_wm_ooomon_ooosat by blast
-  qed
-  from NegUntil(1,2)[of v _ w] NegUntil(3-) j1 jint jb jna show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un)
-next
-  case (Prev I \<beta>)
-  from Prev(1)[of v _ w] Prev(2-) show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un split: nat.splits)
-next
-  case (Next I \<beta>)
-  from Next(1)[of v _ w] Next(2-) show ?case
-    by (auto simp: ooosat_def ooo\<Gamma>_oooembed ooo\<tau>_oooembed le_wm_ooomon_ooosat ooolower_le_\<tau> oooupper_ge_\<tau> ball_Un split: nat.splits)
-qed (auto simp: ooosat_def)
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
 
@@ -1100,31 +724,81 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
   "\<lambda>input (complete, incomplete). if valid_pinput input (Abs_oootrace (complete, incomplete)) then Some (let j = pinput.tp_of input - length complete in case input of
     pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
   | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
-  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some)))) else None"
-  subgoal for input \<pi>
-    apply (cases input; cases \<pi>; hypsubst_thin)
-      apply (simp_all add: Let_def)
-    subgoal for p i v
-      apply (auto simp: Let_def safe_list_update_def map_filter_list_update)
-      apply (metis (no_types, lifting) fst_conv insert_not_empty last_list_update map_prod_simp prod.collapse)
-      done
-    subgoal for i complete incomplete
-      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq)
-        apply (subst (asm) append_take_drop_id[symmetric, of incomplete "i - length complete"])
-        apply (unfold filter_append)
-        apply (subgoal_tac "filter (\<lambda>x. \<exists>y. snd x = Some y) (take (i - length complete) incomplete) = take (i - length complete) incomplete")
-         apply simp
-        apply (auto simp: filter_id_conv in_set_conv_nth split: if_splits)
-        subgoal for _ _ j
-          apply (drule bspec[where x = "j + length complete"])
-           apply auto
-        done
-      done
-    subgoal for i t complete incomplete
-      using extend_TS_preserves
-      by (auto simp: Let_def)
-    done
-  done
+  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some))))  else None"
+proof (goal_cases)
+  case (1 pinput prod)
+  obtain complete incomplete where prod: "prod = (complete, incomplete)" by fastforce
+  show ?case
+  proof (cases "valid_pinput pinput (Abs_oootrace (complete, incomplete))")
+    case False
+    with prod show ?thesis by simp
+  next
+    case valid: True
+    show ?thesis
+    proof (cases pinput)
+      case (Val p i v)
+      let ?u = "safe_list_update incomplete (i - length complete) (map_prod (insert (p, v)) id)"
+      from 1 prod have srt: "sorted (map snd complete @ map (the \<circ> snd) (filter (\<lambda>x. snd x \<noteq> None) incomplete))"
+        and lst: "incomplete \<noteq> [] \<longrightarrow> last incomplete \<noteq> ({}, None)" by auto
+      have filteq: "map (the \<circ> snd) (filter (\<lambda>x. \<exists>y. snd x = Some y) ?u)
+                  = map (the \<circ> snd) (filter (\<lambda>x. \<exists>y. snd x = Some y) incomplete)"
+      proof (cases "i - length complete < length incomplete")
+        case True
+        then have "?u = incomplete[i - length complete := map_prod (insert (p, v)) id (incomplete ! (i - length complete))]"
+          by (simp add: safe_list_update_def)
+        then show ?thesis using True by (simp add: map_filter_list_update)
+      next
+        case False
+        then have "?u = (incomplete @ replicate (i - length complete - length incomplete) ({}, None)) @ [({(p, v)}, None)]"
+          by (simp add: safe_list_update_def map_prod_def)
+        then show ?thesis by simp
+      qed
+      have g2: "sorted (map snd complete @ map (the \<circ> snd) (filter (\<lambda>x. \<exists>y. snd x = Some y) ?u))"
+        using srt filteq by simp
+      have g1: "?u \<noteq> [] \<longrightarrow> last ?u \<noteq> ({}, None)"
+      proof (cases "i - length complete < length incomplete")
+        case True
+        then show ?thesis using lst by (simp add: safe_list_update_def last_list_update map_prod_def split_beta)
+      next
+        case False
+        then show ?thesis by (simp add: safe_list_update_def map_prod_def)
+      qed
+      from prod valid Val g1 g2 show ?thesis by (simp add: Let_def)
+    next
+      case (Adv i)
+      let ?\<pi> = "Abs_oootrace (complete, incomplete)"
+      let ?j = "i - length complete"
+      from 1 prod have mem: "(complete, incomplete) \<in> {(complete, incomplete). (incomplete \<noteq> [] \<longrightarrow> last incomplete \<noteq> ({}, None)) \<and> sorted (map snd complete @ map (the \<circ> snd) (filter (\<lambda>x. snd x \<noteq> None) incomplete))}" by simp
+      then have srt: "sorted (map snd complete @ map (the \<circ> snd) (filter (\<lambda>x. snd x \<noteq> None) incomplete))"
+        and lst: "incomplete \<noteq> [] \<longrightarrow> last incomplete \<noteq> ({}, None)" by auto
+      from valid Adv have vld: "\<forall>k\<in>{wm_pred ?\<pi>..<i}. \<exists>y. ooo\<tau> ?\<pi> k = Some y" by simp
+      have wm: "wm_pred ?\<pi> = length complete" using mem by (simp add: wm_pred.abs_eq eq_onp_def)
+      have takesome: "filter (\<lambda>x. snd x \<noteq> None) (take ?j incomplete) = take ?j incomplete"
+      proof -
+        have "\<forall>x\<in>set (take ?j incomplete). snd x \<noteq> None"
+        proof
+          fix x assume "x \<in> set (take ?j incomplete)"
+          then obtain m where m: "m < ?j" "m < length incomplete" "x = incomplete ! m"
+            by (auto simp: in_set_conv_nth)
+          have "length complete + m \<in> {wm_pred ?\<pi>..<i}" using m wm by auto
+          then obtain y where "ooo\<tau> ?\<pi> (length complete + m) = Some y" using vld by blast
+          moreover have "ooo\<tau> ?\<pi> (length complete + m) = snd (incomplete ! m)"
+            using mem m by (simp add: ooo\<tau>.abs_eq eq_onp_def)
+          ultimately show "snd x \<noteq> None" using m by simp
+        qed
+        thus ?thesis by (simp add: filter_id_conv)
+      qed
+      have g2: "sorted (map snd complete @ map (the \<circ> snd) (take ?j incomplete) @
+                        map (the \<circ> snd) (filter (\<lambda>x. snd x \<noteq> None) (drop ?j incomplete)))"
+        using srt takesome by (metis append_take_drop_id filter_append map_append)
+      show ?thesis using prod valid Adv lst g2 by (auto simp: Let_def)
+    next
+      case (TS i t)
+      with prod valid show ?thesis
+        using extend_TS_preserves "1" by auto
+    qed
+  qed
+qed
 
 fun oi where
   "oi k (output.Val i v) = input.Val k i v"
@@ -1200,7 +874,6 @@ value "join_tuple [2,3] [2, 3] ([]::nat list) ([]::nat list) "
 value "join_tuple [1,2] [''a'', ''b''] [2,3] [''b'', ''c'']"
 value "join_tuple [2,3] [''b'', ''c''] [1,2] [''a'', ''b'']"
 
-(* join with buffer lhs and rhs *)
 definition add_to_buf :: "2 \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list))" where
  "add_to_buf k i v buf = buf(k := (case buf k i of None \<Rightarrow> (buf k)(i \<mapsto> [v]) | Some y \<Rightarrow> (buf k)(i \<mapsto> List.insert v y)))"
 
@@ -1219,10 +892,8 @@ value "fv_tra (Pred STR ''p'' [Formula.Var 1, Formula.Var 2, Formula.Var 0])"
 value "fv_tra (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7])"
 value "fv_tra (Join (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2]) (Pred STR ''p'' [Formula.Var 2, Formula.Var 5, Formula.Var 7]))"
 
-(*  Since and Until logic *)
 type_synonym update_sat_fn = "(tp \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow> (tp \<times> tp) option)"  
 
-text \<open>Operator-level Until output watermark (dual of Since's plain @{term \<open>min (f 1) (f 2)\<close>}): the FUTURE-looking, interval-aware watermark mirroring @{term \<open>wm \<pi> (Until \<alpha> I \<beta>)\<close>}. An output tp @{term i} is settled once its upper-approximated timestamp plus @{term \<open>right I\<close>} reaches the timestamp of every input tp @{term l} below the input watermark.\<close>
 definition obs_as_interval :: "obs \<Rightarrow> \<I>" where
   "obs_as_interval ob = (case ob of 
     Literal _ x \<Rightarrow> interval x x | 
@@ -1235,7 +906,6 @@ lift_definition interval_add :: "\<I> \<Rightarrow> \<I> \<Rightarrow> \<I>" is
 
 definition interval_contains :: "\<I> \<Rightarrow> \<I> \<Rightarrow> bool" where
   "interval_contains i1 i2 = (left i1 \<le> left i2 \<and> right i2 \<le> right i1)" 
-
 
 lemma find_map_fst:
   assumes "\<And>x. fst (g x) = fst x"
@@ -1308,10 +978,6 @@ proof
   thus "x \<in> set sats" by (auto dest: set_zip_rightD)
 qed
 
-
-lemma between_enat_bounds: "between lo upi t \<Longrightarrow> lo \<le> enat t \<and> enat t \<le> upi"
-  by (auto simp: between_def split: enat.splits)
-
 lemma active_split3:
   "length connects = length sats \<Longrightarrow>
      map snd (takeWhile (\<lambda>(b, s). \<not> b) (zip connects sats))
@@ -1323,19 +989,6 @@ lemma active_split3:
 lemma insort_key_swap_distinct:
   "f a \<noteq> f b \<Longrightarrow> insort_key f a (insort_key f b xs) = insort_key f b (insort_key f a xs)"
   by (induct xs) auto
-
-lemma sort_key_id_if_strict_sorted:
-  "sorted_wrt (\<lambda>x y. f x < f y) xs \<Longrightarrow> sort_key f xs = xs"
-proof (induct xs)
-  case Nil thus ?case by simp
-next
-  case (Cons x xs)
-  hence ih: "sort_key f xs = xs" by simp
-  from Cons.prems have "\<forall>y \<in> set xs. f x \<le> f y"
-    by (auto simp: less_le)
-  hence "insort_key f x xs = x # xs" by (induct xs) auto
-  with ih show ?case by simp
-qed
 
 lemma sort_key_snoc_distinct_strict:
   assumes "sorted_wrt (\<lambda>x y. f x < f y) xs"
@@ -1374,15 +1027,11 @@ lemma le_fold_min_iff: "(b::nat) \<le> fold min xs a \<longleftrightarrow> b \<l
 
 lemma fold_min_map_le_cases:
   "fold min (map f xs) (a::'b::linorder) \<le> p \<Longrightarrow> a \<le> p \<or> (\<exists>x\<in>set xs. f x \<le> p)"
-  apply (induct xs arbitrary: a)
-   apply (auto simp: min_le_iff_disj)
-  by (metis min_def)
+  by (induct xs arbitrary: a, auto simp: min_le_iff_disj, metis min_def)
 
 lemma le_fold_max_map_cases:
   "(p::'b::linorder) \<le> fold max (map f xs) a \<Longrightarrow> p \<le> a \<or> (\<exists>x\<in>set xs. p \<le> f x)"
-  apply (induct xs arbitrary: a) 
-   apply (auto simp add: le_max_iff_disj)
-  by (metis max_def)
+  by (induct xs arbitrary: a, auto simp add: le_max_iff_disj, metis max_def)
 
 lemma fold_min_in: "fold min (map f xs) (a::'b::linorder) \<in> insert a (f ` set xs)"
 proof (induct xs arbitrary: a)
@@ -1578,7 +1227,6 @@ proof -
   qed
 qed
 
-text \<open>Early copy of noconn_imp_tpdisj (output-disconnected cluster \<Longrightarrow> tp-disjoint from u), for the fold steps.\<close>
 lemma dropWhile_post_neg:
   assumes conv: "\<And>a b c. a \<le> b \<Longrightarrow> b \<le> c \<Longrightarrow> c < length xs \<Longrightarrow> P (xs!a) \<Longrightarrow> P (xs!c) \<Longrightarrow> P (xs!b)"
   shows "\<forall>y \<in> set (dropWhile P (dropWhile (\<lambda>x. \<not> P x) xs)). \<not> P y"
@@ -1620,7 +1268,6 @@ proof (intro ballI)
   qed
 qed
 
-text \<open>SEQ is monotone in the \<alpha>-set: adding an \<alpha> only adds/lengthens runs.\<close>
 lemma sorted_wrt_filter_keep: "sorted_wrt P xs \<Longrightarrow> sorted_wrt P (filter Q xs)"
   by (induction xs) auto
 
@@ -1646,34 +1293,20 @@ lemma extend_pinput_Val_ooo\<Gamma>_new: "extend_pinput (pinput.Val p i v) \<pi>
   by (transfer) (auto simp: eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq)
 
 lemma extend_pinput_Val_ooo\<Gamma>: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(p, v)} else ooo\<Gamma> \<pi> j)"
-  apply (transfer)
-  apply (auto simp: eq_onp_def wm_pred.abs_eq ooo\<Gamma>.abs_eq Let_def safe_list_update_def
-              nth_list_update nth_append min_def split: if_splits)
-  done
+  by (transfer fixing: p i v j)
+     (auto split: if_splits simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<Gamma>.abs_eq
+           safe_list_update_def nth_append nth_list_update_alt min_def)
 
 hide_const (open) complete
 
 lemma extend_pinput_Adv_ooo\<Gamma>: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
-  apply transfer
-  apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq split: if_splits option.splits)
-  apply (smt (verit) fst_map_prod id_apply le_add_diff_inverse length_take less_or_eq_imp_le linorder_not_less min_def nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans split_beta)
-  apply (smt (verit) fst_map_prod id_apply leI le_add_diff_inverse less_or_eq_imp_le nat_add_left_cancel_less nth_append nth_map nth_take order_less_le_trans take_map)
-  apply linarith
-  apply linarith
-  apply (simp add: nth_append)
-  apply (simp add: nth_append)
-  apply auto
-  done
+  by (transfer fixing: i j)
+     (auto split: if_splits simp: Let_def wm_pred.abs_eq ooolength.abs_eq ooo\<tau>.abs_eq ooo\<Gamma>.abs_eq eq_onp_def nth_append)
 
 lemma extend_pinput_TS_ooo\<Gamma>: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>' \<Longrightarrow> ooo\<Gamma> \<pi>' j = ooo\<Gamma> \<pi> j"
-  apply transfer'
-  apply (auto simp: Let_def ooo\<Gamma>_def ooolength_def ooocomplete_def oooincomplete_def case_prod_app 
-         safe_list_update_def Option.these_def nth_append
-         split: if_splits option.splits)
-  apply(auto simp: ooolower_def oooupper_def wm_pred_def)
-  apply (metis (no_types, lifting) fst_map_prod id_apply nth_list_update_eq nth_list_update_neq)
-  apply (metis (no_types, opaque_lifting) eq_id_iff fst_map_prod nth_list_update_eq nth_list_update_neq)
-done
+  by (transfer fixing: i j t)
+     (auto split: if_splits simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+           safe_list_update_def nth_append nth_list_update_alt)
 
 lemma length_fv_tra[simp]: "length (fv_tra \<alpha>) = card (fv (mfotl_of_tra \<alpha>))"
   by (metis distinct_card distinct_fv_tra set_fv_tra)
@@ -1684,43 +1317,32 @@ lemma fv_tra_Const[simp]: "fv_tra (Pred STR '''' (trm.Const x # ts)) = fv_tra (P
 lemma match_SomeD: "Monitor.match ts v = Some f \<Longrightarrow>
   \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
   length ts = length v \<and> dom f = FV_tra (Pred STR '''' ts) \<and> map (eval_trm f) ts = v"
-  apply (induction ts v arbitrary: f rule: match.induct)
-  apply (auto split: if_splits option.splits trm.splits)
-   apply blast
-  apply (smt (verit) Formula.fvi_trm.simps(1) Base.eval_trm.simps(1,2) bot_least diff_zero
-      fun_upd_apply le_neq_implies_less match_fvi_trm_Some singletonI trm.is_Const_def
-      trm.is_Var_def zero_order(3))
-  done
+  by (induction ts v arbitrary: f rule: match.induct, auto split: if_splits option.splits trm.splits, blast, smt (verit) Formula.fvi_trm.simps(1) Base.eval_trm.simps(1,2) bot_least diff_zero fun_upd_apply le_neq_implies_less match_fvi_trm_Some singletonI trm.is_Const_def trm.is_Var_def zero_order(3))
 
 lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
   \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
   length ts \<noteq> length v \<or> (\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> v)"
-  apply (induction ts v rule: match.induct)
-  apply (auto split: if_splits option.splits)
-  apply (drule match_SomeD)
-  apply auto
-  subgoal for x ts f y g y'
-    apply (rotate_tac -1)
-    apply (drule bspec[of _  _ "trm.Var x"])
-     apply (auto simp: set_eq_iff dest!: spec[of _ x])
-    subgoal for t
-      by (cases t; auto)
-    done
-  done
-
-lemma enum_2: "(enum :: 2 list) = [0, 1]"
-  by (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def)
+proof (induction ts v rule: match.induct)
+  case (3 x ts y ys)
+  then show ?case
+  proof (auto split: if_splits option.splits, goal_cases)
+    case (1 x2 x2a f)
+    from 1 have meq: "map (eval_trm x2) ts = map (eval_trm f) ts"
+      and domx2: "dom x2 = FV_tra (Pred STR '''' ts)" by (auto dest!: match_SomeD)
+    from 1 have "x \<in> dom x2" by auto
+    then have "x \<in> set (fv_tra (Pred STR '''' ts))" using domx2 by simp
+    then obtain t where t: "t \<in> set ts" "x \<in> fv_trm t" by (auto simp: fv_tra_def)
+    with 1 have "t = trm.Var x" by (cases t) auto
+    with t meq have "eval_trm x2 (trm.Var x) = eval_trm f (trm.Var x)" by (metis map_eq_conv)
+    then show ?case using 1 by simp
+  qed
+qed (auto split: if_splits option.splits)
 
 lemma enum_2': "(enum :: 2 list) = [2, 1]"
-  apply (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def)
-  by (metis bit0.of_nat_eq card_bit0 card_num1 mod_self mult.commute
-      nat_mult_1 of_nat_numeral)
+  by (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def, metis bit0.of_nat_eq card_bit0 card_num1 mod_self mult.commute nat_mult_1 of_nat_numeral)
 
 lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
-  apply (cases x)
-  apply auto
-  apply (smt (verit, best) of_int_0 of_int_1)
-  done
+  by (cases x, auto, smt (verit, best) of_int_0 of_int_1)
 
 lemma exhaust_2': "x = 1 \<or> (x :: 2) = 2"
   using exhaust_2 by force
@@ -1745,12 +1367,6 @@ lemma steps_append:
 lemma add_to_buf_alt: 
   "add_to_buf k i v bufs k' j = (if k = k' \<and> i = j then Some (List.insert v (case_option [] id (bufs k i))) else bufs k' j)"
   by (auto simp: add_to_buf_def split: option.splits)
-
-lemma get_buf_epoch_unchanged: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k i (add_to_buf k' i v bufs)) = get_buf_epoch k i bufs"
-  unfolding get_buf_epoch_def add_to_buf_def by auto
-
-lemma unpack_epoch: "k \<noteq> k' \<Longrightarrow> (get_buf_epoch k i (add_to_buf k' i v bufs)) = (case bufs k i of None \<Rightarrow> [] | Some x \<Rightarrow> x)"
-  using get_buf_epoch_unchanged[of "k" "k'"] unfolding get_buf_epoch_def by (simp add: add_to_buf_alt)
 
 lemma not1_2_eq_2: "a \<noteq> 1 \<Longrightarrow> (a :: 2) = 2"
   using exhaust_2' by auto
@@ -1777,16 +1393,7 @@ lemma sane_union_Cons: "y \<notin> set ys \<Longrightarrow> distinct ys \<Longri
 
 lemma map_upds_eqD:
   "length a = length v \<Longrightarrow> length v = length u \<Longrightarrow> distinct a \<Longrightarrow> [a [\<mapsto>] v] = [a [\<mapsto>] u] \<Longrightarrow> v = u"
-  apply (induct a v u rule: list_induct3)
-   apply (auto dest: map_upd_eqD1 simp: )
-  by (metis fun_upd_triv fun_upd_upd map_upds_apply_nontin)
-
-lemma contains_y: "length a = length v \<Longrightarrow> x \<in> set a \<Longrightarrow>
-  map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)) x = Some y \<Longrightarrow> y \<in> set v"
-  by (metis (mono_tags, lifting) in_set_zipE map_of_SomeD map_of_filter_in map_of_zip_is_Some)
-
-lemma map_of_NoneI: "x \<notin> fst ` set m \<Longrightarrow> map_of m x = None"
-  by (induct m) auto
+  by (induct a v u rule: list_induct3, auto dest: map_upd_eqD1, metis fun_upd_triv fun_upd_upd map_upds_apply_nontin)
 
 lemma map_of_cong: "distinct (map fst m) \<Longrightarrow> distinct (map fst m') \<Longrightarrow>
    \<forall>y. (x, y) \<in> set m \<longleftrightarrow> (x, y) \<in> set m' \<Longrightarrow> map_of m x = map_of m' x"
@@ -1796,26 +1403,7 @@ lemma not_in_map_of: "x \<notin> set xs \<Longrightarrow> x \<notin> set a \<Lon
  map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)) x = Some y \<Longrightarrow> False"
   by (metis (no_types, lifting) in_set_zipE map_of_SomeD mem_Collect_eq set_filter)
 
-
-
-lemma not_in_either: "x \<notin> set xs \<Longrightarrow> x \<notin> set a \<Longrightarrow> 
-   (map_of (filter (\<lambda>(x, v). x \<in> set xs) (zip a v))) x 
-   = (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)) x)"
-  by (smt (verit, del_insts) filter_cong set_zip_leftD split_cong)
-
-lemma set_inc: "v \<in> set([v])"
-  by auto
-
-lemma set_inc2: "v \<in> set (if v \<in> set xs then xs else List.insert v xs)"
-  by auto
-
-lemma set_inc3: "v \<in> set (case X i of None \<Rightarrow> [v]
-              | Some xs \<Rightarrow> List.insert v xs)"
-  by (smt (verit, del_insts) Set_Impl.is_empty_code(4) Set_Monad_def in_set_insert insert_Nil
-      is_empty_set option.case_distrib option.simps(4,5) option.split_sel set_inc2)
-
-lemma not_imp_not: "a \<notin> b \<longrightarrow> c \<notin> d \<equiv> c \<in> d \<longrightarrow> a \<in> b"
-  by argo
+lemma set_inc: "v \<in> set([v])" by auto
 
 lemma length_perm_tuple[simp]: "length (perm_tuple A B X) = length B"
   unfolding perm_tuple_def by simp
@@ -1833,7 +1421,6 @@ fun valid_inputs where
 | "valid_inputs f attrs (input.Val k i v # is) = (f k \<le> i \<and> length v = length (attrs k) \<and> valid_inputs f attrs is)"
 | "valid_inputs f attrs (input.Adv k i # is) = (f k < i \<and> valid_inputs (f(k := i)) attrs is)"
 | "valid_inputs f attrs (input.TS tp ts # is) = valid_inputs f attrs is"
-(* min f all k < tp  \<and> valid_inputs f attrs is *)
 
 lemma valid_outputs_valid_inputs:
   "valid_outputs j n os \<Longrightarrow> j = f k \<Longrightarrow> n = length (attrs k) \<Longrightarrow> valid_inputs f attrs (map (oi k) os)"
@@ -1869,36 +1456,33 @@ lemma valid_Adv_singleton[simp]: "valid_Adv {m''} m m' \<longleftrightarrow> (m 
   by safe simp_all
 
 lemma valid_Adv_mono:
-  "valid_Adv A m m' \<Longrightarrow>
-    m = min i j \<Longrightarrow>
-    m' = min (Max (insert i B)) (Max (insert j C)) \<Longrightarrow>
-    finite A \<Longrightarrow> finite B \<Longrightarrow> finite C \<Longrightarrow>
-    min wm_\<alpha> wm_\<beta> < min i j \<Longrightarrow>
-    wm_\<alpha> \<le> i \<Longrightarrow> wm_\<beta> \<le> j \<Longrightarrow>
-    A' = insert m A \<Longrightarrow>
-    n = min wm_\<alpha> wm_\<beta> \<Longrightarrow>
-    n' = (min (Max (insert wm_\<alpha> (insert i B))) (Max (insert wm_\<beta> (insert j C)))) \<Longrightarrow>
-    valid_Adv A' n n'"
-  apply hypsubst_thin
-  apply (clarsimp simp: valid_Adv_def)
-  apply safe
-  subgoal
-    by (smt (verit, ccfv_threshold) DiffI Max.semilattice_set_axioms Max_def
-        Max_insert_insert finite.insertI in_mono insert_not_empty
-        max.absorb_iff2 semilattice_set.insert singleton_iff)
-  subgoal by fastforce
-  subgoal by fastforce
-  subgoal by fastforce
-  done
+  assumes A: "valid_Adv A m m'"
+    and m: "m = min i j"
+    and m': "m' = min (Max (insert i B)) (Max (insert j C))"
+    and fin: "finite A" "finite B" "finite C"
+    and lt: "min wm_\<alpha> wm_\<beta> < min i j"
+    and le: "wm_\<alpha> \<le> i" "wm_\<beta> \<le> j"
+    and A': "A' = insert m A"
+    and n: "n = min wm_\<alpha> wm_\<beta>"
+    and n': "n' = min (Max (insert wm_\<alpha> (insert i B))) (Max (insert wm_\<beta> (insert j C)))"
+  shows "valid_Adv A' n n'"
+proof -
+  have "wm_\<alpha> \<le> Max (insert i B)" using le(1) fin(2) by (meson Max_ge finite_insert insertI1 order_trans)
+  hence a: "Max (insert wm_\<alpha> (insert i B)) = Max (insert i B)" using fin(2) by simp
+  have "wm_\<beta> \<le> Max (insert j C)" using le(2) fin(3) by (meson Max_ge finite_insert insertI1 order_trans)
+  hence b: "Max (insert wm_\<beta> (insert j C)) = Max (insert j C)" using fin(3) by simp
+  have nn': "n' = m'" using n' m' a b by simp
+  from A have A1: "{m'} - {m} \<subseteq> A" and A2: "A \<subseteq> {m<..m'}" by (auto simp: valid_Adv_def)
+  have mm': "m \<le> m'" using A1 A2 by (cases "m' = m") auto
+  have nm: "n < m" using lt n m by simp
+  show ?thesis unfolding valid_Adv_def A' nn' using A1 A2 mm' nm by auto
+qed
 
 lemma Max_insert_Adv_eq:
   assumes "valid_Adv A m m'" "m \<le> m'"
   shows "Max (insert m A) = m'"
   using assms unfolding valid_Adv_def
-  apply (intro Max_eqI)
-    apply (metis finite_greaterThanAtMost finite_insert rev_finite_subset)
-  apply fastforce+
-  done
+  by (intro Max_eqI, metis finite_greaterThanAtMost finite_insert rev_finite_subset, fastforce+)
 
 lemma Max_insert:
   assumes "finite B"
@@ -1908,19 +1492,6 @@ proof -
     by (metis assms insertCI finite.insertI Max_in Collect_empty_eq Collect_mem_eq)
   then show ?thesis
     by blast
-qed
-
-lemma min_Max: 
-  assumes "finite B" "finite D"
-"min (Max (insert A B)) (Max (insert C D)) \<le> k"
-  shows "min A C \<le> k"
-proof -
-  from Max_insert[where ?A="A" and ?B="B", OF assms(1)] 
-    Max_insert[where ?A="C" and ?B="D", OF assms(2)]
-    assms(3)
-  show ?thesis
-    by (metis Max.boundedE assms(1,2) empty_not_insert finite.insertI insertCI
-        min_le_iff_disj)
 qed
 
 lemma finite_adv: 
@@ -1957,12 +1528,6 @@ proof -
     by (metis finite_imageD inj_onI input.inject(2))
 qed
 
-
-lemma either_or: "distinct out_val' \<Longrightarrow> set out_val' \<subseteq> {output.Val i v} \<Longrightarrow> out_val' \<noteq> [] \<Longrightarrow> out_val' = [output.Val i v]"
-  by (metis (no_types, opaque_lifting) distinct.simps(2) empty_subsetI
-      insert_mono insert_subset list.exhaust list.simps(15)
-      singletonD)
-
 lemma valid_outputs_all_Vals:
   "valid_outputs j n xs"
   if "\<forall>x\<in>set xs. \<exists>i v. x = output.Val i v \<and> j \<le> i \<and> length v = n"
@@ -1975,7 +1540,6 @@ next
   then obtain i v where "x = output.Val i v" "j \<le> i" "length v = n" by auto
   then show ?case using Cons by (auto)
 qed
-
 
 lemma flush_Val_set:
   "(output.Val j' v' \<in> set (concat (map (\<lambda>j. map (output.Val j) (g j)) [a..<c])))
@@ -2007,19 +1571,11 @@ lemma map_snd_dropWhile_zip_neg_id:
 lemma map_snd_takeWhile_zip_pos_id:
   "map snd (takeWhile (\<lambda>(b, s). b) (zip (map g xs) xs)) = takeWhile (\<lambda>x. g x) xs"
   using map_snd_takeWhile_zip_pos[where g = g and f = id and xs = xs] by simp
-lemma map_snd_dropWhile_zip_pos_id:
-  "map snd (dropWhile (\<lambda>(b, s). b) (zip (map g xs) xs)) = dropWhile (\<lambda>x. g x) xs"
-  using map_snd_dropWhile_zip_pos[where g = g and f = id and xs = xs] by simp
 
 lemma map_of_map_self:
   "map_of (map (\<lambda>x. (x, g x)) xs) k = (if k \<in> set xs then Some (g k) else None)"
   by (induct xs) auto
 
-text \<open>A single insert only ever emits points inside the inserted Sat's output range \<dots>\<close>
-text \<open>S8 output-permutation lifting: the operator's Val-emissions wrap tuples with
-  @{term "perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2))"}; the inner *_out lemmas state the
-  UNWRAPPED Val-image equality.  Constructor injectivity recovers the pair-set equality, which then
-  lifts to any uniform wrap g.\<close>
 lemma maps_Val_set:
   "set (List.maps (\<lambda>(v, is). map (\<lambda>i. output.Val i (g v)) is) xs)
    = (\<lambda>(v, i). output.Val i (g v)) ` {(v, i). \<exists>is. (v, is) \<in> set xs \<and> i \<in> set is}"
@@ -2060,52 +1616,26 @@ next
   thus ?case using x wi lv by simp
 qed
 
-lemma length_sane_union_sub:
-  assumes sub: "set xs \<subseteq> set ys" and dx: "distinct xs" and dy: "distinct ys"
-  shows "length (sane_union xs ys) = length ys"
-proof -
-  have alt: "sane_union xs ys = xs @ filter (\<lambda>x. x \<notin> set xs) ys" by (rule sane_union_alt[OF dy])
-  have d: "distinct (sane_union xs ys)" unfolding alt using dx dy by auto
-  have s: "set (sane_union xs ys) = set ys"
-  proof -
-    have "set (sane_union xs ys) = set xs \<union> set ys" unfolding alt by auto
-    thus ?thesis using sub by auto
-  qed
-  have "length (sane_union xs ys) = card (set ys)" by (metis d s distinct_card)
-  thus ?thesis by (metis dy distinct_card)
+lemma extend_pinput_wm_pred:
+  assumes "extend_pinput input \<pi> = Some \<pi>'"
+  shows "wm_pred \<pi> \<le> wm_pred \<pi>'"
+proof (cases input)
+  case (Val p i v)
+  then have "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>'" using assms by simp
+  then show ?thesis by (simp add: extend_pinput_Val_wm_pred)
+next
+  case (Adv i)
+  then have "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>'" using assms by simp
+  then show ?thesis using extend_pinput_Adv_wm_pred extend_pinput_Adv_wm_pred_le by fastforce
+next
+  case (TS i t)
+  then have "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>'" using assms by simp
+  then show ?thesis by (simp add: extend_pinput_TS_wm_pred)
 qed
-
-lemma extend_pinput_wm_pred: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm_pred \<pi> \<le> wm_pred \<pi>'"
-  apply (transfer fixing: input)
-  apply (cases input)
-  apply auto []
-  apply (metis dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
-  apply (metis (lifting) dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
-  apply (metis (lifting) dual_order.refl fst_conv option.discI option.inject pinput.simps(10))
-  apply (metis (no_types, lifting) dual_order.refl fst_conv option.distinct(1) option.inject pinput.simps(10))
-  apply (smt (verit, del_insts) append.right_neutral append_eq_append_conv_if append_is_Nil_conv fst_conv nat_le_linear
-      option.discI option.sel pinput.simps(11) split_beta)
-  apply (auto simp add: extend_pinput_TS_wm_pred split: if_splits)
-  done
-
 
 lemma finite_ooo\<tau>: "finite {i. ooo\<tau> \<pi> i \<noteq> None}"
   by (rule finite_subset[of _ "{0..< ooolength \<pi>}"])
      (auto simp: ooo\<tau>_Some_le_ooolength)
-
-lemma ooo\<tau>_wm_pred_some: "0 < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
-proof - 
-  assume somes: "0 < wm_pred \<pi>"
-  from somes have has_somes: "\<exists>i. ooo\<tau> \<pi> i \<noteq> None"
-    apply (auto simp: wm_pred_def ooo\<tau>_def)
-    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq)
-  from has_somes have non_empty: "{i. ooo\<tau> \<pi> i \<noteq> None} \<noteq> {}" by simp
-  from non_empty have "\<exists>j. j = (Max {i. ooo\<tau> \<pi> i \<noteq> None})" by simp
-  then obtain j where j_def: "j = (Max {i. ooo\<tau> \<pi> i \<noteq> None})"  by force
-  then have "ooo\<tau> \<pi> j \<noteq> None" using Max_in[OF finite_ooo\<tau> non_empty] by auto  
-  then show "ooo\<tau> \<pi> (Max {i. ooo\<tau> \<pi> i \<noteq> None}) \<noteq> None"
-    unfolding j_def .
-qed
 
 lemma mono_Max_commute:
   assumes mono: "mono_on A f"
@@ -2129,19 +1659,6 @@ lemma mono_Max_commute_postproc:
   and "finite A" and "A \<noteq> {}"
   shows "f (Max A) = h (Max ((g o f) ` A))"
   by (rule inj) (auto simp: assms mono_Max_commute[OF assms(1,4,5), simplified] intro!: imageI)
-
-lemma ooo\<tau>_wm_pred_leq: "0 < wm_pred \<pi>' \<Longrightarrow> k < wm_pred \<pi>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>2
- \<Longrightarrow> enat \<tau>2  \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
-proof -
-  assume as1: "0 < wm_pred \<pi>'" and as2: "k < wm_pred \<pi>'" and as3: "ooo\<tau> \<pi>' k = Some \<tau>2"
-  then have I_pos: "right x2 \<ge> 0" by simp
-  from as1 as2 as3 have k_in: "k \<in> {i. ooo\<tau> \<pi>' i \<noteq>  None}" by simp
-  then have k_leq_max: "k \<le> (Max {i. ooo\<tau> \<pi>' i \<noteq>  None})" using Max_ge[OF finite_ooo\<tau> k_in] by auto
-  from as3 k_leq_max have r2_leq: "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None})))" 
-    by (metis (no_types, lifting) Collect_cong as1 enat_ord_simps(1) ooo\<tau>_Some_mono ooo\<tau>_wm_pred_some option.collapse)
-  from I_pos r2_leq show "enat \<tau>2 \<le> enat (the (ooo\<tau> \<pi>' (Max {i. ooo\<tau> \<pi>' i \<noteq>  None}))) + right x2"
-    by auto (simp add: add.commute add_increasing)
-qed
 
 lemma extend_pinput_ooo\<tau>_Some: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> ooo\<tau> \<pi> k = Some \<tau>' \<Longrightarrow> ooo\<tau> \<pi>' k = Some \<tau>'"
   by (transfer fixing: input k \<tau>')
@@ -2183,27 +1700,41 @@ lemma extend_pinput_ooolower_leq: "extend_pinput input \<pi> = Some \<pi>' \<Lon
 
 lemma extend_pinput_oooupper_leq: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> oooupper \<pi>' i \<le> oooupper \<pi> i"
   unfolding oooupper_def
-  apply (auto simp: Option.these_def image_iff intro!: Min_antimono)
-  apply (metis extend_pinput_ooo\<tau>_Some ooo\<tau>_Some_le_ooolength option.distinct(1))
-  apply (rule finite_surj[where f="enat o the o ooo\<tau> \<pi>'"])
-   apply (rule finite_Collect_less_nat[where k="ooolength \<pi>'"])
-  by auto
+  by (auto simp: Option.these_def image_iff intro!: Min_antimono, metis extend_pinput_ooo\<tau>_Some ooo\<tau>_Some_le_ooolength option.distinct(1), rule finite_surj[where f="enat o the o ooo\<tau> \<pi>'"], rule finite_Collect_less_nat[where k="ooolength \<pi>'"], auto)
 
 lemma Adv_oi_iff[simp]: "input.Adv (k :: 2) i \<in> oi k' ` set out \<longleftrightarrow> (k = k' \<and> output.Adv i \<in> set out)"
-  apply safe
-  subgoal for x
-    by (cases "x") (auto)
-  subgoal for x
-    by (cases "x") (auto)
-  by force
+proof
+  assume "input.Adv k i \<in> oi k' ` set out"
+  then obtain x where x1: "x \<in> set out" and x2: "input.Adv k i = oi k' x" by auto
+  show "k = k' \<and> output.Adv i \<in> set out"
+  proof (cases x)
+    case (Val i' v')
+    then show ?thesis using x2 by simp
+  next
+    case (Adv i')
+    then show ?thesis using x1 x2 by auto
+  qed
+next
+  assume "k = k' \<and> output.Adv i \<in> set out"
+  then show "input.Adv k i \<in> oi k' ` set out" by force
+qed
 
 lemma Val_oi_iff[simp]: "input.Val (k :: 2) i v \<in> oi k' ` set out \<longleftrightarrow> (k = k' \<and> output.Val i v \<in> set out)"
-  apply safe
-  subgoal for x
-    by (cases "x") (auto)
-  subgoal for x
-    by (cases "x") (auto)
-  by force
+proof
+  assume "input.Val k i v \<in> oi k' ` set out"
+  then obtain x where x1: "x \<in> set out" and x2: "input.Val k i v = oi k' x" by auto
+  show "k = k' \<and> output.Val i v \<in> set out"
+  proof (cases x)
+    case (Val i' v')
+    then show ?thesis using x1 x2 by auto
+  next
+    case (Adv i')
+    then show ?thesis using x2 by simp
+  qed
+next
+  assume "k = k' \<and> output.Val i v \<in> set out"
+  then show "input.Val k i v \<in> oi k' ` set out" by force
+qed
 
 lemma valid_inputs_irrelevant_upd:
   "valid_inputs f attrs xs \<Longrightarrow> \<forall>y\<in>set xs. \<not> input.is_TS y \<and> k \<noteq> inp y \<Longrightarrow> valid_inputs (f(k := i)) attrs xs"
@@ -2229,9 +1760,7 @@ lemma map_upds_map_same: "length xs = length ys \<Longrightarrow> distinct xs \<
 value "sane_union [3::nat, 4] [1, 2, 3, 4, 4, 5, 6]"
 
 lemma sane_union_ConsL: "sane_union (x # xs) ys = x # sane_union xs (removeAll x ys)"
-  apply (induct ys arbitrary: xs)
-  apply (auto simp: sane_union_def List.union_def)
-  by (metis List.insert_def append_Cons list.set_intros(2) rev.simps(2) rev_rev_ident set_ConsD set_rev)
+  by (induct ys arbitrary: xs, auto simp: sane_union_def List.union_def, metis List.insert_def append_Cons list.set_intros(2) rev.simps(2) rev_rev_ident set_ConsD set_rev)
 
 lemma sane_union_idle: "set xs = set ys \<Longrightarrow> distinct xs \<Longrightarrow> sane_union xs ys = xs"
 proof (induct xs arbitrary: ys)
@@ -2253,9 +1782,6 @@ lemma length_sane_union: "distinct xs \<Longrightarrow> length (sane_union xs ys
 
 lemma sane_union_absorb: "set ys \<subseteq> set xs \<Longrightarrow> distinct xs \<Longrightarrow> sane_union xs ys = xs"
   by (induct ys) (auto simp: sane_union_def List.union_def List.insert_def)
-
-lemma length_sane_union_absorb: "set ys \<subseteq> set xs \<Longrightarrow> distinct xs \<Longrightarrow> length (sane_union xs ys) = length xs"
-  by (simp add: sane_union_absorb)
 
 lemma eval_trm_tuple:
   assumes "Formula.fv_trm t \<subseteq> set attrs" and "set attrs \<subseteq> dom v"
@@ -2303,10 +1829,7 @@ lemma recon_valuation:
   shows "(Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) a = v a"
   using assms by (auto simp: map_upds_map_conv restrict_map_def domIff)
 
-lemma all_1: "(x :: 1) = 0"                         \<comment> \<open>type 1 has a single element\<close>
-  by (metis (full_types) num1_eq_iff)
-lemma UNIV_1: "(UNIV :: 1 set) = {0}"
-  using all_1 by blast
+lemma all_1: "(x :: 1) = 0" by (metis (full_types) num1_eq_iff)
 
 lemma enum_1: "(Enum.enum :: 1 list) = [0]"
 proof (cases "Enum.enum :: 1 list")
@@ -2315,25 +1838,11 @@ proof (cases "Enum.enum :: 1 list")
 next
   case (Cons a as)
   then show ?thesis using enum_distinct[where 'a = 1] 
-    apply (cases as) 
-     apply (auto simp: all_1 distinct_length_2_or_more)
-     apply (metis (full_types) all_1)
-    by (metis (full_types) all_1 distinct_length_2_or_more enum_distinct)
+    by (cases as, auto simp: all_1 distinct_length_2_or_more, metis (full_types) all_1, metis (full_types) all_1 distinct_length_2_or_more enum_distinct)
 qed
 
 lemma fun_upd_1: "(f :: 1 \<Rightarrow> 'b)(k := y) = (\<lambda>_. y)"
   by (simp add: fun_eq_iff all_1)
-
-text \<open>========== obs\<leftrightarrow>\<pi> reflection: insert_into_obsseq cover characterization ==========
-  Under @{const wf_obs_seq}, @{term find} returns THE unique covering entry, so all find-characterizations
-  of the insert reduce to membership of the right fragment.\<close>
-
-text \<open>Fragment membership: the insert's elems always contain the new literal plus the (possibly absent)
-  pre/post interval fragments of the split cover.\<close>
-text \<open>The three cover-characterizations of the insert: at tp it is the new literal; outside the split
-  cover the find result is unchanged; inside it is the corresponding interval fragment.\<close>
-text \<open>Cross-entry ts ordering: distinct covers are ts-ordered along the obs (from @{term obs_sorted}).\<close>
-text \<open>========== trace-side: \<tau> evolution under extend_pinput + window algebra ==========\<close>
 
 lemma ooo\<tau>_beyond: "ooolength \<pi> \<le> k \<Longrightarrow> ooo\<tau> \<pi> k = None"
   by transfer (auto simp: Let_def split: prod.splits)
@@ -2359,34 +1868,28 @@ lemma extend_pinput_TS_ooo\<tau>':
   assumes ext: "extend_pinput (pinput.TS tp t) \<pi> = Some \<pi>'"
   shows "ooo\<tau> \<pi>' k = (if k = tp then Some t else ooo\<tau> \<pi> k)"
   using ext
-  apply transfer
-  apply (auto simp: Let_def safe_list_update_def nth_append nth_list_update
-              wm_pred.abs_eq ooo\<tau>.abs_eq eq_onp_def split: if_splits option.splits)
-  done
+  by (transfer, auto simp: Let_def safe_list_update_def nth_append nth_list_update wm_pred.abs_eq ooo\<tau>.abs_eq eq_onp_def split: if_splits option.splits)
 
 lemma extend_pinput_TS_ooolength:
   assumes ext: "extend_pinput (pinput.TS tp t) \<pi> = Some \<pi>'"
   shows "ooolength \<pi>' = max (ooolength \<pi>) (Suc tp)"
-  using ext by transfer
-    (auto simp: Let_def safe_list_update_def wm_pred.abs_eq ooo\<tau>.abs_eq eq_onp_def split: if_splits)
+  using ext by transfer (auto simp: Let_def safe_list_update_def wm_pred.abs_eq ooo\<tau>.abs_eq eq_onp_def split: if_splits)
 
 lemma extend_pinput_Val_ooo\<tau>':
   assumes ext: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>'"
   shows "ooo\<tau> \<pi>' k = ooo\<tau> \<pi> k"
   using ext
-  apply transfer
-  apply (auto simp: Let_def safe_list_update_def nth_append nth_list_update
-              wm_pred.abs_eq ooo\<tau>.abs_eq eq_onp_def split: if_splits option.splits)
-  done
+  by (transfer fixing: p i v k)
+     (auto split: if_splits simp: Let_def wm_pred.abs_eq ooolength.abs_eq ooo\<tau>.abs_eq eq_onp_def
+           nth_append safe_list_update_def nth_list_update_alt)
 
 lemma extend_pinput_Adv_ooo\<tau>':
   assumes ext: "extend_pinput (pinput.Adv j) \<pi> = Some \<pi>'"
   shows "ooo\<tau> \<pi>' k = ooo\<tau> \<pi> k"
   using ext
-  apply transfer
-  apply (auto simp: Let_def safe_list_update_def nth_append nth_list_update
-              wm_pred.abs_eq ooo\<tau>.abs_eq eq_onp_def split: if_splits option.splits)
-  done
+  by (transfer fixing: j k)
+     (auto split: if_splits simp: Let_def wm_pred.abs_eq ooolength.abs_eq ooo\<tau>.abs_eq eq_onp_def
+           nth_append safe_list_update_def nth_list_update_alt)
 
 lemma these_finite[simp]: "finite A \<Longrightarrow> finite (Option.these A)"
   by (simp add: Option.these_def)
@@ -2514,8 +2017,6 @@ proof -
   qed
 qed
 
-text \<open>========== the obs\<leftrightarrow>\<pi> reflection predicate + maintenance ==========\<close>
-
 lemma valid_inputs_TS_front: "valid_inputs f attrs (ii input @ is) = valid_inputs f attrs is"
   by (cases input) auto
 
@@ -2534,10 +2035,6 @@ proof -
   thus ?thesis using wm_wm_pred[of \<pi>' \<beta>] wm_wm_pred[of \<pi>' \<alpha>] by auto
 qed
 
-text \<open>Premise (5)/completeness discharger: below @{const wm_pred} all timestamps are definite
-  (@{thm nonzero_wm_pred_ooo\<tau>}), hence recorded as literals in obs.\<close>
-text \<open>Premise (6)/D2 discharger: every \<beta>-verdict tuple has length @{term \<open>length (attrs 2)\<close>}, since
-  @{const oooverdicts} values are @{term \<open>map (the \<circ> v) (fv_tra \<beta>)\<close>} and @{term \<open>attrs 2 = fv_tra \<beta>\<close>}.\<close>
 lemma in_oi_TS: "input.TS tp ts \<notin> set (map (oi k') os)"
 proof (induct os)
   case Nil show ?case by simp
@@ -2583,7 +2080,6 @@ lemma oooverdicts_oooempty[simp]: "oooverdicts oooempty \<alpha> = {}"
   unfolding oooverdicts_def
   by (auto simp: ooomon_oooempty)
 
-text \<open>Future output-gap sortedness, +1 form.\<close>
 lemma valid_Adv_trans:
   assumes "valid_Adv A m m1" and "valid_Adv B m1 m2" and "m \<le> m1" and "m1 \<le> m2"
   shows "valid_Adv (A \<union> B) m m2"

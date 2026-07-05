@@ -54,50 +54,72 @@ lemma wf_unioni_init: "wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarro
   by auto
       
 lemma union_op_step_Val:
-  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i \<Longrightarrow>
-   length v = length (fv_tra \<alpha>) \<Longrightarrow>
-   v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) \<Longrightarrow>
-   step (union_op f attrs X) (input.Val k i v) = (out, M) \<Longrightarrow>
-   \<exists>X'. M = union_op f attrs X' \<and>
+  assumes wf: "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X"
+    and le: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
+    and len: "length v = length (fv_tra \<alpha>)"
+    and v': "v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)"
+    and step: "step (union_op f attrs X) (input.Val k i v) = (out, M)"
+  shows "\<exists>X'. M = union_op f attrs X' \<and>
      wf_unioni wm_\<alpha> wm_\<beta> (insert (v', i) ooov) \<alpha> \<beta> f attrs X' \<and>
      set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})"
-  unfolding union_op.simps input.case if_True simp_thms prod.inject
-  apply (erule conjE)
-  apply hypsubst_thin
-  apply (rule exI conjI refl)+
-  apply (unfold wf_unioni_def)
-  apply (erule conjE)+
-   apply (intro conjI)
-          apply simp
-         apply blast
-    apply blast
-   apply (clarsimp split: if_splits option.splits;
-     intro impI conjI set_eqI iffI allI; (elim CollectE case_prodE conjE)?; hypsubst_thin)
-  subgoal by fastforce
-  subgoal by fastforce
-  subgoal 
-    by (auto simp: set_eq_iff)
-  subgoal
-    by simp
-  subgoal
-    by auto
-  subgoal
-    apply (auto simp: set_eq_iff min_le_iff_disj split: option.splits)
-    subgoal by fastforce
-    subgoal by fastforce
-    done
-  subgoal
-    apply (auto simp: min_le_iff_disj split: option.splits)
-    subgoal
-      by (smt (verit, best) Collect_mono_iff not_None_eq prod.case)
-    subgoal
-      by (smt (verit, best) Collect_mono_iff not_None_eq prod.case)
-    subgoal
-      by (smt (verit, best) Collect_mono_iff not_None_eq prod.case)
-    subgoal
-      by (smt (verit, best) Collect_mono_iff not_None_eq prod.case)
-    done
-  done
+proof -
+  let ?S = "case X i of Some x \<Rightarrow> x | None \<Rightarrow> {}"
+  let ?X' = "X(i \<mapsto> (case X i of Some x \<Rightarrow> Set.insert v' x | None \<Rightarrow> {v'}))"
+  have eq: "(out, M) = (if v' \<in> ?S then [] else [output.Val i v'], union_op f attrs ?X')"
+  proof -
+    have "(out, M) = step (union_op f attrs X) (input.Val k i v)" using step by (rule sym)
+    also have "\<dots> = (if v' \<in> ?S then [] else [output.Val i v'], union_op f attrs ?X')"
+      by (simp only: union_op.simps input.case Let_def v'[symmetric])
+    finally show ?thesis .
+  qed
+  from eq have out: "out = (if v' \<in> ?S then [] else [output.Val i v'])" and M: "M = union_op f attrs ?X'" by simp_all
+  from wf[unfolded wf_unioni_def]
+  have base: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>"
+      "FV_tra \<alpha> = FV_tra \<beta>" "length (attrs 1) = length (attrs 2)"
+      "distinct (attrs 1)" "distinct (attrs 2)"
+    and ooov_len: "\<forall>u w. (u, w) \<in> ooov \<longrightarrow> length u = length (attrs 1)"
+    and buf: "{(u, tp). u \<in> case_option {} id (X tp)} = {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp}"
+    by simp_all
+  have imin: "min wm_\<alpha> wm_\<beta> \<le> i" using le by (auto simp: min_le_iff_disj split: if_splits)
+  have lenv': "length v' = length (attrs 1)"
+  proof (cases "k = 1") case True with v' len base(3) show ?thesis by simp
+  next case False with v' show ?thesis by simp
+  qed
+  have mem: "(v' \<in> ?S) = ((v', i) \<in> ooov)"
+  proof -
+    have "(v' \<in> ?S) = ((v', i) \<in> {(u, tp). u \<in> case_option {} id (X tp)})" by (simp split: option.splits)
+    also have "\<dots> = ((v', i) \<in> {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp})" unfolding buf ..
+    also have "\<dots> = ((v', i) \<in> ooov)" using imin by simp
+    finally show ?thesis .
+  qed
+  have wf': "wf_unioni wm_\<alpha> wm_\<beta> (insert (v', i) ooov) \<alpha> \<beta> f attrs ?X'"
+    unfolding wf_unioni_def
+  proof (intro conjI)
+    show "f 1 = wm_\<alpha>" by (fact base)
+    show "f 2 = wm_\<beta>" by (fact base)
+    show "attrs 1 = fv_tra \<alpha>" by (fact base)
+    show "attrs 2 = fv_tra \<beta>" by (fact base)
+    show "FV_tra \<alpha> = FV_tra \<beta>" by (fact base)
+    show "length (attrs 1) = length (attrs 2)" by (fact base)
+    show "distinct (attrs 1)" by (fact base)
+    show "distinct (attrs 2)" by (fact base)
+    show "\<forall>u w. (u, w) \<in> insert (v', i) ooov \<longrightarrow> length u = length (attrs 1)" using ooov_len lenv' by auto
+    show "{(u, tp). u \<in> case_option {} id (?X' tp)}
+        = {(u, tp) \<in> insert (v', i) ooov. min wm_\<alpha> wm_\<beta> \<le> tp}"
+    proof -
+      have "{(u, tp). u \<in> case_option {} id (?X' tp)} = insert (v', i) {(u, tp). u \<in> case_option {} id (X tp)}"
+        by (auto split: if_splits option.splits)
+      then show ?thesis unfolding buf using imin by auto
+    qed
+  qed
+  have out_eq: "set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})" using out mem by simp
+  show ?thesis
+  proof (intro exI conjI)
+    show "M = union_op f attrs ?X'" by (rule M)
+    show "wf_unioni wm_\<alpha> wm_\<beta> (insert (v', i) ooov) \<alpha> \<beta> f attrs ?X'" by (rule wf')
+    show "set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})" by (rule out_eq)
+  qed
+qed
 
 lemma UNION_insert_left[simp]: "UNION attrs (insert x A) B = insert x (UNION attrs A B)"
   by (auto simp: UNION_def)
@@ -105,26 +127,90 @@ lemma UNION_insert_right[simp]: "UNION attrs A (insert x B) = insert (map_prod (
   by (auto simp: UNION_def)
 
 lemma union_op_step_Adv:
-  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> if k = 1 then wm_\<alpha> < i else wm_\<beta> < i \<Longrightarrow>
-   step (union_op f attrs X) (input.Adv k i) = (out, M) \<Longrightarrow>
-   \<exists>f' X'.      
+  assumes wf: "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X"
+    and le: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
+    and step: "step (union_op f attrs X) (input.Adv k i) = (out, M)"
+  shows "\<exists>f' X'.
      M = union_op f' attrs X' \<and>
      (let wm_\<alpha>' = (if k = 1 then i else wm_\<alpha>); wm_\<beta>' = (if k = 2 then i else wm_\<beta>) in
-     wf_unioni wm_\<alpha>' wm_\<beta>' {(v,j) \<in> ooov. j \<ge> min (f' 1) (f' 2)} \<alpha> \<beta> f' attrs X' \<and>
+     wf_unioni wm_\<alpha>' wm_\<beta>' {(v, j) \<in> ooov. j \<ge> min (f' 1) (f' 2)} \<alpha> \<beta> f' attrs X' \<and>
      out = (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])) \<and>
-     f' = f(k:=i)  \<and> X' = clean_up_buffer X (min (f' 1) (f' 2))"
-  unfolding union_op.simps input.case simp_thms prod.inject Let_def
-  apply (erule conjE)
-  apply hypsubst_thin
-  apply (rule exI conjI refl)+
-   apply (unfold wf_unioni_def)
-   apply (erule conjE)+
-   apply (intro conjI)
-             apply (auto split: option.splits dest!: not1_2_eq_2 not2_2_eq_1)
-     apply (smt (verit) order.trans mem_Collect_eq min_le_iff_disj prod.case order_less_imp_le)
-    apply (smt (verit) order.trans mem_Collect_eq min_le_iff_disj prod.case order_less_imp_le)     apply (smt (verit) order.trans mem_Collect_eq min_le_iff_disj prod.case order_less_imp_le)
-  apply (smt (verit) order.trans mem_Collect_eq min_le_iff_disj prod.case order_less_imp_le)
-  done
+     f' = f(k := i) \<and> X' = clean_up_buffer X (min (f' 1) (f' 2))"
+proof -
+  let ?f' = "f(k := i)"
+  let ?m = "min (?f' 1) (?f' 2)"
+  let ?X' = "clean_up_buffer X ?m"
+  let ?wa = "if k = 1 then i else wm_\<alpha>"
+  let ?wb = "if k = 2 then i else wm_\<beta>"
+  have eq: "(out, M) = (if min (f 1) (f 2) < ?m then [output.Adv ?m] else [], union_op ?f' attrs ?X')"
+  proof -
+    have "(out, M) = step (union_op f attrs X) (input.Adv k i)" using step by (rule sym)
+    also have "\<dots> = (if min (f 1) (f 2) < ?m then [output.Adv ?m] else [], union_op ?f' attrs ?X')"
+      by (simp only: union_op.simps input.case Let_def)
+    finally show ?thesis .
+  qed
+  from eq have out: "out = (if min (f 1) (f 2) < ?m then [output.Adv ?m] else [])" and M: "M = union_op ?f' attrs ?X'" by simp_all
+  from wf[unfolded wf_unioni_def]
+  have base: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>"
+      "FV_tra \<alpha> = FV_tra \<beta>" "length (attrs 1) = length (attrs 2)"
+      "distinct (attrs 1)" "distinct (attrs 2)"
+    and ooov_len: "\<forall>u w. (u, w) \<in> ooov \<longrightarrow> length u = length (attrs 1)"
+    and buf: "{(u, tp). u \<in> case_option {} id (X tp)} = {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp}" by simp_all
+  have bufp: "\<And>u tp. (u \<in> case_option {} id (X tp)) = ((u, tp) \<in> ooov \<and> min wm_\<alpha> wm_\<beta> \<le> tp)"
+  proof -
+    fix u tp
+    have "((u, tp) \<in> {(u, tp). u \<in> case_option {} id (X tp)}) = ((u, tp) \<in> {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp})" unfolding buf ..
+    then show "(u \<in> case_option {} id (X tp)) = ((u, tp) \<in> ooov \<and> min wm_\<alpha> wm_\<beta> \<le> tp)" by simp
+  qed
+  have fa: "?f' 1 = ?wa" using base(1) by (cases "k = 1") auto
+  have fb: "?f' 2 = ?wb" using base(2) by (cases "k = 2") auto
+  have mmeq: "min ?wa ?wb = ?m" by (simp only: fa fb)
+  have mle: "min wm_\<alpha> wm_\<beta> \<le> ?m" unfolding mmeq[symmetric] using le by (cases "k = 1") (auto simp: min_def dest!: not1_2_eq_2)
+  have mtrans: "\<And>tp. ?m \<le> tp \<Longrightarrow> min wm_\<alpha> wm_\<beta> \<le> tp" by (meson mle order_trans)
+  have clv: "\<And>tp. ?X' tp = (if ?m \<le> tp then X tp else None)"
+  proof -
+    fix tp show "?X' tp = (if ?m \<le> tp then X tp else None)"
+    proof (cases "?m \<le> tp")
+      case True then show ?thesis by (cases "X tp") (simp_all)
+    next
+      case False then have "tp < ?m" by (simp add: not_le) then show ?thesis by auto
+    qed
+  qed
+  show ?thesis
+  proof (intro exI[of _ ?f'] exI[of _ ?X'] conjI)
+    show "M = union_op ?f' attrs ?X'" by (rule M)
+    show "let wm_\<alpha>' = ?wa; wm_\<beta>' = ?wb in
+          wf_unioni wm_\<alpha>' wm_\<beta>' {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)} \<alpha> \<beta> ?f' attrs ?X' \<and>
+          out = (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])" unfolding Let_def
+    proof (intro conjI)
+      show "wf_unioni ?wa ?wb {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)} \<alpha> \<beta> ?f' attrs ?X'"
+        unfolding wf_unioni_def
+      proof (intro conjI)
+        show "?f' 1 = ?wa" by (rule fa)
+        show "?f' 2 = ?wb" by (rule fb)
+        show "attrs 1 = fv_tra \<alpha>" by (fact base)
+        show "attrs 2 = fv_tra \<beta>" by (fact base)
+        show "FV_tra \<alpha> = FV_tra \<beta>" by (fact base)
+        show "length (attrs 1) = length (attrs 2)" by (fact base)
+        show "distinct (attrs 1)" by (fact base)
+        show "distinct (attrs 2)" by (fact base)
+        show "\<forall>u w. (u, w) \<in> {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)} \<longrightarrow> length u = length (attrs 1)"
+          using ooov_len by auto
+        show "{(u, tp). u \<in> case_option {} id (?X' tp)}
+            = {(u, tp) \<in> {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)}. min ?wa ?wb \<le> tp}"
+        proof -
+          have "{(u, tp). u \<in> case_option {} id (?X' tp)} = {(u, tp). min (?f' 1) (?f' 2) \<le> tp \<and> (u, tp) \<in> ooov}"
+            using bufp mtrans by (auto simp: clv split: if_splits simp del: fun_upd_apply)
+          also have "\<dots> = {(u, tp) \<in> {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)}. min ?wa ?wb \<le> tp}" by (auto simp: mmeq)
+          finally show ?thesis .
+        qed
+      qed
+      show "out = (if min ?wa ?wb > min wm_\<alpha> wm_\<beta> then [output.Adv (min ?wa ?wb)] else [])" using out base(1) base(2) mmeq[symmetric] by simp
+    qed
+    show "?f' = f(k := i)" by (rule refl)
+    show "?X' = clean_up_buffer X (min (?f' 1) (?f' 2))" by (rule refl)
+  qed
+qed
 
 lemma union_op_step_TS:
   "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow>
@@ -237,112 +323,197 @@ next
      (min ?wm_\<alpha> ?wm_\<beta>)
      (min (Max (insert ?wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert ?wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
     by (auto simp del: fun_upd_apply simp add: f'_f Collect_disj_eq split: if_splits)
-
-    moreover have "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
-    using
-      steps(1) step1(3) 3(3)
+  have vout: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
+    using steps(1) step1(3) 3(3)
       3(4)[symmetric, THEN arg_cong[where f=fst]]
       out'_M'[symmetric, THEN arg_cong[where f=fst]]
     by (auto simp: steps_Cons split_beta f'_f X'_buf wm_alt split: if_splits)
-  ultimately show ?case
-    using step1(1,3) 3(3)
-      3(4)[symmetric, THEN arg_cong[where f=fst]]
-      3(4)[symmetric, THEN arg_cong[where f=snd]]
-      out'_M'[symmetric, THEN arg_cong[where f=fst]]
-      out'_M'[symmetric, THEN arg_cong[where f=snd]]
-    using [[simproc add: finite_Collect]]
-    apply (intro conjI)
-    subgoal
+  have Meq: "M = union_op f'' attrs X''"
+    using 3(4) out'_M' step1(1) steps(2) by (simp add: steps_Cons split_beta)
+  have finS1: "finite {ia. input.Adv 1 ia \<in> set is}"
+    and finS2: "finite {ia. input.Adv 2 ia \<in> set is}"
+    by (rule finite_adv)+
+  have finA: "finite {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}"
+    and finB: "finite {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}"
+    by (rule finite_adv)+
+  have attrs1: "attrs 1 = fv_tra \<alpha>" and attrs_len: "length (attrs 1) = length (attrs 2)"
+    and ooov_len: "\<And>w u. (w, u) \<in> ooov \<Longrightarrow> length w = length (attrs 1)"
+    using 3(2) by (auto simp: wf_unioni_def)
+  have f'1: "f' 1 = ?wm_\<alpha>" and f'2: "f' 2 = ?wm_\<beta>"
+    using wm_alt by (auto simp: f'_f)
+  have wle_a: "wm_\<alpha> \<le> ?wm_\<alpha>" using 3(3) wm_alt(1) by (cases "k = 1") auto
+  have wle_b: "wm_\<beta> \<le> ?wm_\<beta>" using 3(3) wm_alt(2) by (cases "k = 2") auto
+  have MaxA: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
+            = Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})"
+  proof (cases "k = 1")
+    case True
+    then have se: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 1 ia \<in> set is}"
       by auto
-    subgoal premises prems
-      using prems(1-4,6-)
-      apply (auto simp add: steps_Cons Let_def Collect_disj_eq wm_alt
-          split: if_splits prod.splits
-          intro!: exI[where x = f''] exI[where x = X''])
-          apply (erule wf_unioni_clean; auto?)
-               apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-               apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-      subgoal
-        apply (auto simp: UNION_def dest: valid_inputs_Val_length)
-         apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        done
-      subgoal
-        by (auto simp: f'_f finite_adv Max_ge_iff elim!: order_trans[rotated])
-         apply (erule wf_unioni_clean; auto?)
-              apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-           apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-      subgoal
-        apply (auto simp: UNION_def dest: valid_inputs_Val_length)
-         apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        done
-      subgoal
-        by (auto simp: f'_f finite_adv Max_ge_iff elim!: order_trans[rotated])
-         apply (erule wf_unioni_clean; auto?)
-              apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-           apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-      subgoal
-        apply (auto simp: UNION_def dest: valid_inputs_Val_length)
-         apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        done
-      subgoal
-        by (auto simp: f'_f finite_adv Max_ge_iff elim!: order_trans[rotated])
-        apply (erule wf_unioni_clean; auto?)
-              apply (subst Max_insert_insert; auto simp: finite_vimageI inj_on_def)
-           apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-      subgoal
-        apply (auto simp: UNION_def dest: valid_inputs_Val_length)
-         apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        done
-      subgoal
-        by (auto simp: f'_f finite_adv Max_ge_iff elim!: order_trans[rotated])
-         apply (erule wf_unioni_clean; auto?)
-           apply (smt (verit, best) 3(2) length_fv_tra prod.simps(2) wf_unioni_def)
-      subgoal
-        apply (auto simp: UNION_def dest: valid_inputs_Val_length)
-         apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        apply (drule (1) valid_inputs_Val_length; metis 3(2) length_fv_tra wf_unioni_def)
-        done
-      subgoal
-        by (auto simp: f'_f finite_adv Max_ge_iff elim!: order_trans[rotated])
-      done
-    subgoal premises prems
-      using prems(4) unfolding set_out
-      apply (elim box_equals)
-       apply simp
-      subgoal
+    have "wm_\<alpha> < i" using True 3(3) wm_alt(1) by simp
+    hence le: "wm_\<alpha> \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})"
+      using finS1 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
+    show ?thesis unfolding se using True le finS1 by simp
+  next
+    case False then show ?thesis by (auto dest!: not1_2_eq_2)
+  qed
+  have MaxB: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
+            = Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})"
+  proof (cases "k = 2")
+    case True
+    then have se: "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 2 ia \<in> set is}"
+      by auto
+    have "wm_\<beta> < i" using True 3(3) wm_alt(2) by simp
+    hence le: "wm_\<beta> \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})"
+      using finS2 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
+    show ?thesis unfolding se using True le finS2 by simp
+  next
+    case False then show ?thesis by (auto dest!: not2_2_eq_1)
+  qed
+  have ml: "min (f' 1) (f' 2)
+          \<le> min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+                 (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))"
+    unfolding f'1 f'2 using finA finB by (meson Max_ge finite_insert insertCI min.mono)
+  show ?case
+  proof (intro conjI)
+    show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out" by (rule vout)
+  next
+    show "\<exists>f' X'. M = union_op f' attrs X' \<and>
+      wf_unioni (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+                (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
+                (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
+                                    {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)})) \<alpha> \<beta> f' attrs X'"
+    proof (intro exI[where x = f''] exI[where x = X''] conjI)
+      show "M = union_op f'' attrs X''" by (rule Meq)
+    next
+      show "wf_unioni (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+                      (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
+                      (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
+                                          {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)})) \<alpha> \<beta> f'' attrs X''"
+      proof (rule wf_unioni_clean[OF steps(3)])
+        show "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
+            = Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})" by (rule MaxA)
+      next
+        show "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
+            = Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})" by (rule MaxB)
+      next
+        show "(length \<circ> fst) `
+               (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
+                                    {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}))
+              \<subseteq> {length (fv_tra \<alpha>)}"
+          using ooov_len attrs1 attrs_len valid_inputs_Val_length[OF 3(3)]
+          by (auto simp: UNION_def)
+      next
+        show "\<forall>tp. min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+                       (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})) \<le> tp \<longrightarrow>
+              (\<forall>v. ((v, tp) \<in> ({(v, j) \<in> ooov. min (f' 1) (f' 2) \<le> j}
+                       \<union> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}))
+                 = ((v, tp) \<in> (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
+                                                   {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}))))"
+        proof (intro allI impI)
+          fix tp v
+          assume a: "min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+                      (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})) \<le> tp"
+          have "min (f' 1) (f' 2) \<le> tp" by (rule order_trans[OF ml a])
+          then show "((v, tp) \<in> ({(v, j) \<in> ooov. min (f' 1) (f' 2) \<le> j}
+                       \<union> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}))
+                 = ((v, tp) \<in> (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
+                                                   {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)})))"
+            by (auto simp: UNION_def)
+        qed
+      qed
+    qed
+  next
+    show "{(v, i). output.Val i v \<in> set out} =
+          UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
+                      {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)} - ooov"
+    proof -
+      have A: "{(v, i). output.Val i v \<in> set out}
+             = UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}
+               - {(v, j). (v, j) \<in> ooov \<and> min (f' 1) (f' 2) \<le> j}"
+        using steps(4) unfolding set_out by (auto simp: f'_f)
+      have above: "\<And>w j. (w, j) \<in> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is} \<Longrightarrow> min (f' 1) (f' 2) \<le> j"
         using 3(3) valid_inputs_Val_above[of f' attrs "is"]
         by (fastforce simp: UNION_def f'_f)
-      done
-    subgoal premises prems
-      using prems(5) unfolding set_out f'_f
-      apply (split if_splits)
-      apply (intro conjI impI)
-      apply (elim valid_Adv_mono)
-                apply (rule refl)
-               apply (rule refl)
-              apply (simp add: finite_vimageI inj_on_def)
-              apply (simp add: finite_vimageI inj_on_def)
-             apply (simp add: finite_vimageI inj_on_def)
-            apply assumption
-           apply fastforce
-          apply fastforce
-         apply fast
-        apply (rule refl)
-       apply (cases "k = 1"; auto simp: insert_Collect_compr)
-      using prems(9)
-      apply (cases "k = 1"; auto simp: insert_Collect_compr min_less_iff_disj wm_alt not_less split: if_splits)
-       apply (subst Max_insert_insert)
-        apply (simp add: finite_vimageI inj_on_def)
-       apply simp
-      apply (subst Max_insert_insert)
-       apply (simp add: finite_vimageI inj_on_def)
-      apply simp
-      done
-    done
+      show ?thesis unfolding A using above by (auto simp: UNION_def)
+    qed
+  next
+    show "valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
+          (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
+               (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})))"
+    proof (cases "?m > min wm_\<alpha> wm_\<beta>")
+      case True
+      then have out_set: "{i. output.Adv i \<in> set out} = insert ?m {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
+        unfolding set_out by auto
+      have n'A: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
+               = Max (insert wm_\<alpha> (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is}))"
+        by (cases "k = 1") (auto simp: insert_Collect_compr dest!: not1_2_eq_2)
+      have n'B: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
+               = Max (insert wm_\<beta> (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is}))"
+        by (cases "k = 2") (auto simp: insert_Collect_compr dest!: not2_2_eq_1)
+      show ?thesis
+        unfolding out_set n'A n'B
+      proof (rule valid_Adv_mono[OF steps(5)[unfolded f'1 f'2]])
+        show "min ?wm_\<alpha> ?wm_\<beta> = min ?wm_\<alpha> ?wm_\<beta>" ..
+        show "min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is}))
+                  (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is}))
+            = min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is}))
+                  (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is}))" ..
+        show "finite {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
+        proof -
+          have "inj output.Adv" by (simp add: inj_def)
+          from finite_vimageI[OF finite_set this] show ?thesis by (simp add: vimage_def)
+        qed
+        show "finite {ia. input.Adv 1 ia \<in> set is}" by (rule finS1)
+        show "finite {ia. input.Adv 2 ia \<in> set is}" by (rule finS2)
+        show "min wm_\<alpha> wm_\<beta> < min ?wm_\<alpha> ?wm_\<beta>" using True f'1 f'2 by simp
+        show "wm_\<alpha> \<le> ?wm_\<alpha>" by (rule wle_a)
+        show "wm_\<beta> \<le> ?wm_\<beta>" by (rule wle_b)
+        show "insert ?m {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}
+            = insert (min ?wm_\<alpha> ?wm_\<beta>) {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
+          using f'1 f'2 by simp
+        show "min wm_\<alpha> wm_\<beta> = min wm_\<alpha> wm_\<beta>" ..
+        show "min (Max (insert wm_\<alpha> (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is})))
+                  (Max (insert wm_\<beta> (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is})))
+            = min (Max (insert wm_\<alpha> (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is})))
+                  (Max (insert wm_\<beta> (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is})))" ..
+      qed
+    next
+      case False
+      then have out_set: "{i. output.Adv i \<in> set out} = {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
+        unfolding set_out by auto
+      have eqw: "min ?wm_\<alpha> ?wm_\<beta> = min wm_\<alpha> wm_\<beta>"
+      proof -
+        have "min ?wm_\<alpha> ?wm_\<beta> \<le> min wm_\<alpha> wm_\<beta>" using False f'1 f'2 by auto
+        moreover have "min wm_\<alpha> wm_\<beta> \<le> min ?wm_\<alpha> ?wm_\<beta>" by (rule min.mono[OF wle_a wle_b])
+        ultimately show ?thesis by auto
+      qed
+      have mAx: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
+               = Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is})"
+      proof (cases "k = 1")
+        case True
+        then have se: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 1 ia \<in> set is}"
+          by auto
+        have "wm_\<alpha> < i" using True 3(3) wm_alt(1) by simp
+        hence le: "wm_\<alpha> \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})"
+          using finS1 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
+        show ?thesis unfolding se using True le finS1 by simp
+      next
+        case False then show ?thesis by (auto dest!: not1_2_eq_2)
+      qed
+      have mBx: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}) = Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is})"
+      proof (cases "k = 2")
+        case True
+        then have se: "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 2 ia \<in> set is}" by auto
+        have "wm_\<beta> < i" using True 3(3) wm_alt(2) by simp
+        hence le: "wm_\<beta> \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})"
+          using finS2 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
+        show ?thesis unfolding se using True le finS2 by simp
+      next
+        case False then show ?thesis by (auto dest!: not2_2_eq_1)
+      qed
+      show ?thesis unfolding out_set mAx mBx using steps(5)[unfolded f'1 f'2] eqw by simp
+    qed
+  qed
 next 
   case (4 f attrs tp ts "is")
   obtain o1 M1 where s1: "step (union_op f attrs X) (input.TS tp ts) = (o1, M1)" by fastforce
@@ -352,17 +523,16 @@ next
   from 4(1)[OF "4.prems"(1) vis sis] show ?case by simp
 qed
 
-
 lemma oooverdicts_Union:
-  "FV_tra \<alpha> = FV_tra \<beta> \<Longrightarrow>
-  oooverdicts \<pi> (Union \<alpha> \<beta>) = UNION (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
-  unfolding oooverdicts_def UNION_def
-  apply (auto simp: map_prod_def split_beta image_iff sane_union_idle perm_tuple_map)
-  subgoal for v i
-    apply (drule spec, erule disjE, drule spec, drule mp, assumption, drule mp, rule refl, blast)
-    apply (erule notE)
-    apply (auto simp: perm_tuple_map)
-    done
-  done
+  assumes "FV_tra \<alpha> = FV_tra \<beta>"
+  shows "oooverdicts \<pi> (Union \<alpha> \<beta>)
+       = UNION (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+proof -
+  have fvU: "fv_tra (Union \<alpha> \<beta>) = fv_tra \<alpha>"
+    using assms by (simp add: sane_union_idle)
+  show ?thesis
+    unfolding oooverdicts_def UNION_def fvU
+    using assms by (auto simp: map_prod_def split_beta image_iff perm_tuple_map) (metis assms perm_tuple_map)
+qed
 
 end

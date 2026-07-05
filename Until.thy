@@ -13930,7 +13930,7 @@ lemma wf_until_gc_init_state:
            (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
 proof -
   have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
+  have wfobs0: "wf_obs_seq [InfInterval 0 0]" unfolding wf_obs_seq_def by auto
   have len0: "ooolength oooempty = 0" by transfer simp
   have low0: "ooolower oooempty k = 0" for k
   proof -
@@ -13947,62 +13947,6 @@ proof -
     using sub lenle
     by (auto simp: wfobs0 tsint back_index_all_\<alpha>_def back_index_all_\<beta>_def)
 qed
-
-(* ================================================================================================
-   capstone_draft.thy - operator step-assembly lemmas + THE CAPSTONE until_op_steps
-   for the GC'd positive Until (UntilGC.thy).
-
-   READY TO APPEND to UntilGC.thy immediately BEFORE its final `end`
-   (i.e. after wf_until_gc_init_state; the lemmas only depend on material up to
-   insert_time_gc_out_fut, so any position after the TS trio works).
-
-   Contents (dependency-ordered):
-     PART T   transplants from NegativeUntil.thy (OUT of UntilGC's import chain):
-              compl_imp_exact (NU:163-172), wm_until_op_le_arg (NU:174-192).
-              Byte-identical copies; clash-checked: neither name exists in
-              UntilGC/Until/Temporal/Base/NegativeTemporal/ObservationSequence.
-     PART 1   until_op_step_Val_max   (mirror of until_op_step_Val_max@Until:12185 fused with
-              the out-conversion of until_op_step_Val@Until:9943, at wf_untili_gc)
-     PART 2   until_op_step_TS        (mirror of until_op_step_TS@Until:11435, consuming the
-              TS trio wf_untili_gc_insert_time / insert_time_gc_seqmax_fut / insert_time_gc_out_fut)
-     PART 3   until_op_step_Adv       (CLEAN-ONLY Adv; frontier pinned at
-              wm_until_op I obs (min wm_a wm_b) - 1 in hypothesis AND conclusion, mirroring
-              neg_until_op_step_Adv_max_unified_gc@NU:6107 minus the extend leg)
-     PART 4   until_op_steps          (THE CAPSTONE; single strong-style lemma =
-              neg_until_op_steps_gc@NU:7008 shape at UNTIL/wf_untili_gc/until_op,
-              with the NEW `finite ooov_alpha` premise threaded through the induction)
-
-   ***********************************************************************************************
-   * REQUIRED MICRO-PATCH to UntilGC.thy (2 hypothesis lines + 1 tactic line), APPLY FIRST:      *
-   *                                                                                             *
-   * The alpha/beta GC out lemmas take the STRICT frontier hypothesis                            *
-   *     mfr: "m < wm_until_op I obs (min wm_\<alpha> wm_\<beta>)"                                            *
-   * but the operator pins m = wm_until_op I obs (min wm_\<alpha> wm_\<beta>) - 1, and over nat               *
-   * W - 1 < W FAILS when W = 0 (W = 0 is the NORM: right I = \<infinity> makes the Inf-set UNIV, and     *
-   * min wm_\<alpha> wm_\<beta> = 0 does too).  mfr is consumed ONLY to conclude m \<le> q from W \<le> q             *
-   * (three sites), so the disjunctive weakening is free:                                        *
-   *                                                                                             *
-   * (P1) insert_beta_gc_out_fut, hypothesis line (~2328):                                       *
-   *   OLD:      and mfr: "m < wm_until_op I obs (min wm_\<alpha> wm_\<beta>)"                                *
-   *   NEW:      and mfr: "m = 0 \<or> m < wm_until_op I obs (min wm_\<alpha> wm_\<beta>)"                        *
-   * (P2) its bandm leg (~2347):                                                                 *
-   *   OLD:    thus "m \<le> q" using mfr by simp                                                    *
-   *   NEW:    thus "m \<le> q" using mfr by linarith                                                *
-   * (P3) insert_alpha_gc_out_fut, hypothesis line (~5176):                                      *
-   *   OLD:      and mfr: "m < wm_until_op I obs (min wm_\<alpha> wm_\<beta>)"                                *
-   *   NEW:      and mfr: "m = 0 \<or> m < wm_until_op I obs (min wm_\<alpha> wm_\<beta>)"                        *
-   * (sites ~5237 `using mfr wmq by linarith` and ~5347 `using mfr by linarith` already use      *
-   *  linarith, which case-splits the disjunctive premise; re-verify both after P3.)             *
-   *                                                                                             *
-   * The step lemma below threads the DISJUNCTIVE form, which the capstone discharges            *
-   * unconditionally from the pinned frontier by `cases W`.                                      *
-   ***********************************************************************************************
-   ================================================================================================ *)
-
-section \<open>Operator step assembly and the capstone for the GC'd positive Until\<close>
-
-text \<open>=== PART T: transplants from NegativeUntil.thy (byte-identical; NU is outside the import
-  chain).  \<open>compl_imp_exact\<close> = NU:163-172, \<open>wm_until_op_le_arg\<close> = NU:174-192. ===\<close>
 
 lemma compl_imp_exact:
   \<comment> \<open>local copy (NegSince not imported): below the Literal-certain frontier, approximate_ts is EXACT.\<close>

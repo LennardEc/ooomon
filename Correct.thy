@@ -12,6 +12,7 @@ theory Correct
     TemporalSpecial
     NegativeSince
     NegativeUntil
+    "HOL-ex.Sketch_and_Explore"
 begin
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
@@ -98,771 +99,12 @@ inductive wf_state where
     wf_special \<pi> Temporal.Future \<beta> I f obs pend \<Longrightarrow>
    wf_state \<pi> M_Next (Next I \<beta>)"
 
-
-lemma antijoin_op_step_Adv:
-  assumes wfi: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes wm_gt: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
-  assumes step: "step (antijoin_op f proj bufs) (input.Adv k i) = (out, M)"
-  shows "\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-     f' = f(k := i) \<and>
-     bufs' = clean_up_buffer2 bufs (\<lambda>k'. if k' = 1 then f' 2 else min (f' 1) (f' 2)) \<and>
-     (let wm_\<alpha>' = f' 1; wm_\<beta>' = f' 2; m = min (f' 1) (f' 2) in
-      wf_antijoini wm_\<alpha>' wm_\<beta>'
-        {(v, j) \<in> ooov\<alpha>. j \<ge> wm_\<beta>' \<and> (proj v, j) \<notin> ooov\<beta>}
-        {(v, j) \<in> ooov\<beta>. j \<ge> m}
-        \<alpha> \<beta> f' proj attrs bufs' \<and>
-      out = (if f 2 < f' 2
-               then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2 ..< f' 2])
-               else []) @ (if min (f 1) (f 2) < m then [output.Adv m] else []))"
-proof -
-  have wf: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>"
-    "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) "
-    "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>"
-    "(\<forall>(v,_) \<in> ooov\<alpha>. length v = length (attrs 1))"
-    "(\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2))"
-    "{(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj v, tp) \<notin> {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}}"
-    "{(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-    using wfi unfolding wf_antijoini_def by auto
-  \<comment> \<open>Set up the witnesses\<close>
-  define f' where "f' \<equiv> f(k := i)"
-  define m where "m \<equiv> min (f' 1) (f' 2)"
-  define bufs' where "bufs' \<equiv> clean_up_buffer2 bufs (\<lambda>k'. if k' = 1 then f' 2 else m)"
-  \<comment> \<open>Key facts about the new frontiers\<close>
-  have f'1: "f' 1 = (if k = 1 then i else wm_\<alpha>)" by (simp add: f'_def wf(1))
-  have f'2: "f' 2 = (if k = 2 then i else wm_\<beta>)" by (simp add: f'_def wf(2))
-  have m_ge: "m \<ge> min wm_\<alpha> wm_\<beta>"
-    using wm_gt
-    unfolding m_def f'1 f'2 by (auto dest!: not1_2_eq_2 not2_2_eq_1)
-  \<comment> \<open>The step unfolds directly\<close>
-  have step_eq: "out = (if f 2 < f' 2 then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<f' 2]) else []) @
-                       (if min (f 1) (f 2) < m then [output.Adv m] else [])"
-       "M = antijoin_op f' proj bufs'"
-    using step
-    unfolding antijoin_op.simps input.case Let_def f'_def m_def bufs'_def
-    by (auto simp: clean_up_buffer2_def)
-  have new_wf: "wf_antijoini (f' 1) (f' 2)
-      {(v, j) \<in> ooov\<alpha>. j \<ge> f' 2 \<and> (proj v, j) \<notin> ooov\<beta>}
-      {(v, j) \<in> ooov\<beta>. j \<ge> m}
-      \<alpha> \<beta> f' proj attrs bufs'"
-    unfolding wf_antijoini_def
-  proof (intro conjI)
-    show "f' 1 = f' 1" by simp
-    show "f' 2 = f' 2" by simp
-    show "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)" by (simp add: wf(3))
-    show "attrs 1 = fv_tra \<alpha>" by (simp add: wf(4))
-    show "attrs 2 = fv_tra \<beta>" by (simp add: wf(5))
-    show "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-      using wfi unfolding wf_antijoini_def by auto
-    show "\<forall>(v,_) \<in> {(v,j) \<in> ooov\<alpha>. j \<ge> f' 2 \<and>
-        (proj v, j) \<notin> ooov\<beta>}. length v = length (attrs 1)"
-      using wf(6) by auto
-    show "\<forall>(v,_) \<in> {(v,j) \<in> ooov\<beta>. j \<ge> m}. length v = length (attrs 2)"
-      using wf(7) by auto
-    show "{(v, tp). v \<in> (case bufs' 1 tp of None \<Rightarrow> {} | Some x \<Rightarrow> set x)} =
-    {(v, tp). (v, tp) \<in> {(v, j). (v, j) \<in> ooov\<alpha> \<and> f' 2 \<le> j \<and> (proj v, j) \<notin> ooov\<beta>} \<and> f' 2 \<le> tp \<and>
-     (proj v, tp) \<notin> {(v, j). (v, j) \<in> ooov\<beta> \<and> m \<le> j}}"
-    proof -
-      have f'2_ge: "f' 2 \<ge> wm_\<beta>"
-        using wm_gt unfolding f'2 by (auto dest!: not1_2_eq_2 not2_2_eq_1)
-      have buf1_cleanup: "bufs' 1 = clean_up_buffer (bufs 1) (f' 2)"
-        unfolding bufs'_def clean_up_buffer2_def by simp
-      hence "case_option {} set (bufs' 1 tp) =
-             (if tp \<ge> f' 2 then case_option {} set (bufs 1 tp) else {})" for tp
-        by (simp split: option.splits)
-      thus ?thesis
-        using wf(8) f'2_ge by force
-    qed
-    show "{(v, tp). v \<in> case_option {} set (bufs' 2 tp)} =
-          {(v, tp) \<in> {(v, j) \<in> ooov\<beta>. j \<ge> m}. tp \<ge> min (f' 1) (f' 2)}"
-    proof -
-      have buf2_cleanup: "bufs' 2 = clean_up_buffer (bufs 2) m"
-        unfolding bufs'_def clean_up_buffer2_def m_def by simp
-      hence "case_option {} set (bufs' 2 tp) =
-             (if tp \<ge> m then case_option {} set (bufs 2 tp) else {})" for tp
-        by (simp split: option.splits)
-      thus ?thesis
-        using wf(9) m_ge
-        apply (auto split: if_splits)
-          apply blast
-        using m_def apply blast
-        by force  
-    qed
-  qed
-  show ?thesis
-    apply (rule exI[of _ f'])
-    apply (rule exI[of _ bufs'])
-    apply (intro conjI)
-       apply (simp add: step_eq(2))
-      apply (simp add: f'_def)
-     apply (simp add: bufs'_def m_def)
-     apply (simp only: Let_def m_def[symmetric])
-    by (metis m_def step_eq(1) new_wf)
-qed
-
-
-
-lemma antijoin_op_steps:  "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
-   steps (antijoin_op f proj bufs) is = (out, M) \<Longrightarrow>
-   valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out \<and>
-    (\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-      wf_antijoini
-        (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
-        (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
-        (ANTIJOIN proj (ooov\<alpha> \<union> {(v, i). input.Val 1 i v \<in> set is \<and> i \<ge> (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}) (ooov\<beta> \<union> {(v', i). input.Val 2 i v' \<in> set is}))
-        (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' proj attrs bufs') \<and>
-   {(v, i). output.Val i v \<in> set out} = 
-    (ANTIJOIN proj 
-      {(v,i). (v,i) \<in> (ooov\<alpha> \<union> {(v, i). input.Val 1 i v \<in> set is}) \<and> i < (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}
-      (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is})) - 
-    (ANTIJOIN proj {(v,i). (v,i) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set is} \<and> i < wm_\<beta>} ooov\<beta>)
-   \<and> valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
-     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
-proof (induct f attrs "is" arbitrary: proj bufs out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
- case (1 f attrs)
-  then show ?case
-    apply (auto simp: ANTIJOIN_def)
-    apply (rule exI)+
-    by (auto simp: wf_antijoini_def)
-next
-  case (2 f attrs k i v "is")
-  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
-    by (metis wf_antijoini_def)+
-  then obtain out_val' M_val' where out'_M': "step (antijoin_op f proj bufs) (input.Val k i v) = (out_val', M_val')"
-    by fastforce
-  have v_len: "length v = length (attrs k)" and v_ge: "f k \<le> i" using 2 by auto
-  have step_pre: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i" using v_ge wm_alt exhaust_2'[of k] by auto
-  from antijoin_op_step_Val[OF 2(2) step_pre v_len out'_M'] obtain bufs' where step1: "M_val' = antijoin_op f proj bufs'"
-     "wf_antijoini wm_\<alpha> wm_\<beta> 
-        (if k = 1 then
-          if i \<ge> wm_\<beta> \<and> (v, i) \<in> ANTIJOIN proj {(v, i)} ooov\<beta>
-          then insert (v, i) ooov\<alpha> else ooov\<alpha>
-          else ANTIJOIN proj ooov\<alpha> {(v, i)}) 
-        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) 
-        \<alpha> \<beta> f proj attrs bufs'"
-     "set out_val' = (\<lambda>(v,i). output.Val i v) ` (if k = 1 \<and> i < wm_\<beta> then ANTIJOIN proj {(v,i)} ooov\<beta> else {})"
-    by auto
-  then have len_out': "Val i u \<in> set out_val' \<Longrightarrow> length u = length (attrs 1)" for i u
-    unfolding wf_antijoini_def ANTIJOIN_def
-    apply auto
-    by (metis (no_types, lifting) "2.prems"(2) case_prodE emptyE fst_conv length_fv_tra
-         mem_Collect_eq singletonD valid_inputs.simps(2))
-  let ?ooov\<alpha>' = "if k = 1 then
-          if i \<ge> wm_\<beta> \<and> (v, i) \<in> ANTIJOIN proj {(v, i)} ooov\<beta>
-          then insert (v, i) ooov\<alpha> else ooov\<alpha>
-          else ANTIJOIN proj ooov\<alpha> {(v, i)}"
-  let ?ooov\<beta>' = "if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>"
-  from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
-    "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (antijoin_op f proj bufs') is))"
-    "snd (steps (antijoin_op f proj bufs') is) = antijoin_op f'' proj bufs''"
-    "wf_antijoini
-        (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
-        (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
-        (ANTIJOIN proj (?ooov\<alpha>' \<union> {(v, i). input.Val 1 i v \<in> set is \<and> i \<ge> (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}) (?ooov\<beta>' \<union> {(v', i). input.Val 2 i v' \<in> set is}))
-        (?ooov\<beta>' \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f'' proj attrs bufs''"
-    "{(v, i). output.Val i v \<in> set (fst (steps (antijoin_op f proj bufs') is))} = 
-    (ANTIJOIN proj 
-      {(v,i). (v,i) \<in> (?ooov\<alpha>' \<union> {(v, i). input.Val 1 i v \<in> set is}) \<and> i < (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}
-      (?ooov\<beta>' \<union> {(v, i). input.Val 2 i v \<in> set is})) - 
-    (ANTIJOIN proj {(v,i). (v,i) \<in>  ?ooov\<alpha>' - {(x,j). input.Val 1 j x \<in> set is} \<and> i < wm_\<beta>} ?ooov\<beta>')"
-    "valid_Adv {i. output.Adv i \<in> set (fst (steps (antijoin_op f proj bufs') is))} (min wm_\<alpha> wm_\<beta>)
-     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
-    by auto
-  have out_val: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
-    (if k = k' then insert (v, i) {a. input.Val k' (snd a) (fst a) \<in> set is} else {a. input.Val k' (snd a) (fst a) \<in> set is})" for k' :: 2
-    by auto
-  have *: "ooov \<union> {(v, i). input.Val k' i v \<in> set is} =
-    ooov \<union> {a. input.Val k' (snd a) (fst a) \<in> set is}" for ooov :: "('a list \<times> nat) set" and k' 
-    by auto
-  have len_cond_\<alpha>': "\<forall>(v,_) \<in> ?ooov\<alpha>'. length v = length (attrs 1)"
-    using step1(2) unfolding wf_antijoini_def by blast
-  have wf_antijoini_orig: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-    using 2(2) by blast
-  show ?case
-  proof (intro conjI)
-    have out_val'_set: "set out_val' \<subseteq> {output.Val i v}"
-      using step1(3)
-      by (simp add: ANTIJOIN_def image_subset_iff)
-    have out_eq: "out = out_val' @ fst (steps (antijoin_op f proj bufs') is)"
-      using 2(4) out'_M' step1(1) unfolding steps_Cons Let_def split_beta by auto
-    have M_eq: "M = snd (steps (antijoin_op f proj bufs') is)"
-      using 2(4) out'_M' step1(1) unfolding steps_Cons Let_def split_beta by auto
-    have m_alt: "min wm_\<alpha> wm_\<beta> = min (f 1) (f 2)"
-      using wm_alt by simp
-    show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
-    proof (cases "out_val' = []")
-      case True
-      then show ?thesis using out_eq steps(1) m_alt by simp
-    next
-      case False
-      have "k = 1"
-      proof (rule ccontr)
-        assume "k \<noteq> 1"
-        then have "k = (2 :: 2)" using not1_2_eq_2 by blast
-        then have "out_val' = []"
-          using out'_M' by auto
-        with False show False by simp
-      qed
-      then have "out_val' = [output.Val i v]"
-        using out'_M' False
-        by (auto split: if_splits)
-      then have "out = output.Val i v # fst (steps (antijoin_op f proj bufs') is)"
-        using out_eq by simp
-      moreover have "f 1 \<le> i" using v_ge \<open>k = 1\<close>
-        by auto
-      moreover have "length v = length (attrs 1)"
-        using v_len 2(3) wm_alt 
-        by (simp add: \<open>out_val' = [output.Val i v]\<close> len_out')
-      ultimately show ?thesis
-        using wm_alt 
-        using steps(1) by force
-    qed
-    have ext_Adv_sets:
-      "{i. input.Adv 1 i \<in> set (input.Val k i v # is)} = {i. input.Adv 1 i \<in> set is}"
-      "{i. input.Adv 2 i \<in> set (input.Val k i v # is)} = {i. input.Adv 2 i \<in> set is}"
-      by auto
-    have ext_Val_sets:
-      "{(a,b). input.Val 1 b a \<in> set (input.Val k i v # is)} = (if k = 1 then {(v,i)} else {}) \<union> {(a,b). input.Val 1 b a \<in> set is}"
-      "{(a,b). input.Val 2 b a \<in> set (input.Val k i v # is)} = (if k = 2 then {(v,i)} else {}) \<union> {(a,b). input.Val 2 b a \<in> set is}"
-      by (cases "k = 1") auto
-    have out_val'_set_eq: "{(v,i). output.Val i v \<in> set out_val'} = (if k = 1 \<and> i < wm_\<beta> then ANTIJOIN proj {(v,i)} ooov\<beta> else {})"
-      using step1(3) by auto
-    have adv_out_set: "{i. output.Adv i \<in> set out} = {i. output.Adv i \<in> set (fst (steps (antijoin_op f proj bufs') is))}"
-      using out_eq step1(3) by (auto simp: ANTIJOIN_def)
-
-    show "\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-      wf_antijoini
-        (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Val k i v # is)}))
-        (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)}))
-        (ANTIJOIN proj
-          (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Val k i v # is) \<and>
-             Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)}) \<le> ia})
-          (ooov\<beta> \<union> {a. case a of (v', ia) \<Rightarrow> input.Val 2 ia v' \<in> set (input.Val k i v # is)}))
-        (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Val k i v # is)})
-        \<alpha> \<beta> f' proj attrs bufs'"      
-      using steps(2,3) step1(2) 2(3) wm_alt
-      apply (auto simp: M_eq ext_Adv_sets ext_Val_sets ANTIJOIN_def split: if_splits)      subgoal
-        apply (rule exI[of _ f''])
-        apply (rule exI[of _ bufs''])
-        apply simp
-        apply (unfold wf_antijoini_def)
-        apply (simp add: steps(3)[unfolded wf_antijoini_def] ANTIJOIN_def)
-        apply (safe; simp?)
-        subgoal
-          using wf_antijoini_orig v_len valid_inputs_Val_length[OF 2(3)]
-          by (auto simp: ANTIJOIN_def wf_antijoini_def)
-        subgoal
-          using wf_antijoini_orig valid_inputs_Val_length[OF 2(3)]
-          apply (auto simp: ANTIJOIN_def wf_antijoini_def)
-          by fastforce
-        subgoal 
-          by auto 
-        subgoal 
-          by auto 
-        subgoal 
-          by (meson not2_2_eq_1)
-        subgoal
-          by (meson not1_2_eq_2)
-        subgoal
-          by (meson not1_2_eq_2)
-        subgoal
-          by (meson not1_2_eq_2)
-        subgoal
-          by (meson not1_2_eq_2)
-        subgoal
-          using not1_2_eq_2 by presburger
-        done
-      subgoal
-        apply (rule exI[of _ f''])
-        apply (rule exI[of _ bufs''])
-        apply simp
-        using steps(3) unfolding wf_antijoini_def by auto
-      subgoal
-        apply (rule exI[of _ f''])
-        apply (rule exI[of _ bufs''])
-        apply simp
-        apply (unfold wf_antijoini_def)
-        apply (simp add: steps(3)[unfolded wf_antijoini_def] ANTIJOIN_def)
-        apply (auto simp: ANTIJOIN_def ext_Val_sets ext_Adv_sets wm_alt wf_antijoini_orig v_len valid_inputs_Val_length[OF 2(3)] split: if_splits)
-        subgoal
-          apply (rule ccontr)
-          apply (erule notE)
-          apply (rule order_trans[of _ "Max (insert (f 2) {ia. input.Adv 2 ia \<in> set is})" _])
-          apply (rule Max_ge)
-          apply (simp)
-          apply (simp only: vimage_def[symmetric])
-          apply (rule finite_vimageI)
-          apply simp
-          apply (simp add: inj_on_def)
-          apply (rule insertI1)
-          apply assumption
-          done
-        done
-      subgoal
-        apply (rule exI[of _ f''])
-        apply (rule exI[of _ bufs''])
-        apply simp
-        using steps(3) unfolding wf_antijoini_def by auto
-      done   
-    
-    show "{a. case a of (v, i) \<Rightarrow> output.Val i v \<in> set out} =
-       ANTIJOIN proj
-        {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Val k i v # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)})}
-        (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Val k i v # is)}) -
-       ANTIJOIN proj
-        {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Val k i v # is)} \<and> ia < wm_\<beta>}
-        ooov\<beta>"    
-    proof (cases "k = 1")
-      case True
-      then have k1: "k = 1" by simp
-      have \<beta>'_k1: "?ooov\<beta>' = ooov\<beta>" using k1 by simp
-      have out_val'_mem: "output.Val j x \<in> set out_val' \<longleftrightarrow> k = 1 \<and> i < wm_\<beta> \<and> x = v \<and> j = i \<and> (proj v, i) \<notin> ooov\<beta>"
-        for j x using step1(3) by (auto simp: ANTIJOIN_def image_iff split: if_splits)
-      show ?thesis
-      proof (cases "i < wm_\<beta>")
-        case i_lt: True
-        have \<alpha>'_k1: "?ooov\<alpha>' = ooov\<alpha>"
-          using k1 i_lt by (auto simp: Let_def)
-        have cont: "{(v,i). output.Val i v \<in> set (fst (steps (antijoin_op f proj bufs') is))} =
-          ANTIJOIN proj {(x,j). (x,j) \<in> (ooov\<alpha> \<union> {(x,j). input.Val 1 j x \<in> set is}) \<and> j < Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})} (ooov\<beta> \<union> {(x,j). input.Val 2 j x \<in> set is}) -
-          ANTIJOIN proj {(x,j). (x,j) \<in> ooov\<alpha> - {(v,i). input.Val 1 i v \<in> set is} \<and> j < wm_\<beta>} ooov\<beta>"
-          using steps(4) \<alpha>'_k1 \<beta>'_k1 by simp
-        show ?thesis
-          using out_eq cont out_val'_set_eq ext_Val_sets ext_Adv_sets k1 i_lt
-          apply (simp add: ext_Val_sets ext_Adv_sets Un_assoc split: if_splits)
-          apply (simp add: set_eq_iff ANTIJOIN_def split: prod.splits)
-          using valid_inputs_Val_above[OF 2(3)]
-          apply (auto simp: wm_alt)
-          subgoal
-            apply (subgoal_tac "finite {ia. input.Adv 2 ia \<in> set is}")
-            apply (metis Max_ge finite.insertI insertI1 order_less_le_trans) 
-            apply (simp add: finite_vimageI flip: vimage_def cong: rev_conj_cong)
-            by (metis finite_adv_pre vimage_def)
-          subgoal
-            using valid_inputs_Val_above[OF 2(3)] i_lt wm_alt
-            by (meson leD)
-          done
-      next
-        case i_ge: False
-        have \<alpha>'_k1: "?ooov\<alpha>' = (if (v,i) \<in> ANTIJOIN proj {(v,i)} ooov\<beta> then insert (v,i) ooov\<alpha> else ooov\<alpha>)"
-          using k1 i_ge by (auto simp: Let_def)
-        have split_set: "{(a,b). output.Val b a \<in> set (xs @ ys)} = {(a,b). output.Val b a \<in> set xs} \<union> {(a,b). output.Val b a \<in> set ys}" for xs ys :: "'a output list"
-          by auto
-        have LHS: "{a. case a of (v,i) \<Rightarrow> output.Val i v \<in> set out} =
-          ANTIJOIN proj
-            {(x,j). (x,j) \<in> (ooov\<alpha> \<union> {(v,i)} \<union> {(x,j). input.Val 1 j x \<in> set is}) \<and> j < Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})}
-            (ooov\<beta> \<union> {(x,j). input.Val 2 j x \<in> set is}) -
-          ANTIJOIN proj {(x,j). (x,j) \<in> (if (v,i) \<in> ANTIJOIN proj {(v,i)} ooov\<beta> then insert (v,i) ooov\<alpha> else ooov\<alpha>) - {(y,z). input.Val 1 z y \<in> set is} \<and> j < wm_\<beta>} ooov\<beta>"
-          using out_eq out_val'_set_eq steps(4) \<alpha>'_k1 \<beta>'_k1 ext_Adv_sets
-          apply (simp add: ext_Val_sets split_set split: if_splits)
-          using i_ge apply force
-          using i_ge apply fastforce
-          subgoal unfolding ANTIJOIN_def by fast
-          using k1 by force
-        show ?thesis
-          using LHS ext_Val_sets ext_Adv_sets k1 i_ge
-          apply (simp add: ext_Val_sets ext_Adv_sets)
-          by (simp add: set_eq_iff ANTIJOIN_def split: prod.splits)
-      qed
-        next
-      case False
-      then have k2: "k = 2" using not1_2_eq_2 by blast
-      have \<alpha>'_k2: "?ooov\<alpha>' = ANTIJOIN proj ooov\<alpha> {(v,i)}" using False by simp
-      have \<beta>'_k2: "?ooov\<beta>' = insert (v,i) ooov\<beta>" using False by simp
-      have i_ge_wm\<beta>: "i \<ge> wm_\<beta>" using v_ge wm_alt k2 by simp
-      have split_set: "{(a,b). output.Val b a \<in> set (xs @ ys)} = {(a,b). output.Val b a \<in> set xs} \<union> {(a,b). output.Val b a \<in> set ys}" for xs ys :: "'a output list"
-        by auto
-      have novals: "{(va,ia). output.Val ia va \<in> set out_val'} = {}"
-        using out_val'_set_eq False by simp
-      have out_set: "{(va,ia). output.Val ia va \<in> set out} =
-          {(va,ia). output.Val ia va \<in> set (fst (steps (antijoin_op f proj bufs') is))}"
-        using out_eq novals by (simp add: split_set)
-      \<comment> \<open>the IH (steps(4)) specialised to k = 2 -- crucially KEEPS  - {input.Val 1 ...}\<close>
-      have cont: "{(va,ia). output.Val ia va \<in> set (fst (steps (antijoin_op f proj bufs') is))} =
-          ANTIJOIN proj {(va,ia). (va,ia) \<in> (ANTIJOIN proj ooov\<alpha> {(v,i)} \<union> {(va,ia). input.Val 1 ia va \<in> set is}) \<and> ia < Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})}
-                        (insert (v,i) ooov\<beta> \<union> {(va,ia). input.Val 2 ia va \<in> set is}) -
-          ANTIJOIN proj {(va,ia). (va,ia) \<in> ANTIJOIN proj ooov\<alpha> {(v,i)} - {(x,j). input.Val 1 j x \<in> set is} \<and> ia < wm_\<beta>} (insert (v,i) ooov\<beta>)"
-        using steps(4) \<alpha>'_k2 \<beta>'_k2 by simp
-      show ?thesis
-        unfolding out_set cont
-        using i_ge_wm\<beta> False k2
-        by (auto simp: ext_Val_sets ext_Adv_sets ANTIJOIN_def)
-    qed
-
-   show "valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
-      (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Val k i v # is)})) (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)})))"
-      using steps(5) adv_out_set ext_Adv_sets
-      by auto
-  qed
-next
-  case (3 f attrs k i "is")
-  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2" by (metis wf_antijoini_def)+
-  have wf_orig: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs" using 3 by blast
-  have valid_tail: "valid_inputs (f(k := i)) attrs is" and wm_gt0: "f k < i" using 3 by auto
-  have wm_gt: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
-    using wm_gt0 wm_alt by (cases "k = 1") (auto dest: not1_2_eq_2)
-  have f'1: "(f(k:=i)) 1 = (if k = 1 then i else wm_\<alpha>)" using wm_alt by auto
-  have f'2: "(f(k:=i)) 2 = (if k = 2 then i else wm_\<beta>)" using wm_alt by (auto dest: not1_2_eq_2)
-  have finA: "finite {ia. input.Adv 1 ia \<in> set is}" "finite {ia. input.Adv 2 ia \<in> set is}"
-    by (rule finite_adv_pre)+
-  have ext_Adv: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = (if k=1 then insert i else id) {ia. input.Adv 1 ia \<in> set is}"
-                "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = (if k=2 then insert i else id) {ia. input.Adv 2 ia \<in> set is}"
-    by (cases "k=1"; cases "k=2"; auto)+
-  have maxA1: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
-             = Max (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is})"
-  proof (cases "k = 1")
-    case True
-    hence sr: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 1 ia \<in> set is}" by auto
-    have f1: "(f(k:=i)) 1 = i" using True by simp
-    show ?thesis unfolding sr f1 by (rule Max_insert_low[OF finA(1)]) (use wm_gt0 wm_alt True in simp)
-  next
-    case False
-    hence ne: "(1::2) \<noteq> k" by auto
-    have "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = {ia. input.Adv 1 ia \<in> set is}" using ne by auto
-    moreover have "(f(k:=i)) 1 = wm_\<alpha>" using ne wm_alt by (simp add: fun_upd_other)
-    ultimately show ?thesis by simp
-  qed
-  have maxA2: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
-             = Max (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is})"
-  proof (cases "k = 2")
-    case True
-    hence sr: "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 2 ia \<in> set is}" by auto
-    have f2: "(f(k:=i)) 2 = i" using True by simp
-    show ?thesis unfolding sr f2 by (rule Max_insert_low[OF finA(2)]) (use wm_gt0 wm_alt True in simp)
-  next
-    case False
-    hence ne: "(2::2) \<noteq> k" by auto
-    have "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = {ia. input.Adv 2 ia \<in> set is}" using ne by auto
-    moreover have "(f(k:=i)) 2 = wm_\<beta>" using ne wm_alt by (simp add: fun_upd_other)
-    ultimately show ?thesis by simp
-  qed
-
-  have minmono: "min wm_\<alpha> wm_\<beta> \<le> min ((f(k:=i)) 1) ((f(k:=i)) 2)"
-    using wm_gt0 wm_alt by (cases "k=1") (auto simp: f'1 f'2 dest: not1_2_eq_2)
-
-  obtain out_adv M_adv where out'_M': "step (antijoin_op f proj bufs) (input.Adv k i) = (out_adv, M_adv)" by fastforce
-  from antijoin_op_step_Adv[OF wf_orig wm_gt out'_M'] obtain bufs' where step1:
-    "M_adv = antijoin_op (f(k := i)) proj bufs'"
-    "wf_antijoini ((f(k:=i)) 1) ((f(k:=i)) 2)
-        {(v,j) \<in> ooov\<alpha>. j \<ge> (f(k:=i)) 2 \<and> (proj v,j) \<notin> ooov\<beta>} {(v,j) \<in> ooov\<beta>. j \<ge> min ((f(k:=i)) 1) ((f(k:=i)) 2)}
-        \<alpha> \<beta> (f(k:=i)) proj attrs bufs'"
-    "out_adv = (if f 2 < (f(k:=i)) 2 then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2]) else [])
-              @ (if min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2) then [output.Adv (min ((f(k:=i)) 1) ((f(k:=i)) 2))] else [])"
-    by (auto simp: Let_def)
-  let ?oa = "{(v,j). (v,j) \<in> ooov\<alpha> \<and> j \<ge> (f(k:=i)) 2 \<and> (proj v,j) \<notin> ooov\<beta>}"
-  let ?ob = "{(v,j). (v,j) \<in> ooov\<beta> \<and> j \<ge> min ((f(k:=i)) 1) ((f(k:=i)) 2)}"
-    from valid_tail 3(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
-    "valid_outputs (min ((f(k:=i)) 1) ((f(k:=i)) 2)) (length (attrs 1)) (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))"
-    "snd (steps (antijoin_op (f(k:=i)) proj bufs') is) = antijoin_op f'' proj bufs''"
-    "wf_antijoini (Max (insert ((f(k:=i)) 1) {i. input.Adv 1 i \<in> set is})) (Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is}))
-        (ANTIJOIN proj (?oa \<union> {(v,ia). input.Val 1 ia v \<in> set is \<and> ia \<ge> Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is})})
-                       (?ob \<union> {(v,ia). input.Val 2 ia v \<in> set is}))
-        (?ob \<union> {(v,ia). input.Val 2 ia v \<in> set is}) \<alpha> \<beta> f'' proj attrs bufs''"
-    "{(v,ia). output.Val ia v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))} =
-        ANTIJOIN proj {(v,ia). (v,ia) \<in> (?oa \<union> {(v,ia). input.Val 1 ia v \<in> set is}) \<and> ia < Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is})}
-                      (?ob \<union> {(v,ia). input.Val 2 ia v \<in> set is})
-      - ANTIJOIN proj {(v,ia). (v,ia) \<in> ?oa - {(x,j). input.Val 1 j x \<in> set is} \<and> ia < (f(k:=i)) 2} ?ob"
-    "valid_Adv {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}
-        (min ((f(k:=i)) 1) ((f(k:=i)) 2))
-        (min (Max (insert ((f(k:=i)) 1) {i. input.Adv 1 i \<in> set is}))
-             (Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is})))"
-    by (auto simp: fun_upd_def)
-  have out_eq: "out = out_adv @ fst (steps (antijoin_op (f(k:=i)) proj bufs') is)"
-    and M_eq:  "M = snd (steps (antijoin_op (f(k:=i)) proj bufs') is)"
-    using 3(4) out'_M' step1(1) unfolding steps_Cons Let_def split_beta by auto
-  \<comment> \<open>buffer-1 contents (from wf_orig) — turns the flush into an ANTIJOIN over ooov\<alpha>/ooov\<beta>\<close>
-  have bufeq: "{(v, tp). v \<in> case_option {} set (bufs (1::2) tp)}
-             = {(v, tp) \<in> ooov\<alpha>. wm_\<beta> \<le> tp \<and> (proj v, tp) \<notin> ooov\<beta>}"
-    using wf_orig unfolding wf_antijoini_def by blast
-  have buf1: "w \<in> set (get_buf_epoch 1 j bufs) \<longleftrightarrow> (w,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> (proj w,j) \<notin> ooov\<beta>" for w j
-    using bufeq[unfolded set_eq_iff, rule_format, of "(w,j)"]
-    by (simp add: get_buf_epoch_def split: option.splits)
-  have buf1_len: "\<And>w j. w \<in> set (get_buf_epoch 1 j bufs) \<Longrightarrow> length w = length (attrs 1)"
-    using wf_orig unfolding wf_antijoini_def by (force simp: buf1)
-
-  show ?case
-  proof (intro conjI)
-    \<comment> \<open>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow> ① valid_outputs \<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<close>
-    show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
-    proof -
-      have rest: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))"
-        using valid_outputs_antimono[OF steps(1) minmono] .
-      show ?thesis
-      proof (cases "f 2 < (f(k:=i)) 2")
-        case True   \<comment> \<open>k = 2: flush present\<close>
-        have fl: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1))
-                    (concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2]))"
-          by (rule valid_outputs_flush) (use buf1_len wm_alt in auto)
-        show ?thesis using out_eq step1(3) True fl rest minmono steps(1)
-          apply (auto simp: valid_outputs_append intro!: valid_outputs_append split: if_splits)
-          using min_less_iff_disj wm_alt(2) apply blast
-          using min_less_iff_disj wm_alt(2) by blast
-      next
-        case False  \<comment> \<open>k = 1: no flush, only the optional Adv\<close>
-        show ?thesis using out_eq step1(3) False rest steps(1)
-          apply (auto split: if_splits)
-          using min_less_iff_disj wm_alt(1) apply blast
-          using min_less_iff_disj wm_alt(1) by blast
-      qed
-    qed
-
-    \<comment> \<open>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow> ② \<exists> wf_antijoini \<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<close>
-    show "\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-            wf_antijoini (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                         (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-              (ANTIJOIN proj (ooov\<alpha> \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is) \<and> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}) \<le> ia})
-                             (ooov\<beta> \<union> {(v', ia). input.Val 2 ia v' \<in> set (input.Adv k i # is)}))
-              (ooov\<beta> \<union> {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}) \<alpha> \<beta> f' proj attrs bufs'"
-      proof (intro exI[of _ f''] exI[of _ bufs''] conjI)
-      show "M = antijoin_op f'' proj bufs''" using M_eq steps(2) by simp
-    next
-      show "wf_antijoini (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                         (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-              (ANTIJOIN proj (ooov\<alpha> \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is) \<and> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}) \<le> ia})
-                             (ooov\<beta> \<union> {(v', ia). input.Val 2 ia v' \<in> set (input.Adv k i # is)}))
-              (ooov\<beta> \<union> {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}) \<alpha> \<beta> f'' proj attrs bufs''"
-      proof -
-        have wmA_ge: "(f(k:=i)) 1 \<le> Max (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is})"
-          using finA(1) by simp
-        have wmB_ge: "(f(k:=i)) 2 \<le> Max (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is})"
-          using finA(2) by simp
-        have baseM_le: "min ((f(k:=i)) 1) ((f(k:=i)) 2)
-                      \<le> min (Max (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is}))
-                             (Max (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is}))"
-          using wmA_ge wmB_ge by (rule min.mono)
-        show ?thesis
-          unfolding maxA1 maxA2
-          apply (rule wf_antijoini_cong_ooov\<alpha>[OF wf_antijoini_cong_ooov\<beta>[OF steps(3)]])
-          subgoal 
-            using baseM_le by auto
-          subgoal
-            using wf_orig[unfolded wf_antijoini_def] valid_inputs_Val_length[OF valid_tail] by auto
-          subgoal
-            using wmB_ge by (auto simp: ANTIJOIN_alt)
-          subgoal
-            using wf_orig[unfolded wf_antijoini_def] valid_inputs_Val_length[OF valid_tail] by (auto simp: ANTIJOIN_def)
-          done
-      qed  
-    qed
-
-    \<comment> \<open>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow> ③ output-Val equation  ({Val of out} = F \<union> H = goal) \<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<close>
-    show "{a. case a of (v, i) \<Rightarrow> output.Val i v \<in> set out} =
-       ANTIJOIN proj {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Adv k i # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})}
-                     (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Adv k i # is)})
-     - ANTIJOIN proj {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Adv k i # is)} \<and> ia < wm_\<beta>} ooov\<beta>"
-    proof -
-      \<comment> \<open>head Adv adds no Vals; rewrite the (Adv k i # is)-sets to is-sets and the frontier via maxA2\<close>
-      have eqV: "\<And>P. {a. case a of (va,ia) \<Rightarrow> input.Val (P::2) ia va \<in> set (input.Adv k i # is)}
-                    = {a. case a of (va,ia) \<Rightarrow> input.Val P ia va \<in> set is}" by auto
-      \<comment> \<open>(a) out_adv contributes exactly the flush F (k=2) or nothing (k=1)\<close>
-      have advVals: "{(v,j). output.Val j v \<in> set out_adv}
-           = (if f 2 < (f(k:=i)) 2 then ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < (f(k:=i)) 2} ooov\<beta> else {})"
-      proof (cases "f 2 < (f(k:=i)) 2")
-        case True
-        have "{(v,j). output.Val j v \<in> set out_adv}
-            = {(v,j). output.Val j v \<in> set (concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2]))}"
-          using step1(3) True by auto
-        also have "\<dots> = {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < (f(k:=i)) 2 \<and> (proj v,j) \<notin> ooov\<beta>}"
-          by (simp only: flush_Val_set buf1 wm_alt) auto      \<comment> \<open>simp only, so set_concat can't fire first\<close>
-        also have "\<dots> = ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < (f(k:=i)) 2} ooov\<beta>"
-          by (auto simp: ANTIJOIN_alt)
-        finally show ?thesis using True by simp
-      next
-        case False
-        then show ?thesis using step1(3) by auto
-      qed
-      have split: "{(v,j). output.Val j v \<in> set out} = {(v,j). output.Val j v \<in> set out_adv} \<union> {(v,j). output.Val j v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-        using out_eq by auto
-      show ?thesis
-      proof (cases "k = 1")
-        case True   \<comment> \<open>no flush; G = H by adv_k1\<close>
-        then have "\<not> f 2 < (f(k:=i)) 2" by (simp add: f'2)
-        with split advVals steps(4) show ?thesis
-          using adv_k1[OF _ _ valid_inputs_Val_above[OF 3(3)] valid_inputs_Val_above[OF 3(3)]]
-          apply (simp add: eqV f'1 f'2 maxA2 True set_eq_iff ANTIJOIN_def)
-          by (metis (no_types, lifting) True f'1 linorder_not_le[of wm_\<beta>]
-              min_le_iff_disj[of i wm_\<beta>] valid_inputs_Val_above[of "f(k := i)" attrs "is" k]
-              valid_tail wm_alt(2))
-      next
-        case False
-        then have k2: "k = 2" by (simp add: not1_2_eq_2)
-        have wmb_lt_i: "wm_\<beta> < i"            using wm_gt0 wm_alt k2 by simp
-        have flush_active: "f 2 < (f(k:=i)) 2" using wm_gt0 k2 by (simp add: f'2)
-        have i_le_Madv: "i \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})"
-          using finA(2) by simp
-        have S1v: "\<And>x j. (x,j) \<in> {(x,j). input.Val 1 j x \<in> set is} \<Longrightarrow> wm_\<alpha> \<le> j"
-          using valid_inputs_Val_above[OF valid_tail] 
-          using False f'1 by fastforce
-        have S2v: "\<And>x j. (x,j) \<in> {(x,j). input.Val 2 j x \<in> set is} \<Longrightarrow> i \<le> j"
-          using valid_inputs_Val_above[OF valid_tail]
-          using k2 by fastforce
-        have "{(v,ia). output.Val ia v \<in> set out}
-            = {(v,ia). output.Val ia v \<in> set out_adv}
-            \<union> {(v,ia). output.Val ia v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-          using out_eq by auto
-                also have "\<dots> =
-            ANTIJOIN proj {(va,ia). (va,ia) \<in> (ooov\<alpha> \<union> {(va,ia). input.Val 1 ia va \<in> set (input.Adv k i # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})}
-                          (ooov\<beta> \<union> {(va,ia). input.Val 2 ia va \<in> set (input.Adv k i # is)})
-          - ANTIJOIN proj {(va,ia). (va,ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Adv k i # is)} \<and> ia < wm_\<beta>} ooov\<beta>"
-        proof -
-          have maxeq: "Max (insert wm_\<beta> {ia. ia = i \<or> input.Adv 2 ia \<in> set is})
-                     = Max (insert i {ia. input.Adv 2 ia \<in> set is})"
-          proof -
-            have "insert wm_\<beta> {ia. ia = i \<or> input.Adv 2 ia \<in> set is}
-                = insert wm_\<beta> (insert i {ia. input.Adv 2 ia \<in> set is})" by auto
-            thus ?thesis using Max_insert_low[OF finA(2) wmb_lt_i] by simp
-          qed
-          show ?thesis
-          proof -
-            \<comment> \<open>(F) out_adv carries exactly the flush: the first summand of adv_k2's RHS\<close>
-            have F: "{(v,ia). output.Val ia v \<in> set out_adv}
-                   = ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < i} ooov\<beta>"
-              apply (simp add: advVals flush_active k2 f'2 ANTIJOIN_def)
-              by (metis wm_alt(2) wmb_lt_i)
-            have tgt: "ANTIJOIN proj {(va,ia). (va,ia) \<in> (ooov\<alpha> \<union> {(va,ia). input.Val 1 ia va \<in> set (input.Adv k i # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})}
-                                  (ooov\<beta> \<union> {(va,ia). input.Val 2 ia va \<in> set (input.Adv k i # is)})
-                     - ANTIJOIN proj {(va,ia). (va,ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Adv k i # is)} \<and> ia < wm_\<beta>} ooov\<beta>
-                   = ANTIJOIN proj {(v,j). (v,j) \<in> (ooov\<alpha> \<union> {(x,j). input.Val 1 j x \<in> set is}) \<and> j < Max (insert i {ia. input.Adv 2 ia \<in> set is})}
-                                   (ooov\<beta> \<union> {(x,j). input.Val 2 j x \<in> set is})
-                     - ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set is} \<and> j < wm_\<beta>} ooov\<beta>"
-              by (simp add: eqV k2 maxeq)
-            show ?thesis
-              unfolding tgt F steps(4)
-              apply (subst adv_k2[OF wmb_lt_i i_le_Madv S1v S2v])
-              by (auto simp: f'1 f'2 k2 wm_alt dest!: not1_2_eq_2)
-          qed
-        qed
-        finally show ?thesis .
-      qed
-    qed
-
-    \<comment> \<open>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow> ④ valid_Adv \<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<midarrow>\<close>
-    show "valid_Adv {ia. output.Adv ia \<in> set out} (min wm_\<alpha> wm_\<beta>)
-            (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                 (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})))"
-        proof -
-      have advAdv: "{ia. output.Adv ia \<in> set out}
-          = (if min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2)
-             then insert (min ((f(k:=i)) 1) ((f(k:=i)) 2)) else id)
-              {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-        using out_eq step1(3) by (auto split: if_splits)
-      have finO: "finite {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-      proof -
-        have "output.Adv ` {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}
-              \<subseteq> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))" by blast
-        from rev_finite_subset[OF finite_set this] show ?thesis
-          by (metis finite_imageD inj_onI output.inject(2))
-      qed
-      show ?thesis
-      proof (cases "min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2)")
-        case False 
-        have "min wm_\<alpha> wm_\<beta> = min ((f(k:=i)) 1) ((f(k:=i)) 2)"
-          using False minmono wm_alt by linarith
-        thus ?thesis
-          using steps(5) advAdv False 
-          by (smt (verit, del_insts) id_apply maxA1 maxA2)
-      next
-        case True
-        have advout: "{ia. output.Adv ia \<in> set out}
-                      = insert (min ((f(k:=i)) 1) ((f(k:=i)) 2)) {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-                  using advAdv True by simp
-        have n'eq: "min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-         = min (Max (insert wm_\<alpha> (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is})))
-               (Max (insert wm_\<beta> (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is})))"
-          using wm_gt wm_alt ext_Adv(1,2) by fastforce
-        show ?thesis
-          unfolding advout n'eq
-          by (rule valid_Adv_mono[OF steps(5) refl refl finO finA(1) finA(2)])
-            (use True wm_gt wm_alt minmono in \<open>auto simp: f'1 f'2 dest: not1_2_eq_2\<close>)
-      qed
-    qed
-  qed
-next
-  case (4 f attrs tp ts "is")
-  obtain o1 M1 where s1: "step (antijoin_op f proj bufs) (input.TS tp ts) = (o1, M1)" by fastforce
-  from antijoin_op_step_TS[OF "4.prems"(1) s1] have e: "M1 = antijoin_op f proj bufs" "o1 = []" by auto
-  from e s1 "4.prems"(3) have sis: "steps (antijoin_op f proj bufs) is = (out, M)" by (auto simp: steps_Cons)
-  have vis: "valid_inputs f attrs is" using "4.prems"(2) by simp
-  from 4(1)[OF "4.prems"(1) vis sis] show ?case by simp
-qed
-
-
-
-
 lemma extend_pinput_oooverdicts:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
   shows "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
   using assms by (auto simp: oooverdicts_def dest: extend_pinput_ooomon)
 
-lemma eq_ok_eval:
-  "Formula.is_Const t1 \<Longrightarrow> Formula.is_Const t2 \<Longrightarrow>
-   eq_ok t1 t2 = (eval_trm v t1 = eval_trm v t2)"
-  by (cases t1; cases t2) (auto simp: eq_ok_def)
-
-lemma fv_tra_Equality[simp]:
-  "Formula.is_Const t1 \<Longrightarrow> Formula.is_Const t2 \<Longrightarrow> fv_tra (Equality t1 t2) = []"
-  apply (cases t1; cases t2) 
-  apply (auto simp: fv_tra_def sane_union_def)
-  by (metis sane_union_def rev.simps(1) sane_union_empty(2))
-
-lemma fv_len_Equality_vc:
-  "wf_tra (Equality t1 t2) \<Longrightarrow> \<not> (Formula.is_Const t1 \<and> Formula.is_Const t2) \<Longrightarrow>
-   length (fv_tra (Equality t1 t2)) = Suc 0"
-  by (cases t1; cases t2) (auto simp: fv_tra_def)
-
-lemma map_eval_Equality_vc:
-  "wf_tra (Equality t1 t2) \<Longrightarrow> \<not> (Formula.is_Const t1 \<and> Formula.is_Const t2) \<Longrightarrow>
-   eval_trm v t1 = eval_trm v t2 \<Longrightarrow>
-   map (the \<circ> v) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
-  by (cases t1; cases t2) (auto simp: fv_tra_def get_val_def)
-
-lemma oooverdicts_Equality_vc:
-  assumes wf: "wf_tra (Equality t1 t2)" and nc: "\<not> (Formula.is_Const t1 \<and> Formula.is_Const t2)"
-  shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. ooo\<tau> \<pi> j \<noteq> None}"
-proof -
-  have ev: "eval_trm (\<lambda>_. Some (get_val t1 t2)) t1 = eval_trm (\<lambda>_. Some (get_val t1 t2)) t2"
-    using wf nc by (cases t1; cases t2) (auto simp: get_val_def)
-  have m: "\<And>w. eval_trm w t1 = eval_trm w t2 \<Longrightarrow> map (the \<circ> w) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
-    using map_eval_Equality_vc[OF wf nc] by blast
-  show ?thesis
-    unfolding oooverdicts_def
-    apply (auto simp: ooomon.simps m)
-    subgoal for j
-      apply (rule exI[of _ "\<lambda>_. Some (get_val t1 t2)"])
-      apply (simp add: ev m[OF ev])
-      done
-    done
-qed
-
-lemma oooverdicts_Exists:
-  "oooverdicts \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
-  unfolding oooverdicts_def EXISTS_def
-   apply (auto simp: map_prod_def split_beta image_iff perm_tuple_map)
-  subgoal for v i z                          
-    apply (rule exI[of _ "map (the \<circ> case_nat (Some z) v) (fv_tra \<alpha>)"])
-    apply (rule conjI)
-     apply (rule exI[of _ "case_nat (Some z) v"])
-     apply (intro conjI refl, assumption)
-     apply (auto simp: fvi_Suc subset_eq domIff split: nat.splits)[1]
-    using exists_tuple[of \<alpha> "case_nat (Some z) v"] apply (simp add: comp_def)
-    done
-  subgoal for v i                               
-    apply (rule exI[of _ "\<lambda>n. v (Suc n)"])
-    apply (intro conjI)
-      apply (rule exists_tuple)
-     apply (rule exI[of _ "the (v 0)"])
-    apply (smt (verit) domIff nat.case_eq_if nat.collapse ooomon_cong
-        option.collapse set_fv_tra subset_eq)
-    by (simp add: domIff fvi_Suc subset_eq)
-  done
-
-lemma wf_exists_existsi:
-  "wf_exists \<pi> \<alpha> attrs bufs \<longleftrightarrow> wf_existsi (wm \<pi> \<alpha>) (oooverdicts \<pi> (Exists \<alpha>)) \<alpha> attrs bufs"
-  by (auto simp: wf_exists_def wf_existsi_def oooverdicts_Exists)
-
 lemma wm_until_op_eq_wm_neguntil:
-  \<comment> \<open>NegUntil twin of \<open>wm_until_op_eq_wm\<close>: the spec watermarks of Until and NegUntil have identical
-     defining sets, and the proof only needs the ts-interval reflection (here from obs_reflects_trace).\<close>
   assumes refl: "obs_reflects_trace \<pi> obs"
   shows "wm_until_op I obs (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)) = wm \<pi> (NegUntil \<alpha> I \<beta>)"
 proof -
@@ -895,10 +137,6 @@ proof -
   show ?thesis unfolding wm.simps wm_until_op_def by (rule arg_cong[where f=Inf, OF seteq])
 qed
 
-text \<open>Composite core for the singleton temporal operators (Prev/Next): the parent first consumes the
-  TS prefix (\<open>ii input\<close>, firing newly-certain parked anchors against the refined obs), then the child's
-  output delta (\<open>map (oi 0) out_\<beta>\<close>).  Yields all four step_correct conjunct shapes, mode-parametrically.\<close>
-
 lemma special_step_correct_core:
   assumes wfs:  "wf_special \<pi> mode \<beta> I f obs pend"
       and ext:  "extend_pinput input \<pi> = Some \<pi>'"
@@ -917,7 +155,6 @@ proof -
     by (auto simp: wf_special_def)
   have refl: "obs_reflects_trace \<pi> obs" by (rule wf_special_imp_obs_reflects[OF wfs])
   have wfobs: "wf_obs_seq obs" using wfsi by (simp add: wf_speciali_def)
-  \<comment> \<open>(A) the TS prefix\<close>
   have A: "\<exists>obs1 pend1. P1 = special_op mode (wm \<pi> \<beta>) I obs1 pend1 \<and>
       wf_speciali mode (wm \<pi> \<beta>) (oooverdicts \<pi> \<beta>) I obs1 pend1 \<and>
       obs_reflects_trace \<pi>' obs1 \<and>
@@ -989,7 +226,6 @@ proof -
     and vsiSB: "\<forall>x \<in> set vsi. \<exists>i w. x = output.Val i w \<and> special_W mode (wm \<pi> \<beta>) \<le> i \<and> length w = length (fv_tra \<beta>)"
     and monoE: "special_emitted mode I obs (oooverdicts \<pi> \<beta>) \<subseteq> special_emitted mode I obs1 (oooverdicts \<pi> \<beta>)"
     by blast
-  \<comment> \<open>(B) the child-output feed\<close>
   from special_op_steps[OF wf1 val\<beta> sV[unfolded P1eq]]
   obtain pend2 where
       vo2: "valid_outputs (special_W mode (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) vs2"
@@ -1007,7 +243,6 @@ proof -
     using Max_insert_Adv_eq[OF adv\<beta> wm_le] by simp
   have exact: "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
     using out\<beta> ext by (auto dest: extend_pinput_oooverdicts)
-  \<comment> \<open>the three emitted sets\<close>
   define E where "E = special_emitted mode I obs (oooverdicts \<pi> \<beta>)"
   define E1 where "E1 = special_emitted mode I obs1 (oooverdicts \<pi> \<beta>)"
   define E' where "E' = special_emitted mode I obs1 (oooverdicts \<pi>' \<beta>)"
@@ -1020,7 +255,6 @@ proof -
     by (rule special_emitted_mono) (use exact in blast)
   have unE: "{(w, i). output.Val i w \<in> set vs2} \<union> E1 = E'"
     using un2 unfolding E1_def E'_def exact .
-  \<comment> \<open>conjunct 1: post-state well-formedness\<close>
   have C1: "\<exists>obs1 pend2. P2 = special_op mode (wm \<pi>' \<beta>) I obs1 pend2 \<and> wf_special \<pi>' mode \<beta> I (wm \<pi>' \<beta>) obs1 pend2"
   proof (intro exI conjI)
     show "P2 = special_op mode (wm \<pi>' \<beta>) I obs1 pend2" using P2eq Max_eq by simp
@@ -1028,10 +262,8 @@ proof -
       unfolding wf_special_def
       using wf2 Max_eq exact refl1 unfolding obs_reflects_trace_def by fastforce
   qed
-  \<comment> \<open>conjunct 2: valid_outputs\<close>
   have C2: "valid_outputs (special_W mode (wm \<pi> \<beta>)) (length (fv_tra \<beta>)) (vsi @ vs2)"
     by (rule valid_outputs_Val_prefix[OF vsiSB vo2])
-  \<comment> \<open>conjunct 3: the Val delta\<close>
   have C3: "{(v, i). output.Val i v \<in> set (vsi @ vs2)} = oooverdicts \<pi>' (special_form mode I \<beta>) - oooverdicts \<pi> (special_form mode I \<beta>)"
   proof -
     have outsplit: "{(v, i). output.Val i v \<in> set (vsi @ vs2)}
@@ -1048,7 +280,6 @@ proof -
       unfolding outsplit using d1 d2 by blast
     show ?thesis using unA dis unfolding EO[symmetric] EO'[symmetric] by blast
   qed
-  \<comment> \<open>conjunct 4: the Adv contract\<close>
   have C4: "valid_Adv {i. output.Adv i \<in> set (vsi @ vs2)} (special_W mode (wm \<pi> \<beta>)) (special_W mode (wm \<pi>' \<beta>))"
   proof -
     have noadv: "{i. output.Adv i \<in> set vsi} = {}" using vsiSB by fastforce
@@ -1058,6 +289,36 @@ proof -
   show ?thesis using C1 C2 C3 C4 by blast
 qed
 
+lemma oi_append_sets:
+  "{i. input.Adv (1::2) i \<in> set (map (oi 2) bs @ map (oi 1) as)} = {i. output.Adv i \<in> set as}"
+  "{i. input.Adv (2::2) i \<in> set (map (oi 2) bs @ map (oi 1) as)} = {i. output.Adv i \<in> set bs}"
+  "{(v, i). input.Val (1::2) i v \<in> set (map (oi 2) bs @ map (oi 1) as)} = {(v, i). output.Val i v \<in> set as}"
+  "{(v, i). input.Val (2::2) i v \<in> set (map (oi 2) bs @ map (oi 1) as)} = {(v, i). output.Val i v \<in> set bs}"
+  by auto
+
+lemma oi_append_mem:
+  "(input.Adv (1::2) i \<in> set (map (oi 2) bs @ map (oi 1) as)) = (output.Adv i \<in> set as)"
+  "(input.Adv (2::2) i \<in> set (map (oi 2) bs @ map (oi 1) as)) = (output.Adv i \<in> set bs)"
+  "(input.Val (1::2) i v \<in> set (map (oi 2) bs @ map (oi 1) as)) = (output.Val i v \<in> set as)"
+  "(input.Val (2::2) i v \<in> set (map (oi 2) bs @ map (oi 1) as)) = (output.Val i v \<in> set bs)"
+  by auto
+
+lemma wf_antijoiniD:
+  "wf_antijoini (wm \<pi> \<alpha>) (wm \<pi> \<beta>)
+      {(v, tp) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). tp \<ge> wm \<pi> \<beta>} (oooverdicts \<pi> \<beta>)
+      \<alpha> \<beta> f proj attrs bufs
+   \<Longrightarrow> wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs"
+  by (auto simp: wf_antijoin_def wf_antijoini_def ANTIJOIN_alt)
+
+lemma antijoin_buf1_bridge:
+  fixes wm_\<beta> wm_\<beta>' :: "'a :: preorder"
+  assumes wmle: "wm_\<beta> \<le> wm_\<beta>'" and A\<beta>': "A\<beta>' = A\<beta> \<union> X\<beta>" and A\<alpha>': "A\<alpha>' = A\<alpha> \<union> X\<alpha>"
+  shows "{(v, tp) \<in> ANTIJOIN proj
+            ({(v, tp) \<in> ANTIJOIN proj A\<alpha> A\<beta>. wm_\<beta> \<le> tp} \<union> {(v, i) \<in> X\<alpha>. wm_\<beta>' \<le> i}) A\<beta>'.
+          wm_\<beta>' \<le> tp \<and> (proj v, tp) \<notin> A\<beta>'}
+       = {(v, tp) \<in> ANTIJOIN proj A\<alpha>' A\<beta>'. wm_\<beta>' \<le> tp}"
+  using assms by (auto simp: ANTIJOIN_alt intro: order_trans[OF wmle])
+
 lemma step_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>
@@ -1065,54 +326,148 @@ lemma step_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput inp
   valid_Adv {i. Adv i \<in> set out} (wm \<pi> \<phi>) (wm \<pi>' \<phi>)"
 proof (induct \<pi> M \<phi> arbitrary: input \<pi>' out M' rule: wf_state.induct)
   case (wf_Pred M_Pred pred terms \<pi>)
-  then show ?case
-    apply (cases input)
-      apply (auto simp: oooverdicts_def extend_pinput_Val_wm_pred extend_pinput_TS_wm_pred extend_pinput_Adv_wm_pred
-        extend_pinput_Adv_same extend_pinput_Val_wm_pred_le extend_pinput_Adv_wm_pred_le
-        extend_pinput_Val_ooo\<Gamma> extend_pinput_Adv_ooo\<Gamma> extend_pinput_TS_ooo\<Gamma>
-        simp del: fv_tra_simps
-        split: if_splits option.splits intro!: wf_state.wf_Pred)
-    subgoal for v i
-      apply (drule match_NoneD)
-       apply fastforce
-      apply auto
-      apply metis
-      done
-    subgoal for i v f
-      apply (drule match_SomeD)
-       apply (auto intro!: exI[of _ f])
-      done
-    subgoal for i v f f'
-      apply (drule match_SomeD)
-      apply auto
-      apply (drule extend_pinput_Val_ooo\<Gamma>_new)
-      apply (subgoal_tac "map (eval_trm f) terms = map (eval_trm f') terms")
-       apply simp
-      apply (rule map_cong[OF refl])
-      apply (rule eval_trm_cong)
-      apply (auto simp add: fv_tra_def sane_remdups_def)
-      subgoal for t x
-        by (cases t; force)
-      done
-    subgoal for f f' i
-      apply (drule spec[of _ f'])
-      apply (auto simp del: fv_tra_simps)
-      apply (drule match_SomeD)
-       apply (auto simp del: fv_tra_simps)
-      apply (erule notE)
-      apply (rule map_cong)
-       apply (auto simp add: fv_tra_def sane_remdups_def)
-      subgoal for x t
-        by (cases t; force)
-      done
-    done
+  show ?case
+  proof (cases input)
+    case (Val q i v)
+    have step: "step M_Pred input = (if pred = q then map (output.Val i) (match terms v) else [], pred_op pred terms)"
+      using wf_Pred(1) Val by simp
+    with wf_Pred(4) have out: "out = (if pred = q then map (output.Val i) (match terms v) else [])"
+      and m': "M' = pred_op pred terms" by auto
+    have wf: "wf_state \<pi>' M' (Pred pred terms)"
+      unfolding m' by (rule wf_state.wf_Pred[OF refl wf_Pred(2)])
+    have le: "wm_pred \<pi> \<le> i" using wf_Pred(3) Val by (simp add: extend_pinput_Val_wm_pred_le)
+    have wm': "wm \<pi>' (Pred pred terms) = wm \<pi> (Pred pred terms)"
+      using wf_Pred(3) Val by (simp add: extend_pinput_Val_wm_pred)
+    have fvname: "fv_tra (Pred STR '''' terms) = fv_tra (Pred pred terms)" by simp
+    have vals: "\<And>w. output.Val i w \<in> set out \<Longrightarrow> length w = card (FV_tra (Pred pred terms))"
+      unfolding out by (auto simp del: fv_tra_simps simp: fvname distinct_card[OF distinct_fv_tra] split: option.splits if_splits)
+    have vo: "valid_outputs (wm \<pi> (Pred pred terms)) (card (FV_tra (Pred pred terms))) out"
+      unfolding out using le vals[unfolded out]
+      by (auto split: option.splits if_splits intro!: valid_outputs_all_Val)
+    have va: "valid_Adv {j. output.Adv j \<in> set out} (wm \<pi> (Pred pred terms)) (wm \<pi>' (Pred pred terms))"
+      unfolding out wm' by (auto split: option.splits if_splits)
+    have gam: "ooo\<Gamma> \<pi>' j = (if i = j then ooo\<Gamma> \<pi> j \<union> {(q, v)} else ooo\<Gamma> \<pi> j)" for j
+      by (rule extend_pinput_Val_ooo\<Gamma>[OF wf_Pred(3)[unfolded Val]])
+    have gnew: "(q, v) \<notin> ooo\<Gamma> \<pi> i"
+      by (rule extend_pinput_Val_ooo\<Gamma>_new[OF wf_Pred(3)[unfolded Val]])
+    have oe: "{(w, j). output.Val j w \<in> set out} = oooverdicts \<pi>' (Pred pred terms) - oooverdicts \<pi> (Pred pred terms)"
+    proof (cases "pred = q")
+      case False
+      then have "out = []" unfolding out by simp
+      moreover have "oooverdicts \<pi>' (Pred pred terms) = oooverdicts \<pi> (Pred pred terms)"
+        using False by (auto simp: oooverdicts_def gam)
+      ultimately show ?thesis by simp
+    next
+      case True
+      show ?thesis
+      proof (cases "Monitor.match terms v")
+        case None
+        have o: "out = []" unfolding out using True None by simp
+        have vc': "\<forall>t\<in>set terms. trm.is_Var t \<or> trm.is_Const t" using wf_Pred(2) by blast
+        have nomatch: "map (eval_trm u) terms \<noteq> v" if "FV_tra (Pred pred terms) \<subseteq> dom u" for u
+          using match_NoneD[OF None vc'] that
+          by (auto simp: fvname[symmetric] dest: map_eq_imp_length_eq)
+        have "oooverdicts \<pi>' (Pred pred terms) = oooverdicts \<pi> (Pred pred terms)"
+          using gam gnew True nomatch by (auto simp: oooverdicts_def)
+        then show ?thesis unfolding o by simp
+      next
+        case (Some f)
+        have vc': "\<forall>t\<in>set terms. trm.is_Var t \<or> trm.is_Const t" using wf_Pred(2) by blast
+        have sd: "dom f = FV_tra (Pred pred terms)" "map (eval_trm f) terms = v"
+          using match_SomeD[OF Some vc'] by (auto simp: fvname[symmetric])
+        have o: "out = [output.Val i (map (the o f) (fv_tra (Pred pred terms)))]"
+          unfolding out using True Some by (simp add: fvname)
+        have tvar: "trm.Var x \<in> set terms" if "x \<in> FV_tra (Pred pred terms)" for x
+        proof -
+          from that obtain t where "t \<in> set terms" "x \<in> fv_trm t" by (auto simp: fv_tra_def)
+          with vc' show ?thesis by (cases t) auto
+        qed
+        have vw: "map (the o u) (fv_tra (Pred pred terms)) = map (the o f) (fv_tra (Pred pred terms))"
+          if "map (eval_trm u) terms = v" for u
+          by (smt (verit, del_insts) Base.eval_trm.simps(1) comp_def map_eq_conv sd(2) that tvar)
+        have veval: "map (eval_trm u) terms = v"
+          if uv: "map (the o u) (fv_tra (Pred pred terms)) = map (the o f) (fv_tra (Pred pred terms))"
+          and du: "FV_tra (Pred pred terms) \<subseteq> dom u" for u
+        proof -
+          have uf: "u x = f x" if xf: "x \<in> FV_tra (Pred pred terms)" for x
+          proof -
+            have "\<forall>t\<in>set (fv_tra (Pred pred terms)). (the o u) t = (the o f) t"
+              using uv by simp
+            then have "the (u x) = the (f x)" using xf by (auto simp: comp_def)
+            moreover have "u x \<noteq> None" "f x \<noteq> None" using du sd(1) xf by (auto simp: domIff)
+            ultimately show ?thesis by (cases "u x"; cases "f x") auto
+          qed
+          have "map (eval_trm u) terms = map (eval_trm f) terms"
+            by (intro map_cong refl eval_trm_cong ballI uf) (auto simp: fv_tra_def)
+          then show ?thesis using sd(2) by simp
+        qed
+        have diff: "oooverdicts \<pi>' (Pred pred terms) - oooverdicts \<pi> (Pred pred terms)
+            = {(map (the o f) (fv_tra (Pred pred terms)), i)}"
+        proof (intro equalityI subsetI)
+          fix x assume "x \<in> oooverdicts \<pi>' (Pred pred terms) - oooverdicts \<pi> (Pred pred terms)"
+          then obtain u j where u: "x = (map (the o u) (fv_tra (Pred pred terms)), j)"
+              "(pred, map (eval_trm u) terms) \<in> ooo\<Gamma> \<pi>' j" "FV_tra (Pred pred terms) \<subseteq> dom u"
+              and ni: "(map (the o u) (fv_tra (Pred pred terms)), j) \<notin> oooverdicts \<pi> (Pred pred terms)"
+            by (auto simp: oooverdicts_def) metis
+          have "(pred, map (eval_trm u) terms) \<notin> ooo\<Gamma> \<pi> j"
+            using u(3) ni by (auto simp: oooverdicts_def)
+          with u(2) gam True have "j = i" "map (eval_trm u) terms = v" by (auto split: if_splits)
+          then show "x \<in> {(map (the o f) (fv_tra (Pred pred terms)), i)}" using u(1) vw by simp
+        next
+          fix x assume "x \<in> {(map (the o f) (fv_tra (Pred pred terms)), i)}"
+          then have x: "x = (map (the o f) (fv_tra (Pred pred terms)), i)" by simp
+          have in': "x \<in> oooverdicts \<pi>' (Pred pred terms)"
+            unfolding x using sd gam True by (auto simp: oooverdicts_def) blast
+          have "x \<notin> oooverdicts \<pi> (Pred pred terms)"
+          proof
+            assume "x \<in> oooverdicts \<pi> (Pred pred terms)"
+            then obtain u where "map (the o u) (fv_tra (Pred pred terms)) = map (the o f) (fv_tra (Pred pred terms))"
+                "(pred, map (eval_trm u) terms) \<in> ooo\<Gamma> \<pi> i" "FV_tra (Pred pred terms) \<subseteq> dom u"
+              unfolding x by (auto simp: oooverdicts_def) blast
+            then have "(q, v) \<in> ooo\<Gamma> \<pi> i" using veval True by simp
+            with gnew show False by simp
+          qed
+          with in' show "x \<in> oooverdicts \<pi>' (Pred pred terms) - oooverdicts \<pi> (Pred pred terms)" by simp
+        qed
+        show ?thesis unfolding o using diff by auto
+      qed
+    qed
+    from wf vo oe va show ?thesis by blast
+  next
+    case (Adv i)
+    have step: "step M_Pred input = ([output.Adv i], pred_op pred terms)"
+      using wf_Pred(1) Adv by simp
+    with wf_Pred(4) have out: "out = [output.Adv i]" and m': "M' = pred_op pred terms" by auto
+    have wf: "wf_state \<pi>' M' (Pred pred terms)"
+      unfolding m' by (rule wf_state.wf_Pred[OF refl wf_Pred(2)])
+    have lt: "wm_pred \<pi> < i" using wf_Pred(3) Adv by (simp add: extend_pinput_Adv_wm_pred_le)
+    have wm': "wm \<pi>' (Pred pred terms) = i" using wf_Pred(3) Adv by (simp add: extend_pinput_Adv_wm_pred)
+    have vo: "valid_outputs (wm \<pi> (Pred pred terms)) (card (FV_tra (Pred pred terms))) out"
+      unfolding out using lt by simp
+    have oe: "{(w, j). output.Val j w \<in> set out} = oooverdicts \<pi>' (Pred pred terms) - oooverdicts \<pi> (Pred pred terms)"
+      unfolding out using wf_Pred(3) Adv by (auto simp: oooverdicts_def extend_pinput_Adv_ooo\<Gamma>)
+    have va: "valid_Adv {j. output.Adv j \<in> set out} (wm \<pi> (Pred pred terms)) (wm \<pi>' (Pred pred terms))"
+      unfolding out wm' using lt by simp
+    from wf vo oe va show ?thesis by blast
+  next
+    case (TS i t)
+    have step: "step M_Pred input = ([], pred_op pred terms)"
+      using wf_Pred(1) TS by simp
+    with wf_Pred(4) have out: "out = []" and m': "M' = pred_op pred terms" by auto
+    have wf: "wf_state \<pi>' M' (Pred pred terms)"
+      unfolding m' by (rule wf_state.wf_Pred[OF refl wf_Pred(2)])
+    have wm': "wm \<pi>' (Pred pred terms) = wm \<pi> (Pred pred terms)"
+      using wf_Pred(3) TS by (simp add: extend_pinput_TS_wm_pred)
+    have oe: "{(w, j). output.Val j w \<in> set out} = oooverdicts \<pi>' (Pred pred terms) - oooverdicts \<pi> (Pred pred terms)"
+      unfolding out using wf_Pred(3) TS by (auto simp: oooverdicts_def extend_pinput_TS_ooo\<Gamma>)
+    from wf oe show ?thesis unfolding out wm' by (simp)
+  qed
 next
   case (wf_Join M_Join M_\<alpha> M_\<beta> f attrs bufs \<pi> \<alpha> \<beta> input \<pi>' out M_Join')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
   from wf_Join(3)[OF wf_Join(7), of out_\<alpha> M_\<alpha>']
        wf_Join(5)[OF wf_Join(7), of out_\<beta> M_\<beta>']
   have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
@@ -1123,71 +478,62 @@ next
     adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
          "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
   from valid wf_Join(6) have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
     by (elim valid_outputs_valid_inputs; simp add: wf_join_def)+
-
   from wf_Join(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
     unfolding wf_join_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
   define out_M' where "out_M' = steps (join_op f attrs bufs) (map (oi 2) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
-
   have out_alt: "out = fst out_M' @ fst out_M''"
-    using wf_Join(8)
-    unfolding out_M'_def out_M''_def wf_Join(1)
+    using wf_Join(8)  unfolding out_M'_def out_M''_def wf_Join(1)
     by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def)
-
   have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
     "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
     using out wf_Join(7) by (auto dest: extend_pinput_oooverdicts)
-
+  have vinp: "valid_inputs f attrs (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)"
+    using inp by (intro valid_inputs_append) auto
+  have combined: "steps (join_op f attrs bufs) (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) = (out, snd out_M'')"
+    unfolding out_alt out_M'_def out_M''_def by (simp add: steps_append split_beta)
+  note jos = join_op_steps[OF wf_Join(6)[THEN wf_joini_init] vinp combined]
+  note setAdv1 = oi_append_sets(1)[of out_\<beta> out_\<alpha>]
+  note setAdv2 = oi_append_sets(2)[of out_\<beta> out_\<alpha>]
+  note setVal1 = oi_append_sets(3)[of out_\<beta> out_\<alpha>]
+  note setVal2 = oi_append_sets(4)[of out_\<beta> out_\<alpha>]
+  have wm\<alpha>': "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
+    by (rule Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Join(7)]])
+  have wm\<beta>': "Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>}) = wm \<pi>' \<beta>"
+    by (rule Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Join(7)]])
   have "\<exists>f'' bufs''. snd out_M'' = join_op f'' attrs bufs'' \<and>
       wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
-    unfolding out_M'_def out_M''_def
-    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_Join(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (erule conjE exE)+
-    apply (rule exI conjI)+
-     apply assumption
-    apply (subst (asm) (1 2) Max_insert_Adv_eq)
-          apply (rule adv)
-        apply (metis extend_pinput_wm wf_Join(7))
-       apply (rule adv)
-     apply (metis extend_pinput_wm wf_Join(7))
-    apply (rule wf_joinI)
-    apply (simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Join(7)], symmetric]
-      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Join(7)], symmetric])
-    done
-
+  proof -
+    have "\<exists>f' bufs'. snd out_M'' = join_op f' attrs bufs' \<and>
+        wf_joini (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f' attrs bufs'"
+      using jos[THEN conjunct2, THEN conjunct1]
+      unfolding setAdv1 setAdv2 setVal1 setVal2 wm\<alpha>' wm\<beta>' * .
+    then obtain f'' bufs'' where
+      fb: "snd out_M'' = join_op f'' attrs bufs''" and
+      wfj: "wf_joini (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f'' attrs bufs''"
+      by blast
+    have "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
+      using wfj by (rule wf_joinI)
+    with fb show ?thesis by blast
+  qed
   then obtain f'' bufs'' where
     join_op: "snd out_M'' = join_op f'' attrs bufs''" and
-    wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''"
-    by blast
-
+    wf_join: "wf_join \<pi>' \<alpha> \<beta> f'' attrs bufs''" by blast
   have "wf_state \<pi>' M_Join' (Join \<alpha> \<beta>)"
-    using wf_Join(8) unfolding wf_Join(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-    apply (rule wf_state.wf_Join[OF _ wf wf_join])
-     apply (rule arg_cong2[where f = comp_op])
-     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    apply (use join_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
-    done
-
+  proof (rule wf_state.wf_Join[OF _ wf wf_join])
+    have M_raw: "M_Join' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+        (snd (steps (snd (steps (snd (steps (join_op f attrs bufs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+      using wf_Join(8) unfolding wf_Join(1) comp_op.sel
+      by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+      using exhaust_2' by force
+    have join_eq: "snd (steps (snd (steps (snd (steps (join_op f attrs bufs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = join_op f'' attrs bufs''"
+      using join_op by (cases input) (simp_all add: out_M''_def out_M'_def steps_Cons)
+    show "M_Join' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (join_op f'' attrs bufs'')"
+      unfolding M_raw fn_eq join_eq by (rule refl)
+  qed
   moreover
   have "distinct (attrs 1)" "set (attrs 1) = FV_tra \<alpha>" "set (attrs 2) = FV_tra \<beta>"
     using attrs_alt by auto
@@ -1196,64 +542,34 @@ next
     unfolding out_alt out_M'_def out_M''_def
     by (auto simp: valid_inputs_append[OF inp] steps_append split_beta
       length_sane_union)
-
   moreover
-  have "{(v, i). output.Val i v \<in> set out} =
+  have vset: "{(v, i). output.Val i v \<in> set out} =
       JOIN attrs {(v, i). Val i v  \<in> set out_\<alpha>} (oooverdicts \<pi> \<beta>) \<union>
       JOIN attrs (oooverdicts \<pi> \<alpha>) {(v, i). Val i v \<in> set out_\<beta>} \<union>
       JOIN attrs {(v, i). Val i v  \<in> set out_\<alpha>} {(v, i). Val i v  \<in> set out_\<beta>}"
-    unfolding out_alt out_M'_def out_M''_def
-    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_Join(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (erule conjE exE)+
-    apply auto
-    done
-
-  then have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
-    unfolding out out_alt oooverdicts_Join attrs_alt
-    apply (elim trans)
-    apply (subst (1 2) JOIN_DiffL)
-    using attrs_alt oooverdicts_def apply force
-    using attrs_alt oooverdicts_def apply force
-    using attrs_alt apply force
-    apply (subst (1 2 3) JOIN_DiffR)
-    using attrs_alt oooverdicts_def apply force
-    using attrs_alt oooverdicts_def apply force
-    using attrs_alt apply force
-    apply (auto simp: *[symmetric])
-    done
-
+    using jos[THEN conjunct2, THEN conjunct2, THEN conjunct1]
+    unfolding setVal1 setVal2 .
+  have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
+  proof -
+    have lA: "\<forall>(v, i)\<in>oooverdicts \<pi>' \<alpha>. length v = length (attrs 1)"
+      and lA0: "\<forall>(v, i)\<in>oooverdicts \<pi> \<alpha>. length v = length (attrs 1)"
+      using attrs_alt by (auto simp: oooverdicts_def)
+    have lB: "\<forall>(v, i)\<in>oooverdicts \<pi>' \<beta>. length v = length (attrs 2)"
+      and lB0: "\<forall>(v, i)\<in>oooverdicts \<pi> \<beta>. length v = length (attrs 2)"
+      using attrs_alt by (auto simp: oooverdicts_def)
+    have d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      using attrs_alt by auto
+    from vset show ?thesis
+      unfolding out out_alt oooverdicts_Join attrs_alt
+      by (elim trans)
+         (subst (1 2) JOIN_DiffL[where attrs = attrs and A = "oooverdicts \<pi>' \<alpha>" and B = "oooverdicts \<pi> \<alpha>", OF lA lA0 d1],
+          subst (1 2 3) JOIN_DiffR[where attrs = attrs and A = "oooverdicts \<pi>' \<beta>" and B = "oooverdicts \<pi> \<beta>", OF lB lB0 d2],
+          auto simp: *[symmetric])
+  qed
   moreover
   have "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Join \<alpha> \<beta>)) (wm \<pi>' (Join \<alpha> \<beta>))"
-    using adv unfolding out_alt out_M'_def out_M''_def
-    using wf_Join(6)[THEN wf_joini_init, THEN join_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
-      THEN conjunct2, THEN conjunct2, THEN conjunct2]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_Join(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_join_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (auto simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Join(7)], symmetric]
-      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Join(7)], symmetric])
-    done
+    using jos[THEN conjunct2, THEN conjunct2, THEN conjunct2]
+    unfolding setAdv1 setAdv2 wm\<alpha>' wm\<beta>' by (simp only: wm.simps)
   ultimately show "?case"
     by blast
 next
@@ -1262,7 +578,6 @@ next
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
   from wf_AntiJoin(3)[OF wf_AntiJoin(7), of out_\<alpha> M_\<alpha>']
        wf_AntiJoin(5)[OF wf_AntiJoin(7), of out_\<beta> M_\<beta>']
   have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
@@ -1273,73 +588,92 @@ next
     adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
          "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
   from valid wf_AntiJoin(6) have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
   by (elim valid_outputs_valid_inputs; simp add: wf_antijoin_def)+
-
   from wf_AntiJoin(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
   unfolding wf_antijoin_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
   define out_M' where "out_M' = steps (antijoin_op f proj bufs) (map (oi 2) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
-
   have out_alt: "out = fst out_M' @ fst out_M''"
     using wf_AntiJoin(8)
     unfolding out_M'_def out_M''_def wf_AntiJoin(1)
     by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def)
-
    have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
     "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
      using out wf_AntiJoin(7) by (auto dest: extend_pinput_oooverdicts)
-
+  have vinp: "valid_inputs f attrs (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)"
+    using inp by (intro valid_inputs_append) auto
+  have combined: "steps (antijoin_op f proj bufs) (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) = (out, snd out_M'')"
+    unfolding out_alt out_M'_def out_M''_def by (simp add: steps_append split_beta)
+  note jos = antijoin_op_steps[OF wf_AntiJoin(6)[THEN wf_antijoin_init] vinp combined]
+  note setAdv1 = oi_append_sets(1)[of out_\<beta> out_\<alpha>]
+  note setAdv2 = oi_append_sets(2)[of out_\<beta> out_\<alpha>]
+  note setVal1 = oi_append_sets(3)[of out_\<beta> out_\<alpha>]
+  note setVal2 = oi_append_sets(4)[of out_\<beta> out_\<alpha>]
+  have wm\<alpha>': "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
+    by (rule Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_AntiJoin(7)]])
+  have wm\<beta>': "Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>}) = wm \<pi>' \<beta>"
+    by (rule Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_AntiJoin(7)]])
    have notin_iff: "\<And>x i S. (\<forall>w. (w,i) \<in> S \<longrightarrow> w \<noteq> x) = ((x,i) \<notin> S)" by auto
-
    have wm\<beta>_le: "\<And>tp. wm \<pi>' \<beta> \<le> tp \<Longrightarrow> wm \<pi> \<beta> \<le> tp"
     by (meson extend_pinput_wm[OF wf_AntiJoin(7)] order_trans)
-
-   have "\<exists>f'' bufs''. snd out_M'' = antijoin_op f'' proj bufs'' \<and>
+  have "\<exists>f'' bufs''. snd out_M'' = antijoin_op f'' proj bufs'' \<and>
       wf_antijoin \<pi>' \<alpha> \<beta> f'' proj attrs bufs''"
-    unfolding out_M'_def out_M''_def
-    using wf_AntiJoin(6)[THEN wf_antijoin_init, THEN antijoin_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_AntiJoin(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_antijoin_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_antijoin_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (erule conjE exE)+
-    apply (rule exI conjI)+
-     apply assumption
-      apply (simp add: wf_antijoin_def wf_antijoini_def ANTIJOIN_def
-      Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_AntiJoin(7)]]
-      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_AntiJoin(7)]]
-      * split: if_splits
-      del: ANTIJOIN_Un1 ANTIJOIN_Un2)
-    apply (rule set_eqI, clarsimp simp: ANTIJOIN_def notin_iff split: if_splits)
-    using wm\<beta>_le by (auto simp: *[symmetric])
-
+  proof -
+    have bridge: "wf_antijoin \<pi>' \<alpha> \<beta> f' proj attrs bufs'"
+      if "wf_antijoini
+              (Max (insert (wm \<pi> \<alpha>) {i. input.Adv (1::2) i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)}))
+              (Max (insert (wm \<pi> \<beta>) {i. input.Adv (2::2) i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)}))
+              (ANTIJOIN proj
+                ({(v, tp). (v, tp) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<and> wm \<pi> \<beta> \<le> tp}
+                   \<union> {(v, i). input.Val (1::2) i v \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)
+                        \<and> Max (insert (wm \<pi> \<beta>) {i. input.Adv (2::2) i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)}) \<le> i})
+                (oooverdicts \<pi> \<beta> \<union> {(v', i). input.Val (2::2) i v' \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)}))
+              (oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val (2::2) i v \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)})
+              \<alpha> \<beta> f' proj attrs bufs'" for f' bufs'
+    proof (rule wf_antijoiniD)
+      have WAeq: "Max (insert (wm \<pi> \<alpha>) {i. input.Adv (1::2) i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)}) = wm \<pi>' \<alpha>"
+        by (simp only: oi_append_mem wm\<alpha>')
+      have WBeq: "Max (insert (wm \<pi> \<beta>) {i. input.Adv (2::2) i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)}) = wm \<pi>' \<beta>"
+        by (simp only: oi_append_mem wm\<beta>')
+      have OBeq: "oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val (2::2) i v \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)} = oooverdicts \<pi>' \<beta>"
+        by (simp only: oi_append_mem *(2))
+      note that' = that[simplified WAeq WBeq OBeq]
+      show "wf_antijoini (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)
+              {(v, tp) \<in> ANTIJOIN proj (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>). tp \<ge> wm \<pi>' \<beta>}
+              (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f' proj attrs bufs'"
+      proof (rule wf_antijoini_cong_ooov\<alpha>[OF that'], goal_cases seteq len)
+        case seteq
+        have mem\<alpha>: "((a, b) \<in> oooverdicts \<pi>' \<alpha>) = ((a, b) \<in> oooverdicts \<pi> \<alpha> \<or> output.Val b a \<in> set out_\<alpha>)" for a b
+          by (auto simp: *(1)[symmetric])
+        have mem\<beta>: "((a, b) \<in> oooverdicts \<pi>' \<beta>) = ((a, b) \<in> oooverdicts \<pi> \<beta> \<or> output.Val b a \<in> set out_\<beta>)" for a b
+          by (auto simp: *(2)[symmetric])
+        show ?case
+          by (auto simp: ANTIJOIN_alt oi_append_mem mem\<alpha> mem\<beta> dest: order_trans[OF extend_pinput_wm[OF wf_AntiJoin(7)]])
+      next
+        case len show ?case using attrs_alt by (auto simp: ANTIJOIN_alt oooverdicts_def)
+      qed
+    qed
+    from jos[THEN conjunct2, THEN conjunct1] show ?thesis
+      by (blast intro: bridge)
+  qed
   then obtain f'' bufs'' where
     antijoin_op_eq: "snd out_M'' = antijoin_op f'' proj bufs''" and
     wf_antijoin: "wf_antijoin \<pi>' \<alpha> \<beta> f'' proj attrs bufs''"
     by blast
-
-    have "wf_state \<pi>' M_AntiJoin' (AntiJoin \<alpha> \<beta>)"
-    using wf_AntiJoin(8) unfolding wf_AntiJoin(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-       apply (rule wf_state.wf_AntiJoin[OF _ wf wf_antijoin])
-     apply (rule arg_cong2[where f = comp_op])
-      apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    by (use antijoin_op_eq in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
-
+  have "wf_state \<pi>' M_AntiJoin' (AntiJoin \<alpha> \<beta>)"
+  proof (rule wf_state.wf_AntiJoin[OF _ wf wf_antijoin])
+    have M_raw: "M_AntiJoin' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+        (snd (steps (snd (steps (snd (steps (antijoin_op f proj bufs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+      using wf_AntiJoin(8) unfolding wf_AntiJoin(1) comp_op.sel
+      by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+    have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+      using exhaust_2' by force
+    have aj_eq: "snd (steps (snd (steps (snd (steps (antijoin_op f proj bufs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = antijoin_op f'' proj bufs''"
+      using antijoin_op_eq by (cases input) (simp_all add: out_M''_def out_M'_def steps_Cons)
+    show "M_AntiJoin' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (antijoin_op f'' proj bufs'')"
+      unfolding M_raw fn_eq aj_eq by (rule refl)
+  qed
   moreover
   have fv_sub: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>" and attrs1: "attrs (1::2) = fv_tra \<alpha>"
     using wf_AntiJoin(6) by (simp_all add: wf_antijoin_def)
@@ -1350,7 +684,6 @@ next
     unfolding out_alt out_M'_def out_M''_def
     by (auto simp: valid_inputs_append[OF inp] steps_append split_beta
         sane_union_absorb[OF fv_sub distinct_fv_tra] distinct_card[OF distinct_fv_tra] attrs1)
-
   moreover
   have proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
     using wf_AntiJoin(6) by (simp add: wf_antijoin_def)
@@ -1360,41 +693,27 @@ next
     by (meson extend_pinput_wm[OF wf_AntiJoin(7)] order_trans)
   have notin_iff: "\<And>x i S. (\<forall>w. (w,i) \<in> S \<longrightarrow> w \<noteq> x) = ((x,i) \<notin> S)" by auto
   have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (AntiJoin \<alpha> \<beta>) - oooverdicts \<pi> (AntiJoin \<alpha> \<beta>)"
-    unfolding out_alt out_M'_def out_M''_def
-    using wf_AntiJoin(6)[THEN wf_antijoini_init,
-            THEN antijoin_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec, drule meta_mp)
-    subgoal
-      using valid wf_AntiJoin(6) by (intro valid_inputs_append)
-        (auto elim!: valid_outputs_valid_inputs simp: wf_antijoin_def)
-    apply (drule meta_mp, rule refl)
-    apply (simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_AntiJoin(7)]]
-      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_AntiJoin(7)]]
-      oooverdicts_AntiJoin[OF fv_sub])
-        apply (rule set_eqI, clarsimp simp: ANTIJOIN_def notin_iff proj_eq split: if_splits)
-    using out(2) wm\<beta>_le
-    by (auto simp: *[symmetric])
-
+  proof -
+    have mem\<alpha>: "((a, b) \<in> oooverdicts \<pi>' \<alpha>) = ((a, b) \<in> oooverdicts \<pi> \<alpha> \<or> output.Val b a \<in> set out_\<alpha>)" for a b
+      by (auto simp: *(1)[symmetric])
+    have mem\<beta>: "((a, b) \<in> oooverdicts \<pi>' \<beta>) = ((a, b) \<in> oooverdicts \<pi> \<beta> \<or> output.Val b a \<in> set out_\<beta>)" for a b
+      by (auto simp: *(2)[symmetric])
+    have disj\<alpha>: "output.Val b a \<in> set out_\<alpha> \<Longrightarrow> (a, b) \<notin> oooverdicts \<pi> \<alpha>" for a b
+      using out(2) by auto
+    have disj\<beta>: "output.Val b a \<in> set out_\<beta> \<Longrightarrow> (a, b) \<notin> oooverdicts \<pi> \<beta>" for a b
+      using out(1) by auto
+    have A2: "ANTIJOIN proj {(v, i). (v, i) \<in> {(v, tp). (v, tp) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<and> wm \<pi> \<beta> \<le> tp} - {(x, j). input.Val 1 j x \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)} \<and> i < wm \<pi> \<beta>} (oooverdicts \<pi> \<beta>) = {}"
+      by (auto simp: ANTIJOIN_alt)
+    show ?thesis
+      using jos[THEN conjunct2, THEN conjunct2, THEN conjunct1]
+      unfolding A2 Diff_empty oooverdicts_AntiJoin[OF fv_sub] proj_eq[symmetric]
+      by (auto simp: ANTIJOIN_alt oi_append_mem mem\<alpha> mem\<beta> wm\<beta>'
+            dest: disj\<alpha> disj\<beta> order_trans[OF extend_pinput_wm[OF wf_AntiJoin(7)]])
+  qed
   moreover
   have "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (AntiJoin \<alpha> \<beta>)) (wm \<pi>' (AntiJoin \<alpha> \<beta>))"
-    using adv unfolding out_alt out_M'_def out_M''_def
-    using wf_AntiJoin(6)[THEN wf_antijoini_init, THEN antijoin_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
-      THEN conjunct2, THEN conjunct2, THEN conjunct2]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_AntiJoin(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_antijoin_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_antijoin_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    by (auto simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_AntiJoin(7)], symmetric]
-      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_AntiJoin(7)], symmetric])
+    using jos[THEN conjunct2, THEN conjunct2, THEN conjunct2]
+    unfolding setAdv1 setAdv2 wm\<alpha>' wm\<beta>' by (simp only: wm.simps)
   ultimately show "?case"
     by blast
 next
@@ -1403,8 +722,7 @@ next
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
-from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
+  from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
        wf_Union(5)[OF wf_Union(7), of out_\<beta> M_\<beta>']
   have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
     valid: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
@@ -1414,92 +732,68 @@ from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
     adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
          "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
     by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
   from valid wf_Union(6,7) have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
     by (elim valid_outputs_valid_inputs; simp add: wf_union_def)+
-
   from wf_Union(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
     unfolding wf_union_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
   have FV_tra: "FV_tra \<alpha> = FV_tra \<beta>"
     by (metis wf_Union(6) wf_union_def)
-
   define out_M' where "out_M' = steps (union_op f attrs X) (map (oi 2) out_\<beta>)"
   define out_M'' where "out_M'' = steps (snd out_M') (map (oi 1) out_\<alpha>)"
-
   have out_alt: "out = fst out_M' @ fst out_M''"
       using wf_Union(8)
       unfolding out_M'_def out_M''_def wf_Union(1)
       by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def)
-
   have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
     "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
     using out wf_Union(7) by (auto dest: extend_pinput_oooverdicts)
-
-  have "\<exists>f'' X''. snd out_M'' = union_op f'' attrs X'' \<and>
-      wf_union \<pi>' \<alpha> \<beta> f'' attrs X''"
-    unfolding out_M'_def out_M''_def
-    using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]] wf_Union(7)
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_Union(6)
-      unfolding wf_union_def
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
-      apply simp
-      done
-
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (erule conjE exE)+
-    subgoal for f' X'
-      apply auto
-      apply (rule exI conjI)+
-       apply auto      
-      unfolding wf_unioni_def wf_union_def
-      apply auto
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1) extend_pinput_wm)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(2) extend_pinput_wm)
-      subgoal
-        unfolding UNION_def
-        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
-      subgoal
-        unfolding UNION_def
-        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
-      subgoal
-        unfolding UNION_def
-        by (smt (verit, ccfv_threshold) "*"(1,2) Un_iff map_prod_imageI prod_fun_imageE)
-      subgoal
-        by (metis Max_insert_Adv_eq adv(1,2) extend_pinput_wm)
-      done
-    done
-
+    have vinp: "valid_inputs f attrs (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>)"
+    using inp by (intro valid_inputs_append) auto
+  have combined: "steps (union_op f attrs X) (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) = (out, snd out_M'')"
+    unfolding out_alt out_M'_def out_M''_def by (simp add: steps_append split_beta)
+  note uos = union_op_steps[OF wf_Union(6)[THEN wf_unioni_init] vinp combined]
+  note setAdv1 = oi_append_sets(1)[of out_\<beta> out_\<alpha>]
+  note setAdv2 = oi_append_sets(2)[of out_\<beta> out_\<alpha>]
+  note setVal1 = oi_append_sets(3)[of out_\<beta> out_\<alpha>]
+  note setVal2 = oi_append_sets(4)[of out_\<beta> out_\<alpha>]
+  have wm\<alpha>': "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
+    by (rule Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Union(7)]])
+  have wm\<beta>': "Max (insert (wm \<pi> \<beta>) {i. output.Adv i \<in> set out_\<beta>}) = wm \<pi>' \<beta>"
+    by (rule Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Union(7)]])
+  have "\<exists>f'' X''. snd out_M'' = union_op f'' attrs X'' \<and> wf_union \<pi>' \<alpha> \<beta> f'' attrs X''"
+  proof -
+    have ooov': "UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)
+               \<union> UNION attrs {(v, i). output.Val i v \<in> set out_\<alpha>} {(v, i). output.Val i v \<in> set out_\<beta>}
+               = UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)"
+      using *(1,2) by (auto simp: UNION_def)
+    have "\<exists>f' X'. snd out_M'' = union_op f' attrs X' \<and>
+        wf_unioni (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)) \<alpha> \<beta> f' attrs X'"
+      using uos[THEN conjunct2, THEN conjunct1]
+      unfolding setAdv1 setAdv2 setVal1 setVal2 wm\<alpha>' wm\<beta>' ooov' .
+    then obtain f'' X'' where
+      fb: "snd out_M'' = union_op f'' attrs X''" and
+      wfu: "wf_unioni (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)) \<alpha> \<beta> f'' attrs X''"
+      by blast
+    have "wf_union \<pi>' \<alpha> \<beta> f'' attrs X''"
+      using wfu by (simp add: wf_union_def wf_unioni_def)
+    with fb show ?thesis by blast
+  qed
   then obtain f'' X'' where
     union_op: "snd out_M'' = union_op f'' attrs X''" and
-    wf_union: "wf_union \<pi>' \<alpha> \<beta> f'' attrs X''"
-    by blast
-
+    wf_union: "wf_union \<pi>' \<alpha> \<beta> f'' attrs X''" by blast
   have "wf_state \<pi>' M_Union' (Union \<alpha> \<beta>)"
-    using wf_Union(8) unfolding wf_Union(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-    apply (rule wf_state.wf_Union[OF _ wf wf_union])
-     apply (rule arg_cong2[where f = comp_op])
-     apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    apply (use union_op in \<open>auto simp: out_M''_def out_M'_def steps_Cons\<close>)
-    done
-
+    proof (rule wf_state.wf_Union[OF _ wf wf_union])
+      have M_raw: "M_Union' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+        (snd (steps (snd (steps (snd (steps (union_op f attrs X) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+        using wf_Union(8) unfolding wf_Union(1) comp_op.sel
+        by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+      have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+        using exhaust_2' by force
+       have union_eq: "snd (steps (snd (steps (snd (steps (union_op f attrs X) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = union_op f'' attrs X''"
+         using union_op by (cases input) (simp_all add: out_M''_def out_M'_def steps_Cons)
+      show "M_Union' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (union_op f'' attrs X'')"
+        unfolding M_raw fn_eq union_eq by (rule refl)
+    qed
   moreover
   have "distinct (attrs 1)" "FV_tra \<alpha> = set (attrs 1)" "FV_tra \<beta> = set (attrs 2)"
     using attrs_alt by auto
@@ -1508,65 +802,33 @@ from wf_Union(3)[OF wf_Union(7), of out_\<alpha> M_\<alpha>']
     FV_tra[symmetric] unfolding out_alt out_M'_def out_M''_def
     by (auto simp: valid_inputs_append[OF inp] steps_append split_beta
       distinct_card)
-
   moreover
-  have "{(v, i). output.Val i v \<in> set out} =
-    UNION attrs {(v, i). Val i v  \<in> set out_\<alpha>} {(v, i). Val i v  \<in> set out_\<beta>} - UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
-    unfolding out_alt out_M'_def out_M''_def 
-    using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"]]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_Union(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (erule conjE exE)+
-    apply auto
-    done
-  then have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Union \<alpha> \<beta>) - oooverdicts \<pi> (Union \<alpha> \<beta>)"
-    unfolding out out_alt
-    apply (subst (1 2) oooverdicts_Union)
-     apply (rule FV_tra)
-    apply (auto simp: UNION_def attrs_alt)
-    done
-
+    have da: "distinct (attrs 1)" "FV_tra \<alpha> = set (attrs 1)" "FV_tra \<beta> = set (attrs 2)"
+      using attrs_alt by auto
+    have "valid_outputs (wm \<pi> (Union \<alpha> \<beta>)) (card (FV_tra (Union \<alpha> \<beta>))) out"
+      using uos[THEN conjunct1] da FV_tra[symmetric] by (auto simp: distinct_card)
   moreover
-
+    have "{(v, i). Val i v \<in> set out} = oooverdicts \<pi>' (Union \<alpha> \<beta>) - oooverdicts \<pi> (Union \<alpha> \<beta>)"
+    proof -
+      have step3: "{(v, i). output.Val i v \<in> set out}
+        = UNION attrs {(v, i). output.Val i v \<in> set out_\<alpha>} {(v, i). output.Val i v \<in> set out_\<beta>}
+          - UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+      using uos[THEN conjunct2, THEN conjunct2, THEN conjunct1] unfolding setVal1 setVal2 .
+    show ?thesis
+      unfolding oooverdicts_Union[OF FV_tra] attrs_alt
+      using *(1,2) step3 by (auto simp: UNION_def)
+  qed
+    moreover
   have "valid_Adv {i. Adv i \<in> set out} (wm \<pi> (Union \<alpha> \<beta>)) (wm \<pi>' (Union \<alpha> \<beta>))"
-    using adv unfolding out_alt out_M'_def out_M''_def
-    using wf_Union(6)[THEN wf_unioni_init, THEN union_op_steps[where ?is="map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>"],
-      THEN conjunct2, THEN conjunct2, THEN conjunct2]
-    apply (simp add: steps_append split_beta *)
-    apply (drule meta_spec)
-    apply (drule meta_mp)
-    subgoal
-      using valid wf_Union(6)
-      apply (intro valid_inputs_append)
-      apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
-       apply (erule valid_outputs_valid_inputs; simp add: wf_union_def)
-      apply simp
-      done
-    apply (drule meta_mp)
-     apply (rule refl)
-    apply (auto simp add: Max_insert_Adv_eq[OF adv(1) extend_pinput_wm[OF wf_Union(7)], symmetric]
-      Max_insert_Adv_eq[OF adv(2) extend_pinput_wm[OF wf_Union(7)], symmetric])
-    done
-  
-  ultimately show "?case"
-    by blast
+    using uos[THEN conjunct2, THEN conjunct2, THEN conjunct2]
+    unfolding setAdv1 setAdv2 wm\<alpha>' wm\<beta>' by simp
+  ultimately show ?case by blast
 next
   case (wf_Since M_Since M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs \<pi> \<alpha> \<beta> input \<pi>' out M_Since')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
   from wf_Since(3)[OF wf_Since(7), of out_\<alpha> M_\<alpha>']
          wf_Since(5)[OF wf_Since(7), of out_\<beta> M_\<beta>']
     have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
@@ -1577,14 +839,11 @@ next
       adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
            "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
       by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
     define out_M' where "out_M' = steps (since_op f proj I obs attrs back_index sats_seqs) (ii input)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
-
     from wf_Since(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
     unfolding wf_since_gc_def wf_sincei'_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
     have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and dist2: "distinct (attrs 2)"
@@ -1593,23 +852,16 @@ next
       using wf_Since(6) by (simp_all add: wf_since_gc_def wf_sincei'_def)
     have refl: "obs_reflects_trace \<pi> obs" by (rule wf_since_gc_imp_obs_reflects[OF wf_Since(6)])
     let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
-
     have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
       using wf_Since(8)
       unfolding out_M'_def out_M''_def out_M'''_def wf_Since(1)
       by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)
-      
     have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_Since(7) by (auto dest: extend_pinput_oooverdicts)
-
     have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
       using valid wf_Since(6) 
-      apply auto
-      apply (elim valid_outputs_valid_inputs) 
-      apply (simp add: wf_since_gc_def wf_sincei'_def)+
-      by (simp add: valid_outputs_valid_inputs)
-      
+      by (auto simp add: wf_since_gc_def wf_sincei'_def valid_outputs_valid_inputs)
     have vin: "valid_inputs f attrs ?ins"
       unfolding valid_inputs_TS_front by (rule valid_inputs_append[OF inp]) simp
     have advb: "\<And>k i. input.Adv k i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) \<Longrightarrow> i \<le> wm_pred \<pi>'"
@@ -1630,7 +882,6 @@ next
         = (fst out_M' @ fst out_M'' @ fst out_M''', snd out_M''')"
       unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
     note SOS = since_op_steps[OF conjI[OF wf_sincei'_gc_init[OF wf_Since(6)] wf_since_gc_imp_sats_maximal[OF wf_Since(6)]] vin vts steps_eq compl D2]
-
     have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
     have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
       by (auto simp: ii_no_Val elim!: oi.elims[OF sym] intro: rev_image_eqI)
@@ -1650,7 +901,6 @@ next
       unfolding val1 by (rule *(1))
     have U\<beta>: "oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val 2 i v \<in> set ?ins} = oooverdicts \<pi>' \<beta>"
       unfolding val2 by (rule *(2))
-
     from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
       Meq: "snd out_M''' = since_op f3 proj I obs3 attrs bi3 ss3" and
       wfi3: "wf_sincei' (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 obs3 attrs bi3 ss3" and
@@ -1660,10 +910,9 @@ next
       obs3eq: "obs3 = obs_after obs ?ins" and
       sm3: "sats_maximal proj (oooverdicts \<pi>' \<alpha>) ss3"
       unfolding Mx\<alpha> Mx\<beta> U\<alpha> U\<beta> by blast
-
     have obnoTS: "obs_after obs ?ins = obs_after obs (ii input)"
-      apply (simp add: obs_after_append obs_after_no_TS[OF nots])
-      by (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
+      by (simp add: obs_after_append obs_after_no_TS[OF nots])
+         (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
     have refl3: "obs_reflects_trace \<pi>' obs3"
     proof (cases input)
       case (Val p i v)
@@ -1678,37 +927,33 @@ next
       thus ?thesis using obs_reflects_TS[OF refl wfobs] wf_Since(7) unfolding obs3eq obnoTS
         by (metis ii.simps(1) obnoTS obs_after_Cons(3) obs_after_Nil)
     qed
-
     have fvS: "fv_tra (Since \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
       unfolding a1 a2 by (simp add: fv_tra_def)
     have cardS: "card (FV_tra (Since \<alpha> I \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
       by (metis distinct_card distinct_fv_tra fvS)
-
     have "\<exists>f'' obs'' back_index'' sats_seqs''. 
       snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and>
       wf_since_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       using Meq wf_since_gc_repack[OF wfi3 sm3 refl3] by blast
-
     then obtain f'' obs'' back_index'' sats_seqs'' where
     since_op: "snd out_M''' = since_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
     wf_since: "wf_since_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
-
-    have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
-      using wf_Since(8) unfolding wf_Since(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-    apply (rule wf_state.wf_Since[OF _ wf wf_since])
-    apply (rule arg_cong2[where f = comp_op])
-    apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    apply (use since_op in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
-    done
-
+        have "wf_state \<pi>' M_Since' (Since \<alpha> I \<beta>)"
+    proof (rule wf_state.wf_Since[OF _ wf wf_since])
+      have M_raw: "M_Since' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+          (snd (steps (snd (steps (snd (steps (since_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+        using wf_Since(8) unfolding wf_Since(1) comp_op.sel
+        by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+      have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+        using exhaust_2' by force
+      have since_eq: "snd (steps (snd (steps (snd (steps (since_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = since_op f'' proj I obs'' attrs back_index'' sats_seqs''"
+        using since_op by (cases input) (simp_all add: out_M'''_def out_M''_def out_M'_def steps_Cons)
+      show "M_Since' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (since_op f'' proj I obs'' attrs back_index'' sats_seqs'')"
+        unfolding M_raw fn_eq since_eq by simp
+    qed
     moreover have "valid_outputs (wm \<pi> (Since \<alpha> I \<beta>)) (card (FV_tra (Since \<alpha> I \<beta>))) out"
       using SOS cardS out_alt by auto
-
     moreover have "{(v, i). output.Val i v \<in> set out} =
        oooverdicts \<pi>' (Since \<alpha> I \<beta>) - oooverdicts \<pi> (Since \<alpha> I \<beta>)"
     proof -
@@ -1761,11 +1006,8 @@ next
         by (rule oooverdicts_Since_SINCE[OF refl3 fv a1 a2])
       show ?thesis unfolding out_alt delta3 imgdiff ovd ovd' ..
     qed
-
     moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (Since \<alpha> I \<beta>)) (wm \<pi>' (Since \<alpha> I \<beta>))" 
-      apply auto
-      using Mx\<alpha> Mx\<beta> SOS out_alt by presburger
-
+      using Mx\<alpha> Mx\<beta> SOS out_alt by auto
     ultimately show ?case by blast
 next
   case (wf_Until M_Until M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs \<pi> \<alpha> \<beta> input \<pi>' out M_Until')
@@ -1773,7 +1015,6 @@ next
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
   from wf_Until(3)[OF wf_Until(7), of out_\<alpha> M_\<alpha>']
          wf_Until(5)[OF wf_Until(7), of out_\<beta> M_\<beta>']
     have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
@@ -1784,14 +1025,11 @@ next
       adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
            "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
       by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
     define out_M' where "out_M' = steps (until_op f proj I obs attrs back_index sats_seqs) (ii input)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
-
     from wf_Until(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
     unfolding wf_until_gc_def wf_untili_gc_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
     have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and dist2: "distinct (attrs 2)"
@@ -1800,23 +1038,16 @@ next
       using wf_Until(6) by (simp_all add: wf_until_gc_def wf_untili_gc_def)
     have refl: "obs_reflects_trace \<pi> obs" by (rule wf_until_gc_imp_obs_reflects[OF wf_Until(6)])
     let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
-
     have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
       using wf_Until(8)
       unfolding out_M'_def out_M''_def out_M'''_def wf_Until(1)
       by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)
-
     have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_Until(7) by (auto dest: extend_pinput_oooverdicts)
-
     have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
       using valid wf_Until(6) 
-      apply auto
-      apply (elim valid_outputs_valid_inputs) 
-      apply (simp add: wf_until_gc_def wf_untili_gc_def)+
-      by (simp add: valid_outputs_valid_inputs)
-
+      by (auto simp add: wf_until_gc_def wf_untili_gc_def valid_outputs_valid_inputs)
     have vin: "valid_inputs f attrs ?ins"
       unfolding valid_inputs_TS_front by (rule valid_inputs_append[OF inp]) simp
     have advb: "\<And>k i. input.Adv k i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) \<Longrightarrow> i \<le> wm_pred \<pi>'"
@@ -1838,7 +1069,6 @@ next
       unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
     have fin\<pi>: "finite (oooverdicts \<pi> \<alpha>)" by (rule wf_until_gc_imp_fin[OF wf_Until(6)])
     note SOS = until_op_steps[OF conjI[OF wf_untili_gc_init[OF wf_Until(6)] wf_until_gc_imp_sats_maximal[OF wf_Until(6)]] vin vts steps_eq compl D2 fin\<pi>]
-
     have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
     have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
       by (auto simp: ii_no_Val elim!: oi.elims[OF sym] intro: rev_image_eqI)
@@ -1858,7 +1088,6 @@ next
       unfolding val1 by (rule *(1))
     have U\<beta>: "oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val 2 i v \<in> set ?ins} = oooverdicts \<pi>' \<beta>"
       unfolding val2 by (rule *(2))
-
     from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
       Meq: "snd out_M''' = until_op f3 proj I obs3 attrs bi3 ss3" and
       wfi3: "wf_untili_gc (wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
@@ -1868,10 +1097,9 @@ next
       obs3eq: "obs3 = obs_after obs ?ins" and
       sm3: "sats_maximal_fut proj (oooverdicts \<pi>' \<alpha>) ss3"
       unfolding Mx\<alpha> Mx\<beta> U\<alpha> U\<beta> by blast
-
     have obnoTS: "obs_after obs ?ins = obs_after obs (ii input)"
-      apply (simp add: obs_after_append obs_after_no_TS[OF nots])
-      by (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
+      by (simp add: obs_after_append obs_after_no_TS[OF nots])
+         (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
     have refl3: "obs_reflects_trace \<pi>' obs3"
     proof (cases input)
       case (Val p i v)
@@ -1886,45 +1114,38 @@ next
       thus ?thesis using obs_reflects_TS[OF refl wfobs] wf_Until(7) unfolding obs3eq obnoTS
         by (metis ii.simps(1) obnoTS obs_after_Cons(3) obs_after_Nil)
     qed
-
     have wmEQ: "wm_until_op I obs (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)) = wm \<pi> (Until \<alpha> I \<beta>)"
       by (rule wm_until_op_eq_wm_until[OF refl])
     have wmEQ3: "wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) = wm \<pi>' (Until \<alpha> I \<beta>)"
       by (rule wm_until_op_eq_wm_until[OF refl3])
-
     have fvS: "fv_tra (Until \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
       unfolding a1 a2 by (simp add: fv_tra_def)
     have cardS: "card (FV_tra (Until \<alpha> I \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
       by (metis distinct_card distinct_fv_tra fvS)
-
-    have fin\<pi>': "finite (oooverdicts \<pi>' \<alpha>)"
-      by (rule finite_oooverdicts_upd[OF fin\<pi> *(1)])
-
+    have fin\<pi>': "finite (oooverdicts \<pi>' \<alpha>)" by (rule finite_oooverdicts_upd[OF fin\<pi> *(1)])
     have "\<exists>f'' obs'' back_index'' sats_seqs''. 
       snd out_M''' = until_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
       wf_until_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       using Meq wf_until_gc_repack[OF wfi3 sm3 refl3 fin\<pi>'] by blast
-
     then obtain f'' obs'' back_index'' sats_seqs'' where
     until_opg: "snd out_M''' = until_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
     wfug: "wf_until_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
-
     have "wf_state \<pi>' M_Until' (Until \<alpha> I \<beta>)"
-      using wf_Until(8) unfolding wf_Until(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-    apply (rule wf_state.wf_Until[OF _ wf wfug])
-    apply (rule arg_cong2[where f = comp_op])
-    apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    apply (use until_opg in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
-    done
-
+    proof (rule wf_state.wf_Until[OF _ wf wfug])
+      have M_raw: "M_Until' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+          (snd (steps (snd (steps (snd (steps (until_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+        using wf_Until(8) unfolding wf_Until(1) comp_op.sel
+        by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+      have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+        using exhaust_2' by force
+      have until_eq: "snd (steps (snd (steps (snd (steps (until_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = until_op f'' proj I obs'' attrs back_index'' sats_seqs''"
+        using until_opg by (cases input) (simp_all add: out_M'''_def out_M''_def out_M'_def steps_Cons)
+      show "M_Until' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (until_op f'' proj I obs'' attrs back_index'' sats_seqs'')"
+        unfolding M_raw fn_eq until_eq by simp
+    qed
     moreover have "valid_outputs (wm \<pi> (Until \<alpha> I \<beta>)) (card (FV_tra (Until \<alpha> I \<beta>))) out"
       using SOS cardS out_alt wmEQ by auto
-
     moreover have "{(v, i). output.Val i v \<in> set out} =
        oooverdicts \<pi>' (Until \<alpha> I \<beta>) - oooverdicts \<pi> (Until \<alpha> I \<beta>)"
     proof -
@@ -1977,33 +1198,27 @@ next
         by (rule oooverdicts_Until_UNTIL[OF refl3 fv a1 a2])
       show ?thesis unfolding out_alt delta3 imgdiff ovd ovd' ..
     qed
-
     moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (Until \<alpha> I \<beta>)) (wm \<pi>' (Until \<alpha> I \<beta>))"
       using SOS[THEN conjunct2, THEN conjunct2] out_alt
       unfolding Mx\<alpha> Mx\<beta> obs3eq[symmetric] wmEQ wmEQ3 by simp
-
     ultimately show ?case by blast
 next
   case (wf_Exists M_Exists M_\<alpha> attrs bufs \<pi> \<alpha> input \<pi>' out M')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>'  where "M_\<alpha>' = snd (step M_\<alpha> input)"
-
   from wf_Exists(3)[OF wf_Exists(5), of out_\<alpha> M_\<alpha>']
   have wf\<alpha>: "wf_state \<pi>' M_\<alpha>' \<alpha>"
     and val\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
     and out\<alpha>: "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     and adv\<alpha>: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
     by (auto simp: out_\<alpha>_def M_\<alpha>'_def)
-
   have attrs: "attrs = fv_tra \<alpha>" using wf_Exists(4) by (simp add: wf_exists_def)
   have len\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (length attrs) out_\<alpha>"
     using val\<alpha> attrs by (simp add: distinct_card)
-
   define osM where "osM = steps (exists_op attrs bufs) (map (oi (0::1)) out_\<alpha>)"
   have out_eq: "out = fst osM" and M'_eq: "M' = comp_op (\<lambda>k. M_\<alpha>') (snd osM)"
     using wf_Exists(6) unfolding wf_Exists(1) osM_def out_\<alpha>_def M_\<alpha>'_def
     using step_comp_op_1 by auto
-
   from exists_op_steps[OF wf_exists_existsi[THEN iffD1, OF wf_Exists(4)] len\<alpha>, of "0::1" "fst osM" "snd osM"]
   obtain bufs' where
     val_out: "valid_outputs (wm \<pi> \<alpha>) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) (fst osM)"
@@ -2015,7 +1230,6 @@ next
     and adv_out: "valid_Adv {i. output.Adv i \<in> set (fst osM)} (wm \<pi> \<alpha>)
                     (Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}))"
     by (auto simp: osM_def)
-
   have wm_le: "wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>" using wf_Exists(5) by (rule extend_pinput_wm)
   have Max_eq: "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
     using Max_insert_Adv_eq[OF adv\<alpha> wm_le] by simp
@@ -2024,10 +1238,8 @@ next
   have union_eq: "oooverdicts \<pi> (Exists \<alpha>) \<union> EXISTS attrs {(v, i). output.Val i v \<in> set out_\<alpha>}
                 = oooverdicts \<pi>' (Exists \<alpha>)"
     using exact by (simp add: attrs oooverdicts_Exists flip: EXISTS_Un)
-
   have wfe': "wf_exists \<pi>' \<alpha> attrs bufs'"
     using wf' Max_eq union_eq by (simp add: wf_exists_existsi)
-
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Exists \<alpha>)"
@@ -2046,27 +1258,23 @@ next
   case (wf_FilterEq M_FilterEq M_\<alpha> attrs neg t1 t2 \<pi> \<alpha> input \<pi>' out M')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>'  where "M_\<alpha>' = snd (step M_\<alpha> input)"
-
   from wf_FilterEq(3)[OF wf_FilterEq(7), of out_\<alpha> M_\<alpha>']
   have wf\<alpha>: "wf_state \<pi>' M_\<alpha>' \<alpha>"
     and val\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (card (FV_tra \<alpha>)) out_\<alpha>"
     and out\<alpha>: "{(v, i). Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     and adv\<alpha>: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
     by (auto simp: out_\<alpha>_def M_\<alpha>'_def)
-
   have attrs: "attrs = fv_tra \<alpha>" by (rule wf_FilterEq(4))
   have fvt1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" by (rule wf_FilterEq(5))
   have fvt2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>" by (rule wf_FilterEq(6))
   have len\<alpha>: "valid_outputs (wm \<pi> \<alpha>) (length attrs) out_\<alpha>"
     using val\<alpha> attrs by (simp add: distinct_card)
-
   define osM where "osM = steps (filtereq_op attrs neg t1 t2) (map (oi (0::1)) out_\<alpha>)"
   have step_eq: "step M_FilterEq input = (fst osM, comp_op (\<lambda>k. M_\<alpha>') (snd osM))"
     unfolding wf_FilterEq(1) osM_def out_\<alpha>_def M_\<alpha>'_def
     by (rule step_comp_op_1_filtereq)
   have out_eq: "out = fst osM" and M'_eq: "M' = comp_op (\<lambda>k. M_\<alpha>') (snd osM)"
     using wf_FilterEq(8) step_eq by auto
-
   have steps_osM: "steps (filtereq_op attrs neg t1 t2) (map (oi (0::1)) out_\<alpha>) = (fst osM, snd osM)"
     by (simp add: osM_def)
   note FS = filtereq_op_steps[OF len\<alpha> steps_osM]
@@ -2074,14 +1282,11 @@ next
   have snd_osM: "snd osM = filtereq_op attrs neg t1 t2" using FS by blast
   have val_set: "{(v, i). output.Val i v \<in> set (fst osM)} = FILTER neg t1 t2 attrs {(v, i). output.Val i v \<in> set out_\<alpha>}" using FS by blast
   have adv_out: "valid_Adv {i. output.Adv i \<in> set (fst osM)} (wm \<pi> \<alpha>) (Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}))" using FS by blast
-
   have wm_le: "wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>" using wf_FilterEq(7) by (rule extend_pinput_wm)
   have Max_eq: "Max (insert (wm \<pi> \<alpha>) {i. output.Adv i \<in> set out_\<alpha>}) = wm \<pi>' \<alpha>"
     using Max_insert_Adv_eq[OF adv\<alpha> wm_le] by simp
-
   have M'F: "M' = comp_op (\<lambda>k. M_\<alpha>') (filtereq_op attrs neg t1 t2)"
     using M'_eq snd_osM by simp
-
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (FilterEq \<alpha> neg t1 t2)"
@@ -2160,26 +1365,79 @@ next
     show ?thesis
     proof (cases input)
       case (Val p i v)
-      with wf_Equality show ?thesis
-        by (auto simp: oooverdicts_def fv_tra_Equality[OF c1 c2]
-            extend_pinput_Val_wm_pred extend_pinput_Val_wm_pred_le extend_pinput_Val_ooo\<tau>'
-            simp del: fv_tra_simps split: option.splits intro!: wf_state.wf_Equality)
+      have out_eq: "out = []" and M'_eq: "M' = equality_op t1 t2"
+        using Val wf_Equality.hyps(1) wf_Equality.prems(2) by force+
+      have ext: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>'"
+        using wf_Equality(3) Val by simp
+      have tau': "\<And>k. ooo\<tau> \<pi>' k = ooo\<tau> \<pi> k"
+        by (rule extend_pinput_Val_ooo\<tau>'[OF ext])
+      have wmeq: "wm_pred \<pi>' = wm_pred \<pi>"
+        by (rule extend_pinput_Val_wm_pred[OF ext])
+      have ov_eq: "oooverdicts \<pi>' (Equality t1 t2) = oooverdicts \<pi> (Equality t1 t2)"
+        by (simp add: oooverdicts_def tau')
+      show ?thesis
+      proof (intro conjI)
+        show "wf_state \<pi>' M' (Equality t1 t2)"
+          unfolding M'_eq by (rule wf_state.wf_Equality[OF refl wf_Equality(2)])
+        show "valid_outputs (wm \<pi> (Equality t1 t2)) (card (FV_tra (Equality t1 t2))) out"
+          by (simp add: out_eq)
+        show "{(v, j). Val j v \<in> set out} = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+          by (simp add: out_eq ov_eq)
+        show "valid_Adv {j. Adv j \<in> set out} (wm \<pi> (Equality t1 t2)) (wm \<pi>' (Equality t1 t2))"
+          by (simp add: out_eq wmeq)
+      qed
     next
       case (Adv i)
-      with wf_Equality show ?thesis
-        by (auto simp: oooverdicts_def fv_tra_Equality[OF c1 c2]
-            extend_pinput_Adv_wm_pred extend_pinput_Adv_same extend_pinput_Adv_wm_pred_le
-            extend_pinput_Adv_ooo\<tau>'
-            simp del: fv_tra_simps split: option.splits intro!: wf_state.wf_Equality)
+      have out_eq: "out = [output.Adv i]" and M'_eq: "M' = equality_op t1 t2"
+        using wf_Equality(4) unfolding wf_Equality(1) Adv
+        using Adv wf_Equality.hyps(1) wf_Equality.prems(2) by force+
+      have ext: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>'"
+        using wf_Equality(3) Adv by simp
+      have tau': "\<And>k. ooo\<tau> \<pi>' k = ooo\<tau> \<pi> k"
+        by (rule extend_pinput_Adv_ooo\<tau>'[OF ext])
+      have wmpi': "wm_pred \<pi>' = i" by (rule extend_pinput_Adv_wm_pred[OF ext])
+      have wmlt: "wm_pred \<pi> < i" by (rule extend_pinput_Adv_wm_pred_le[OF ext])
+      have ov_eq: "oooverdicts \<pi>' (Equality t1 t2) = oooverdicts \<pi> (Equality t1 t2)"
+        by (simp add: oooverdicts_def tau')
+      show ?thesis
+      proof (intro conjI)
+        show "wf_state \<pi>' M' (Equality t1 t2)"
+          unfolding M'_eq by (rule wf_state.wf_Equality[OF refl wf_Equality(2)])
+        show "valid_outputs (wm \<pi> (Equality t1 t2)) (card (FV_tra (Equality t1 t2))) out"
+          using wmlt by (simp add: out_eq)
+        show "{(v, j). Val j v \<in> set out} = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+          by (simp add: out_eq ov_eq)
+        show "valid_Adv {j. Adv j \<in> set out} (wm \<pi> (Equality t1 t2)) (wm \<pi>' (Equality t1 t2))"
+          using wmlt by (simp add: out_eq wmpi')
+      qed
     next
       case (TS i t)
-      with wf_Equality show ?thesis
-        apply (auto simp: oooverdicts_def eq_ok_eval[OF c1 c2] fv_tra_Equality[OF c1 c2]
-            extend_pinput_TS_wm_pred extend_pinput_TS_ooo\<tau>'
-            simp del: fv_tra_simps wf_tra.simps split: if_splits intro!: wf_state.wf_Equality;
-            (simp add: extend_pinput_TS_validD | metis eq_ok_eval))
-         apply (metis eq_ok_eval)
-        using eq_ok_eval c1 c2 by blast+
+      have out_eq: "out = (if eq_ok t1 t2 then [output.Val i []] else [])"
+        and M'_eq: "M' = equality_op t1 t2"
+        using wf_Equality(4) unfolding wf_Equality(1) TS
+        by (auto simp add: c1 c2) (metis snd_conv)
+      have ext: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>'"
+        using wf_Equality(3) TS by simp
+      have tau': "\<And>k. ooo\<tau> \<pi>' k = (if k = i then Some t else ooo\<tau> \<pi> k)"
+        by (rule extend_pinput_TS_ooo\<tau>'[OF ext])
+      have inone: "ooo\<tau> \<pi> i = None" and wmle: "wm_pred \<pi> \<le> i"
+        using extend_pinput_TS_validD[OF ext] by auto
+      have wmeq: "wm_pred \<pi>' = wm_pred \<pi>"
+        by (rule extend_pinput_TS_wm_pred[OF ext])
+      have ovE: "\<And>\<rho>. oooverdicts \<rho> (Equality t1 t2)
+                    = (if eq_ok t1 t2 then {([], j) |j. ooo\<tau> \<rho> j \<noteq> None} else {})"
+        using True eq_ok_eval by (auto simp: oooverdicts_def fv_tra_Equality[OF c1 c2] eq_ok_eval[OF c1 c2])
+      show ?thesis
+      proof (intro conjI)
+        show "wf_state \<pi>' M' (Equality t1 t2)"
+          unfolding M'_eq by (rule wf_state.wf_Equality[OF refl wf_Equality(2)])
+        show "valid_outputs (wm \<pi> (Equality t1 t2)) (card (FV_tra (Equality t1 t2))) out"
+          using wmle by (simp add: out_eq fv_tra_Equality[OF c1 c2] split: if_splits)
+        show "{(v, j). Val j v \<in> set out} = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+          using inone by (auto simp: out_eq ovE tau')
+        show "valid_Adv {j. Adv j \<in> set out} (wm \<pi> (Equality t1 t2)) (wm \<pi>' (Equality t1 t2))"
+          by (simp add: out_eq wmeq split: if_splits)
+      qed
     qed
   next
     case False
@@ -2191,22 +1449,75 @@ next
     show ?thesis
     proof (cases input)
       case (Val p i v)
-      with wf_Equality show ?thesis
-        by (auto simp: ov fvc extend_pinput_Val_wm_pred extend_pinput_Val_wm_pred_le
-            extend_pinput_Val_ooo\<tau>' simp del: fv_tra_simps wf_tra.simps
-            intro!: wf_state.wf_Equality)
+      have out_eq: "out = []" and M'_eq: "M' = equality_op t1 t2"
+        using Val wf_Equality.hyps(1) wf_Equality.prems(2) by force+
+      have ext: "extend_pinput (pinput.Val p i v) \<pi> = Some \<pi>'"
+        using wf_Equality(3) Val by simp
+      have tau': "\<And>k. ooo\<tau> \<pi>' k = ooo\<tau> \<pi> k"
+        by (rule extend_pinput_Val_ooo\<tau>'[OF ext])
+      have wmeq: "wm_pred \<pi>' = wm_pred \<pi>"
+        by (rule extend_pinput_Val_wm_pred[OF ext])
+      have ov_eq: "oooverdicts \<pi>' (Equality t1 t2) = oooverdicts \<pi> (Equality t1 t2)"
+        by (simp add: oooverdicts_def tau')
+      show ?thesis
+      proof (intro conjI)
+        show "wf_state \<pi>' M' (Equality t1 t2)"
+          unfolding M'_eq by (rule wf_state.wf_Equality[OF refl wf_Equality(2)])
+        show "valid_outputs (wm \<pi> (Equality t1 t2)) (card (FV_tra (Equality t1 t2))) out"
+          by (simp add: out_eq)
+        show "{(v, j). Val j v \<in> set out} = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+          by (simp add: out_eq ov_eq)
+        show "valid_Adv {j. Adv j \<in> set out} (wm \<pi> (Equality t1 t2)) (wm \<pi>' (Equality t1 t2))"
+          by (simp add: out_eq wmeq)
+      qed
     next
       case (Adv i)
-      with wf_Equality show ?thesis
-        by (auto simp: ov fvc extend_pinput_Adv_wm_pred extend_pinput_Adv_same
-            extend_pinput_Adv_wm_pred_le extend_pinput_Adv_ooo\<tau>' simp del: fv_tra_simps wf_tra.simps
-            intro!: wf_state.wf_Equality)
+      have out_eq: "out = [output.Adv i]" and M'_eq: "M' = equality_op t1 t2"
+        using wf_Equality(4) unfolding wf_Equality(1) Adv
+        using Adv wf_Equality.hyps(1) wf_Equality.prems(2) by force+
+      have ext: "extend_pinput (pinput.Adv i) \<pi> = Some \<pi>'"
+        using wf_Equality(3) Adv by simp
+      have tau': "\<And>k. ooo\<tau> \<pi>' k = ooo\<tau> \<pi> k"
+        by (rule extend_pinput_Adv_ooo\<tau>'[OF ext])
+      have wmpi': "wm_pred \<pi>' = i" by (rule extend_pinput_Adv_wm_pred[OF ext])
+      have wmlt: "wm_pred \<pi> < i" by (rule extend_pinput_Adv_wm_pred_le[OF ext])
+      have ov_eq: "oooverdicts \<pi>' (Equality t1 t2) = oooverdicts \<pi> (Equality t1 t2)"
+        by (simp add: oooverdicts_def tau')
+      show ?thesis
+      proof (intro conjI)
+        show "wf_state \<pi>' M' (Equality t1 t2)"
+          unfolding M'_eq by (rule wf_state.wf_Equality[OF refl wf_Equality(2)])
+        show "valid_outputs (wm \<pi> (Equality t1 t2)) (card (FV_tra (Equality t1 t2))) out"
+          using wmlt by (simp add: out_eq)
+        show "{(v, j). Val j v \<in> set out} = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+          by (simp add: out_eq ov_eq)
+        show "valid_Adv {j. Adv j \<in> set out} (wm \<pi> (Equality t1 t2)) (wm \<pi>' (Equality t1 t2))"
+          using wmlt by (simp add: out_eq wmpi')
+      qed
     next
       case (TS i t)
-      with wf_Equality False show ?thesis
-        by (auto simp: ov fvc extend_pinput_TS_wm_pred extend_pinput_TS_ooo\<tau>'
-            extend_pinput_TS_validD simp del: fv_tra_simps wf_tra.simps
-            intro!: wf_state.wf_Equality)
+      have out_eq: "out = [output.Val i [get_val t1 t2]]" and M'_eq: "M' = equality_op t1 t2"
+        using False TS wf_Equality.hyps(1) wf_Equality.prems(2) by force+
+      have ext: "extend_pinput (pinput.TS i t) \<pi> = Some \<pi>'"
+        using wf_Equality(3) TS by simp
+      have tau': "\<And>k. ooo\<tau> \<pi>' k = (if k = i then Some t else ooo\<tau> \<pi> k)"
+        by (rule extend_pinput_TS_ooo\<tau>'[OF ext])
+      have inone: "ooo\<tau> \<pi> i = None" and wmle: "wm_pred \<pi> \<le> i"
+        using extend_pinput_TS_validD[OF ext] by auto
+      have wmeq: "wm_pred \<pi>' = wm_pred \<pi>" by (rule extend_pinput_TS_wm_pred[OF ext])
+      have cardE: "card (FV_tra (Equality t1 t2)) = Suc 0"
+        using fv_len_Equality_vc[OF wf False] by (metis distinct_card distinct_fv_tra)
+      show ?thesis
+      proof (intro conjI)
+        show "wf_state \<pi>' M' (Equality t1 t2)"
+          unfolding M'_eq by (rule wf_state.wf_Equality[OF refl wf_Equality(2)])
+        show "valid_outputs (wm \<pi> (Equality t1 t2)) (card (FV_tra (Equality t1 t2))) out"
+          using cardE out_eq wmle by force
+        show "{(v, j). Val j v \<in> set out} = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+          using inone by (auto simp: out_eq ov tau')
+        show "valid_Adv {j. Adv j \<in> set out} (wm \<pi> (Equality t1 t2)) (wm \<pi>' (Equality t1 t2))"
+          by (simp add: out_eq wmeq)
+      qed
     qed
   qed
 next
@@ -2215,7 +1526,6 @@ next
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
   from wf_NegSince(3)[OF wf_NegSince(7), of out_\<alpha> M_\<alpha>']
          wf_NegSince(5)[OF wf_NegSince(7), of out_\<beta> M_\<beta>']
     have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
@@ -2226,14 +1536,11 @@ next
       adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
            "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
       by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
     define out_M' where "out_M' = steps (neg_since_op f proj I obs attrs back_index sats_seqs) (ii input)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
-
     from wf_NegSince(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
     unfolding wf_negsince_gc_def wf_negi_gc_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
     have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and dist2: "distinct (attrs 2)"
@@ -2242,23 +1549,16 @@ next
       using wf_NegSince(6) by (simp_all add: wf_negsince_gc_def wf_negi_gc_def)
     have refl: "obs_reflects_trace \<pi> obs" by (rule wf_negsince_gc_imp_obs_reflects[OF wf_NegSince(6)])
     let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
-
     have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
       using wf_NegSince(8)
       unfolding out_M'_def out_M''_def out_M'''_def wf_NegSince(1)
       by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)
-      
     have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_NegSince(7) by (auto dest: extend_pinput_oooverdicts)
-
     have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
       using valid wf_NegSince(6) 
-      apply auto
-      apply (elim valid_outputs_valid_inputs) 
-      apply (simp add: wf_negsince_gc_def wf_negi_gc_def)+
-      by (simp add: valid_outputs_valid_inputs)
-      
+      by (auto simp add: wf_negsince_gc_def wf_negi_gc_def valid_outputs_valid_inputs)    
     have vin: "valid_inputs f attrs ?ins"
       unfolding valid_inputs_TS_front by (rule valid_inputs_append[OF inp]) simp
     have advb: "\<And>k i. input.Adv k i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) \<Longrightarrow> i \<le> wm_pred \<pi>'"
@@ -2279,7 +1579,6 @@ next
         = (fst out_M' @ fst out_M'' @ fst out_M''', snd out_M''')"
       unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
     note SOS = neg_since_op_steps_gc[OF conjI[OF wf_negi_gc_init[OF wf_NegSince(6)] wf_negsince_gc_imp_sats_maximal[OF wf_NegSince(6)]] vin vts steps_eq compl D2]
-
     have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
     have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
       by (auto simp: ii_no_Val elim!: oi.elims[OF sym] intro: rev_image_eqI)
@@ -2299,7 +1598,6 @@ next
       unfolding val1 by (rule *(1))
     have U\<beta>: "oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val 2 i v \<in> set ?ins} = oooverdicts \<pi>' \<beta>"
       unfolding val2 by (rule *(2))
-
     from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
       Meq: "snd out_M''' = neg_since_op f3 proj I obs3 attrs bi3 ss3" and
       wfi3: "wf_negi_gc Temporal.Past (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
@@ -2309,10 +1607,9 @@ next
       obs3eq: "obs3 = obs_after obs ?ins" and
       sm3: "sats_maximal proj (absent_below (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>)) ss3"
       unfolding Mx\<alpha> Mx\<beta> U\<alpha> U\<beta> by blast
-
     have obnoTS: "obs_after obs ?ins = obs_after obs (ii input)"
-      apply (simp add: obs_after_append obs_after_no_TS[OF nots])
-      by (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
+      by (simp add: obs_after_append obs_after_no_TS[OF nots])
+         (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
     have refl3: "obs_reflects_trace \<pi>' obs3"
     proof (cases input)
       case (Val p i v)
@@ -2327,37 +1624,33 @@ next
       thus ?thesis using obs_reflects_TS[OF refl wfobs] wf_NegSince(7) unfolding obs3eq obnoTS
         by (metis ii.simps(1) obnoTS obs_after_Cons(3) obs_after_Nil)
     qed
-
     have fvS: "fv_tra (NegSince \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
       unfolding a1 a2 by (simp add: fv_tra_def)
     have cardS: "card (FV_tra (NegSince \<alpha> I \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
       by (metis distinct_card distinct_fv_tra fvS)
-
     have "\<exists>f'' obs'' back_index'' sats_seqs''. 
       snd out_M''' = neg_since_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
       wf_negsince_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       using Meq wf_negsince_gc_repack[OF wfi3 sm3 refl3] by blast
-
     then obtain f'' obs'' back_index'' sats_seqs'' where
     since_op: "snd out_M''' = neg_since_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
     wf_since: "wf_negsince_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
-
-    have "wf_state \<pi>' M_NegSince' (NegSince \<alpha> I \<beta>)"
-      using wf_NegSince(8) unfolding wf_NegSince(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-    apply (rule wf_state.wf_NegSince[OF _ wf wf_since])
-    apply (rule arg_cong2[where f = comp_op])
-    apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    apply (use since_op in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
-    done
-
+       have "wf_state \<pi>' M_NegSince' (NegSince \<alpha> I \<beta>)"
+    proof (rule wf_state.wf_NegSince[OF _ wf wf_since])
+      have M_raw: "M_NegSince' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+          (snd (steps (snd (steps (snd (steps (neg_since_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+        using wf_NegSince(8) unfolding wf_NegSince(1) comp_op.sel
+        by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+      have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+        using exhaust_2' by force
+      have since_eq: "snd (steps (snd (steps (snd (steps (neg_since_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = neg_since_op f'' proj I obs'' attrs back_index'' sats_seqs''"
+        using since_op by (cases input) (simp_all add: out_M'''_def out_M''_def out_M'_def steps_Cons)
+      show "M_NegSince' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (neg_since_op f'' proj I obs'' attrs back_index'' sats_seqs'')"
+        unfolding M_raw fn_eq since_eq by simp
+    qed
     moreover have "valid_outputs (wm \<pi> (NegSince \<alpha> I \<beta>)) (card (FV_tra (NegSince \<alpha> I \<beta>))) out"
       using SOS cardS out_alt by auto
-
     moreover have "{(v, i). output.Val i v \<in> set out} =
        oooverdicts \<pi>' (NegSince \<alpha> I \<beta>) - oooverdicts \<pi> (NegSince \<alpha> I \<beta>)"
     proof -
@@ -2410,20 +1703,15 @@ next
         by (rule oooverdicts_NegSince_NEGSINCE[OF refl3 fv a1 a2])
       show ?thesis unfolding out_alt delta3 imgdiff ovd ovd' ..
     qed
-
     moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (NegSince \<alpha> I \<beta>)) (wm \<pi>' (NegSince \<alpha> I \<beta>))" 
-      apply auto
-      using Mx\<alpha> Mx\<beta> SOS out_alt by presburger
-
+      using Mx\<alpha> Mx\<beta> SOS out_alt by auto
     ultimately show ?case by blast
-
 next
   case (wf_NegUntil M_NegUntil M_\<alpha> M_\<beta> f proj I obs attrs back_index sats_seqs \<pi> \<alpha> \<beta> input \<pi>' out M_NegUntil')
   define out_\<alpha> where "out_\<alpha> = fst (step M_\<alpha> input)"
   define M_\<alpha>' where "M_\<alpha>' = snd (step M_\<alpha> input)"
   define out_\<beta> where "out_\<beta> = fst (step M_\<beta> input)"
   define M_\<beta>' where "M_\<beta>' = snd (step M_\<beta> input)"
-
   from wf_NegUntil(3)[OF wf_NegUntil(7), of out_\<alpha> M_\<alpha>']
          wf_NegUntil(5)[OF wf_NegUntil(7), of out_\<beta> M_\<beta>']
     have wf: "wf_state \<pi>' M_\<alpha>' \<alpha>" "wf_state \<pi>' M_\<beta>' \<beta>" and
@@ -2434,14 +1722,11 @@ next
       adv: "valid_Adv {i. Adv i \<in> set out_\<alpha>} (wm \<pi> \<alpha>) (wm \<pi>' \<alpha>)"
            "valid_Adv {i. Adv i \<in> set out_\<beta>} (wm \<pi> \<beta>) (wm \<pi>' \<beta>)"
       by (auto simp: out_\<alpha>_def out_\<beta>_def M_\<alpha>'_def M_\<beta>'_def)
-
     define out_M' where "out_M' = steps (neg_until_op f proj I obs attrs back_index sats_seqs) (ii input)"
     define out_M'' where "out_M'' = steps (snd out_M') (map (oi 2) out_\<beta>)"
     define out_M''' where "out_M''' = steps (snd out_M'') (map (oi 1) out_\<alpha>)"
-
     from wf_NegUntil(6) have attrs_alt: "(\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
     unfolding wf_neguntil_gc_def wf_negi_gc_def by (auto simp: fun_eq_iff dest!: not1_2_eq_2)
-
     have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and dist2: "distinct (attrs 2)"
@@ -2450,23 +1735,16 @@ next
       using wf_NegUntil(6) by (simp_all add: wf_neguntil_gc_def wf_negi_gc_def)
     have refl: "obs_reflects_trace \<pi> obs" by (rule wf_neguntil_gc_imp_obs_reflects[OF wf_NegUntil(6)])
     let ?ins = "ii input @ map (oi (2 :: 2)) out_\<beta> @ map (oi 1) out_\<alpha>"
-
     have out_alt: "out = fst out_M' @ fst out_M'' @ fst out_M'''"
       using wf_NegUntil(8)
       unfolding out_M'_def out_M''_def out_M'''_def wf_NegUntil(1)
-      by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)
-      
+      by (cases input) (auto simp add: steps_Cons steps_append enum_2' out_\<beta>_def out_\<alpha>_def split_beta)  
     have *: "oooverdicts \<pi> \<alpha> \<union> {(v, i). output.Val i v \<in> set out_\<alpha>} = oooverdicts \<pi>' \<alpha>"
         "oooverdicts \<pi> \<beta> \<union> {(v, i). output.Val i v \<in> set out_\<beta>} = oooverdicts \<pi>' \<beta>"
       using out wf_NegUntil(7) by (auto dest: extend_pinput_oooverdicts)
-
     have inp: "valid_inputs f attrs (map (oi 2) out_\<beta>)" "valid_inputs f attrs (map (oi 1) out_\<alpha>)"
       using valid wf_NegUntil(6) 
-      apply auto
-      apply (elim valid_outputs_valid_inputs) 
-      apply (simp add: wf_neguntil_gc_def wf_negi_gc_def)+
-      by (simp add: valid_outputs_valid_inputs)
-      
+      by (auto simp add: wf_neguntil_gc_def wf_negi_gc_def valid_outputs_valid_inputs) 
     have vin: "valid_inputs f attrs ?ins"
       unfolding valid_inputs_TS_front by (rule valid_inputs_append[OF inp]) simp
     have advb: "\<And>k i. input.Adv k i \<in> set (map (oi 2) out_\<beta> @ map (oi 1) out_\<alpha>) \<Longrightarrow> i \<le> wm_pred \<pi>'"
@@ -2487,7 +1765,6 @@ next
         = (fst out_M' @ fst out_M'' @ fst out_M''', snd out_M''')"
       unfolding out_M'_def out_M''_def out_M'''_def by (simp add: steps_append split_beta)
     note SOS = neg_until_op_steps_gc[OF conjI[OF wf_negi_gc_init_fut[OF wf_NegUntil(6)] wf_neguntil_gc_imp_sats_maximal[OF wf_NegUntil(6)]] vin vts steps_eq compl D2]
-
     have onetwo: "(1 :: 2) \<noteq> 2" using enum_distinct[where 'a = 2] unfolding enum_2' by auto
     have val1: "{(v, i). input.Val 1 i v \<in> set ?ins} = {(v, i). output.Val i v \<in> set out_\<alpha>}"
       by (auto simp: ii_no_Val elim!: oi.elims[OF sym] intro: rev_image_eqI)
@@ -2507,7 +1784,6 @@ next
       unfolding val1 by (rule *(1))
     have U\<beta>: "oooverdicts \<pi> \<beta> \<union> {(v, i). input.Val 2 i v \<in> set ?ins} = oooverdicts \<pi>' \<beta>"
       unfolding val2 by (rule *(2))
-
     from SOS[THEN conjunct2, THEN conjunct1] obtain f3 bi3 ss3 obs3 where
       Meq: "snd out_M''' = neg_until_op f3 proj I obs3 attrs bi3 ss3" and
       wfi3: "wf_negi_gc Temporal.Future (wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) - 1) (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>) \<alpha> \<beta> f3 proj I obs3 attrs bi3 ss3" and
@@ -2517,10 +1793,9 @@ next
       obs3eq: "obs3 = obs_after obs ?ins" and
       sm3: "sats_maximal_fut proj (absent_below (wm \<pi>' \<alpha>) (oooverdicts \<pi>' \<alpha>)) ss3"
       unfolding Mx\<alpha> Mx\<beta> U\<alpha> U\<beta> by blast
-
     have obnoTS: "obs_after obs ?ins = obs_after obs (ii input)"
-      apply (simp add: obs_after_append obs_after_no_TS[OF nots])
-      by (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
+      by (simp add: obs_after_append obs_after_no_TS[OF nots])
+         (metis ii.elims ii.simps(1) in_oi_TS obs_after_Cons(3) obs_after_Nil obs_after_no_TS)
     have refl3: "obs_reflects_trace \<pi>' obs3"
     proof (cases input)
       case (Val p i v)
@@ -2535,42 +1810,37 @@ next
       thus ?thesis using obs_reflects_TS[OF refl wfobs] wf_NegUntil(7) unfolding obs3eq obnoTS
         by (metis ii.simps(1) obnoTS obs_after_Cons(3) obs_after_Nil)
     qed
-
     have wmEQ: "wm_until_op I obs (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)) = wm \<pi> (NegUntil \<alpha> I \<beta>)"
       by (rule wm_until_op_eq_wm_neguntil[OF refl])
     have wmEQ3: "wm_until_op I obs3 (min (wm \<pi>' \<alpha>) (wm \<pi>' \<beta>)) = wm \<pi>' (NegUntil \<alpha> I \<beta>)"
       by (rule wm_until_op_eq_wm_neguntil[OF refl3])
-
     have fvS: "fv_tra (NegUntil \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
       unfolding a1 a2 by (simp add: fv_tra_def)
     have cardS: "card (FV_tra (NegUntil \<alpha> I \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
       by (metis distinct_card distinct_fv_tra fvS)
-
     have "\<exists>f'' obs'' back_index'' sats_seqs''. 
       snd out_M''' = neg_until_op f'' proj I obs'' attrs back_index'' sats_seqs'' \<and> 
       wf_neguntil_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       using Meq wf_neguntil_gc_repack[OF wfi3 sm3 refl3] by blast
-
     then obtain f'' obs'' back_index'' sats_seqs'' where
     until_opf: "snd out_M''' = neg_until_op f'' proj I obs'' attrs back_index'' sats_seqs''" and
     wfng: "wf_neguntil_gc \<pi>' \<alpha> \<beta> f'' proj I obs'' attrs back_index'' sats_seqs''"
       by blast
-
     have "wf_state \<pi>' M_NegUntil' (NegUntil \<alpha> I \<beta>)"
-      using wf_NegUntil(8) unfolding wf_NegUntil(1) comp_op.sel
-    apply (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
-    apply (drule conjunct2)
-    apply hypsubst_thin
-    apply (rule wf_state.wf_NegUntil[OF _ wf wfng])
-    apply (rule arg_cong2[where f = comp_op])
-    apply (use exhaust_2' in \<open>auto simp: fun_eq_iff\<close>) []
-    apply (cases input)
-    apply (use until_opf in \<open>auto simp: out_M'''_def out_M''_def out_M'_def steps_Cons\<close>)
-    done
-
+    proof (rule wf_state.wf_NegUntil[OF _ wf wfng])
+      have M_raw: "M_NegUntil' = comp_op ((\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>'))
+          (snd (steps (snd (steps (snd (steps (neg_until_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)))"
+        using wf_NegUntil(8) unfolding wf_NegUntil(1) comp_op.sel
+        by (simp add: enum_2' out_\<alpha>_def[symmetric] M_\<alpha>'_def[symmetric] out_\<beta>_def[symmetric] M_\<beta>'_def[symmetric])
+      have fn_eq: "(\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(2 := M_\<beta>', 1 := M_\<alpha>') = (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>')"
+        using exhaust_2' by force
+      have until_eq: "snd (steps (snd (steps (snd (steps (neg_until_op f proj I obs attrs back_index sats_seqs) (ii input))) (map (oi 2) out_\<beta>))) (map (oi 1) out_\<alpha>)) = neg_until_op f'' proj I obs'' attrs back_index'' sats_seqs''"
+        using until_opf by (cases input) (simp_all add: out_M'''_def out_M''_def out_M'_def steps_Cons)
+      show "M_NegUntil' = comp_op (\<lambda>k. if k = 1 then M_\<alpha>' else M_\<beta>') (neg_until_op f'' proj I obs'' attrs back_index'' sats_seqs'')"
+        unfolding M_raw fn_eq until_eq by simp
+    qed
     moreover have "valid_outputs (wm \<pi> (NegUntil \<alpha> I \<beta>)) (card (FV_tra (NegUntil \<alpha> I \<beta>))) out"
       using SOS cardS out_alt wmEQ by auto
-
     moreover have "{(v, i). output.Val i v \<in> set out} =
        oooverdicts \<pi>' (NegUntil \<alpha> I \<beta>) - oooverdicts \<pi> (NegUntil \<alpha> I \<beta>)"
     proof -
@@ -2623,11 +1893,9 @@ next
         by (rule oooverdicts_NegUntil_NEGUNTIL[OF refl3 fv a1 a2])
       show ?thesis unfolding out_alt delta3 imgdiff ovd ovd' ..
     qed
-
     moreover have "valid_Adv {i. output.Adv i \<in> set out} (wm \<pi> (NegUntil \<alpha> I \<beta>)) (wm \<pi>' (NegUntil \<alpha> I \<beta>))"
       using SOS[THEN conjunct2, THEN conjunct2] out_alt
       unfolding Mx\<alpha> Mx\<beta> obs3eq[symmetric] wmEQ wmEQ3 by simp
-
     ultimately show ?case by blast
 next
   case (wf_Prev M_Prev M_\<beta> f I obs pend \<pi> \<beta> input \<pi>' out M')
@@ -2733,15 +2001,21 @@ next
   case (6 \<alpha> \<beta>)
   then show ?case by (auto intro!: wf_state.wf_Join simp: wf_join_def)
 next
-  case (7 \<alpha> \<beta>)
-  then show ?case
-    apply auto
-  apply (rule wf_state.wf_AntiJoin[where attrs = "\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"])
-     apply simp                     
-    apply assumption               
-     apply assumption  
-    apply (auto simp: wf_antijoin_def)
-    by (simp add: ANTIJOIN_def)
+    case (7 \<alpha> \<beta>)
+  then have IH\<alpha>: "wf_state oooempty (build \<alpha>) \<alpha>" and IH\<beta>: "wf_state oooempty (build \<beta>) \<beta>"
+    and sub: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
+    by auto
+  show ?case
+  proof (rule wf_state.wf_AntiJoin[where attrs = "\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"])
+    show "build (AntiJoin \<alpha> \<beta>) = comp_op (\<lambda>k. if k = 1 then build \<alpha> else build \<beta>)
+             (antijoin_op (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
+      by simp
+    show "wf_state oooempty (build \<alpha>) \<alpha>" by (rule IH\<alpha>)
+    show "wf_state oooempty (build \<beta>) \<beta>" by (rule IH\<beta>)
+    show "wf_antijoin oooempty \<alpha> \<beta> (\<lambda>_. 0) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>))
+             (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty)"
+      using sub by (auto simp: wf_antijoin_def ANTIJOIN_def)
+  qed
 next
   case (8 \<alpha>)
   then show ?case by (auto intro!: wf_state.wf_Exists simp: wf_exists_def EXISTS_def)
@@ -2774,7 +2048,7 @@ next
    have w\<alpha>: "wf_tra \<alpha>" and w\<beta>: "wf_tra \<beta>" and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 13 by simp_all
   have IH\<alpha>: "wf_state oooempty (build \<alpha>) \<alpha>" and IH\<beta>: "wf_state oooempty (build \<beta>) \<beta>" using 13 by simp_all
   have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
+  have wfobs0: "wf_obs_seq [InfInterval 0 0]" unfolding wf_obs_seq_def by auto
   have len0: "ooolength oooempty = 0" by transfer simp
   have low0: "ooolower oooempty k = 0" for k
   proof -
@@ -2797,7 +2071,7 @@ next
    have w\<alpha>: "wf_tra \<alpha>" and w\<beta>: "wf_tra \<beta>" and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using 14 by simp_all
   have IH\<alpha>: "wf_state oooempty (build \<alpha>) \<alpha>" and IH\<beta>: "wf_state oooempty (build \<beta>) \<beta>" using 14 by simp_all
   have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
+  have wfobs0: "wf_obs_seq [InfInterval 0 0]" unfolding wf_obs_seq_def by auto
   have len0: "ooolength oooempty = 0" by transfer simp
   have low0: "ooolower oooempty k = 0" for k
   proof -
@@ -2816,157 +2090,5 @@ next
   show ?case unfolding build.simps
     by (rule wf_state.wf_NegUntil[OF refl IH\<alpha> IH\<beta> wfs])
 qed
-
-
-(* (p(x,y,z) OR q(x,y,x,z,5)) OR (p(x,z,y) OR p(y,x,z))*)
-(*definition ex1 :: "tra" where
-  (*"ex1 = Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2])
-      (Pred STR ''q'' [Formula.Var 0, Formula.Var 1, Formula.Var 0, Formula.Var 2, Formula.Const (EInt 5)])"*)
-  "ex1 = Union (Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 1, Formula.Var 2])
-      (Pred STR ''q'' [Formula.Var 0, Formula.Var 1, Formula.Var 0, Formula.Var 2, Formula.Const (EInt 5)]))
-    (Union (Pred STR ''p'' [Formula.Var 0, Formula.Var 2, Formula.Var 1])
-      (Pred STR ''p'' [Formula.Var 1, Formula.Var 0, Formula.Var 2]))"
-  
-
-value "(build ex1)"
-        
-value "steps (build ex1)
-  [pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
-   pinput.Val STR ''p'' 11 (map EInt [2,1,3]),
-   pinput.Val STR ''q'' 12 (map EInt [1,2,3,4,5]),
-   pinput.Val STR ''p'' 10 (map EInt [1,2,3]),
-   pinput.Adv 10,
-   pinput.Adv 11,
-   pinput.Val STR ''q'' 12 (map EInt [1,2,1,4,5]),
-   pinput.Val STR ''q'' 11 (map EInt [1,2,1,4,5]),
-   pinput.Adv 12,
-   pinput.Adv 13]"
-
-definition ex21 :: "tra" where
-  "ex21 = (Join (Pred STR ''p''  [Formula.Var 0, Formula.Var 1]) (Pred STR ''q'' [Formula.Var 1, Formula.Var 2])) "
-value "fv_tra ((Pred STR ''p''  [Formula.Var 0, Formula.Var 1]))"
-value "fv_tra ((Pred STR ''q''  [Formula.Var 1, Formula.Var 2]))"
-value "join_with_buffer_lhs [1,2] [[2,3::nat]] [0,1] [1,2]"
-value "join_with_buffer_rhs [1,2] [2,3] [0,1] [[1,2::nat]]"
-
-(* (p(x,y) AND q(y,z)) AND (r(z,y,a) OR r(a,y,z))*)
-definition ex2 :: "tra" where
-  "ex2 = Join (Join (Pred STR ''p''  [Formula.Var 0, Formula.Var 1] ) (Pred STR ''q'' [Formula.Var 1, Formula.Var 2]))
-    (Union (Pred STR ''r'' [Formula.Var 2, Formula.Var 1, Formula.Var 3]) (Pred STR ''r'' [Formula.Var 3, Formula.Var 1, Formula.Var 2])) "
-
-value "steps (build ex21)
-[
- pinput.Val STR ''q'' 11 (map EInt [2,3]), 
- pinput.Val STR ''p'' 11 (map EInt [1,2]),
- pinput.Val STR ''p'' 10 (map EInt [2,1]),
- pinput.Val STR ''q'' 10 (map EInt [1,2])
-]"
-
-(* (p(x,y,z) AND NOT q(z,x,x)*)
-definition ex3 :: "tra" where
-  "ex3 = AntiJoin (Pred STR ''p''  [Formula.Var 0, Formula.Var 1, Formula.Var 2] ) (Pred STR ''q'' [Formula.Var 2, Formula.Var 0, Formula.Var 0])"
-
-value "proj_antijoin [Formula.Var 2, Formula.Var 0] [Formula.Var 0, Formula.Var 1, Formula.Var 2] [1,2,3 :: nat]"
-value "steps (build ex3)
-[
- pinput.Val STR ''p'' 11 (map EInt [1,2,3]),
- pinput.Val STR ''p'' 11 (map EInt [2,2,3]),
- pinput.Val STR ''q'' 11 (map EInt [3,1,1]),
- pinput.Val STR ''q'' 12 (map EInt [3,1,1]),
- pinput.Val STR ''q'' 12 (map EInt [3,2,2]),
- pinput.Adv 11,
- pinput.Val STR ''p'' 12 (map EInt [2,2,3]),
- pinput.Adv 12
-]"
-
-definition simple_since :: "tra" where
-  "simple_since = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 10) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
-value "steps (build simple_since)
-[
- pinput.TS 0 0,
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.Val STR ''b'' 0 (map EInt [4,5]),
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''b'' 3 (map EInt [4,6]),
- pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''a'' 4 (map EInt [4])
-]"
-
-definition simple_until :: "tra" where
-  "simple_until = Until (Pred STR ''a'' [Formula.Var 0] ) (interval 3 10) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
-value "steps (build simple_until)
-[
- pinput.TS 0 0,
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.TS 5 5,
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''b'' 5 (map EInt [4,6]),
- pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''a'' 4 (map EInt [4])
-]"
-
-
-definition simple_since_overlap :: "tra" where
-  "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
-value "steps (build simple_since_overlap)
-[
- pinput.TS 0 0,
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''b'' 0 (map EInt [4,5])
-]"
-
-
-value "steps (build simple_since_overlap)
-[
- pinput.TS 0 0,
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''b'' 3 (map EInt [4,6]),
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''a'' 4 (map EInt [4]),
- pinput.Val STR ''b'' 0 (map EInt [4,5])
-]"
-
-value "steps (build simple_since_overlap)
-[
- pinput.TS 0 0,
- pinput.Val STR ''a'' 2 (map EInt [4]),
- pinput.Val STR ''a'' 0 (map EInt [4]),
- pinput.Val STR ''b'' 1 (map EInt [4,5]),
- pinput.Val STR ''b'' 3 (map EInt [4,6]),
- pinput.TS 3 3,
- pinput.TS 4 4,
- pinput.Val STR ''a'' 3 (map EInt [4]),
- pinput.Val STR ''a'' 1 (map EInt [4]),
- pinput.Val STR ''a'' 4 (map EInt [4]),
- pinput.TS 1 1,
- pinput.TS 2 2,
- pinput.Val STR ''b'' 0 (map EInt [4,5])
-]"*)
 
 end

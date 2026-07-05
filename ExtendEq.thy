@@ -69,8 +69,8 @@ next
     obtain o1 M1 where s1: "step (extendeq_op attrs out_attrs x t) (input.Adv k\<^sub>0 j) = (o1, M1)" by fastforce
     obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
     from Cons.prems(2) Adv s1 s2 have outM: "out = o1 @ o2" "M = M2"
-       apply (metis (no_types, lifting) fst_conv list.simps(9) oi.simps(2) snd_conv split_beta steps_Cons)
-      by (metis (no_types, lifting) Adv Cons.prems(2) list.simps(9) oi.simps(2) s1 s2 snd_conv split_beta steps_Cons)
+      by (metis (no_types, lifting) fst_conv list.simps(9) oi.simps(2) snd_conv split_beta steps_Cons)
+       (metis (no_types, lifting) Adv Cons.prems(2) list.simps(9) oi.simps(2) s1 s2 snd_conv split_beta steps_Cons)
     have o1: "o1 = [output.Adv j]" and M1: "M1 = extendeq_op attrs out_attrs x t" using s1 by simp_all
     from Cons.hyps[OF vo s2[unfolded M1]] obtain
       vo2: "valid_outputs j (length out_attrs) o2"

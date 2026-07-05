@@ -9286,76 +9286,6 @@ next case (Equality t1 t2)
   }
 qed fastforce+
 
-definition shift_fvs :: "nat list \<Rightarrow> nat list" where
-  "shift_fvs xs = map (\<lambda>x. x - 1) (filter (\<lambda>x. 0 < x) xs)"
-
-lemma shift_fvs_Nil[simp]: "shift_fvs [] = []"
-  by (simp add: shift_fvs_def)
-lemma shift_fvs_single[simp]: "shift_fvs [x] = (if 0 < x then [x - 1] else [])"
-  by (simp add: shift_fvs_def)
-lemma shift_fvs_append[simp]: "shift_fvs (xs @ ys) = shift_fvs xs @ shift_fvs ys"
-  by (simp add: shift_fvs_def)
-lemma shift_fvs_rev[simp]: "shift_fvs (rev xs) = rev (shift_fvs xs)"
-  by (simp add: shift_fvs_def rev_map rev_filter)
-lemma shift_fvs_concat: "shift_fvs (concat xss) = concat (map shift_fvs xss)"
-  apply (simp add: shift_fvs_def filter_concat map_concat o_def)
-  by (metis One_nat_def shift_fvs_def)
-lemma in_set_shift_fvs_pos: "0 < x \<Longrightarrow> ((x - 1) \<in> set (shift_fvs xs)) = (x \<in> set xs)"
-  by (auto simp: shift_fvs_def image_iff) (metis Suc_pred)
-
-lemma shift_fvs_insert:
-  "shift_fvs (List.insert x xs)
-   = (if 0 < x then List.insert (x - 1) (shift_fvs xs) else shift_fvs xs)"
-  apply (auto simp: List.insert_def shift_fvs_def in_set_shift_fvs_pos)
-  using Suc_pred by fastforce
-
-lemma shift_fvs_union[simp]:
-  "shift_fvs (List.union xs ys) = List.union (shift_fvs xs) (shift_fvs ys)"
-  apply (induct xs arbitrary: ys)
-  apply (simp_all add: List.union_def shift_fvs_insert shift_fvs_def)
-  using One_nat_def shift_fvs_def shift_fvs_insert by presburger
-
-lemma shift_fvs_sane_union[simp]:
-  "shift_fvs (sane_union xs ys) = sane_union (shift_fvs xs) (shift_fvs ys)"
-  by (simp add: sane_union_def)
-
-lemma shift_fvs_remdups: "shift_fvs (remdups xs) = remdups (shift_fvs xs)"
-  unfolding shift_fvs_def
-  apply (auto simp: remdups_filter[symmetric] map_remdups_inj inj_on_def)
-  by (smt (verit) Suc_pred inj_on_def map_remdups_inj mem_Collect_eq set_filter)
-
-lemma shift_fvs_sane_remdups[simp]:
-  "shift_fvs (sane_remdups xs) = sane_remdups (shift_fvs xs)"
-  by (simp add: sane_remdups_def shift_fvs_remdups)
-
-lemma fvi_trm_Suc: "fvi_trm (Suc b) t = shift_fvs (fvi_trm b t)"
-  by (induct t) (auto simp: Suc_le_eq)
-
-lemma fvi_tra_Suc: "fvi_tra (Suc b) \<alpha> = shift_fvs (fvi_tra b \<alpha>)"
-  by (induct \<alpha> arbitrary: b)
-     (auto simp: fvi_trm_Suc shift_fvs_concat o_def cong: map_cong)
-
-lemma fv_tra_Exists_shift:
-  "fv_tra (Exists \<alpha>) = map (\<lambda>x. x - 1) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>))"
-  using fvi_tra_Suc[of 0 \<alpha>] by (simp add: fv_tra_def shift_fvs_def)
-
-
-lemma exists_tuple:
-  "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (the \<circ> w) (fv_tra \<alpha>))
-   = map (the \<circ> (\<lambda>n. w (Suc n))) (fv_tra (Exists \<alpha>))"
-proof -
-  have "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (the \<circ> w) (fv_tra \<alpha>))
-      = map (the \<circ> w) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>))"
-      by (simp add: perm_tuple_def comp_def)
-  also have "\<dots> = map (the \<circ> (\<lambda>n. w (Suc n))) (fv_tra (Exists \<alpha>))"
-    unfolding fv_tra_Exists_shift map_map
-    by (intro map_cong[OF refl]) (auto simp: comp_def)
-  finally show ?thesis .
-qed
-
-lemma card_FV_tra_Exists: "card (FV_tra (Exists \<alpha>)) = length (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
-  using distinct_card[OF distinct_fv_tra, of "Exists \<alpha>"] by (simp add: fv_tra_Exists_shift)
-
 lemma find_index_obs_cover:
   assumes wf: "wf_obs_seq obs"
   shows "obs ! (find_index_obs tp compare_tp obs) = obs_cover tp obs"
@@ -13426,7 +13356,7 @@ lemma wf_since_gc_init_state:
            (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
 proof -
   have lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)" using sub by (simp add: card_mono)
-  have wfobs0: "wf_obs_seq [InfInterval 0 0]" by simp
+  have wfobs0: "wf_obs_seq [InfInterval 0 0]" unfolding wf_obs_seq_def by auto
   have len0: "ooolength oooempty = 0" by transfer simp
   have low0: "ooolower oooempty k = 0" for k
   proof -
