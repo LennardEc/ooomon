@@ -127,6 +127,9 @@ lemma ooo\<Gamma>_oooempty[simp]: "ooo\<Gamma> oooempty i = {}"
 lemma ooo\<tau>_oooempty[simp]: "ooo\<tau> oooempty i = None"
   by transfer auto
 
+lemma safe_approximation_past: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow> (\<forall>i \<in> {\<tau>L..\<tau>H}. ({\<tau>L + a .. \<tau>L + b} \<inter> {\<tau>H + a .. \<tau>H + b}) \<subseteq> {i + a .. i + b})" by auto
+
+
 definition enat_sub :: "nat \<Rightarrow> enat \<Rightarrow> nat" where "enat_sub n m = (case m of enat m \<Rightarrow> n - m | \<infinity> \<Rightarrow> 0)"
 
 definition nat_sub :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_sub n m = n - m"
@@ -134,6 +137,20 @@ definition nat_sub :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_sub n
 definition nat_add :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_add n m = n + m"
 
 definition nat_mult :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "nat_mult n m = n * m"
+
+lemma safe_approximation_future: "\<tau>L \<le> \<tau>H \<Longrightarrow> a = left I \<Longrightarrow> b = right I \<Longrightarrow>
+(\<forall>i \<in> {\<tau>L..\<tau>H}. {enat_sub \<tau>L b .. \<tau>L - a} \<inter> {enat_sub \<tau>H b .. \<tau>H - a} \<subseteq> {enat_sub i b .. i - a})"
+proof (cases b)
+  case (enat n)
+  from this show ?thesis
+    by (auto simp add: enat_sub_def max_def min_def)
+next
+  case infinity
+  from this show ?thesis
+    unfolding enat_sub_def
+    by auto
+qed
+
 
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
@@ -479,6 +496,62 @@ inductive pos_formula where
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula (Exists \<alpha>)"
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Since \<alpha> I \<beta>)"
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Until \<alpha> I \<beta>)"
+
+lemma ooo\<Gamma>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<Gamma> \<pi> i = {}"
+  by (transfer) (auto simp: Let_def split: if_splits)
+lemma ooo\<tau>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<tau> \<pi> i = None"
+  by (transfer) (auto simp: Let_def split: if_splits)
+lemma last_nontrivial:
+  assumes "ooolength \<pi> = Suc n" "ooo\<Gamma> \<pi> n = {}" "ooo\<tau> \<pi> n = None"
+  shows "False"
+proof -
+  have *: "length ys - Suc 0 = n - length xs"
+    if "length xs + length ys = Suc n"
+    for xs :: "('a set \<times> nat) list" and ys :: "('a set \<times> nat option) list"
+    using that by auto
+  from assms show ?thesis
+    by (transfer fixing: n) (auto simp: Let_def last_conv_nth not_less less_diff_conv2 *
+      elim!: notE[of "_ = _"] intro: prod_eqI dest: arg_cong[where f = fst] split: if_splits)
+qed
+
+lemma ooo\<tau>_beyond: "ooolength \<pi> \<le> k \<Longrightarrow> ooo\<tau> \<pi> k = None"
+  by transfer (auto simp: Let_def split: prod.splits)
+
+lemma ooolength_cong:
+  assumes G: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i" and T: "\<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i"
+  shows "ooolength \<pi> = ooolength \<pi>'"
+proof -
+  have key: "ooolength a \<le> ooolength b"
+    if ag\<Gamma>: "\<forall>i. ooo\<Gamma> a i = ooo\<Gamma> b i" and agT: "\<forall>i. ooo\<tau> a i = ooo\<tau> b i" for a b
+  proof (rule ccontr)
+    assume "\<not> ooolength a \<le> ooolength b"
+    then have lt: "ooolength b < ooolength a" by simp
+    then have n: "ooolength a = Suc (ooolength a - 1)" by (cases "ooolength a") auto
+    from lt have ge: "ooolength b \<le> ooolength a - 1" by simp
+    have "ooo\<Gamma> a (ooolength a - 1) = {}"
+      using ag\<Gamma> ge ooo\<Gamma>_ooolength by blast
+    moreover have "ooo\<tau> a (ooolength a - 1) = None"
+      using agT ge ooo\<tau>_beyond by auto
+    ultimately show False by (rule last_nontrivial[OF n])
+  qed
+  have G': "\<forall>i. ooo\<Gamma> \<pi>' i = ooo\<Gamma> \<pi> i" using G by simp
+  have T': "\<forall>i. ooo\<tau> \<pi>' i = ooo\<tau> \<pi> i" using T by simp
+  from key[OF G T] key[OF G' T'] show ?thesis by (rule antisym)
+qed
+
+lemma oooupper_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> oooupper \<pi> i = oooupper \<pi>' i"
+  unfolding oooupper_def
+  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
+
+lemma ooolower_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow> ooolower \<pi> i = ooolower \<pi>' i"
+  unfolding ooolower_def
+  by (auto simp: ooolength_cong[of \<pi> \<pi>'])
+
+lemma ooomon_pos_formula_cong: 
+  "pos_formula \<alpha> \<Longrightarrow> \<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow>
+  ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>"
+  by (induct \<alpha> arbitrary: v i pred: pos_formula)
+    (simp_all add: oooupper_cong[of \<pi> \<pi>'] ooolower_cong[of \<pi> \<pi>'])
 
 lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
   by (induct t) auto
@@ -1475,7 +1548,10 @@ proof -
   from A have A1: "{m'} - {m} \<subseteq> A" and A2: "A \<subseteq> {m<..m'}" by (auto simp: valid_Adv_def)
   have mm': "m \<le> m'" using A1 A2 by (cases "m' = m") auto
   have nm: "n < m" using lt n m by simp
-  show ?thesis unfolding valid_Adv_def A' nn' using A1 A2 mm' nm by auto
+  show ?thesis 
+    unfolding valid_Adv_def A' nn' 
+    by (smt (verit, best) A1 A2 Diff_eq_empty_iff Diff_insert Diff_insert2 Diff_single_insert Ioc_subset_iff
+        dual_order.trans empty_Diff greaterThanAtMost_iff insert_subset less_or_eq_imp_le mm' nm)
 qed
 
 lemma Max_insert_Adv_eq:
@@ -1843,9 +1919,6 @@ qed
 
 lemma fun_upd_1: "(f :: 1 \<Rightarrow> 'b)(k := y) = (\<lambda>_. y)"
   by (simp add: fun_eq_iff all_1)
-
-lemma ooo\<tau>_beyond: "ooolength \<pi> \<le> k \<Longrightarrow> ooo\<tau> \<pi> k = None"
-  by transfer (auto simp: Let_def split: prod.splits)
 
 lemma extend_pinput_Some_valid:
   assumes ext: "extend_pinput input \<pi> = Some \<pi>'"
