@@ -9716,10 +9716,6 @@ proof -
 qed
 
 lemma wf_sincei'_obs_ref_syncD:
-  \<comment> \<open>the capstone's re-pin move, right after each TS wave: wf_sincei'_insert_time leaves the state
-     at (obs', obs_ref) with obs_ref = the pre-insert obs; ag is alive_tp_compl_stable_pred's
-     conclusion (obs := obs' here, obs_ref := pre-insert obs — orientations match), and the state is
-     re-synced to (obs', obs'), where the PINNED Since.thy waves and the Adv step below apply.\<close>
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
       and ag: "\<And>n. alive_tp fr I obs n = alive_tp fr I obs_ref n"
   shows "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
@@ -9728,10 +9724,6 @@ lemma wf_sincei'_obs_ref_syncD:
 subsection \<open>sats_maximal is GC-stable (obs_ref-blind keepers, verbatim from the S2 draft)\<close>
 
 lemma clean_up_inner_mapping_lookup_sats:
-  \<comment> \<open>strengthening of clean_up_inner_mapping_dom (Since.thy:7424): a Some-cell of the cleaned inner
-     map traces back to an original cell TOGETHER WITH the clean_up_sats equation (so the survivor's
-     active/parked are sublists of the original's).  Trace idiom copied from
-     clean_up_inner_mapping_preserves (Since.thy:7254-7275).\<close>
   assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
       and lk: "inner' b' = Some sats'"
   shows "\<exists>sats. mapping b' = Some sats \<and> clean_up_sats Temporal.Past f_tp I obs b' sats = Some (b', sats')"

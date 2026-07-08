@@ -696,13 +696,7 @@ proof -
   qed
 qed
 
-\<comment> \<open>=== A2: Future clean-up preservation (dual of clean_up_temporal_preserves_wf_negi_gc).
-   Future cleanup is NAIVE (keep highest_tp/beta_tp \<ge> m'); wf_Sats_fut_live = simple liveness;
-   \<beta>-coverage is m'\<le>j. Leaves proven; crux + top-level STUBBED. ===\<close>
-
 definition clean_up_temporal_fut_reach :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
- \<comment> \<open>Future/NEGATIVE clean-up: clean_up_temporal with the REACH-AWARE pseq GC (Option A) in place of the
-    live GC.  Own copy so the shared \<open>clean_up_temporal\<close> (positive Since + NegSince, Past) stays untouched.\<close>
  "clean_up_temporal_fut_reach f_tp I obs_seq back_index mapping = (
    let
       \<alpha>s = back_index_all_\<alpha> back_index;
@@ -727,9 +721,6 @@ definition clean_up_temporal_fut_reach :: "tp \<Rightarrow> Interval.\<I> \<Righ
    in (back_index', map_of new_map))"
 
 lemma clean_up_temporal_mapping_lookup_fut:
-  \<comment> \<open>Future twin of \<open>clean_up_temporal_mapping_lookup\<close> (Since.thy): the proof is mode-agnostic
-     (mode only threads through \<open>clean_up_temporal_def\<close>/\<open>clean_up_inner_mapping\<close>), so it is a literal
-     Past\<rightarrow>Future copy reusing the Since.thy plumbing helpers \<open>map_of_fst_strip\<close>, \<open>some_in_clean\<close>.\<close>
   assumes cu: "clean_up_temporal_fut_reach f_tp I obs back_index mapping = (back_index', sats_seqs')"
       and lk: "sats_seqs' \<alpha> = Some (inner', pseq')"
   shows "\<exists>inner pseq \<beta>s'. mapping \<alpha> = Some (inner, pseq)
@@ -903,8 +894,6 @@ proof -
 qed
 
 lemma reach_set_empty_no_alpha:
-  \<comment> \<open>the reach-aware set is empty iff the key has NO \<alpha> at all: any \<alpha> would put either itself
-     (\<ge> m) or the topmost sub-m \<alpha> into the set.\<close>
   assumes "{i. (a, i) \<in> A \<and> ((m::nat) \<le> i \<or> \<not> (\<exists>j. (a, j) \<in> A \<and> i < j \<and> j < m))} = {}"
   shows "(a, x) \<notin> A"
 proof
@@ -934,8 +923,6 @@ proof
 qed
 
 lemma clean_up_pseq_fut_preserves_reach:
-  \<comment> \<open>THE Option A GC crux: reach-aware GC at m' turns the reach-m set into the reach-m' set
-     (keeps \<alpha> \<ge> m' + the topmost \<alpha> < m'; every other sub-m' member is dominated by that topmost).\<close>
   assumes sp: "set pseq = {i. (a, i) \<in> A \<and> (m \<le> i \<or> \<not> (\<exists>j. (a, j) \<in> A \<and> i < j \<and> j < m))}"
       and le: "m \<le> m'"
   shows "set (clean_up_pseq_fut m' pseq) = {i. (a, i) \<in> A \<and> (m' \<le> i \<or> \<not> (\<exists>j. (a, j) \<in> A \<and> i < j \<and> j < m'))}"

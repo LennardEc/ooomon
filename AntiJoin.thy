@@ -908,7 +908,7 @@ next
         using out_eq by auto
       show ?thesis
       proof (cases "k = 1")
-        case True   \<comment> \<open>no flush; the output-Val set equals the tail's, closed by adv_k1\<close>
+        case True
         then have no_flush: "\<not> f 2 < (f(k:=i)) 2" by (simp add: f'2)
         have novals: "{(v,j). output.Val j v \<in> set out_adv} = {}"
           using advVals no_flush by simp

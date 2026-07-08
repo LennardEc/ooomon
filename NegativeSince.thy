@@ -26,9 +26,6 @@ primcorec neg_since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightar
       in (adv, neg_since_op f' proj I obs attrs back_index' sats_seqs''))"
 
 definition NEGSINCE :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
-  \<comment> \<open>negated-since verdict set (dual of SINCE): the inner \<alpha> is REPLACED by confirmed \<alpha>-ABSENCE
-     \<dash> every window tp k must be at/below the \<alpha>-frontier \<alpha>f (= f 1 = wm \<alpha> - 1, the last CERTAIN tp)
-     AND carry no \<alpha>-verdict.  cf. SINCE in Since.thy.\<close>
   "NEGSINCE I obs attrs \<alpha>f A B =
     {(v, i).
       \<exists>j \<le> i. (v, j) \<in> B \<and>
@@ -36,14 +33,10 @@ definition NEGSINCE :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<R
       tp_qualifies I obs j i}"
 
 lemma NEGSINCE_insert_\<alpha>_subset:
-  \<comment> \<open>NEGSINCE is ANTI-monotone in \<alpha> (A): adding an \<alpha>-verdict (a break) can only KILL absence-verdicts.\<close>
   "NEGSINCE I obs attrs \<alpha>f (insert (a, m) A) B \<subseteq> NEGSINCE I obs attrs \<alpha>f A B"
   by (auto simp: NEGSINCE_def)
 
 lemma wf_negi_gc_insert_neg_alpha:
-  \<comment> \<open>k=1 BREAK preservation for \<open>wf_negi_gc\<close> (frontier m): the \<alpha>-verdict at i \<ge> wm_\<alpha> (\<ge> m, so LIVE) leaves
-     \<open>absent_below wm_\<alpha>\<close> and the absence-sats untouched; the LIVE pseq[v] gains i (i live), back_index += v.
-     Mirror of \<open>wf_negi_insert_neg_alpha\<close> with the relativised cell / pseq-live / live-\<beta> conjuncts.\<close>
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and wm: "wm_\<alpha> \<le> i"
       and mle: "m \<le> wm_\<alpha>"
@@ -75,8 +68,7 @@ proof -
     using BIp by (auto simp: set_back_index_add_\<alpha> split: if_splits)
   have c14: "distinct (back_index_all_\<alpha> ?bi')"
     by (rule back_index_add_\<alpha>_distinct_all_\<alpha>[OF dist\<alpha>])
-  have bb: "\<And>\<alpha>k. back_index_all_\<beta> \<alpha>k ?bi' = back_index_all_\<beta> \<alpha>k back_index"
-    by (simp add: back_index_all_\<beta>_add_\<alpha>)
+  have bb: "\<And>\<alpha>k. back_index_all_\<beta> \<alpha>k ?bi' = back_index_all_\<beta> \<alpha>k back_index" by simp
   have SATS': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats_live m proj I obs (absent_below wm_\<alpha> ?\<alpha>') ooov\<beta> \<beta>_key sats
@@ -148,17 +140,15 @@ proof -
     using S1 S2 S3 Sobs S5 S6 S7 S8 S9 S10 c11 c14 SATS' LIVEB' by meson
 qed
 
-lemma get_anti_sequence_Past_le:  \<comment> \<open>the absence-run top never exceeds the frontier e (= wm \<alpha> − 1)\<close>
+lemma get_anti_sequence_Past_le:
   "get_anti_sequence Temporal.Past gaps s e \<le> max s e"
   by (auto simp: get_anti_sequence_def Let_def max_def)
 
 lemma get_anti_sequence_Past_floor:
-  \<comment> \<open>clamp (2026-06-28): run-top never below the anchor s \<Longrightarrow> range [s, run-top] never backward\<close>
   "s \<le> get_anti_sequence Temporal.Past gaps s e"
   by (simp add: get_anti_sequence_def Let_def)
 
 lemma get_anti_sequence_Past_no_break:
-  \<comment> \<open>no \<alpha>-break (gap) lies in the run window (s, seq_end]\<close>
   assumes "s < k" and "k \<le> get_anti_sequence Temporal.Past gaps s (e::nat)"
   shows "k \<notin> set gaps"
 proof
@@ -177,7 +167,6 @@ proof
 qed
 
 lemma get_anti_sequence_Past_complete:
-  \<comment> \<open>completeness: any q below the frontier whose window (s,q] is break-free is reached by the run\<close>
   assumes nb: "\<And>k. s < k \<Longrightarrow> k \<le> q \<Longrightarrow> k \<notin> set gaps"
       and qe: "q \<le> (e::nat)"
   shows "q \<le> get_anti_sequence Temporal.Past gaps s e"
@@ -210,10 +199,6 @@ next
 qed
 
 lemma get_anti_sequence_Past_maximal:
-  \<comment> \<open>maximality of the absence run: either it reaches the frontier (e \<le> result) or its successor is
-     an \<alpha>-break (result+1 \<in> gaps).  With e = wm \<alpha> − 1 and gaps the \<alpha>-points (set pseq = {k. (proj v,k)\<in>ooov\<alpha>}),
-     this gives active/parked_seq_maximal w.r.t. absent_below wm \<alpha> ooov\<alpha> (the seqmax/pseqmax needed for
-     wf_Sats_update_sats_time, supplied for free by the anti-sequence construction).\<close>
   "e \<le> get_anti_sequence Temporal.Past gaps s (e::nat) \<or> get_anti_sequence Temporal.Past gaps s e + 1 \<in> set gaps"
 proof (cases "e \<le> get_anti_sequence Temporal.Past gaps s e")
   case True thus ?thesis by simp
@@ -253,8 +238,6 @@ next
 qed
 
 lemma anti_pseq_fn_sat_idem:
-  \<comment> \<open>re-anti-sequencing an active sat is a no-op when its seq is already maximal (= get_anti_sequence):
-     under wf_Sat (run \<subseteq> absent_below) + active_seq_maximal, seq s = get_anti_sequence, so anti_pseq_fn_sat = id.\<close>
   assumes wfs: "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and sm:  "(proj v, seq s + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -278,8 +261,6 @@ proof -
 qed
 
 lemma anti_pseq_fn_seq_idem:
-  \<comment> \<open>re-anti-sequencing a parked Seq is a no-op when its sequence is already maximal (= get_anti_sequence):
-     anti_pseq_fn_seq REPLACES sequence, so we need both \<le> (via no_break+maximality) and \<ge> (via _complete / _floor).\<close>
   assumes run: "\<forall>k\<in>{beta_tp sv + 1 .. sequence sv}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
       and bm:  "beta_tp sv \<le> sequence sv"
       and sm:  "(proj v, sequence sv + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
@@ -324,9 +305,6 @@ proof -
 qed
 
 lemma anti_pseq_fn_sat_extend_maximal:
-  \<comment> \<open>Adv frontier-extend dual of \<open>anti_pseq_fn_sat_idem\<close>: re-anti-sequencing an active sat to the
-     ADVANCED frontier \<open>i - 1\<close> (\<open>i \<ge> wm_\<alpha>\<close>) yields a seq maximal w.r.t. the GROWN absence region
-     \<open>absent_below i\<close> \<dash> its successor is an \<alpha>-break or reaches the new frontier.\<close>
   assumes wfs: "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and le:  "wm_\<alpha> \<le> i"
@@ -373,9 +351,6 @@ proof -
 qed
 
 lemma anti_pseq_fn_sat_extend_run:
-  \<comment> \<open>the re-anchored active run \<open>(highest_tp, seq']\<close> stays inside the GROWN absence region
-     \<open>absent_below i\<close>: the old run is \<subseteq> \<open>absent_below wm_\<alpha> \<subseteq> absent_below i\<close>, the extension is
-     break-free (\<open>get_anti_sequence_Past_no_break\<close>) and below \<open>i\<close>; if \<open>highest_tp \<ge> i\<close> the run is empty.\<close>
   assumes wfs: "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and le:  "wm_\<alpha> \<le> i"
@@ -451,8 +426,6 @@ proof -
 qed
 
 lemma anti_pseq_fn_seq_extend_run:
-  \<comment> \<open>parked dual of \<open>anti_pseq_fn_sat_extend_run\<close>: the re-anchored parked run \<open>(beta_tp, sequence']\<close>
-     (\<open>sequence' = get_anti_sequence \<dots> (i-1)\<close>) stays inside \<open>absent_below i\<close> (break-free + below \<open>i\<close>).\<close>
   assumes inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
   shows "\<forall>k \<in> {beta_tp sv + 1 .. sequence (anti_pseq_fn_seq Temporal.Past sv pseq (i - 1))}.
            (proj v, k) \<in> absent_below i ooov\<alpha>"
@@ -483,8 +456,6 @@ proof -
 qed
 
 lemma anti_pseq_fn_sat_geom:
-  \<comment> \<open>the active re-anchor changes ONLY \<open>seq\<close> \<dash> lowest_tp/highest_tp/lowest_out/highest_out are kept
-     (so sortedness, non-overlap and the output range carry over from the original sat).\<close>
   "lowest_tp (anti_pseq_fn_sat Temporal.Past s pseq af) = lowest_tp s
  \<and> highest_tp (anti_pseq_fn_sat Temporal.Past s pseq af) = highest_tp s
  \<and> lowest_out (anti_pseq_fn_sat Temporal.Past s pseq af) = lowest_out s
@@ -492,15 +463,10 @@ lemma anti_pseq_fn_sat_geom:
   by (cases s) (simp add: anti_pseq_fn_sat_def Let_def)
 
 lemma anti_pseq_fn_seq_geom:
-  \<comment> \<open>the parked re-anchor keeps \<open>beta_tp\<close> (only \<open>sequence\<close> is replaced).\<close>
   "beta_tp (anti_pseq_fn_seq Temporal.Past sv pseq af) = beta_tp sv"
   by (cases sv) (simp add: anti_pseq_fn_seq_def)
 
 lemma update_time_parked_wf_pre:
-  \<comment> \<open>\<open>update_time_sats_parked_wf\<close> generalised to a weaker (\<open>wf_Sat_pre\<close>-level) precondition: the
-     still-parked output of \<open>split_on_opt_time_passive\<close> stays sorted / run-\<subseteq>-\<open>ooov\<alpha>\<close> / \<open>\<beta>\<close>-anchored
-     given ONLY the parked facts (sorted+ready+\<beta>), not full \<open>wf_Sats\<close>.  Needed for the Adv extend,
-     where the re-anchored parked sats are \<open>wf_Sat_pre\<close> but the intermediate state is not full \<open>wf_Sats\<close>.\<close>
   assumes psort: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) ps"
       and pready: "\<forall>s\<in>set ps. beta_tp s \<le> sequence s \<and> (\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>)"
       and pbeta:  "\<forall>s\<in>set ps. (v, beta_tp s) \<in> ooov\<beta>"
@@ -518,9 +484,6 @@ proof -
 qed
 
 lemma update_sat_no_fire_Range:
-  \<comment> \<open>no-fire identity for non-empty qual_band args within \<open>[lowest_tp, seq]\<close>: when neither anchor's
-     band reaches beyond the current output, \<open>update_sat\<close> is the identity.  (The general arbitrary-range
-     version is FALSE \<dash> \<open>update_sat\<close> uses the raw lower; within-range is what holds for qual_bands.)\<close>
   assumes p:  "\<not> new_output sat (Ranges.Range pa pb)"
       and c:  "\<not> new_output sat (Ranges.Range ca cb)"
       and g1: "lowest_tp sat \<le> lowest_out sat"
@@ -539,11 +502,6 @@ proof -
 qed
 
 lemma update_sat_seq_extend_wf:
-  \<comment> \<open>Adv frontier-extend dual of \<open>update_sat_time_wf\<close>: obs UNCHANGED but the re-anchored seq is
-     EXTENDED to \<open>get_anti_sequence \<dots> (i-1)\<close> and the \<alpha>-slot grows \<open>absent_below wm_\<alpha> \<rightarrow> absent_below i\<close>.
-     The qual_band over the longer range grows upward (\<open>qual_band_extend_up\<close>, lower bound kept); the new
-     high verdicts sit on the extended absence run (\<open>anti_pseq_fn_sat_extend_run\<close>) bounded by
-     \<open>anti_pseq_fn_sat_extend_maximal\<close>; old verdicts carry by \<open>absent_below\<close>/SEQ monotonicity.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and old:    "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and eok:    "sat_endpoints_ok I obs s"
@@ -562,7 +520,6 @@ proof -
    and loRA: "lowest_out (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) = lowest_out s"
    and hoRA: "highest_out (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) = highest_out s"
     using anti_pseq_fn_sat_geom by (metis)+
-  \<comment> \<open>endpoints / output of the ORIGINAL sat over absent_below wm_\<alpha>\<close>
   obtain a1 b1 a2 b2 where
         apl: "qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) (seq s)) = Range a1 b1"
     and aph: "qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) (seq s)) = Range a2 b2"
@@ -578,7 +535,6 @@ proof -
     and hoseq: "highest_out s \<le> seq s" and ltseq: "lowest_tp s \<le> seq s"
     and blt\<beta>: "(v, lowest_tp s) \<in> ooov\<beta>" and bht\<beta>: "(v, highest_tp s) \<in> ooov\<beta>"
     by (auto simp: wf_Sat_pre_Past_unfold)
-  \<comment> \<open>the extended seq dominates the old; run and maximality of the re-anchored sat (over absent_below i)\<close>
   have nsge: "seq s \<le> ns" unfolding ns_def by (cases s) (simp add: anti_pseq_fn_sat_def Let_def)
   have runi: "\<forall>k\<in>{highest_tp s + 1 .. ns}. (proj v, k) \<in> absent_below i ooov\<alpha>"
     unfolding ns_def by (rule anti_pseq_fn_sat_extend_run[OF old inv le])
@@ -624,7 +580,6 @@ proof -
     hence "q \<le> min b2u ns" using qseq by simp
     with ql show "q \<in> {max a1 (lowest_tp s) .. min b2u ns}" by simp
   qed
-  \<comment> \<open>reach: that band equals the SEQ-qual set over absent_below i\<close>
   have reach': "{max a1 (lowest_tp s) .. min b2u ns} = {q. \<exists>j. (v,q,j) \<in> SEQ proj (absent_below i ooov\<alpha>) ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s \<and> tp_qualifies I obs j q}"
   proof (rule equalityI; rule subsetI)
     fix q assume qin: "q \<in> {max a1 (lowest_tp s) .. min b2u ns}"
@@ -803,10 +758,6 @@ proof -
 qed
 
 lemma split_active_extend_wf:
-  \<comment> \<open>Adv-extend analog of \<open>split_active_time_wf\<close>: \<open>split_on_opt_time_active\<close> over the RE-ANCHORED
-     active list (\<open>map (anti_pseq_fn_sat \<dots> (i-1))\<close>) keeps every output sat \<open>wf_Sat\<close> at the GROWN
-     slot \<open>absent_below i\<close>.  Per-sat via \<open>update_sat_seq_extend_wf\<close> (the step-form core), routed
-     through \<open>split_active_set\<close> + \<open>anti_pseq_fn_sat_geom\<close> (re-anchor keeps lowest_tp/highest_tp).\<close>
   assumes wfobs: "wf_obs_seq obs"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and le:    "wm_\<alpha> \<le> i"
@@ -842,9 +793,6 @@ proof
 qed
 
 lemma split_active_extend_eok:
-  \<comment> \<open>eok analog of \<open>split_active_extend_wf\<close> (mirror of \<open>split_active_time_eok\<close>): every output sat of
-     \<open>split_on_opt_time_active\<close> over the re-anchored active list satisfies \<open>sat_endpoints_ok\<close>.  Per-sat via
-     \<open>update_sat_seq_extend_eok\<close>.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and le:    "wm_\<alpha> \<le> i"
@@ -880,10 +828,6 @@ proof
 qed
 
 lemma update_time_parked_ready_extend:
-  \<comment> \<open>re-anchored parked readiness over the GROWN slot \<open>absent_below i\<close>: the re-anti-seq'd parked
-     sequence equals \<open>up (get_pseq \<dots> pseq_i')\<close> (the run-complete / maximal characterisation), where
-     \<open>pseq_i'\<close> enumerates the absent-below-i \<alpha>-points.  Cover-extend dual of \<open>update_time_parked_ready_live\<close>;
-     run/maximal from \<open>anti_pseq_fn_seq_extend_run\<close>/\<open>_maximal\<close> (no floor needed for the equality).\<close>
   assumes wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent_below i ooov\<alpha>}"
@@ -916,11 +860,6 @@ proof
 qed
 
 lemma update_time_union_cover_extend:
-  \<comment> \<open>cover-extend: every (live) \<alpha>-qualifying anchor j over the GROWN slot \<open>absent_below i\<close> is spanned by
-     some output piece of the re-anchored recompute (obs UNCHANGED).  Bridge: trivial triple (v,j,j) over
-     \<open>absent_below wm_\<alpha>\<close> feeds the input \<open>C5\<close>; active-over-wm_\<alpha> \<Longrightarrow> re-anchored active sat (tp-span kept by
-     \<open>update_sat_geom\<close>/\<open>anti_pseq_fn_sat_geom\<close>); else parked over wm_\<alpha> but FIRES over absent_below i
-     (\<open>update_time_parked_ready_extend\<close> + \<open>active_beta_imp_fires\<close> + \<open>split_passive_new_covers\<close>).\<close>
   assumes wfobs:   "wf_obs_seq obs"
       and wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -980,9 +919,6 @@ proof (intro allI impI)
 qed
 
 lemma update_time_sats_parked_wf_extend:
-  \<comment> \<open>p3/p7/p8 for the re-anchored parked list: still-parked output stays sorted / run-\<in>-absent_below i /
-     \<beta>-anchored.  Establish psort (sorted, beta_tp kept by geom) / pready (floor + extend_run) / pbeta (input C8),
-     then \<open>update_time_parked_wf_pre\<close>.\<close>
   assumes wf:  "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
   shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Past (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats)) [] [] [] obs I))
@@ -1015,9 +951,6 @@ proof -
 qed
 
 lemma update_time_sats_kept_wf_extend:
-  \<comment> \<open>kc1/kc2/kc4/kc6 for the re-anchored kept (no-fire) actives: wf at absent_below i (\<open>split_active_extend_wf\<close>),
-     eok (\<open>split_active_extend_eok\<close>), region-sorted + out-gap/non-overlap transferred from the INPUT actives via
-     \<open>anti_pseq_fn_sat_geom\<close> (all four geometric fields kept) + \<open>sorted_wrt_filter_keep\<close>.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -1056,9 +989,6 @@ proof -
 qed
 
 lemma update_time_sats_updates_wf_extend:
-  \<comment> \<open>uwf for the re-anchored unparked@updated: updated via \<open>split_active_extend_wf\<close>/\<open>_eok\<close>; unparked
-     (newly-fired parked) via \<open>split_passive_new_wf\<close>/\<open>_eok\<close> with the re-anchored readiness
-     (\<open>update_time_parked_ready_extend\<close> lifted to the mapped parked list).\<close>
   assumes wfobs:   "wf_obs_seq obs"
       and wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -1092,9 +1022,6 @@ proof -
 qed
 
 lemma alive_tp_mono_obs:
-  \<comment> \<open>reverse of \<open>alive_tp_antimono_obs\<close>: if additionally the FRONTIER \<open>fr\<close> is exact (its lower bound
-     doesn't rise under the insert), aliveness transfers obs \<rightarrow> obs'.  For NegSince the frontier
-     \<open>m = min wm\<close> is below both watermarks, hence a literal (exact), so this applies.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -1119,9 +1046,6 @@ next
 qed
 
 lemma live_tp_obs_insert_eq:
-  \<comment> \<open>under exactness below+at the frontier, \<open>live_tp\<close> is INVARIANT across the TS obs-refinement
-     (both \<open>alive_tp_mono_obs\<close> and \<open>alive_tp_antimono_obs\<close>).  Lets the pseq-live / live-\<open>\<beta>\<close>-completeness
-     conjuncts carry obs \<rightarrow> obs' in the recompute step.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -1277,10 +1201,6 @@ proof -
 qed
 
 lemma dead_tp_within_cluster_sat:
-  \<comment> \<open>A DEAD tp in a cluster's tp-range lies WITHIN some cluster sat's span: the min-\<open>lowest_tp\<close> sat
-     \<open>e\<close> has LIVE \<open>highest_tp\<close>, so \<open>j > highest_tp e\<close> would force \<open>j\<close> live (\<open>live_tp_upward\<close>), contra.
-     This is what lets \<open>coverH\<close> hold over the FULL \<open>ooov\<beta>\<close> from only the relativised (live) union cover —
-     every output sat is all-alive (\<open>update_sats_time_all_alive\<close>), so dead anchors can't fall in gaps.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and fin: "finite S" and ne: "S \<noteq> {}"
       and alive: "\<forall>e\<in>S. live_tp m I obs (highest_tp e)"
@@ -1367,10 +1287,6 @@ proof (intro allI impI)
 qed
 
 lemma update_sats_time_all_alive:
-  \<comment> \<open>\<open>update_sats_time\<close> preserves all-alive: every output active/parked sat's anchor (highest_tp /
-     beta_tp) is one of the INPUT anchors (kept/updated active sats keep highest_tp via \<open>ku_reg\<close>;
-     unparked sats get \<open>highest_tp = beta_tp\<close> of an input parked; still-parked keep their beta_tp),
-     so input all-alive \<Longrightarrow> output all-alive.  Extracted from \<open>wf_Sats'_update_sats_time\<close> (Since.thy).\<close>
   assumes aalive: "\<forall>s\<in>set (active sats). alive_act fr I obs_ref s"
       and palive: "\<forall>s\<in>set (parked sats). alive_park fr I obs_ref s"
   shows "(\<forall>s\<in>set (active (fst (update_sats_time Temporal.Past sats obs' I))). alive_act fr I obs_ref s)
@@ -1435,8 +1351,6 @@ proof -
 qed
 
 lemma update_sats_time_pieces_alive:
-  \<comment> \<open>The PRE-fold pieces (kept \<union> unparked \<union> updated) of \<open>update_sats_time\<close> are all-alive — the \<open>ku_alive\<close>
-     step of \<open>update_sats_time_all_alive\<close>, exposed for \<open>coverH\<close> (dead anchors can't fall in cluster gaps).\<close>
   assumes aalive: "\<forall>s\<in>set (active sats). alive_act fr I obs_ref s"
       and palive: "\<forall>s\<in>set (parked sats). alive_park fr I obs_ref s"
   shows "\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I))
@@ -1480,11 +1394,6 @@ proof -
 qed
 
 lemma wf_Sats_update_sats_time_live:
-  \<comment> \<open>\<open>update_sats_time\<close> preserves \<open>wf_Sats_live\<close> (the HYBRID: full per-sat wf_Sat + relativised
-     completeness).  Per-sat/structural from the \<open>_live\<close> subs; the FULL-\<open>ooov\<beta>\<close> \<open>coverH\<close> for
-     \<open>fold_preserves_active_wf\<close> from the LIVE union cover + \<open>update_sats_time_pieces_alive\<close> (dead
-     anchors can't fall in cluster gaps, \<open>dead_tp_within_cluster_sat\<close>); completeness relativised
-     via \<open>SEQ_live_iff\<close>; all-alive via \<open>update_sats_time_all_alive\<close>; obs\<leftrightarrow>obs' by \<open>live_tp_obs_insert_eq\<close>.\<close>
   assumes wf:     "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
@@ -1738,7 +1647,6 @@ proof -
 qed
 
 lemma neg_reanti_idem_live:
-  \<comment> \<open>\<open>neg_reanti_idem\<close> for \<open>wf_Sats_live\<close> (uses only conj 1 per-sat + conj 6 parked-run, shared with \<open>wf_Sats\<close>).\<close>
   assumes wf:   "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax: "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax: "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
@@ -1765,9 +1673,6 @@ proof -
 qed
 
 lemma wf_Sats_update_sats_time_live_extend:
-  \<comment> \<open>Adv aggregate: \<open>update_sats_time\<close> over the RE-ANCHORED sats preserves \<open>wf_Sats_live\<close> while GROWING
-     the slot \<open>absent_below wm_\<alpha> \<rightarrow> absent_below i\<close> (obs UNCHANGED).  Mirror of \<open>wf_Sats_update_sats_time_live\<close>
-     with the extend sub-lemmas (kept/updates/parked/cover-extend) + the step-form core.\<close>
   assumes wfobs:   "wf_obs_seq obs"
       and wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -2025,9 +1930,6 @@ proof -
 qed
 
 lemma wf_Sats_live_neg_comp_res_extend:
-  \<comment> \<open>Adv per-cell: under the frame \<open>i-1\<close> (frontier ADVANCE, obs UNCHANGED) \<open>neg_comp_res\<close> does NOT collapse \<dash>
-     it re-anchors then \<open>update_sats_time\<close>; by \<open>neg_comp_res_def\<close> this equals the re-anchored aggregate
-     \<open>wf_Sats_update_sats_time_live_extend\<close>, growing the slot \<open>absent_below wm_\<alpha> \<rightarrow> absent_below i\<close>.\<close>
   assumes wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and le:      "wm_\<alpha> \<le> i"
@@ -2043,9 +1945,6 @@ proof -
 qed
 
 lemma wf_Sats_live_neg_comp_res:
-  \<comment> \<open>\<open>wf_Sats_neg_comp_res\<close> for \<open>wf_Sats_live\<close>: under maximality \<open>neg_comp_res\<close> collapses to
-     \<open>update_sats_time\<close> (\<open>neg_reanti_idem_live\<close>), then \<open>wf_Sats_update_sats_time_live\<close>.  This is the
-     per-cell recompute preservation for \<open>wf_negi_gc\<close>.\<close>
   assumes wf:     "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax:   "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax:   "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
@@ -2072,9 +1971,6 @@ proof -
 qed
 
 lemma wf_Sats_live_neg_comp_res_gc:
-  \<comment> \<open>\<open>wf_Sats_live_neg_comp_res\<close> for the LIVE pseq of \<open>wf_negi_gc\<close>: by \<open>neg_comp_res_pseq_cong\<close> the
-     live pseq gives the same result as the reconstructed full pseq (all-alive \<Longrightarrow> no GC-removed \<alpha>-point
-     above a live anchor, \<open>live_pseq_above_eq\<close>), reducing to the full-pseq \<open>wf_Sats_live_neg_comp_res\<close>.\<close>
   assumes wf:     "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax:   "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax:   "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
@@ -2122,10 +2018,6 @@ proof -
 qed
 
 lemma wf_Sats_live_neg_comp_res_extend_gc:
-  \<comment> \<open>Adv per-cell for the LIVE pseq of \<open>wf_negi_gc\<close> (frame i-1, frontier ADVANCE, obs UNCHANGED):
-     \<open>neg_comp_res_pseq_cong\<close> reduces the live pseq to the reconstructed full pseq above each live anchor
-     (\<open>live_pseq_above_eq\<close>, all-alive), then the full-pseq EXTEND \<open>wf_Sats_live_neg_comp_res_extend\<close>.
-     NB no maximality/exJ/exFr needed (the EXTEND aggregate doesn't use them; obs is unchanged).\<close>
   assumes wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
       and aalive:  "\<forall>s\<in>set (active sats). live_tp m I obs (highest_tp s)"
@@ -2168,11 +2060,7 @@ proof -
 qed
 
 lemma neg_comp_res_live_eq_update:
-  \<comment> \<open>Output-side \<open>nc\<close> handle: under maximality + all-alive + the LIVE pseq, \<open>neg_comp_res\<close> collapses to plain
-     \<open>update_sats_time\<close> (\<open>neg_comp_res_pseq_cong\<close> reduces the live pseq to the full pseq above each live anchor,
-     then \<open>neg_reanti_idem_live\<close>).  \<open>wf_Sats_live_neg_comp_res_gc\<close> used this only internally; \<open>update_time_out_gc\<close>
-     needs it explicitly for \<open>perw\<close> in \<open>neg_compute_results_out_gc\<close>.\<close>
-  assumes wf:     "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+ assumes wf:     "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax:   "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax:   "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
@@ -2213,13 +2101,11 @@ proof -
 qed
 
 lemma neg_compute_results_dom:
-  \<comment> \<open>domain of the recomputed mapping = the \<alpha>-keys of back_index (same as insert_time_dom).\<close>
   "(fst (neg_compute_results Temporal.Past tp obs' I \<alpha>f back_index sats_seqs) \<alpha>_key = None)
      = (\<alpha>_key \<notin> fst ` set back_index)"
   by (simp add: neg_compute_results_def Let_def map_of_zip_map set_back_index_all_\<alpha>)
 
 lemma neg_compute_results_lookup:
-  \<comment> \<open>per-\<alpha> lookup of the recomputed mapping: pseq kept, inner re-keyed via neg_comp_res (analog of insert_time_lookup).\<close>
   assumes a: "sats_seqs \<alpha>_key = Some (inner, pseq)" and m: "\<alpha>_key \<in> fst ` set back_index"
   shows "fst (neg_compute_results Temporal.Past tp obs' I \<alpha>f back_index sats_seqs) \<alpha>_key
        = Some (map_of (zip (back_index_all_\<beta> \<alpha>_key back_index)
@@ -2228,10 +2114,6 @@ lemma neg_compute_results_lookup:
   using a m by (simp add: neg_compute_results_def Let_def map_of_zip_map set_back_index_all_\<alpha> comp_def)
 
 lemma wf_negi_gc_neg_compute_results:
-  \<comment> \<open>Producer 2/3 for \<open>wf_negi_gc\<close> (the GC/relativised invariant): the TS recompute \<open>neg_compute_results\<close>
-     preserves \<open>wf_negi_gc\<close>.  Mirror of \<open>wf_negi_neg_compute_results\<close> but per-cell uses the hybrid
-     \<open>wf_Sats_live_neg_comp_res_gc\<close> (live pseq \<rightarrow> wf_Sats_live obs'); back_index/pseq unchanged so the domain
-     ties, pseq-live set and live-\<beta> completeness carry, bridged obs\<rightarrow>obs' by \<open>live_tp_obs_insert_eq\<close>.\<close>
   assumes wf:     "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -2368,10 +2250,6 @@ proof -
 qed
 
 lemma wf_negi_gc_neg_compute_results_adv:
-  \<comment> \<open>Producer 2/3 for \<open>wf_negi_gc\<close> (the GC/relativised invariant): the TS recompute \<open>neg_compute_results\<close>
-     preserves \<open>wf_negi_gc\<close>.  Mirror of \<open>wf_negi_neg_compute_results\<close> but per-cell uses the hybrid
-     \<open>wf_Sats_live_neg_comp_res_gc\<close> (live pseq \<rightarrow> wf_Sats_live obs); back_index/pseq unchanged so the domain
-     ties, pseq-live set and live-\<beta> completeness carry, bridged obs\<rightarrow>obs by \<open>live_tp_obs_insert_eq\<close>.\<close>
   assumes wf:     "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and seqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) \<beta>_key sats"
       and pseqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) \<beta>_key sats"
@@ -2505,9 +2383,6 @@ proof -
 qed
 
 lemma split_passive_unparked_beta:
-  \<comment> \<open>Each unparked (fired) sat is single-anchored at some source parked sat's \<open>beta_tp\<close> (\<open>compute_sat_Inr_shape\<close>:
-     the fired sat is \<open>Sat i i \<dots>\<close>).  Lets the unparked case of \<open>update_sats_time_snd_lb\<close> inherit \<open>beta_tp\<close> liveness
-     from the \<open>wf_Sats_live\<close> parked invariant.\<close>
   "\<forall>u\<in>set (fst (snd (split_on_opt_time_passive Temporal.Past xs old new acc obs I))).
       (\<exists>s\<in>set xs. lowest_tp u = beta_tp s) \<or> u \<in> set new"
 proof (induction xs arbitrary: old new acc)
@@ -2712,7 +2587,6 @@ proof (rule ccontr)
     using apply_updates_list_reach_subset[OF Sobs' kc1 kc2 kc4 kc6 uwf] au by simp
   have kept_sub: "set kept \<subseteq> set (active sats)"
     using split_active_old_subset[of "active sats" "[]" "[]" "[]" obs' I] sa by simp
-  \<comment> \<open>ku_reg: every updated sat shares an input active sat's span (update_sat keeps lowest/highest_tp)\<close>
   have ku_reg: "\<forall>s\<in>set upd. \<exists>a\<in>set (active sats). lowest_tp s = lowest_tp a \<and> highest_tp s = highest_tp a"
   proof
     fix s assume "s \<in> set upd"
@@ -2727,7 +2601,6 @@ proof (rule ccontr)
   qed
   have unp_pts: "\<forall>s\<in>set unp. lowest_tp s = highest_tp s"
     using split_passive_new_points[of "[]" "parked sats" "[]" "[]" obs' I] sp by simp
-  \<comment> \<open>the three cases all land in the old (input-active) region\<close>
   from mm_new aul_sub have "mm \<in> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})" by blast
   hence "mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
   proof
@@ -2775,9 +2648,6 @@ proof (rule ccontr)
 qed
 
 lemma update_sats_time_snd_lb_extend:
-  \<comment> \<open>mge for the Adv (re-anchored, obs FIXED) recompute: the RE-ANCHORED cell emits only verdicts \<le> the
-     frontier m.  Dual of \<open>update_sats_time_snd_lb\<close> via the EXTEND helpers + \<open>anti_pseq_fn_sat\<close>
-     out-preservation; the qual-transfer becomes SEQ(absent_below i)\<Longrightarrow>SEQ(absent_below wm_\<alpha>) below wm_\<alpha>.\<close>
   assumes wfobs:   "wf_obs_seq obs"
       and wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -2891,11 +2761,6 @@ proof (rule ccontr)
 qed
 
 lemma update_time_out_gc:
-  \<comment> \<open>Per-cell recompute output = full NEGSINCE delta D, for the GC'd (\<open>wf_Sats_live\<close>) cell.  Restructures
-     \<open>update_time_out\<close>: it cannot use \<open>newR\<close>/\<open>oldR\<close> = full-SEQ (those need full completeness); instead
-     \<open>snd_lb\<close> forces output points \<open>\<ge>m\<close>, where \<open>recent_qual_anchor_live\<close>/\<open>qual_anchor_live\<close> make every anchor
-     LIVE so the relativised completeness (region-char \<open>_gc\<close> lemmas) coincides with full.  Skeleton (splits,
-     \<open>claimA\<close>) reused from \<open>update_time_out\<close>.\<close>
   assumes wf:     "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
@@ -3040,10 +2905,6 @@ proof -
 qed
 
 lemma update_time_out_adv_gc:
-  \<comment> \<open>Adv per-cell output = the FRONTIER-ADVANCE NEGSINCE delta D_adv (obs FIXED), dual of \<open>update_time_out_gc\<close>:
-     re-anchored (\<open>anti_pseq_fn_sat\<close>) recompute emits exactly the SEQ verdicts certified by the GROWN absence
-     region absent_below i but NOT by absent_below wm_\<alpha>.  mge by \<open>update_sats_time_snd_lb_extend\<close>; the below-frontier
-     case uses SEQ(absent_below i)=SEQ(absent_below wm_\<alpha>) for mm<wm_\<alpha>; NEW via the RA-output wf, OLD via the input wf.\<close>
   assumes wfobs:   "wf_obs_seq obs"
       and wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -3194,10 +3055,6 @@ proof -
 qed
 
 lemma neg_compute_results_out_gc:
-  \<comment> \<open>GC version of \<open>neg_compute_results_out\<close>: per-cell output = D via \<open>neg_comp_res_live_eq_update\<close> \<circ>
-     \<open>update_time_out_gc\<close>; aggregate over the RELATIVISED back_index using \<open>wf_negi_gc\<close>'s live-\<beta>-completeness
-     (LIVEB) in place of BI2/BI3 — a nonempty \<open>D w\<close> has a recent verdict whose anchor \<open>recent_qual_anchor_live\<close>
-     forces LIVE, so LIVEB supplies a cell.  Frontier m = min wm−1 \<Longrightarrow> exJ/exFr from the capstone literal cond.\<close>
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and obs': "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -3373,10 +3230,6 @@ proof -
 qed
 
 lemma neg_compute_results_out_adv_gc:
-  \<comment> \<open>Adv aggregate output = NEGSINCE frontier-advance delta (obs FIXED): mirror of \<open>neg_compute_results_out_gc\<close>
-     but obs unchanged + frontier wm_\<alpha>\<Longrightarrow>i.  Per-cell = \<open>update_time_out_adv_gc\<close> via the live\<Longrightarrow>full pseq bridge
-     (\<open>neg_comp_res_pseq_cong\<close>/\<open>live_pseq_above_eq\<close>); a nonempty D w has a recent verdict whose anchor is LIVE
-     (\<open>qual_anchor_live\<close>, frontier-agree below wm_\<alpha>) so LIVEB supplies a cell.\<close>
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and le:  "wm_\<alpha> \<le> i"
       and mle: "m \<le> wm_\<alpha>"
@@ -3574,8 +3427,6 @@ proof -
 qed
 
 lemma update_time_parked'_ready_live:
-  \<comment> \<open>live-cell version of update_time_parked'_ready@Since.thy:2495: uses only the PARKED conditions
-     (beta\<in>ooov\<beta> + parked-run) which wf_Sats_live also has.\<close>
   assumes wf:    "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>}"
       and dist': "distinct pseq'"
@@ -3603,8 +3454,6 @@ proof
 qed
 
 lemma update_sats_time_seqmax_live:
-  \<comment> \<open>live-cell version of update_sats_time_seqmax@Since.thy:13791: wf used ONLY for seqr via
-     update_time_parked'_ready_live; the rest reuses the wf-free split/apply seqmax lemmas.\<close>
   assumes wf: "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and amax: "active_seq_maximal proj ooov\<alpha> v sats"
       and pmax: "parked_seq_maximal proj ooov\<alpha> v sats"
@@ -3639,9 +3488,6 @@ proof -
 qed
 
 lemma update_sats_time_seqmax_core:
-  \<comment> \<open>shared core of update_sats_time_seqmax(_live): with the parked readiness seqr supplied DIRECTLY
-     (the only thing the cell-wf was used for), update_sats_time yields maximal output.  Reused by the Adv
-     frontier-extend where seqr comes from update_time_parked_ready_extend (re-anchored parked).\<close>
   assumes amax: "active_seq_maximal proj ooov\<alpha> v sats"
       and inv': "set pseq' = {j. (proj v, j) \<in> ooov\<alpha>}"
       and dist': "distinct pseq'"
@@ -3673,9 +3519,6 @@ proof -
 qed
 
 lemma neg_comp_res_extend_seqmax:
-  \<comment> \<open>Adv per-cell EXTEND seqmax: re-anchoring to the advanced frame i-1 (obs UNCHANGED) makes the cell
-     maximal w.r.t. the GROWN slot absent_below i \<dash> active maximality from anti_pseq_fn_sat_extend_maximal,
-     parked readiness from update_time_parked_ready_extend, then update_sats_time_seqmax_core.\<close>
   assumes wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and le:      "wm_\<alpha> \<le> i"
@@ -3708,10 +3551,6 @@ proof -
 qed
 
 lemma negsats_maximal_neg_compute_results_gc:
-  \<comment> \<open>GC/relativised version of negsats_maximal_neg_compute_results: same per-cell seqmax but the cell
-     carries the LIVE pseq (wf_negi_gc); per-cell neg_comp_res over the live pseq reduces to update_sats_time
-     via neg_comp_res_pseq_cong (all-alive \<Rightarrow> no GC-removed \<alpha>-point above an anchor, live_pseq_above_eq)
-     + neg_reanti_idem_live, then update_sats_time_seqmax_live.\<close>
   assumes wf:     "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -3817,10 +3656,6 @@ proof -
 qed
 
 lemma negsats_maximal_neg_compute_results_adv_gc:
-  \<comment> \<open>Adv EXTEND seqmax aggregate: the frontier-advance recompute (obs UNCHANGED, frame i-1, slot grows
-     to absent_below i) makes EVERY cell maximal w.r.t. absent_below i.  No input maximality needed (the
-     re-anchoring establishes it); per-cell live pseq reduced to full via neg_comp_res_pseq_cong, then
-     neg_comp_res_extend_seqmax.  Mirror of negsats_maximal_neg_compute_results_gc.\<close>
   assumes wf:  "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and le:  "wm_\<alpha> \<le> i"
   shows "sats_maximal proj (absent_below i ooov\<alpha>) (fst (neg_compute_results Temporal.Past i obs I (i - 1) back_index sats_seqs))"
@@ -3934,8 +3769,6 @@ proof -
 qed
 
 lemma compute_neg_sat_Inr_wf_Sat:
-  \<comment> \<open>the singleton Sat from compute_neg_sat (Inr) over the absence-run is wf_Sat for the inserted \<beta>,
-     \<alpha>-slot = confirmed-absence set absent_below wm_\<alpha> ooov\<alpha> (run capped at the frontier wm_\<alpha>−1).\<close>
   assumes cs:    "compute_neg_sat Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1)) = (Inr lone, ov)"
       and wfobs: "wf_obs_seq obs"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -4057,9 +3890,6 @@ proof -
 qed
 
 lemma compute_neg_sat_Inl_no_out:
-  \<comment> \<open>dual of compute_sat_Inl_no_out: when compute_neg_sat parks (Inl), there is no qualifying output at
-     anchor i.  Now TRUE for all i — the clamp keeps Range i ?send non-backward, so i's own qualification
-     is genuinely checked (and excluded, since Inl \<Longrightarrow> qual_band = Empty).\<close>
   assumes cs:    "compute_neg_sat Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1)) = (Inl sq, ov)"
       and wfobs: "wf_obs_seq obs"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -4102,11 +3932,6 @@ proof
 qed
 
 lemma wf_Sats_live_insert_neg_beta_in_sats:
-  \<comment> \<open>\<open>wf_Sats_insert_neg_beta_in_sats\<close> for the HYBRID \<open>wf_Sats_live\<close>: same on-key \<beta> insertion, relativised
-     completeness.  New anchor i is LIVE (premise \<open>livei\<close>); per-sat/structural from \<open>wf_Sats_live_def\<close>;
-     c6 relativised over \<open>live_verdicts\<close> (\<open>seq_eq_off\<close> holds for live_verdicts at j\<noteq>i); the merge \<open>cover'\<close>
-     full-cover resolved exactly like the recompute (live j via c6_base, dead j via \<open>dead_tp_within_cluster_sat\<close>
-     on the all-alive block); all-alive carried + new sat@i live.\<close>
   assumes wf:       "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and pseq_inv: "set pseq = {j. (proj v, j) \<in> ooov\<alpha>}"
       and pseq_dst: "distinct pseq"
@@ -4616,9 +4441,6 @@ proof -
 qed
 
 lemma wf_Sats_live_insert_neg_beta_in_sats_gc:
-  \<comment> \<open>\<open>wf_Sats_live_insert_neg_beta_in_sats\<close> for the LIVE pseq of \<open>wf_negi_gc\<close>: the new anchor i is live,
-     so \<open>get_anti_sequence\<close> over the live pseq = over the reconstructed full pseq (\<open>get_anti_sequence_live_anchor_eq\<close>),
-     reducing to the full-pseq \<beta>-heart.\<close>
   assumes wf:      "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {j. (proj v, j) \<in> ooov\<alpha> \<and> live_tp m I obs j}"
       and wfobs:   "wf_obs_seq obs"
@@ -4642,18 +4464,12 @@ proof -
 qed
 
 lemma wf_Sats_live_cong:
-  \<comment> \<open>\<open>wf_Sats_cong\<close> for \<open>wf_Sats_live\<close>: the invariant depends on the verdict sets only through the
-     value-v slices \<open>(proj v,_)\<in>ooov\<alpha>\<close> / \<open>(v,_)\<in>ooov\<beta>\<close>; agreement there \<Longrightarrow> equality.  Used to swap an
-     off-key (\<beta>_key\<noteq>v) cell from \<open>ooov\<beta>\<close> to \<open>insert (v,i) ooov\<beta>\<close>.\<close>
   assumes a: "\<forall>j. ((proj v, j) \<in> ooov\<alpha>') = ((proj v, j) \<in> ooov\<alpha>)"
       and b: "\<forall>j. ((v, j) \<in> ooov\<beta>') = ((v, j) \<in> ooov\<beta>)"
   shows "wf_Sats_live m proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
   using a b by (simp add: wf_Sats_live_def wf_Sat_pre_def wf_Sat_def active_beta_def SEQ_def region_subsumes_def live_verdicts_def)
 
 lemma wf_negi_gc_insert_neg_beta:
-  \<comment> \<open>Producer 3/3 for \<open>wf_negi_gc\<close>: a \<beta> at i (LIVE, i\<ge>wm_\<beta>\<ge>m) starts an absence-run; cell for \<open>proj v\<close>
-     gets the new sat via \<open>wf_Sats_live_insert_neg_beta_in_sats_gc\<close>; obs unchanged (no bridge); dom inner
-     and back_index grow by v together; live-\<beta> extended by the live (v,i).  Mirror of \<open>wf_negi_insert_neg_beta\<close>.\<close>
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and wm\<beta>: "wm_\<beta> \<le> i"
       and mle: "m \<le> wm_\<beta>"
@@ -4903,7 +4719,6 @@ proof -
 qed
 
 lemma compute_neg_sat_Inr_newreach:
-  \<comment> \<open>the firing sat's output range = exactly the new SEQ points reachable from the inserted \<beta> at i.\<close>
   assumes cs: "compute_neg_sat Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1)) = (Inr lone, ov)"
       and wfobs: "wf_obs_seq obs"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -4924,10 +4739,6 @@ proof -
 qed
 
 lemma insert_neg_beta_in_sats_out_gc:
-  \<comment> \<open>\<open>insert_neg_beta_in_sats_out\<close> for the GC'd (\<open>wf_Sats_live\<close>) cell: the live pseq reduces to the full pseq
-     above the live anchor i (\<open>get_anti_sequence_live_anchor_eq\<close>), so the new \<beta>'s reach is unchanged; the old
-     reach is only LIVE (\<open>seq_imp_active_out_gc\<close>), but the new \<beta> confirms verdicts at mm \<ge> i \<ge> m (recent), where
-     any full-old anchor is live (\<open>qual_anchor_live\<close>) \<Longrightarrow> live-old = full-old on the new reach \<Longrightarrow> same D as full.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
@@ -5015,8 +4826,6 @@ proof -
 qed
 
 lemma negbeta_delta_eq:
-  \<comment> \<open>The NEGSINCE \<beta>-delta equals the \<open>(v, _)\<close>-image of \<open>D\<close> (the new-\<beta> reach minus the old). Pure
-     \<dash> no state invariant \<dash> so shared by \<open>insert_neg_beta_out\<close> and its GC variant.\<close>
   assumes pe: "perm_tuple (attrs 2) (attrs 1) = proj"
   shows "NEGSINCE I obs attrs wm_\<alpha> ooov\<alpha> (insert (v, i) ooov\<beta>) - NEGSINCE I obs attrs wm_\<alpha> ooov\<alpha> ooov\<beta>
        = (\<lambda>m. (v, m)) ` {m. (v, m, i) \<in> SEQ proj (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) \<and> tp_qualifies I obs i m
@@ -5065,8 +4874,6 @@ proof -
 qed
 
 lemma wf_Sats_live_empty_no_liveb:
-  \<comment> \<open>The empty cell \<open>Sats [] []\<close> is \<open>wf_Sats_live\<close> whenever \<open>v\<close> has NO live \<open>\<beta>\<close>-anchor:
-     completeness is relativised to live anchors, of which there are then none.\<close>
   assumes "\<not> (\<exists>j. (v, j) \<in> ooov\<beta> \<and> live_tp m I obs j)"
   shows "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v (Sats [] [])"
 proof -
@@ -5082,10 +4889,6 @@ proof -
 qed
 
 lemma insert_neg_beta_out_gc:
-  \<comment> \<open>\<open>insert_neg_beta_out\<close> for the GC'd state: per-cell output via \<open>insert_neg_beta_in_sats_out_gc\<close>
-     (\<open>wf_Sats_live\<close> cell + live pseq + frontier-exact \<open>exFr\<close>); the None branches build the empty
-     cell's live wf via \<open>wf_Sats_live_empty_no_liveb\<close> (no live \<open>\<beta>\<close> by \<open>LIVEB\<close>); the \<open>\<beta>\<close>-delta tail
-     is pure (\<open>negbeta_delta_eq\<close>).\<close>
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and wm: "wm_\<beta> \<le> i"
       and mle: "m \<le> wm_\<beta>"
@@ -5198,8 +5001,6 @@ proof -
 qed
 
 lemma compute_neg_sat_Inr_seqmax:
-  \<comment> \<open>the active sat produced by compute_neg_sat over the anti-sequence is MAXIMAL: its seq = get_anti_sequence,
-     and get_anti_sequence_Past_maximal says seq+1 is at/above the frontier or is an \<alpha>-point \<Longrightarrow> \<notin> absent_below.\<close>
   assumes cs:  "compute_neg_sat Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1)) = (Inr sat, r)"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
   shows "(proj v, seq sat + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
@@ -5220,7 +5021,6 @@ proof -
 qed
 
 lemma compute_neg_sat_Inl_seqmax:
-  \<comment> \<open>the parked Seq produced by compute_neg_sat over the anti-sequence is MAXIMAL (and beta_tp \<le> sequence).\<close>
   assumes cs:  "compute_neg_sat Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1)) = (Inl seq_val, r)"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
   shows "beta_tp seq_val \<le> sequence seq_val \<and> (proj v, sequence seq_val + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
@@ -5245,8 +5045,6 @@ proof -
 qed
 
 lemma insert_neg_beta_in_sats_seqmax:
-  \<comment> \<open>inserting the new (maximal) anti-sequence sat preserves active/parked maximality — mirror of
-     insert_beta_in_sats_seqmax@Since.thy:14106 (compute_neg_sat seqmax + shared insert_into_active/parked).\<close>
   assumes inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
     and amax: "\<forall>s\<in>set (active sats). (proj v, seq s + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
     and pmax: "\<forall>s\<in>set (parked sats). beta_tp s \<le> sequence s \<and> (proj v, sequence s + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
@@ -5279,9 +5077,6 @@ proof -
 qed
 
 lemma insert_neg_beta_in_sats_seqmax_gc:
-  \<comment> \<open>gc/live-pseq version of insert_neg_beta_in_sats_seqmax: the anchor i is live so get_anti_sequence
-     over the live pseq = over the reconstructed full pseq (\<open>get_anti_sequence_live_anchor_eq\<close>), reducing
-     to the full-pseq insert_neg_beta_in_sats_seqmax.\<close>
   assumes invlive: "set pseq = {j. (proj v, j) \<in> ooov\<alpha> \<and> live_tp m I obs j}"
     and amax: "\<forall>s\<in>set (active sats). (proj v, seq s + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
     and pmax: "\<forall>s\<in>set (parked sats). beta_tp s \<le> sequence s \<and> (proj v, sequence s + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>"
@@ -5303,10 +5098,6 @@ proof -
 qed
 
 lemma insert_neg_beta_seqmax_gc:
-  \<comment> \<open>k=2 Val producer (GC): insert_neg_beta preserves sats_maximal under wf_negi_gc.  Mirror of
-     insert_neg_beta_seqmax but the cell pseq is LIVE; the new (live, i\<ge>wm_\<beta>\<ge>m) anchor's anti-sequence
-     over the live pseq agrees with the full pseq (\<open>insert_neg_beta_in_sats_seqmax_gc\<close>); None case reads
-     the empty LIVE set straight off wf_negi_gc.\<close>
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
     and sm: "sats_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) sats_seqs"
     and wm\<beta>: "wm_\<beta> \<le> i"
@@ -5395,7 +5186,6 @@ proof -
 qed
 
 lemma insert_neg_alpha_seqmax:
-  \<comment> \<open>k=1 Val producer: insert_neg_alpha only adds tp to the \<alpha>-key's pseq (inner sats unchanged) \<Longrightarrow> sats_maximal preserved.\<close>
   assumes sm: "sats_maximal proj A sats_seqs"
   shows "sats_maximal proj A (insert_neg_alpha vk i obs I back_index sats_seqs)"
 unfolding sats_maximal_def
@@ -5483,8 +5273,6 @@ next
 qed
 
 lemma NEGSINCE_obs_mono:
-  \<comment> \<open>NEGSINCE is monotone under obs-refinement (TS step): obs only enters via tp_qualifies, which grows
-     (approximation_obs_mono).  Dual of SINCE_obs_mono@Since.thy:13582; used for BsubA in the capstone TS case.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -5503,8 +5291,6 @@ proof
 qed
 
 lemma negsince_TS_delta_tp_lb:
-  \<comment> \<open>a new NEGSINCE verdict produced by a TS step has tp \<ge> W (the watermark): below W obs is fully determined,
-     so tp_qualifies is unchanged \<Longrightarrow> the verdict would already hold \<Longrightarrow> contradiction.  Mirror of since_TS_delta_tp_lb@Since.thy:14008.\<close>
   assumes wf: "wf_obs_seq obs"
     and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
     and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -5538,8 +5324,6 @@ proof (rule ccontr)
 qed
 
 lemma clean_up_inner_mapping_lookup_some:
-  \<comment> \<open>strengthening of clean_up_inner_mapping_dom: a surviving \<beta>-key traces to the original sat AND
-     exposes the per-sat clean_up_sats relation (for the subset/maximality carry).\<close>
   assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
       and lk: "inner' b' = Some sats'"
   shows "\<exists>sat0. mapping b' = Some sat0 \<and> clean_up_sats Temporal.Past f_tp I obs b' sat0 = Some (b', sats')"
@@ -5561,8 +5345,6 @@ proof -
 qed
 
 lemma clean_up_temporal_preserves_sats_maximal:
-  \<comment> \<open>clean_up_temporal preserves sats_maximal: each cleaned active/parked list is a SUBSET of the original
-     (clean_up_sats_subset), so maximality (a \<forall> over those lists) carries.  Slot ooov\<alpha> unchanged by clean.\<close>
   assumes cu: "clean_up_temporal Temporal.Past fr I obs back_index mapping = (back_index', sats_seqs')"
       and sm: "sats_maximal proj ooov\<alpha> mapping"
   shows "sats_maximal proj ooov\<alpha> sats_seqs'"
@@ -5584,9 +5366,6 @@ proof (intro allI impI)
 qed
 
 lemma neg_since_op_step_Adv_max_gc:
-  \<comment> \<open>Adv k=1 step for wf_negi_gc WITH sats_maximal: re-derives the clean(extend) state ss'' explicitly
-     (Adv_gc_wf body) + the output (Adv_gc) + max (negsats_maximal_neg_compute_results_adv_gc then
-     clean_up_temporal_preserves_sats_maximal).  Slot grows to absent_below i.\<close>
   assumes wf: "wf_negi_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and seqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) \<beta>_key sats"
       and pseqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) \<beta>_key sats"
@@ -5633,10 +5412,6 @@ proof -
 qed
 
 lemma neg_since_op_step_Adv_max_unified_gc:
-  \<comment> \<open>Unified Adv step (both k) for wf_negi_gc WITH sats_maximal AND exact output — combines
-     neg_since_op_step_Adv_max_gc (k=1, extend+clean, NEGSINCE delta) and the k=2 clean-only re-derivation
-     (exact watermark output, Val-empty since the NEGSINCE delta is wm_\<alpha>-self = {}).  Output/wm/slot in the
-     uniform if-k=1/k=2 form, matching the positive since_op_step_Adv shape for the capstone Adv mirror.\<close>
   assumes wf: "wf_negi_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and sm: "sats_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) sats_seqs"
       and wm_gt: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
@@ -5714,17 +5489,11 @@ next
 qed
 
 lemma NEGSINCE_mono_\<alpha>f:
-  \<comment> \<open>NEGSINCE is MONOTONE in the \<alpha>-frontier \<alpha>f: advancing the frontier WEAKENS the chain condition
-     k < \<alpha>f, so more absence-chains qualify.  Used for the B\<subseteq>A telescoping half of the capstone Adv case
-     (NEGSINCE at wm_\<alpha> \<subseteq> NEGSINCE at the advanced i).\<close>
   assumes "\<alpha>f \<le> \<alpha>f'"
   shows "NEGSINCE I obs attrs \<alpha>f A B \<subseteq> NEGSINCE I obs attrs \<alpha>f' A B"
   using assms by (fastforce simp: NEGSINCE_def)
 
 lemma NEGSINCE_frontier_delta_lb:
-  \<comment> \<open>a verdict newly produced by ADVANCING the frontier (\<alpha>f \<rightarrow> \<alpha>f') has output index \<le> \<alpha>f: had
-     j' < \<alpha>f, the whole chain would be < \<alpha>f already, so it was a verdict at the OLD frontier too.  Used for
-     valid_outputs of the capstone Adv NEGSINCE delta.\<close>
   assumes "(v, j') \<in> NEGSINCE I obs attrs \<alpha>f' A B - NEGSINCE I obs attrs \<alpha>f A B"
   shows "\<alpha>f \<le> j'"
 proof (rule ccontr)
@@ -5740,9 +5509,6 @@ proof (rule ccontr)
 qed
 
 lemma compl_imp_exact:
-  \<comment> \<open>from the Literal-completeness premise (compl) of the capstone: every tp below the certain-frontier
-     is a Literal in obs, so approximate_ts there is EXACT (snd = enat fst).  Supplies exJ (j<m) and exFr
-     (0<m \<Longrightarrow> m, since m=min wm-1 < min wm) to the gc step lemmas.\<close>
   assumes compl: "\<forall>p < L. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
       and jL: "j < L"
   shows "snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
@@ -5753,9 +5519,6 @@ proof -
 qed
 
 lemma neg_since_op_steps_gc:
-  \<comment> \<open>GC/relativised capstone: dual of \<open>neg_since_op_steps\<close> stated with \<open>wf_negi_gc\<close> (GC frontier
-     m = min watermarks), which SURVIVES the Adv clean_up_temporal (full wf_negi cannot, cf. Since FINDING).
-     Case 3 (Adv) = EXTEND (\<open>wf_negi_gc_neg_compute_results_adv\<close>) then clean (\<open>clean_up_temporal_preserves_wf_negi_gc\<close>).\<close>
   "wf_negi_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<and> sats_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) sats_seqs \<Longrightarrow>
    valid_inputs f attrs is \<Longrightarrow> valid_ts f obs is \<Longrightarrow>
    steps (neg_since_op f proj I obs attrs back_index sats_seqs) is = (out, M) \<Longrightarrow>
@@ -5787,8 +5550,6 @@ lemma neg_since_op_steps_gc:
       by (auto intro!: exI[where x=f] exI[where x=back_index] exI[where x=sats_seqs] exI[where x=obs])
   next
     case (2 f attrs k i v "is")
-    \<comment> \<open>Val k i v: k=1 = insert_neg_alpha (BREAK), k=2 = insert_neg_beta; telescope via NEGSINCE-mono
-       (note: NEGSINCE is anti-mono in \<alpha>, so old\<subseteq>new uses that the break lands above the frontier; \<alpha>f-growth absorbed by IH mono_i).\<close>
     have wf2: "wf_negi_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs" using "2.prems"(1) by simp
     have sm2: "sats_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) sats_seqs" using "2.prems"(1) by simp
     from "2.prems"(2) have fki: "f k \<le> i" and lenv: "length v = length (attrs k)" and vis: "valid_inputs f attrs is" by auto
@@ -6079,8 +5840,6 @@ lemma neg_since_op_steps_gc:
     qed
   next
     case (4 f attrs tp ts "is")
-    \<comment> \<open>TS tp ts: obs \<rightarrow> obs' = insert_into_obsseq, ooov/wm FIXED; state stays wf_negi + maximal (neg_compute_results
-       recompute), output = NEGSINCE delta (obs' vs obs); telescope (B\<subseteq>A via NEGSINCE_obs_mono, A\<subseteq>C via IH mono).\<close>
     define obs' where "obs' = insert_into_obsseq tp ts obs"
     have wfobs: "wf_obs_seq obs" using "4.prems"(1) by (simp add: wf_negi_gc_def)
     have wfs4: "wf_negi_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs" using "4.prems"(1) by simp
@@ -6334,8 +6093,6 @@ lemma oooverdicts_NegSince_NEGSINCE:
        = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` NEGSINCE I obs attrs (wm \<pi> \<alpha>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
   unfolding oooverdicts_NegSince_qualifies[OF refl fv] NEGSINCE_def a1 a2 ..
 
-\<comment> \<open>relativised (GC) high-level NegSince invariant: dual of \<open>wf_negsince\<close> with \<open>wf_negi_gc\<close> (GC frontier
-   m = min watermarks); survives the operator's clean_up_temporal GC (cf. FINDING that full wf can't).\<close>
 definition "wf_negsince_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   wf_negi_gc Temporal.Past (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) - 1) (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)
           \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<and>
@@ -6346,8 +6103,6 @@ definition "wf_negsince_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index 
   (\<forall>k t. find (inside_tp k) obs = Some (Literal k t) \<longrightarrow> ooo\<tau> \<pi> k = Some t) \<and>
   (\<forall>k. approximate_ts k obs = oooTsInterval \<pi> k)"
 
-\<comment> \<open>GC-wiring helpers (mirror wf_negi_init / wf_negsince_imp_* / wf_negsince_repack for the relativised
-   wf_negsince_gc): project onto neg_since_op_steps_gc's premises and repack its result.\<close>
 lemma wf_negi_gc_init: "wf_negsince_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
   wf_negi_gc Temporal.Past (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) - 1) (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
   unfolding wf_negsince_gc_def by blast
