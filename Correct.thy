@@ -318,6 +318,7 @@ lemma antijoin_buf1_bridge:
        = {(v, tp) \<in> ANTIJOIN proj A\<alpha>' A\<beta>'. wm_\<beta>' \<le> tp}"
   using assms by (auto simp: ANTIJOIN_alt intro: order_trans[OF wmle])
 
+(* distinct out *)
 lemma step_correct: "wf_state \<pi> M \<phi> \<Longrightarrow> extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> step M input = (out, M') \<Longrightarrow> 
   wf_state \<pi>' M' \<phi> \<and>
   valid_outputs (wm \<pi> \<phi>) (card (FV_tra \<phi>)) out \<and>

@@ -8510,12 +8510,6 @@ proof -
   thus ?thesis using g1 g2 by simp
 qed
 
-text \<open>=== min-absorption / idempotence at fix-points: under seq-maximality (the stored bottom is
-  the TRUE run bottom, i.e. \<open>seq - 1\<close> is not \<alpha>-satisfied), the pseq walk cannot improve the stored
-  bottom, so \<open>pseq_fn_sat\<close>/\<open>pseq_fn_seq\<close> are fixed by BOTH the full and the GC'd pseq — covering
-  the sub-frontier anchors (straddling active cells) where the agreement lemma does not apply.
-  Together with the \<ge>-frontier agreement forms, every \<open>update_alpha_sats\<close> remap site is covered. ===\<close>
-
 lemma get_pseq_Future_low_ge_max:
   fixes ps :: "nat list"
   assumes sf: "(seqv :: nat) \<le> fix"
@@ -9334,34 +9328,6 @@ proof -
   qed
 qed
 
-(* ======================================================================================
-   Operator-level \<beta>-insert trio at the GC invariant (wf_untili_gc) - DRAFT for UntilGC.thy.
-
-   Ports of Until.thy: wf_untili_insert_beta @4853, insert_beta_seqmax_fut @11678,
-   insert_beta_out_fut @9878, at the frontier-relativised invariant wf_untili_gc
-   (UntilGC.thy:109).  Assumes the parallel-drafted ghost-bridge kernel is already present:
-     wf_Sats_fut_live_insert_beta_in_sats   (THE HEART - per-cell live wf after \<beta>-insert)
-     slot_ghost_exists                       (finite ooov\<alpha> \<Longrightarrow> ghost full-slot list)
-     get_pseq_fut_pos_agree_set              (retained pseq walks like the full pseq at b \<ge> m)
-     insert_beta_in_sats_fut_cong            (operator depends on pseq only via get_pseq at i)
-     wf_Sats_fut_live_empty                  (empty cell live-wf when all \<beta>'s of v are < m)
-   Everything else referenced is proven in Until.thy / Temporal.thy / Since.thy /
-   NegativeTemporal.thy (all in UntilGC's import chain) - see trio_report.md for the table.
-
-   Dependency order inside this file:
-     back_index_all_\<beta>_notin_nil
-     wf_Sats_fut_live_cong \<rightarrow> wf_Sats_fut_live_offkey
-     wf_untili_gc_pseq_facts, wf_untili_gc_cell_live, gc_pseq_bridge   (shared scaffolding)
-     insert_beta_in_sats_out_fut_live                                   (live out heart, new)
-     wf_untili_gc_insert_beta
-     insert_beta_gc_seqmax_fut
-     insert_beta_gc_out_fut
-   ====================================================================================== *)
-
-text \<open>A key absent from the back\_index has an empty \<beta>-list.  Replaces the uses of
-  \<open>wf_untili\<close>'s exact image equations in the fresh-key branches (those equations are
-  DROPPED in \<open>wf_untili_gc\<close>; the None-branch of the invariant only gives
-  \<open>\<alpha>_key \<notin> fst ` set back_index\<close>).  Proof mirrors \<open>back_index_all_\<beta>_mem\<close>@Since.thy:7598.\<close>
 lemma back_index_all_\<beta>_notin_nil:
   assumes nbi: "a \<notin> fst ` set back_index"
   shows "back_index_all_\<beta> a back_index = []"

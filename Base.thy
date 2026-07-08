@@ -103,8 +103,7 @@ lift_definition ooolength :: "'a oootrace \<Rightarrow> nat" is
   "\<lambda>(complete, incomplete). length complete + length incomplete" .
 lift_definition ooocomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat) list" is "fst" .
 lift_definition oooincomplete :: "'a oootrace \<Rightarrow> ('a set \<times> nat option) list" is "snd" .
-lift_definition oooempty :: "'a oootrace" is "([], [])"
-  by auto
+lift_definition oooempty :: "'a oootrace" is "([], [])" by auto
 
 lift_definition ooo\<Gamma> :: "'a oootrace \<Rightarrow> nat \<Rightarrow> 'a set" is 
    "\<lambda>(complete, incomplete) i.
@@ -150,7 +149,6 @@ next
     unfolding enat_sub_def
     by auto
 qed
-
 
 definition embed :: "nat \<Rightarrow> 'a trace \<Rightarrow> 'a trace \<Rightarrow> bool" where
 "embed wm s1 s2 = (\<forall>i. \<tau> s1 i = \<tau> s2 i \<and> (if i < wm then \<Gamma> s1 i = \<Gamma> s2 i else \<Gamma> s1 i \<subseteq> \<Gamma> s2 i))"
@@ -496,6 +494,8 @@ inductive pos_formula where
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula (Exists \<alpha>)"
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Since \<alpha> I \<beta>)"
 | "pos_formula \<alpha> \<Longrightarrow> pos_formula \<beta> \<Longrightarrow> pos_formula (Until \<alpha> I \<beta>)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula (Next I \<alpha>)"
+| "pos_formula \<alpha> \<Longrightarrow> pos_formula (Prev I \<alpha>)"
 
 lemma ooo\<Gamma>_ooolength: "i \<ge> ooolength \<pi> \<Longrightarrow> ooo\<Gamma> \<pi> i = {}"
   by (transfer) (auto simp: Let_def split: if_splits)
@@ -550,8 +550,17 @@ lemma ooolower_cong: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<L
 lemma ooomon_pos_formula_cong: 
   "pos_formula \<alpha> \<Longrightarrow> \<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i \<Longrightarrow> \<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i \<Longrightarrow>
   ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>"
-  by (induct \<alpha> arbitrary: v i pred: pos_formula)
-    (simp_all add: oooupper_cong[of \<pi> \<pi>'] ooolower_cong[of \<pi> \<pi>'])
+proof -
+  assume pos: "pos_formula \<alpha>"
+  assume G: "\<forall>i. ooo\<Gamma> \<pi> i = ooo\<Gamma> \<pi>' i" and T: "\<forall>i. ooo\<tau> \<pi> i = ooo\<tau> \<pi>' i"
+  note low = ooolower_cong[OF G T]
+  note up = oooupper_cong[OF G T]
+  from pos show "ooomon \<pi> v i \<alpha> = ooomon \<pi>' v i \<alpha>" 
+  proof (induct arbitrary: v i rule: pos_formula.induct)
+    case (10 \<alpha> I)
+    then show ?case by (simp add: low up split: nat.split)
+  qed (auto simp add: low up G)
+qed 
 
 lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> eval_trm v t = eval_trm v' t"
   by (induct t) auto
@@ -586,6 +595,18 @@ lift_definition ooono_progress :: "'a oootrace \<Rightarrow> 'a oootrace" is
   by (auto simp: last_map apsnd_def map_prod_def split_beta comp_def last_append)
 
 definition "oooverdicts \<pi> \<alpha> = {(map (the o v) (fv_tra \<alpha>), i) | v i. ooomon \<pi> v i \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
+
+lemma ooo\<Gamma>_oooembed: "x \<in> ooo\<Gamma> \<pi> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i"
+  unfolding oooembed_def ooo\<Gamma>_def
+  by (auto split: if_splits)
+
+lemma wm_pred_oooembed_ooo\<Gamma>: "i < wm_pred \<pi> \<Longrightarrow> x \<in> \<Gamma> \<sigma> i \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> x \<in> ooo\<Gamma> \<pi> i"
+  unfolding oooembed_def ooo\<Gamma>_def
+  by (auto split: if_splits)
+
+lemma ooo\<tau>_oooembed: "ooo\<tau> \<pi> i = Some t \<Longrightarrow> oooembed \<pi> \<sigma> \<Longrightarrow> \<tau> \<sigma> i = t"
+  unfolding oooembed_def
+  by (auto split: if_splits option.splits)
 
 lemma enat_flip: "y \<le> x \<Longrightarrow> enat (x - y) \<le> e \<longleftrightarrow> enat x \<le> enat y + e"
   by (metis enat.simps(3) enat_add_left_cancel_le le_add_diff_inverse plus_enat_simps(1))
