@@ -1,7 +1,6 @@
 theory Join
   imports
     Base
-    "HOL-ex.Sketch_and_Explore"
 begin
 fun join_keys where "join_keys kvs (x, c) s = (case_option None (\<lambda>v.
             case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)"

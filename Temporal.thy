@@ -1,7 +1,7 @@
 theory Temporal
-  imports
-    Base
+  imports Base
 begin
+
 datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (seq: nat) (lowest_out: nat) (highest_out: nat)
 datatype Seq = Seq (beta_tp: nat) (sequence: nat)
 datatype Sats = Sats (active: "Sat list") (parked: "Seq list")
@@ -163,8 +163,7 @@ proof -
     unfolding lout sout using pt reg by fastforce
   from lone have "lowest_out lone \<le> highest_out lone"
     by (simp add: wf_Sat_def wf_Sat_pre_def)
-  with sub show ?thesis apply (auto simp: subset_eq)
-    by (meson atLeastAtMost_iff le_SucI le_refl)
+  with sub show ?thesis by (auto simp: subset_eq) (meson atLeastAtMost_iff le_SucI le_refl)
 qed
 
 definition sat_endpoints_ok :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> Sat \<Rightarrow> bool" where
@@ -650,8 +649,7 @@ lemma approximate_ts_cover:
 proof -
   have f: "find (inside_tp j) obs = Some (obs_cover j obs)" by (rule wf_obs_seq_find[OF wf])
   have c1: "inside_tp j (obs_cover j obs)" and c2: "obs_cover j obs \<in> set obs"
-    using f apply (metis find_Some_iff)
-    by (metis f find_Some_iff nth_mem)
+    using f by (metis find_Some_iff) (metis f find_Some_iff nth_mem)
   have "obs_cover j obs = e" using cover_entry_unique[OF wf c2 mem c1 ins] .
   thus ?thesis by (simp add: approximate_ts_def obs_cover_def del: inside_tp.simps)
 qed
@@ -723,15 +721,11 @@ lemma tp_qualifies_contig:
   shows "tp_qualifies I obs j i2"
 proof -
   have m12: "fst (approximate_ts i1 obs) \<le> fst (approximate_ts i2 obs)"
-    using i12 wf
     unfolding wf_obs_seq_def
-    apply (simp add: approximate_ts_mono)
-    using approximate_ts_mono_wf local.wf by blast
+    by (simp add: approximate_ts_mono_wf i12 local.wf)
   have m23: "snd (approximate_ts i2 obs) \<le> snd (approximate_ts i3 obs)"
-    using i23 wf
     unfolding wf_obs_seq_def
-    apply (simp add: approximate_ts_mono)
-    using approximate_ts_mono_wf local.wf by blast
+    by (simp add: Temporal.approximate_ts_mono i23 local.wf)
   have L: "left I = 0 \<or> snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i2 obs))"
     using q1 m12 unfolding tp_qualifies_def
     by (metis enat_ord_simps(1) order_trans)
@@ -757,28 +751,26 @@ lemma set_back_index_add_\<beta>:
 lemma back_index_all_\<alpha>_add_\<alpha>:
   "back_index_all_\<alpha> (back_index_add_\<alpha> v back_index) =
    (if v \<in> fst ` set back_index then back_index_all_\<alpha> back_index else v # back_index_all_\<alpha> back_index)"
-  apply (auto simp: back_index_all_\<alpha>_def back_index_add_\<alpha>_def find_None_iff image_iff
-      in_set_conv_nth split: option.splits)
-  by (metis (mono_tags, lifting) find_None_iff option.distinct(1) split_beta)
+  by (auto simp: back_index_all_\<alpha>_def back_index_add_\<alpha>_def find_None_iff image_iff in_set_conv_nth split: option.splits)
+     (metis (mono_tags, lifting) find_None_iff option.distinct(1) split_beta)
 
 lemma back_index_all_\<alpha>_add_\<beta>:
   "back_index_all_\<alpha> (back_index_add_\<beta> a v back_index) =
    (if a \<in> fst ` set back_index then back_index_all_\<alpha> back_index else a # back_index_all_\<alpha> back_index)"
-  apply (auto simp: back_index_all_\<alpha>_def back_index_add_\<beta>_def find_None_iff
-      case_prod_beta cong: map_cong split: option.splits)
-  by (smt (verit, ccfv_threshold) find_None_iff image_iff option.distinct(1) split_beta)
+  by (auto simp: back_index_all_\<alpha>_def back_index_add_\<beta>_def find_None_iff case_prod_beta cong: map_cong split: option.splits)
+     (smt (verit, ccfv_threshold) find_None_iff image_iff option.distinct(1) split_beta)
 
 lemma back_index_all_\<beta>_add_\<alpha> [simp]:
   "back_index_all_\<beta> a' (back_index_add_\<alpha> v back_index) = back_index_all_\<beta> a' back_index"
-  apply (auto simp: back_index_all_\<beta>_def back_index_add_\<alpha>_def find_Some_iff
- find_None_iff find_None_iff2 split: option.splits)
-  apply (metis (mono_tags, lifting) nth_mem)
-  apply (metis length_nth_simps(2) nth_mem prod.inject set_ConsD)
-  apply (smt (verit, ccfv_threshold) case_prod_conv less_Suc_eq_0_disj
-        linorder_neqE_nat nth_Cons_0 nth_Cons_Suc nth_mem snd_conv)
-  apply (metis nth_mem)
-  apply (metis nth_mem)
-    by (metis (mono_tags, lifting) linorder_neqE_nat old.prod.case snd_conv)
+proof (cases "find (\<lambda>(val, _). val = v) back_index")
+  case None
+  then show ?thesis
+    by (cases "a' = v") (simp_all add: back_index_all_\<beta>_def back_index_add_\<alpha>_def)
+next
+  case (Some x)
+  then show ?thesis
+    by (simp add: back_index_add_\<alpha>_def)
+qed
 
 lemma set_back_index_add_\<alpha>: "set (back_index_add_\<alpha> v back_index) = (if v \<in> fst ` set back_index then
   set back_index else insert (v, []) (set back_index))"
@@ -796,11 +788,18 @@ next
   case (Some w)
   have g: "fst ((\<lambda>(val, vals). if val = a then (val, List.insert v vals) else (val, vals)) x) = fst x"
     for x by (cases x) simp
-  from Some show ?thesis
-    apply (cases "a' = a")
-    apply (auto simp: back_index_all_\<beta>_def back_index_add_\<beta>_def find_map_fst[OF g] split: option.splits)
-     apply (smt (verit) find_Some_iff prod.collapse prod.inject split_beta)
-    by (metis (mono_tags, lifting) case_prodD find_Some_iff)
+  show ?thesis
+  proof (cases "a' = a")
+    case True
+    then show ?thesis
+      using Some by (auto simp: back_index_all_\<beta>_def back_index_add_\<beta>_def find_map_fst[OF g]
+          split: option.splits) (smt (verit) find_Some_iff prod.collapse prod.inject split_beta)
+  next
+    case False
+    then show ?thesis
+      using Some by (auto simp: back_index_all_\<beta>_def back_index_add_\<beta>_def find_map_fst[OF g]
+          split: option.splits) (metis (mono_tags, lifting) case_prodD find_Some_iff)
+  qed
 qed
 
 lemma fst_back_index_g:
@@ -823,9 +822,16 @@ proof -
     BI2: "fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index" and
     BI3: "fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}" and
     BI4: "distinct (back_index_all_\<alpha> back_index)"
-       apply (auto simp: wf_back_index_def back_index_all_\<beta>_def back_index_all_\<alpha>_def)
-     apply blast
-    by (metis (no_types, lifting) UnE fst_conv image_eqI)
+  proof -
+    show "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b" using assms
+      by (simp add: wf_back_index_def)
+    show "fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index" using assms
+      by (simp add: wf_back_index_def) force
+    show "fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}" using assms
+      by (auto simp add: wf_back_index_def back_index_all_\<alpha>_def)
+    show "distinct (back_index_all_\<alpha> back_index)" using assms
+      by (auto simp add: wf_back_index_def back_index_all_\<alpha>_def)
+  qed
   show ?thesis unfolding wf_back_index_def
   proof (intro conjI)
     show "\<forall>(a, bs) \<in> set (back_index_add_\<alpha> v back_index). \<forall>b \<in> set bs. a = proj b"
@@ -849,9 +855,8 @@ proof -
     BI2: "fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index" and
     BI3: "fst ` ooov\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}" and
     BI4: "distinct (back_index_all_\<alpha> back_index)"
-       apply (auto simp: wf_back_index_def back_index_all_\<beta>_def back_index_all_\<alpha>_def)
-     apply blast
-    by (metis (no_types, lifting) UnE fst_conv image_eqI)
+    by (auto simp: wf_back_index_def back_index_all_\<beta>_def back_index_all_\<alpha>_def, blast)
+       (metis (no_types, lifting) UnE fst_conv image_eqI)
   show ?thesis unfolding wf_back_index_def
   proof (intro conjI)
     show "\<forall>(a, bs) \<in> set (back_index_add_\<beta> (proj v) v back_index). \<forall>b \<in> set bs. a = proj b"
@@ -864,9 +869,9 @@ proof -
       using BI3 by (auto simp: back_index_all_\<beta>_add_\<beta> set_eq_iff split: if_splits)
     show "distinct (back_index_all_\<alpha> (back_index_add_\<beta> (proj v) v back_index))"
       using BI4
-        apply (auto simp: back_index_all_\<alpha>_def back_index_add_\<beta>_def find_None_iff
+      by (auto simp: back_index_all_\<alpha>_def back_index_add_\<beta>_def find_None_iff
                     image_iff fst_back_index_g comp_def split: option.splits)
-      by (metis (no_types, lifting) ext fst_back_index_g fst_def)
+         (metis (no_types, lifting) ext fst_back_index_g fst_def)
     qed
   qed
 
@@ -897,14 +902,15 @@ lemma up_get_pseq_Past_ge:      "tp \<le> up (get_pseq Temporal.Past tp pseq)"
 lemma overlapping_Range:
   assumes "overlapping (Range a b) (Range c d) = Range lo hi"
   shows "lo = max a c \<and> hi = min b d \<and> lo \<le> hi"
-  using assms
-  apply (auto simp: overlapping_def Min_atLeastAtMost_nat Max_atLeastAtMost_nat split: if_splits)
-  apply (smt (verit) Min_atLeastAtMost_nat Ranges.distinct(1) Ranges.inject
-        max_def min_def_raw)
-  apply (smt (verit, del_insts) Max_atLeastAtMost_nat Ranges.distinct(1)
-        Ranges.inject max_def min_def_raw)
-  by (smt (verit, best) Max_atLeastAtMost_nat Min_atLeastAtMost_nat
-      Ranges.distinct(1) Ranges.inject max_def min_def_raw)
+proof
+  show "lo = max a c" using assms
+    unfolding overlapping_def
+    by auto (smt (verit, ccfv_threshold) Min_atLeastAtMost_nat Ranges.distinct(1) Ranges.inject max_def_raw min_def_raw)
+next
+  show "hi = min b d \<and> lo \<le> hi" using assms
+    unfolding overlapping_def
+    by (auto) (smt (verit) Max_atLeastAtMost_nat Min_atLeastAtMost_nat Ranges.distinct(1) Ranges.inject max_def_raw min_def_raw)+
+qed
 
 lemma collect_seq_acc:
   "collect_seq mode tp xs cmp acc = acc @ collect_seq mode tp xs cmp []"
@@ -954,8 +960,7 @@ next
   next
     case True
     with Cons.prems have len: "j \<le> Suc tp + length (collect_seq Temporal.Past (Suc tp) xs (\<lambda>i y. i + 1 = y) [])"
-      apply (simp add: cs_Cons)
-      by (metis One_nat_def Suc_eq_plus1 add_Suc add_Suc_right append_Cons collect_seq_acc list.size(4))
+      by (simp add: cs_Cons) (metis One_nat_def Suc_eq_plus1 add_Suc add_Suc_right append_Cons collect_seq_acc list.size(4))
     show ?thesis
     proof (cases "j = Suc tp")
       case True with \<open>Suc tp = x\<close> show ?thesis by simp
@@ -1325,12 +1330,18 @@ proof -
   have ne: "ov \<noteq> Empty" using cs by (auto simp: compute_sat_def Let_def split: if_splits)
   obtain lo hi where ov_R: "ov = Range lo hi" using ne by (cases ov) auto
   have low_ov: "low ov = lo" and up_ov: "up ov = hi" using ov_R by simp_all
-  have memiff: "\<And>q. in_range q ov \<longleftrightarrow> (i \<le> q \<and> q \<le> ?S \<and> tp_qualifies I obs i q)"
-    unfolding ov_eq using qual_band_in_range[OF wfobs]
-    apply (auto simp: in_range_def)
-      apply (metis Ranges.simps(5) gp)
-     apply (metis Ranges.case_eq_if)
-    by (metis Ranges.simps(5) gp)
+  have memiff: "in_range q ov \<longleftrightarrow> (i \<le> q \<and> q \<le> ?S \<and> tp_qualifies I obs i q)" for q
+  proof
+    assume "in_range q ov"
+    then show "i \<le> q \<and> q \<le> ?S \<and> tp_qualifies I obs i q"
+      unfolding ov_eq using qual_band_in_range[OF wfobs]
+      by (auto simp: in_range_def get_pseq_def)
+  next
+    assume "i \<le> q \<and> q \<le> ?S \<and> tp_qualifies I obs i q"
+    then show "in_range q ov"
+      unfolding ov_eq using qual_band_in_range[OF wfobs]
+      by (auto simp: in_range_def) (metis Ranges.simps(5) gp)
+  qed
   have lo_mem: "in_range lo ov" and hi_mem: "in_range hi ov"
     using ov_R lohi low_ov up_ov by (simp_all add: in_range_def)
   have ilo: "i \<le> low ov" using memiff[of lo] lo_mem low_ov by simp
@@ -1419,8 +1430,7 @@ proof
     using cs by (auto simp: compute_sat_def Let_def split: if_splits)
   have "in_range k (qual_band I obs i (get_pseq Temporal.Past i pseq))"
     using qual_band_in_range[OF wfobs] ik kS tqk
-    apply (auto simp: in_range_def)
-    by (metis gp Ranges.simps(5))
+    by (auto simp: in_range_def) (metis gp Ranges.simps(5))
   thus False using ov_emp by (simp add: in_range_def)
 qed
 
@@ -1528,9 +1538,7 @@ proof -
     fix i assume "i \<in> {min (lowest_tp a) (lowest_tp b) + 1 .. max (highest_tp a) (highest_tp b) - 1}"
     then have mem: "i \<in> {lowest_tp a .. seq a} \<or> i \<in> {lowest_tp b .. seq b}"
       using laD lbD ha_sa hb_sb aF(1) bF(1)
-      apply (auto simp: min_def max_def)
-       apply (metis (full_types) Suc_leD)
-      by (metis (full_types) diff_le_self le_trans)
+      by (auto simp: min_def max_def) (metis (full_types) diff_le_self le_trans Suc_leD)+
     then show "(proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>"
     proof
       assume "i \<in> {lowest_tp a .. seq a}"
@@ -1543,12 +1551,7 @@ proof -
   have EXT: "\<forall>i\<in>{max (highest_tp a) (highest_tp b) + 1 .. max (seq a) (seq b)}. (proj v, i) \<in> ooov\<alpha>"
   proof
     fix i assume "i \<in> {max (highest_tp a) (highest_tp b) + 1 .. max (seq a) (seq b)}"
-    then have "i \<in> {highest_tp a + 1 .. seq a} \<or> i \<in> {highest_tp b + 1 .. seq b}"
-      apply (auto simp: max_def)
-         apply (metis (full_types))
-        apply (smt (verit, best) nat_int_comparison(3) of_nat_Suc)
-      using dual_order.trans apply fastforce
-      by (metis (full_types))
+    then have "i \<in> {highest_tp a + 1 .. seq a} \<or> i \<in> {highest_tp b + 1 .. seq b}" by auto
     then show "(proj v, i) \<in> ooov\<alpha>" using aF(10) bF(10) by blast
   qed
   have meq: "fst (merge_sat Temporal.Past a b)
@@ -1556,19 +1559,8 @@ proof -
            (max (seq a) (seq b)) (min (lowest_out a) (lowest_out b)) (max (highest_out a) (highest_out b))"
     by (simp add: merge_sat_def)
   show ?thesis
-    apply (unfold meq wf_Sat_pre_Past_unfold Sat.sel)
-    apply (intro conjI)
-    subgoal using aF(1) bF(1) by (auto simp: min_def max_def)
-    subgoal using aF(2) bF(2) by (auto simp: min_def max_def)
-    subgoal using aF(3) bF(3) by (auto simp: min_def max_def)
-    subgoal using aF(4) bF(4) by (auto simp: min_def max_def)
-    subgoal using aF(5) bF(5) by (auto simp: min_def max_def)
-    subgoal using aF(6) bF(6) by (auto simp: min_def max_def)
-    subgoal using aF(7) bF(7) by (auto simp: min_def max_def)
-    subgoal using aF(8) bF(8) by (auto simp: min_def max_def)
-    subgoal by (rule GAP)
-    subgoal by (rule EXT)
-    done
+    unfolding meq wf_Sat_pre_Past_unfold Sat.sel
+    by (smt (verit) EXT GAP aF(1,2,4,5,6,7,8) bF(4,5,6,7,8) le_max_iff_disj max_def min_def_raw)
 qed
 
 lemma gapfree_mono:
@@ -1661,8 +1653,7 @@ proof -
              | (Bin) "lowest_tp b \<le> j \<and> j \<le> highest_tp b"
              | (Gap) "highest_tp a < j \<and> j < lowest_tp b \<or> highest_tp b < j \<and> j < lowest_tp a"
         using jlo jhi aF(3) bF(3)
-        apply (auto simp: min_def max_def)
-        by (metis (full_types) leI)
+        by (auto simp: min_def max_def) (metis (full_types) leI)
       then show "i \<in> {lowest_out ?r..highest_out ?r}"
       proof cases
         case Ain
@@ -2150,11 +2141,23 @@ lemma overlap_append:
   "overlap (xs @ ys) mode \<longleftrightarrow>
      overlap xs mode \<or> overlap ys mode \<or>
      (xs \<noteq> [] \<and> ys \<noteq> [] \<and> is_connected mode (last xs) (hd ys))"
-  apply (induct xs rule: induct_list012)
-    apply (auto split: list.splits)
-    apply (metis overlap.elims(2) list.sel(1) list.inject)
-   apply (metis overlap.elims(2) overlap.simps(1))
-  by (metis hd_Cons_tl overlap.simps(1))
+proof (induct xs rule: induct_list012)
+  case 1 show ?case by simp
+next
+  case (2 x) show ?case by (cases ys) auto
+next
+  case (3 x y zs)
+  note IH = this
+  have "overlap ((x # y # zs) @ ys) mode = (is_connected mode x y \<or> overlap ((y # zs) @ ys) mode)"
+    by simp
+  also have "\<dots> = (is_connected mode x y \<or> overlap (y # zs) mode \<or> overlap ys mode
+                   \<or> (ys \<noteq> [] \<and> is_connected mode (last (y # zs)) (hd ys)))"
+    using IH by simp
+  also have "\<dots> = (overlap (x # y # zs) mode \<or> overlap ys mode
+      \<or> ((x # y # zs) \<noteq> [] \<and> ys \<noteq> [] \<and> is_connected mode (last (x # y # zs)) (hd ys)))"
+    by (auto simp: last_ConsR)
+  finally show ?case .
+qed
 
 lemma not_overlap_append1: "\<not> overlap (xs @ ys) mode \<Longrightarrow> \<not> overlap xs mode"
   by (auto simp: overlap_append)
@@ -2275,8 +2278,7 @@ next
       using Cons.hyps[OF s_xs d_xs bnd_new b_xs] .
     have x_lt_all: "\<forall>z \<in> set (insort_key highest_tp new xs). highest_tp x < lowest_tp z"
       using set_insort_key x_lt_xs hx_lt_ln
-      apply auto
-      by (smt (verit, best) insertE set_insort_key x_lt_xs)
+      by auto (smt (verit, best) insertE set_insort_key x_lt_xs)
     from eq ih x_lt_all show ?thesis by simp
   qed
 qed
@@ -2364,24 +2366,28 @@ proof -
   have c8: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_def)
   show ?thesis
     unfolding wf_Sats_def Sats.sel
-    apply (intro conjI)
-    subgoal using parts(1) wf_new set_eq by auto
-    subgoal
-      unfolding sort_eq
-      using sorted_wrt_lt_insort_key_highest[OF parts(2) disjoint_reg bounds_new bounds_active] .
-    subgoal using parts(3) .
-    subgoal
-      unfolding sort_eq
-      using not_overlap_insort_key[OF parts(4) no_conn] .
-    subgoal unfolding set_eq using eok_act eok_new by auto
-    subgoal using run_park .
-    subgoal using c8 .
-    subgoal
-      unfolding set_eq
-      using parts(5)
-      by (smt (verit) local.wf subset_eq subset_insertI wf_Sats_def)
-    subgoal unfolding set_eq using wf live_new by (auto simp: wf_Sats_def)
-    done
+  proof (intro conjI) 
+    show "Ball (set (sort_key highest_tp (active sats @ [new_sat]))) (wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v)" 
+      using assms parts(1) wf_new set_eq by auto
+    show "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (sort_key highest_tp (active sats @ [new_sat]))"
+      using assms bounds_active bounds_new parts(2) sort_eq sorted_wrt_lt_insort_key_highest by presburger
+    show "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)"
+      using assms parts(3) by blast
+    show "\<not> overlap (sort_key highest_tp (active sats @ [new_sat])) Temporal.Past"
+      using assms not_overlap_insort_key parts(4) sort_eq by presburger
+    show "Ball (set (sort_key highest_tp (active sats @ [new_sat]))) (sat_endpoints_ok I obs)"
+      using assms eok_act by fastforce
+    show "\<forall>s\<in>set (parked sats). \<forall>k\<in>{beta_tp s + 1..sequence s}. (proj v, k) \<in> ooov\<alpha>"
+      using assms run_park by fastforce
+    show "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>"
+      using assms c8 by force
+    show "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<longrightarrow> (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j i'
+           then \<exists>s\<in>set (sort_key highest_tp (active sats @ [new_sat])). j \<in> {lowest_tp s..highest_tp s} else \<exists>s\<in>set (parked sats). beta_tp s = j)"
+      using assms by (metis list.set_intros(2) list.simps(15) parts(5) set_eq)
+    show "\<forall>s\<in>set (sort_key highest_tp (active sats @ [new_sat])).
+       \<forall>k\<in>{lowest_tp s + 1..lowest_out s}. (proj v, k) \<in> ooov\<alpha>"
+      using assms by (simp add: wf_Sats_def)
+  qed
 qed
 
 lemma wf_Sat_insert_beta_off_region:
@@ -4661,8 +4667,7 @@ proof -
   proof (intro allI impI)
     fix i j assume ij: "i < j" and jl: "j < length ?cl"
     have il: "i < length ?cl" using ij jl by linarith
-    have ne: "?cl!i \<noteq> ?cl!j" using distcl il jl ij nth_eq_iff_index_eq
-      apply auto using distcl il jl by blast
+    have ne: "?cl!i \<noteq> ?cl!j" using distcl il jl ij nth_eq_iff_index_eq distcl by blast
     have memi: "?cl!i \<in> S" using setcl il nth_mem by metis
     have memj: "?cl!j \<in> S" using setcl jl nth_mem by metis
     have lel: "lowest_tp (?cl!i) \<le> lowest_tp (?cl!j)"
@@ -6532,14 +6537,12 @@ proof -
        (if \<exists>k. (v,k,j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j k
         then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
         else \<exists>s\<in>set (parked sats). beta_tp s = j)"
-    using wf apply (simp add: wf_Sats_def)
-    by (metis atLeastAtMost_iff)
+    using wf by (simp add: wf_Sats_def) (metis atLeastAtMost_iff)
   have wf_act': "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ?\<beta>' v s"
     using wf_act wf_Sat_insert_beta_any by blast
   have seq_eq_off: "\<And>i' j. j \<noteq> i \<Longrightarrow>
       ((v,i',j) \<in> SEQ proj ooov\<alpha> ?\<beta>') = ((v,i',j) \<in> SEQ proj ooov\<alpha> ooov\<beta>)"
     by (auto simp: SEQ_def)
-
   show ?thesis
   proof (cases res)
     case (Inl seq_val)
@@ -6568,10 +6571,7 @@ proof -
     have fresh': "\<forall>s\<in>set (parked sats). beta_tp s \<noteq> beta_tp seq_val"
       using nd0 by (auto simp: list_ex_iff)
     have d_p: "distinct (map beta_tp (parked sats))"
-      using sorted_p
-      apply (induct "parked sats")
-       apply auto
-      using sorted_wrt_map_mono strict_sorted_iff by blast
+      using sorted_p sorted_wrt_map_mono strict_sorted_iff by blast
     let ?ys = "parked sats @ [seq_val]"
     have d_y: "distinct (map beta_tp ?ys)" using d_p fresh' by auto
     have d_z: "distinct (map beta_tp ?parked')"
@@ -8504,13 +8504,12 @@ distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
     (\<alpha>_key, bs) \<in> set back_index \<Longrightarrow>
     \<beta>_key \<in> set bs \<Longrightarrow>
     \<beta>_key \<in> set (back_index_all_\<beta> \<alpha>_key back_index)"
-  apply (auto simp: back_index_all_\<beta>_def)
-  apply (rule exI[of _ bs])
-  apply (auto simp: back_index_all_\<alpha>_def)
-  apply (rule exI[of _ \<alpha>_key])
-  apply (induct back_index)
-   apply auto
-  done
+proof (induct back_index)
+  case Nil then show ?case by auto
+next
+  case (Cons a back_index)
+  then show ?case by (auto simp: back_index_all_\<beta>_def back_index_all_\<alpha>_def)
+qed
 
 lemma chain_merge_out_set:
   "set (snd (chain_merge mode sat block acc)) = (\<Union>x\<in>set block. {lowest_out x .. highest_out x}) \<union> set acc"
@@ -8892,7 +8891,6 @@ fun valid_ts where
       valid_ts f (insert_into_obsseq tp ts obs) is)"
 
 definition alive_tp where
-
   "alive_tp fr I obs tp \<longleftrightarrow>
      \<not> (tp < fr \<and> enat (fst (approximate_ts tp obs)) + right I < enat (fst (approximate_ts fr obs)))"
 
@@ -8901,13 +8899,11 @@ definition alive_act where "alive_act fr I obs s \<longleftrightarrow> alive_tp 
 definition alive_park where "alive_park fr I obs s \<longleftrightarrow> alive_tp fr I obs (beta_tp s)"
 
 lemma map_of_clean_lookup:
-
   assumes "map_of (map the (filter (\<lambda>i. i \<noteq> None) (map f xs))) k = Some v"
   shows "\<exists>a\<in>set xs. f a = Some (k, v)"
   using map_of_SomeD[OF assms] by (fastforce simp: image_iff split: option.splits)
 
 lemma map_of_fst_strip:
-
   assumes "map_of (map (\<lambda>((a,_),x). (a, x)) ys) k = Some w"
   shows "\<exists>bs. ((k, bs), w) \<in> set ys"
 proof -
@@ -8916,7 +8912,6 @@ proof -
 qed
 
 lemma some_in_clean:
-
   assumes "x \<in> set (map the (filter (\<lambda>i. i \<noteq> None) ys))"
   shows "Some x \<in> set ys"
   using assms by (auto simp: image_iff split: option.splits)
@@ -8938,22 +8933,18 @@ proof -
 qed
 
 lemma map_clean_fst_some:
-
   assumes "x \<in> set (map (\<lambda>(\<beta>,_). \<beta>) (map the (filter (\<lambda>i. i \<noteq> None) ys)))"
   shows "\<exists>e. Some e \<in> set ys \<and> x = fst e"
   using assms by (auto simp: case_prod_beta image_iff split: option.splits)
 
-lemma fst_map_mem: "y \<in> set (map fst zs) \<Longrightarrow> \<exists>e\<in>set zs. y = fst e"
-  by auto
+lemma fst_map_mem: "y \<in> set (map fst zs) \<Longrightarrow> \<exists>e\<in>set zs. y = fst e" by auto
 
 lemma map_fstfst_clean_eq_filter:
-
   assumes "\<And>\<alpha>. \<alpha> \<in> set \<alpha>s \<Longrightarrow> f \<alpha> \<noteq> None \<Longrightarrow> fst (fst (the (f \<alpha>))) = \<alpha>"
   shows "map (\<lambda>e. fst (fst e)) (map the (filter (\<lambda>i. i \<noteq> None) (map f \<alpha>s))) = filter (\<lambda>\<alpha>. f \<alpha> \<noteq> None) \<alpha>s"
   using assms by (induct \<alpha>s) auto
 
 lemma clean_up_sats_alive_survives:
-
   assumes "(\<exists>s\<in>set (active sats). alive_act f_tp I obs s) \<or> (\<exists>s\<in>set (parked sats). alive_park f_tp I obs s)"
   shows "\<exists>sats'. clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>, sats')"
 proof -
@@ -8982,7 +8973,6 @@ proof -
 qed
 
 lemma back_index_all_\<beta>_mem:
-
   assumes "b \<in> set (back_index_all_\<beta> a back_index)"
   shows "\<exists>vals. (a, vals) \<in> set back_index \<and> b \<in> set vals"
 proof (cases "find (\<lambda>(val, _). val = a) back_index")
@@ -8996,9 +8986,8 @@ next
      by (metis find_Some_iff nth_mem) (metis (mono_tags, lifting) Some case_prodD find_Some_iff2 z)
   thus ?thesis using bvals by auto
 qed
-
+      
 lemma back_index_all_\<beta>_distinct_eq:
-
   assumes "(a, bs) \<in> set bi" and "distinct (back_index_all_\<alpha> bi)"
   shows "back_index_all_\<beta> a bi = bs"
   using assms unfolding back_index_all_\<beta>_def back_index_all_\<alpha>_def

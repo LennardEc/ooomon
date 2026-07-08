@@ -1,6 +1,6 @@
 theory Since
   imports
-    Temporal
+    Temporal "HOL-ex.Sketch_and_Explore"
 begin
 definition SINCE :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow>  ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
 "SINCE I obs attrs A B = 
@@ -36,22 +36,6 @@ definition "wf_since \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_s
   (\<forall>k t. find (inside_tp k) obs = Some (Literal k t) \<longrightarrow> ooo\<tau> \<pi> k = Some t) \<and>
   (\<forall>k. approximate_ts k obs = oooTsInterval \<pi> k)"
 
-
-text \<open>chain_merge accumulates exactly the union of the merged block elements' output ranges
-  (it merges @{term sat} with each @{term x} in @{term block}, emitting @{term x}'s output range
-  @{term "[lowest_out x ..< highest_out x + 1]"} each step).  This is @{term old_out'} in
-  @{const merge_sat_into_active}'s connected branch.\<close>
-text \<open>Bridge (\<Longleftarrow>): every output point of an active Sat is a SEQ-reachable point (hence a SINCE point).
-  Directly from the @{const wf_Sat} Past output clause.\<close>
-text \<open>Bridge (\<Longrightarrow>): every SEQ-reachable point (hence every SINCE point) lies in some active Sat's
-  output range.  From @{const wf_Sats} coverage (the point's \<beta>-tp is active \<Longrightarrow> covered by an active
-  Sat whose tp-region contains it) plus that Sat's output clause.\<close>
-text \<open>The new Sat from a firing @{const compute_sat} has output range = exactly the new SEQ points
-  reachable from the inserted \<beta> at @{term i} (its only \<beta>-tp).  From @{thm compute_sat_Inr_wf_Sat}'s
-  output clause specialised by @{thm lone_output_bounds} (lt = ht = i).\<close>
-text \<open>Spec-side: the SINCE delta from inserting \<beta> @{term "(v, i)"} is exactly the NEW output points
-  reachable from @{term i} (image over @{term v}-tuples only — any old \<beta>-witness would already place
-  the point in @{term "SINCE ooov\<beta>"}).\<close>
 lemma back_index_add_\<alpha>_dom:
   "fst ` set (back_index_add_\<alpha> v back_index) = insert v (fst ` set back_index)"
 proof (cases "find (\<lambda>(val, _). val = v) back_index")
@@ -65,28 +49,7 @@ next
   thus ?thesis using Some by (auto simp: back_index_add_\<alpha>_def)
 qed
 
-text \<open>chain_merge accumulates exactly the union of the merged block elements' output ranges
-  (it merges @{term sat} with each @{term x} in @{term block}, emitting @{term x}'s output range
-  @{term "[lowest_out x ..< highest_out x + 1]"} each step).  This is @{term old_out'} in
-  @{const merge_sat_into_active}'s connected branch.\<close>
-text \<open>Bridge (\<Longleftarrow>): every output point of an active Sat is a SEQ-reachable point (hence a SINCE point).
-  Directly from the @{const wf_Sat} Past output clause.\<close>
-text \<open>Bridge (\<Longrightarrow>): every SEQ-reachable point (hence every SINCE point) lies in some active Sat's
-  output range.  From @{const wf_Sats} coverage (the point's \<beta>-tp is active \<Longrightarrow> covered by an active
-  Sat whose tp-region contains it) plus that Sat's output clause.\<close>
-text \<open>The new Sat from a firing @{const compute_sat} has output range = exactly the new SEQ points
-  reachable from the inserted \<beta> at @{term i} (its only \<beta>-tp).  From @{thm compute_sat_Inr_wf_Sat}'s
-  output clause specialised by @{thm lone_output_bounds} (lt = ht = i).\<close>
-text \<open>Spec-side: the SINCE delta from inserting \<beta> @{term "(v, i)"} is exactly the NEW output points
-  reachable from @{term i} (image over @{term v}-tuples only — any old \<beta>-witness would already place
-  the point in @{term "SINCE ooov\<beta>"}).\<close>
-
-lemma zip_map_self:
-  \<comment> \<open>zip a list with a map over ITSELF = the pointwise pairing.  insert_time builds its per-\<alpha> output as
-     zip \<beta>s (map snd new_inner) where new_inner = map (\<dots> \<beta>) \<beta>s; this lemma rewrites it to the
-     map (\<lambda>\<beta>. (\<beta>, \<dots>)) \<beta>s form that into_output_map_set / into_output_clean_lift consume.\<close>
-  "zip xs (map f xs) = map (\<lambda>x. (x, f x)) xs"
-  by (induct xs) auto
+lemma zip_map_self: "zip xs (map f xs) = map (\<lambda>x. (x, f x)) xs" by (induct xs) auto
 
 lemma since_delta_via_seq:
   assumes pj: "perm_tuple (attrs 2) (attrs 1) = proj"
@@ -136,14 +99,6 @@ proof -
   qed
 qed
 
-text \<open>@{term id}-specialisations of the @{const merge_sat_into_active} positional helpers: when the
-  flag list is @{term "map conn sats"} (so the second @{const zip} component is @{term sats} itself),
-  the pre/connects/post blocks are just @{const takeWhile}/@{const dropWhile} of @{term conn} over @{term sats}.\<close>
-text \<open>LINCHPIN: the emitted output of @{const insert_into_active_inner} (firing branch) is exactly the
-  new Sat's output range minus the union of the existing active Sats' output ranges.  Both branches reduce
-  to this: in the merge branch the algorithm only subtracts the CONTIGUOUS connected run, but every active
-  Sat whose output overlaps @{term lone} IS in that run (contiguity, @{thm dropWhile_post_neg} + @{thm conn_convex});
-  non-overlapping ones contribute nothing to the difference.\<close>
 lemma insert_into_active_inner_out:
   assumes wfobs:  "wf_obs_seq obs"
       and wfsats: "\<forall>s\<in>set sats. wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
@@ -252,21 +207,6 @@ proof -
   qed
 qed
 
-text \<open>Assembly: the emitted output of @{const insert_beta_in_sats} for the per-key Sats is exactly the
-  delta @{term \<open>NEWREACH - SINCE_old\<close>}.  Inl (no fire) \<Longrightarrow> no new reach (@{thm compute_sat_Inl_no_out})
-  \<Longrightarrow> empty; Inr (fire) \<Longrightarrow> @{thm insert_into_active_inner_out} gives reach minus existing active outputs,
-  which by the bridge (\<open>active_out_imp_seq\<close>/\<open>seq_imp_active_out\<close>) are exactly the old SINCE points.\<close>
-text \<open>Lift to @{const insert_beta}: the per-key Sats/pseq it feeds @{const insert_beta_in_sats} are
-  exactly those guaranteed wf by \<open>wf_sincei\<close> (empty when the key is fresh, via @{thm wf_Sats_empty_off}).\<close>
-text \<open>Keystone of the \<alpha>-side C5 (and of @{thm fold_preserves_active_wf}'s cover): every SEQ-firing over the
-  GROWN \<alpha>-set @{term ooov\<alpha>'} is covered by @{term \<open>kept \<union> unparked \<union> updated\<close>}.  Clean tp-coverage (no
-  gapfree): the firing's \<beta>-tp @{term j} already had the trivial triple @{term \<open>(v,j,j)\<close>} over @{term ooov\<alpha>}, so
-  input C5 placed it in an active Sat (\<rightarrow> kept/updated, region preserved by @{thm pseq_fn_sat_geom}/@{thm update_sat_geom})
-  or a parked Seq (\<rightarrow> now active over @{term ooov\<alpha>'}, fires via @{thm active_beta_imp_fires}, promoted by
-  @{thm split_passive_new_covers} to a POINT at @{term j} via @{thm compute_sat_Inr_shape}).\<close>
-text \<open>Converse of @{thm active_beta_imp_fires} (for the C5 parked branch): if a parked Seq carrying the
-  full @{term ooov\<alpha>'}-reach FIRES, its \<beta> is active over @{term ooov\<alpha>'}.  Contrapositive: a non-active \<beta>
-  does NOT fire, so its Seq stays parked (@{thm split_passive_old_beta}).\<close>
 lemma fires_imp_active:
   assumes inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>'}"
       and bj:    "(v, beta_tp s) \<in> ooov\<beta>"
@@ -299,11 +239,6 @@ proof -
   thus ?thesis using tq by (auto simp: active_beta_def)
 qed
 
-text \<open>(A) core: @{const update_alpha_sats} preserves @{const wf_Sats} over the grown \<alpha>-set @{term ooov\<alpha>'}.
-  Minimal hyps (the 5).  Parked C3/C7/C8 from @{thm update_alpha_sats_parked_wf}; active C1/C2/C4/C6 from
-  @{thm fold_preserves_active_wf} (kept base + unparked@updated, nopart via @{thm nopart_from_pieces},
-  cover via @{thm cover_per_cluster_from_union}+\<open>update_alpha_union_cover\<close>); C5 active via the union
-  cover + @{thm apply_updates_list_covers}, parked via @{thm fires_imp_active} (contrapositive) + @{thm split_passive_old_beta}.\<close>
 lemma merge_sat_into_active_run_covered:
   assumes a: "\<forall>k\<in>{lowest_tp sat + 1 .. lowest_out sat}. (proj v, k) \<in> ooov\<alpha>"
       and b: "\<forall>s\<in>set sats. \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>"
@@ -380,16 +315,6 @@ proof -
   thus ?thesis by (simp add: apply_updates_list_fst)
 qed
 
-text \<open>(A) lift: @{const insert_alpha} preserves \<open>wf_sincei\<close> (grows ooov\<alpha> by @{term "(v,i)"},
-  back_index by @{const back_index_add_\<alpha>}).  Per-key: \<alpha>_key \<noteq> v is unchanged (upgrade ooov\<alpha>\<rightarrow>insert via
-  @{thm wf_Sats_cong}); \<alpha>_key = v re-keys every \<beta>\<in>back_index_all_\<beta> v through \<open>wf_Sats_update_alpha_sats\<close>.\<close>
-text \<open>(B) building block: after the \<alpha>-update, the new active outputs of @{const update_alpha_sats} cover
-  exactly the SEQ-reach (= SINCE points) over the grown \<alpha>-set @{term ooov\<alpha>'}.  Immediate from the (A) core
-  \<open>wf_Sats_update_alpha_sats\<close> + the output\<Leftrightarrow>SEQ bridge (\<open>active_out_imp_seq\<close>/\<open>seq_imp_active_out\<close>).\<close>
-text \<open>(B) fold-output toolkit.  @{const chain_merge}'s result Sat (the merged cluster) has output
-  range covering every input Sat's output (since @{const merge_sat} takes @{term min}/@{term max} of the
-  output endpoints).\<close>
-text \<open>@{const split_on_opt_time_active} keeps every Sat already in the @{term new} (fired) accumulator.\<close>
 lemma split_active_new_mono:
   "set new \<subseteq> set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))"
 proof (induction xs arbitrary: old new acc)
@@ -418,7 +343,6 @@ next
   qed
 qed
 
-text \<open>@{const split_on_opt_time_active} emits only into @{term acc} or the (extended, fired) updated Sats.\<close>
 lemma split_active_out_in_updated:
   "set (snd (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))
    \<subseteq> set acc \<union> (\<Union>s\<in>set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I))). {lowest_out s..highest_out s})"
@@ -450,9 +374,6 @@ next
   qed
 qed
 
-text \<open>@{const split_on_opt_time_passive} (started empty) emits exactly the union of the unparked
-  (newly-fired) Sats' output ranges — each fired Seq's emitted interval is that Sat's reach
-  (@{thm compute_sat_Inr_shape}).\<close>
 lemma split_passive_out_unparked_gen:
   "set acc = (\<Union>s\<in>set new. {lowest_out s..highest_out s}) \<Longrightarrow>
    set (snd (snd (split_on_opt_time_passive Temporal.Past xs old new acc obs I)))
@@ -484,7 +405,6 @@ next
   qed
 qed
 
-text \<open>Soundness assembly: every point @{const update_sats_time} emits lies in the new active reach.\<close>
 lemma update_sats_time_out_sound:
   "set (snd (update_sats_time Temporal.Past sats obs I))
    \<subseteq> (\<Union>s\<in>set (active (fst (update_sats_time Temporal.Past sats obs I))). {lowest_out s..highest_out s})"
@@ -524,23 +444,12 @@ proof -
   show ?thesis using fst_eq snd_sub out_sub out'_sub out''_sub by auto
 qed
 
-text \<open>@{const pseq_fn_sat} (the \<alpha>-remap of an active Sat) only changes @{const seq}; the output range is kept.\<close>
-text \<open>The emitted output of @{const update_sats_time} is disjoint from the original active reach (the
-  @{term old_reach} filter): no already-covered verdict is re-emitted.\<close>
-text \<open>(B) per-\<beta>, the \<subseteq> direction (soundness): @{const update_alpha_sats}'s emitted output is contained
-  in the SINCE delta over the grown \<alpha>-set.  Combines \<open>update_alpha_new_reach\<close> (new reach = newSINCE),
-  @{thm update_sats_time_out_sound} (emitted \<subseteq> new reach), and \<open>update_sats_time_out_disj\<close> (emitted
-  avoids old reach = oldSINCE via the bridge \<open>active_out_imp_seq\<close>/\<open>seq_imp_active_out\<close>).\<close>
-text \<open>(B) coverage building block: @{const update_sat} extends a (well-formed) Sat's output range by
-  exactly the points it emits — the new range is the old range plus the emitted delta.\<close>
 lemma update_sat_reach_eq:
   assumes "lowest_tp sat \<le> lowest_out sat" and "lowest_out sat \<le> highest_out sat" and "highest_out sat \<le> seq sat"
   shows "{lowest_out (fst (update_sat Temporal.Past sat prev_r curr_r)) .. highest_out (fst (update_sat Temporal.Past sat prev_r curr_r))}
        = {lowest_out sat .. highest_out sat} \<union> set (snd (update_sat Temporal.Past sat prev_r curr_r))"
   using assms by (auto simp: update_sat_def Let_def split: Ranges.split)
 
-text \<open>@{const split_on_opt_time_active}: the emitted accumulator only grows, and the kept (old) Sats
-  come from the input.\<close>
 lemma split_active_acc_mono:
   "set acc \<subseteq> set (snd (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))"
 proof (induction xs arbitrary: old new acc)
@@ -587,9 +496,6 @@ next
   qed
 qed
 
-text \<open>@{const split_on_opt_time_active}: the updated (extended) Sats' reach lies in @{term new} \<union> the
-  inputs' reach \<union> the emitted output (each fired Sat is its old range plus its emitted delta,
-  @{thm update_sat_reach_eq}).\<close>
 lemma split_active_upd_reach:
   "\<forall>s\<in>set xs. lowest_tp s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> seq s \<Longrightarrow>
    (\<Union>s\<in>set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I))). {lowest_out s..highest_out s})
@@ -679,13 +585,11 @@ lemma insert_time_lookup:
                    (back_index_all_\<beta> \<alpha>_key back_index))), pseq)"
   using a m by (simp add: insert_time_def Let_def map_of_zip_map set_back_index_all_\<alpha> comp_def)
 
-
 definition active_seq_maximal :: "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> bool" where
   "active_seq_maximal proj ooov\<alpha> v sats \<longleftrightarrow> (\<forall>s \<in> set (active sats). (proj v, seq s + 1) \<notin> ooov\<alpha>)"
 
 definition parked_seq_maximal :: "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> bool" where
   "parked_seq_maximal proj ooov\<alpha> v sats \<longleftrightarrow> (\<forall>s \<in> set (parked sats). beta_tp s \<le> sequence s \<and> (proj v, sequence s + 1) \<notin> ooov\<alpha>)"
-
 
 lemma qual_band_obs_insert_mono:
   assumes wf:     "wf_obs_seq obs"
@@ -876,9 +780,6 @@ proof -
     using preo lo'ho' htho hosho by (auto simp: wf_Sat_pre_Past_unfold)
   show ?thesis unfolding res_eq using pre' reach' rs' by (simp add: wf_Sat_def)
 qed
-
-(* kept_time_wf REMOVED (2026-06-12): superseded — its no-fire identity argument is inlined
-   (in band form, with both prev/curr pins) directly in update_sat_time_step_wf / _step_eok. *)
 
 lemma update_sat_time_step_wf:
   assumes wfobs:  "wf_obs_seq obs"
@@ -1255,34 +1156,7 @@ proof
   qed
 qed
 
-
-text \<open>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>
-  FRONTIER-GC INTEGRATION — sound obligation (part 1) + interval-expiry core (part 2).
-
-  The @{term cleanup_eq} used inside \<open>since_op_step_Adv\<close> is the UNCONDITIONAL
-  operator equality @{term \<open>since_op f bi' ss' = since_op f bi ss\<close>}.  That is too strong:
-  codata equality also quantifies over INVALID (non-monotone, below-frontier) future inputs,
-  which distinguish the cleaned and uncleaned buffers.  Its sound replacement is the
-  CONDITIONAL output-equivalence since_op_cleanup_steps_outeq (below).
-
-  FINDING (re-threading scope).  Output-equivalence alone does NOT discharge since_op_steps: its conclusion existentially asserts \<open>wf_sincei\<close>
-  for the buffers realising the FINAL state.  Along the cleaned trajectory that final state
-  IS the cleaned operator, and no \<open>wf_sincei\<close>-buffer realises it, because two conjuncts
-  pin the buffer to the FULL cumulative verdict history:
-
-      fst ` ooov\<alpha> \<union> proj ` fst ` ooov\<beta> = fst ` set back_index      (mirror-\<alpha>)
-      set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha>}                          (mirror-pseq)
-
-  The GC drops interval-expired below-frontier entries, turning both into \<supseteq>/relativised
-  forms.  Hence a fully sound integration must RELATIVISE \<open>wf_sincei\<close> (buffer = the
-  not-yet-expired entries at/above the frontier) and re-establish that weaker invariant in
-  @{text since_op_step_Val}, @{text since_op_step_TS}, @{text since_op_step_Adv}, chaining it
-  in @{text since_op_steps}.  That is the true (still Since-local) blast radius; it is NOT
-  contained in @{text since_op_step_Adv} alone.
-  \<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<close>
-
 lemma approximate_ts_lo_le_hi_loc:
-  \<comment> \<open>local copy of @{text Until.approximate_ts_lo_le_hi} (Since does not import Until)\<close>
   assumes wf: "wf_obs_seq obs"
   shows "enat (fst (approximate_ts i obs)) \<le> snd (approximate_ts i obs)"
 proof -
@@ -1294,11 +1168,6 @@ proof -
 qed
 
 lemma clean_up_sats_drop_dead:
-  \<comment> \<open>part 2 — INTERVAL-EXPIRY CORE (PROVED).  An anchor tp dropped by @{const clean_up_sats}
-     (Past mode) because its window @{term \<open>fst (approximate_ts tp obs) + right I\<close>} ends strictly
-     before the frontier's timestamp can never @{const tp_qualifies} any future @{term \<open>j \<ge> f_tp\<close>}.
-     This is precisely the soundness reason the GC removes no live verdict, and is the per-step
-     justification feeding the induction in \<open>since_op_cleanup_steps_outeq\<close>.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and drop:  "enat (fst (approximate_ts tp obs)) + right I < enat (fst (approximate_ts f_tp obs))"
       and jge:   "f_tp \<le> j"
@@ -1312,51 +1181,8 @@ proof -
     using drop m lohi by (meson less_le_trans order_trans)
   thus ?thesis unfolding tp_qualifies_def by auto
 qed
-text \<open>(DEAD output-insensitivity chain REMOVED 2026-06-25: clean_up_pseq_idem/_absorb, filter_gt_clean_up_pseq,
-  get_pseq_clean_up_pseq, compute_sat_clean_up_pseq, insert_into_parked_snd_nil, insert_beta_in_sats_clean_outeq.
-  All were for the abandoned interleaved-GC output argument; superseded by the relativised wf_sincei' route, where the
-  Adv step emits only the watermark (no verdicts).  Their `fr \<le> tp` assumption is also exactly what the alive-relative
-  clean_up_pseq refactor invalidates for alive sub-frontier Sats.)\<close>
-
-text \<open>THE merge-output GC core (replaces the abandoned is_connected bridge).  insert_into_active emits
-  diff = novel_output new_out old_out', where new_out = [lowest_out sat ..< highest_out sat + 1] is the NEW
-  Sat's own output range and old_out' (from chain_merge) is the union of the connected old Sats' output ranges.
-  novel_output only SUBTRACTS (filter (\<notin> old_out')), so the emitted output is always \<subseteq> new_out.  A GC-dropped
-  (interval-dead) Sat contributes only sub-frontier positions to old_out', and these are DISJOINT from new_out
-  (which is \<ge> frontier).  Hence dropping such a Sat from the merge chain leaves the emitted diff UNCHANGED —
-  irrespective of whether it is_connected (so the past_overlap_pair adjacency subtlety is irrelevant to OUTPUT).\<close>
-
-
-
-text \<open>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow> REVISED GC ARCHITECTURE (2026-06-24) \<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>
-  The cleaned-vs-uncleaned OUTPUT-equivalence route (since_op_step_clean's structural state relation
-  \<open>cleaned = clean_up_temporal(uncleaned)\<close>) is PROVABLY too strong: merge_sat sets the merged Sat's
-  lowest_out = min(lowest_out a)(lowest_out b), so an adjacency-merge keeps a sub-frontier low_out in
-  the uncleaned operator that clean_up_temporal (which only DROPS wholly-dead Sats, never trims a
-  survivor's low end) cannot reproduce.  But that divergence is an ARTIFACT of having two operators.
-
-  CORRECT route (reflect the GC in the well-formedness statement; single GC-live operator):
-   • clean_up_sats only FILTERS the active/parked lists (clean_up_sats_subset below) \<Rightarrow> every SURVIVING
-     Sat keeps wf_Sat (Temporal.thy:157, output range = SEQ-qualifying set — UNCHANGED; ooov stays full),
-     sat_endpoints_ok, and its ooov-membership; sorted_wrt + \<not>overlap descend to sublists.
-   • The ONLY wf_Sats conjunct GC breaks is the COVERAGE one (Temporal.thy:203-206: every SEQ-qualifying
-     j is covered), and the ONLY wf_sincei conjuncts it breaks are the buffer-domain equalities (@43,44,49:
-     buffer domain = FULL verdict history).  RELATIVISE exactly those: restrict the quantified j/i to the
-     LIVE frontier {j. \<exists>i'\<ge>f_tp. (v,i',j)\<in>SEQ \<and> tp_qualifies I obs j i'}.  clean_up_sats_drop_dead (PROVED)
-     is precisely the engine that the dropped coverage is wholly sub-frontier, hence not in the live set.
-   • Then reprove since_op_step_{Val,TS,Adv} to PRESERVE the relativised wf_sincei' (the Adv case actually
-     runs clean_up_temporal and must re-establish it), and verdict-correctness against the still-full spec.
-  NO is_connected / merge-adjacency reasoning is needed for this route.  \<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<Midarrow>\<close>
-
-text \<open>STAGED 2026-06-24, engine-UNVERIFIED (engine in memory-collapse) — verify/tune these next session.\<close>
-
-
-
 
 lemma alive_tp_mono:
-  \<comment> \<open>STAGED, engine-UNVERIFIED.  alive_tp is MONOTONE increasing in tp (larger reach \<Rightarrow> more likely to survive).
-     This is what makes coverage PRESERVED: alive_tp fr j \<Longrightarrow> alive_tp fr (highest_tp) for the covering Sat (j \<le> highest_tp),
-     so the covering Sat survives clean_up_sats.  Proof = approximate_ts_mono + add_right_mono.\<close>
   assumes "wf_obs_seq obs" and "j \<le> j'" and "alive_tp fr I obs j"
   shows "alive_tp fr I obs j'"
 proof (cases "j' < fr")
@@ -1374,9 +1200,6 @@ next
 qed
 
 lemma alive_tp_antimono_fr:
-  \<comment> \<open>STAGED, engine-UNVERIFIED.  alive_tp is ANTI-MONOTONE in the frontier fr (a higher frontier kills more).
-     Needed for the Adv-case (cov) preservation across a frontier advance fr_old \<le> fr_new: an anchor still alive
-     at the NEW frontier was already alive at the OLD one, so the pre-state's relativised coverage applies.\<close>
   assumes "wf_obs_seq obs" and "fr_old \<le> fr_new" and "alive_tp fr_new I obs j"
   shows "alive_tp fr_old I obs j"
 proof (cases "j < fr_old")
@@ -1394,11 +1217,6 @@ next
 qed
 
 lemma alive_tp_antimono_obs:
-  \<comment> \<open>alive_tp is ANTI-MONOTONE in the TS obs-refinement: a position alive over the refined obs' = insert_into_obsseq
-     tp ts obs is alive over obs.  Below the frontier each position is EXACT (positions < watermark are literal), so its
-     lower bound is UNCHANGED by the insert (approximate_ts_insert_exact); the frontier's lower bound only RISES
-     (approximate_ts_insert_narrow).  Needed for the TS-step coverage bridge: a point alive at the new obs' was alive at
-     obs_ref, so the pre-state relativised coverage applies.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -1444,9 +1262,6 @@ lemma wf_Sat'_range_reachable:
   by (auto simp: wf_Sat'_def)
 
 lemma wf_Sat'_insert_beta_any:
-  \<comment> \<open>wf_Sat' survives inserting a \<beta> at any tp: P1 grows (SEQ mono in \<beta>); P3 (region_subsumes)
-     has NO \<beta> reference (= unchanged); P2's new j=tp case is exactly P3 (run from tp gives the \<alpha>-chain
-     + tp_qualifies + alive), and the j\<noteq>tp case reduces to the base P2 (off-tp SEQ membership \<equiv> base).\<close>
   assumes wf: "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
   shows "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> (insert (v, tp) ooov\<beta>) v s"
 proof -
@@ -1489,8 +1304,6 @@ proof -
 qed
 
 lemma get_pseq_run_complete_alive:
-  \<comment> \<open>alive-inv' analog of get_pseq_run_complete: the alive-filtered pseq still completes the run from an ALIVE
-     anchor tp, because every position above an alive tp is itself alive (alive_tp_mono), hence kept.\<close>
   assumes inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> alive_tp fr I obs_ref k}"
       and dist: "distinct pseq"
       and run: "\<forall>k. tp < k \<and> k \<le> j \<longrightarrow> (proj v, k) \<in> ooov\<alpha>"
@@ -1516,8 +1329,6 @@ proof -
 qed
 
 lemma pseq_fn_seq_ready_alive:
-  \<comment> \<open>alive analog of pseq_fn_seq_ready: an ALIVE parked Seq's recomputed run over the alive pseq' equals the
-     full get_pseq reach, via get_pseq_run_complete_alive.\<close>
   assumes inv': "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs_ref k}"
       and dist': "distinct pseq'"
       and sub:   "ooov\<alpha> \<subseteq> ooov\<alpha>'"
@@ -1536,8 +1347,6 @@ proof -
 qed
 
 lemma get_pseq_run_alpha_alive:
-  \<comment> \<open>alive analog of get_pseq_run_alpha: a position in the get_pseq run is still a real \<alpha> (the alive filter
-     only drops, so membership in pseq still gives ooov\<alpha>).\<close>
   assumes "set pseq = {j. (proj v, j) \<in> ooov\<alpha> \<and> alive_tp fr I obs_ref j}"
       and "tp < j" and "j \<le> up (get_pseq Temporal.Past tp pseq)"
   shows "(proj v, j) \<in> ooov\<alpha>"
@@ -1550,8 +1359,6 @@ proof -
 qed
 
 lemma active_beta_imp_fires_alive:
-  \<comment> \<open>alive analog of active_beta_imp_fires: an ALIVE \<beta> whose run over the alive pseq' reaches its qualifying
-     witness fires a real Sat — via get_pseq_run_complete_alive.\<close>
   assumes inv': "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs k}"
       and dist': "distinct pseq'"
       and seqr: "sequence s = up (get_pseq Temporal.Past (beta_tp s) pseq')"
@@ -1578,9 +1385,6 @@ proof -
 qed
 
 lemma active_beta_imp_fires_alive_ref:
-  \<comment> \<open>obs'/obs_ref-split active_beta_imp_fires_alive for the TS path: the pseq + its alive set live over the GC reference
-     obs_ref (the run-reach via get_pseq_run_complete_alive), while the \<beta> re-fires over the new live obs' (the qualification
-     via qual_band).  Two wf_obs_seq premises.\<close>
   assumes inv': "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs_ref k}"
       and dist': "distinct pseq'"
       and seqr: "sequence s = up (get_pseq Temporal.Past (beta_tp s) pseq')"
@@ -2381,7 +2185,6 @@ proof
   qed
 qed
 
-
 lemma split_active_time_eok':
   assumes wfobs: "wf_obs_seq obs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
@@ -2489,9 +2292,6 @@ proof
     assume "s \<in> set upd" thus ?thesis using updwf by blast
   qed
 qed
-
-text \<open>C6 companion of @{thm split_active_alpha_wf}: the same fold also preserves @{const sat_endpoints_ok}
-  for every produced Sat — per-element via @{thm update_sat_alpha_step_eok}, accumulators by hypothesis.\<close>
 
 lemma update_sat_alpha_eok_alive:
   assumes wfobs: "wf_obs_seq obs"
@@ -2639,9 +2439,6 @@ proof -
   qed
 qed
 
-text \<open>The set of Sats produced by @{const split_on_opt_time_active} (kept @{term old} \<union> updated
-  @{term new}) is exactly the per-element transform applied to every input Sat, plus the initial
-  accumulators.  Order-/accumulator-independent, no @{const wf_Sat} needed.\<close>
 lemma split_active_set:
   "set (fst (split_on_opt_time_active Temporal.Past xs old new acc obs I))
      \<union> set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))
@@ -2675,9 +2472,6 @@ next
   qed
 qed
 
-text \<open>After the split-order fix (kept accumulated by @{term "old @ [e]"}), the KEPT-active list is
-  exactly @{term old} followed by the in-order filter of the non-firing input Sats.  Hence with
-  @{term "old = []"} it is a sublist of the input, so it INHERITS sortedness and non-overlap.\<close>
 lemma split_active_filter:
   "fst (split_on_opt_time_active Temporal.Past xs old new acc obs I)
      = old @ filter (\<lambda>e. \<not> (new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
@@ -2713,9 +2507,6 @@ lemma split_active_kept_sublist:
                       \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))) xs"
   by (simp add: split_active_filter)
 
-text \<open>@{const pseq_fn_sat} only rewrites the @{const seq} (reach) field; it preserves all four
-  GEOMETRIC fields (tp-region endpoints and output hull), so mapping it over the active list keeps
-  C2 region-sortedness and the output hull verbatim.  @{const pseq_fn_seq} keeps @{const beta_tp}.\<close>
 lemma pseq_fn_sat_geom:
   "lowest_tp  (pseq_fn_sat mode s p) = lowest_tp s"
   "highest_tp (pseq_fn_sat mode s p) = highest_tp s"
@@ -2732,10 +2523,6 @@ lemma sorted_map_pseq_fn_sat:
    sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (\<lambda>s. pseq_fn_sat mode s p) xs)"
   by (induction xs) (auto simp: pseq_fn_sat_geom)
 
-text \<open>C4 for the kept-active base: the split's kept output on the pseq_fn_sat-mapped active list is a
-  filter of that mapped list (split_active_kept_sublist).  The strict output gap of the original active
-  list (out_gap_sorted) is preserved by the output-fixing map and by filter, and (with the kept Sats wf
-  over the grown alpha-set) re-yields non-overlap via out_gap_imp_no_overlap.\<close>
 lemma no_overlap_kept_active:
   assumes wfa:    "\<forall>x\<in>set acts. wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
       and srt:    "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) acts"
@@ -2765,16 +2552,12 @@ proof -
 qed
 
 lemma wf_Sat'_alive_in_range:
-  \<comment> \<open>wf_Sat' covers every ALIVE reachable+qualifying anchor (the relativised reachable\<subseteq>range direction).\<close>
   "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s \<Longrightarrow> (v, q, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<Longrightarrow>
    lowest_tp s \<le> j \<Longrightarrow> j \<le> highest_tp s \<Longrightarrow> tp_qualifies I obs j q \<Longrightarrow> alive_tp fr I obs j \<Longrightarrow>
    q \<in> {lowest_out s..highest_out s}"
   by (auto simp: wf_Sat'_def)
 
 lemma wf_Sat_region_output_order':
-  \<comment> \<open>wf_Sat' (alive) version of wf_Sat_region_output_order (Temporal.2681): region-ordered non-connected sats
-     have ordered outputs.  Witnesses jA/jB from range\<subseteq>reachable; the contradiction step uses the alive in-range
-     direction at highest_tp A, which is alive (ahA, from A's alive_act).\<close>
   assumes wfA: "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v A"
       and wfB: "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v B"
       and wfobs: "wf_obs_seq obs"
@@ -2903,11 +2686,7 @@ next
   with ih show ?case by simp
 qed
 
-text \<open>C2 for the kept-active base: region-sortedness survives the output-preserving pseq_fn map and the filter.\<close>
 lemma output_gap_from_ordered':
-  \<comment> \<open>STRICT output gap from the output-ORDERING conjunct (highest_out < lowest_out, carried in wf_Sats') + \<not>overlap +
-     wf_Sat' pre — NO aht/wf_obs_seq needed (the ordering replaces wf_Sat_region_output_order'/salive).  Lets the TS
-     derive the kept non-overlap from the carried ordering without aliveness over the live obs.\<close>
   assumes "\<forall>x\<in>set xs. wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
       and "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) xs"
       and "\<not> overlap xs Temporal.Past"
@@ -2963,7 +2742,6 @@ next
 qed
 
 lemma no_overlap_kept_active':
-  \<comment> \<open>wf_Sat' (alive) version of no_overlap_kept_active: kept-active non-overlap via active_output_gap' (needs salive).\<close>
   assumes wfa:    "\<forall>x\<in>set acts. wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
       and srt:    "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) acts"
       and nov:    "\<not> overlap acts Temporal.Past"
@@ -3006,10 +2784,6 @@ proof -
     by (rule sorted_wrt_filter_keep)
   thus ?thesis unfolding split_active_kept_sublist .
 qed
-
-text \<open>\<alpha>-path active fold: every produced Sat (kept or updated) is @{const wf_Sat} over the grown
-  \<alpha>-set, given each ORIGINAL active Sat is @{const wf_Sat} (over the old \<alpha>-set) + @{const sat_endpoints_ok},
-  and the accumulators start well-formed.  Per-element via @{thm update_sat_alpha_step_wf}.\<close>
 
 lemma split_active_alpha_eok_alive:
   assumes wfobs: "wf_obs_seq obs"
@@ -3069,7 +2843,6 @@ proof
   qed
 qed
 
-text \<open>@{const collect_seq} over a contiguous block starting at @{term \<open>Suc tp\<close>} collects all of it.\<close>
 lemma collect_seq_upt:
   "collect_seq Temporal.Past tp [Suc tp ..< Suc tp + n] (\<lambda>i x. i + 1 = x) acc
    = acc @ [Suc tp ..< Suc tp + n]"
@@ -3087,9 +2860,6 @@ next
   finally show ?case .
 qed
 
-text \<open>Bridge: @{const get_pseq} of a contiguous range is the obvious @{const Range}.  Lets
-  @{const compute_sat} on the parked-Seq range be matched to the real \<alpha>-pseq once the
-  @{const sequence} field equals the reach.\<close>
 lemma get_pseq_upt:
   assumes "tp \<le> S"
   shows "get_pseq Temporal.Past tp [tp ..< Suc S] = Range tp S"
@@ -3102,14 +2872,6 @@ proof -
     unfolding rw using collect_seq_upt[where tp=tp and n="S - tp" and acc="[]"] by (simp del: upt_Suc)
   show ?thesis using assms len by (simp add: get_pseq_def srt flt del: upt_Suc)
 qed
-
-text \<open>\<alpha>-path passive fold: every Sat UNPARKED by @{const split_on_opt_time_passive} (the @{const Inr}
-  results of @{const compute_sat}) is @{const wf_Sat} over the grown \<alpha>-set.  Each input parked Seq
-  carries the SEQ-REACH invariant @{term \<open>sequence s = up (get_pseq Temporal.Past (beta_tp s) pseq')\<close>}
-  (its run reaches the ooov\<alpha>'-reach; established by @{const pseq_fn_seq}) and sits at a genuine \<beta>.
-  Bridge @{thm get_pseq_upt} matches @{const compute_sat} on the stored range to the real \<alpha>-pseq,
-  then @{thm compute_sat_Inr_wf_Sat_mem} applies.  Kept (@{const Inl}) Seqs carry no per-Seq wf
-  obligation (their correctness is the C5 completeness clause, handled at compose time).\<close>
 
 lemma compute_sat_Inr_wf_Sat_alive:
   assumes cs:   "compute_sat Temporal.Past i I obs pseq = (Inr lone, ov)"
@@ -3130,11 +2892,7 @@ proof -
   obtain lo hi where ov_R: "ov = Range lo hi" using ne by (cases ov) auto
   have low_ov: "low ov = lo" and up_ov: "up ov = hi" using ov_R by simp_all
   have memiff: "\<And>q. in_range q ov \<longleftrightarrow> (i \<le> q \<and> q \<le> ?S \<and> tp_qualifies I obs i q)"
-    unfolding ov_eq using qual_band_in_range[OF wfobs] 
-    apply (auto simp: in_range_def)
-      apply (metis Ranges.simps(5) gp)
-     apply (metis Ranges.case_eq_if)
-    by (metis Ranges.simps(5) gp)
+    by (metis Ranges.simps(5) gp in_range_def ov_eq qual_band_in_range wfobs)
   have lo_mem: "in_range lo ov" and hi_mem: "in_range hi ov"
     using ov_R lohi low_ov up_ov by (simp_all add: in_range_def)
   have ilo: "i \<le> low ov" using memiff[of lo] lo_mem low_ov by simp
@@ -3219,11 +2977,7 @@ proof -
   obtain lo hi where ov_R: "ov = Range lo hi" using ne by (cases ov) auto
   have low_ov: "low ov = lo" and up_ov: "up ov = hi" using ov_R by simp_all
   have memiff: "\<And>q. in_range q ov \<longleftrightarrow> (i \<le> q \<and> q \<le> ?S \<and> tp_qualifies I obs' i q)"
-    unfolding ov_eq using qual_band_in_range[OF wfobs'] 
-    apply (auto simp: in_range_def)
-      apply (metis Ranges.simps(5) gp)
-     apply (metis Ranges.case_eq_if)
-    by (metis Ranges.simps(5) gp)
+    by (metis Ranges.simps(5) gp in_range_def ov_eq qual_band_in_range wfobs')
   have lo_mem: "in_range lo ov" and hi_mem: "in_range hi ov"
     using ov_R lohi low_ov up_ov by (simp_all add: in_range_def)
   have ilo: "i \<le> low ov" using memiff[of lo] lo_mem low_ov by simp
@@ -3304,8 +3058,6 @@ proof -
 qed
 
 lemma compute_sat_Inl_no_out_alive:
-  \<comment> \<open>alive analog of compute_sat_Inl_no_out (Temporal.thy:1400): Inl at i \<Longrightarrow> no qualifying output at i,
-     via the alive pseq + get_pseq_run_complete_alive (needs aht: alive_tp fr i).\<close>
   assumes cs:   "compute_sat Temporal.Past i I obs pseq = (Inl sq, ov)"
       and wfobs: "wf_obs_seq obs"
       and inv:  "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> alive_tp fr I obs k}"
@@ -3328,9 +3080,7 @@ proof
   have ov_emp: "qual_band I obs i (get_pseq Temporal.Past i pseq) = Empty"
     using cs by (auto simp: compute_sat_def Let_def split: if_splits)
   have "in_range k (qual_band I obs i (get_pseq Temporal.Past i pseq))"
-    using qual_band_in_range[OF wfobs] ik kS tqk
-    apply (auto simp: in_range_def)
-    by (metis gp Ranges.simps(5))
+    by (metis Ranges.simps(5) gp ik in_range_def kS qual_band_in_range tqk wfobs)
   thus False using ov_emp by (simp add: in_range_def)
 qed
 
@@ -3399,7 +3149,6 @@ next
     show ?thesis using Cons.IH[OF restinv Cons.prems(2)] cs Inl by (simp add: Let_def)
   qed
 qed
-
 
 lemma split_passive_new_wf_alive:
   assumes wfobs: "wf_obs_seq obs"
@@ -3545,19 +3294,12 @@ qed
 
 
 lemma clean_up_sats_subset:
-  \<comment> \<open>clean_up_sats (Past) only FILTERS active/parked — survivors are a sublist, \<beta> unchanged.  Foundation
-     for "GC preserves every wf_Sats conjunct except coverage".\<close>
   assumes "clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>', sats')"
   shows "set (active sats') \<subseteq> set (active sats) \<and> set (parked sats') \<subseteq> set (parked sats) \<and> \<beta>' = \<beta>"
   using assms unfolding clean_up_sats_def
   by (auto simp: Let_def split: if_splits prod.splits)
 
 lemma clean_up_sats_filter:
-  \<comment> \<open>STAGED, engine-UNVERIFIED.  EXACT survivor characterisation: clean_up_sats keeps precisely the
-     alive (= drop-complement) Sats.  This is the bridge from clean_up_sats_subset to the relativised
-     wf_sincei' (buffer-survival liveness): the surviving structure IS filter alive_*, so the relativised
-     conjuncts hold by construction.  case_prod_beta resolves clean_up_sats' (tp_ts,_)=approximate_ts let
-     to fst, matching alive_act/alive_park.  [If auto fails on the filter equality, add cong: filter_cong.]\<close>
   assumes "clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>', sats')"
   shows "active sats' = filter (alive_act f_tp I obs) (active sats)
        \<and> parked sats' = filter (alive_park f_tp I obs) (parked sats) \<and> \<beta>' = \<beta>"
@@ -3565,17 +3307,10 @@ lemma clean_up_sats_filter:
   by (auto simp: Let_def case_prod_beta split: if_splits)
 
 lemma wf_Sat_imp_wf_Sat':
-  \<comment> \<open>the FULL per-sat wf_Sat implies the alive-relativised wf_Sat' (alive coverage is a subset of full,
-     and the range\<subseteq>reachable direction is shared) — for lifting kept/buffer sats into the wf_Sats' invariant.\<close>
   "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s \<Longrightarrow> wf_Sat' fr mode proj I obs ooov\<alpha> ooov\<beta> v s"
   unfolding wf_Sat_def wf_Sat'_def region_subsumes_def by (auto split: if_splits)
 
-
-
 lemma gap_subsume_dir':
-  \<comment> \<open>wf_Sat' (alive) version of gap_subsume_dir (Temporal.1800): a gap output i is covered by neighbour x or y.
-     Witnesses jx/jy come from range\<subseteq>reachable; the final in-range step uses the alive direction with highest_tp x
-     alive (ahx, from x's alive_act) and lowest_tp y alive (from atp + ordy via alive_tp_mono).\<close>
   assumes wfx:  "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
       and wfy:  "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v y"
       and wfobs: "wf_obs_seq obs"
@@ -3686,17 +3421,12 @@ proof -
 qed
 
 lemma wf_Sat'_region_subsumes_alive:
-  \<comment> \<open>wf_Sat' subsumes the output for ALIVE anchor tps (the relativised region_subsumes).\<close>
   "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s \<Longrightarrow> lowest_tp s \<le> tp \<Longrightarrow> tp \<le> highest_tp s \<Longrightarrow> tp \<le> i \<Longrightarrow>
    tp_qualifies I obs tp i \<Longrightarrow> (\<forall>k\<in>{tp + 1..<i + 1}. (proj v, k) \<in> ooov\<alpha>) \<Longrightarrow> alive_tp fr I obs tp \<Longrightarrow>
    lowest_out s \<le> i \<and> i \<le> highest_out s"
   by (auto simp: wf_Sat'_def)
 
 lemma chain_merge_wf_cov':
-  \<comment> \<open>wf_Sat' (alive) version of chain_merge_wf_cov (Temporal.5079): the chain-merged sat is wf_Sat' from wf_Sat'
-     components + an ALIVE cover premise.  Reuses the structural pre/contig; the output clause splits into the full
-     range\<subseteq>reachable (\<Longrightarrow>) and the alive reachable\<subseteq>range (\<Longleftarrow>, via alive cover); region_subsumes is alive-guarded
-     (gap_subsume_dir' for the gap cases, needing alive_tp of each component's highest_tp = ahts).\<close>
   assumes wf_sat:  "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> B v sat"
       and wf_xs:   "\<forall>x\<in>set xs. wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> B v x"
       and conn:    "\<forall>x\<in>set xs. is_connected Temporal.Past sat x \<or> is_connected Temporal.Past x sat"
@@ -4058,7 +3788,6 @@ proof -
 qed
 
 lemma sorted_wrt_output_ordered':
-  \<comment> \<open>wf_Sat' (alive) version of sorted_wrt_output_ordered (Temporal.2746).\<close>
   assumes "\<forall>x\<in>set xs. wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
       and "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) xs"
       and "\<not> overlap xs Temporal.Past"
@@ -4104,11 +3833,7 @@ next
   with ih show ?case by simp
 qed
 
-
-
 lemma active_output_ordered':
-  \<comment> \<open>the wf_Sats' active output-ordering conjunct from per-Sat wf_Sat'/sorted/\<not>overlap + alive_act over the SAME
-     obs: wraps sorted_wrt_output_ordered', feeding alive_act_def for the highest_tp-alive premise.\<close>
   assumes "\<forall>s\<in>set A. wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       and "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) A"
       and "\<not> overlap A Temporal.Past"
@@ -4121,8 +3846,6 @@ proof -
 qed
 
 lemma wf_Sats_insert_into_active_no_overlap_struct':
-  \<comment> \<open>wf_Sat' (alive) version of wf_Sats_insert_into_active_no_overlap_struct (Temporal.2470): the no-connection
-     insert.  Coverage-agnostic — bounds via wf_Sat_pre, sorted/nov purely structural; only swap wf_Sat\<rightarrow>wf_Sat'.\<close>
   assumes wf_act:    "\<forall>s\<in>set (active sats). wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       and sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
       and nov:       "\<not> overlap (active sats) Temporal.Past"
@@ -4267,9 +3990,6 @@ proof -
 qed
 
 lemma wf_Sat_region_overlap_imp_connected':
-  \<comment> \<open>wf_Sat' (alive) version of wf_Sat_region_overlap_imp_connected (Temporal.5551): tp-overlapping sats are
-     connected.  The bouteq \<Longleftarrow> step (highest_out a \<in> b's range) uses the alive in-range direction at highest_tp a,
-     alive via aha (the per-component alive_act).\<close>
   assumes wf1: "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s1"
       and wf2: "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s2"
       and eok1: "sat_endpoints_ok I obs s1"
@@ -4338,8 +4058,6 @@ proof -
 qed
 
 lemma merge_block_region_sep':
-  \<comment> \<open>wf_Sat' (alive) version of merge_block_region_sep (Temporal.6111): pre-block left of cc, post-block right of cc.
-     Same structural argument; each full-wf sub-lemma \<rightarrow> its ' analog (sorted/gap need aht; region/output-order need ah_new / per-elem alive from aht).\<close>
   assumes wf_act:    "\<forall>s\<in>set (active sats). wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       and sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
       and nov:       "\<not> overlap (active sats) Temporal.Past"
@@ -4535,9 +4253,6 @@ proof -
 qed
 
 lemma wf_Sats_insert_into_active_merge_struct':
-  \<comment> \<open>wf_Sat' (alive) version of wf_Sats_insert_into_active_merge_struct (Temporal.6298): per-sat wf_Sat' + sorted
-     + \<not>overlap of the merge result.  Coverage-agnostic except sorted/nov go through sorted_wrt_output_ordered'/
-     active_output_gap' (need aht) and the region/output lemmas (need ah_new + per-component alive from aht).\<close>
   assumes wf_act:    "\<forall>s\<in>set (active sats). wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       and sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
       and nov:       "\<not> overlap (active sats) Temporal.Past"
@@ -4790,8 +4505,6 @@ proof -
 qed
 
 lemma wf_Sat'_mono_fr:
-  \<comment> \<open>wf_Sat' is MONOTONE in the frontier (larger fr \<Longrightarrow> stricter alive guards \<Longrightarrow> easier): a kept sat that is
-     wf_Sat' at fr_old is wf_Sat' at fr_new \<ge> fr_old.  Via alive_tp_antimono_fr.  For clean_up preservation.\<close>
   assumes wfobs: "wf_obs_seq obs" and le: "fr_old \<le> fr_new"
       and wf: "wf_Sat' fr_old Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
   shows "wf_Sat' fr_new Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
@@ -4852,7 +4565,6 @@ lemma sorted_wrt_filterI: "sorted_wrt R xs \<Longrightarrow> sorted_wrt R (filte
   by (induct xs) auto
 
 lemma filter_eq_dropWhile_mono:
-  \<comment> \<open>A predicate that is MONOTONE along a list (once true, stays true) filters to a suffix (dropWhile).\<close>
   assumes "sorted_wrt (\<lambda>x y. P x \<longrightarrow> P y) xs"
   shows "filter P xs = dropWhile (\<lambda>x. \<not> P x) xs"
   using assms
@@ -4875,9 +4587,6 @@ next
 qed
 
 lemma clean_up_sats_preserves_wf_Sats':
-  \<comment> \<open>GC preserves the relativised per-mapping invariant.  Structural conjuncts from clean_up_sats_filter
-     (survivors \<subseteq> originals); coverage via alive_tp_antimono_fr (drop to fr_old) + pre-state coverage +
-     alive_tp_mono (covering Sat survives).  \<not>overlap (suffix argument) still sorried.\<close>
   assumes cu: "clean_up_sats Temporal.Past fr_new I obs \<beta> sats = Some (\<beta>', sats')"
       and wf: "wf_Sats' fr_old Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
       and le: "fr_old \<le> fr_new"
@@ -4987,9 +4696,6 @@ lemma clean_up_pseq_set: "set (clean_up_pseq fr I obs pseq) = {i \<in> set pseq.
   by (auto simp: clean_up_pseq_def alive_tp_def)
 
 lemma clean_up_pseq_relativised:
-  \<comment> \<open>(L49) pseq conjunct PRESERVED across a frontier advance fr_old \<le> fr_new, now ALIVE-relativised: the
-     alive-pseq set at fr_old, re-cleaned at fr_new, equals the alive-pseq set at fr_new.  Uses
-     alive_tp_antimono_fr (alive at the higher fr_new \<Longrightarrow> alive at fr_old).\<close>
   assumes "set pseq = {i. (a, i) \<in> ooov\<alpha> \<and> alive_tp fr_old I obs i}" and "fr_old \<le> fr_new" and "wf_obs_seq obs"
   shows "set (clean_up_pseq fr_new I obs pseq) = {i. (a, i) \<in> ooov\<alpha> \<and> alive_tp fr_new I obs i}"
 proof -
@@ -5003,8 +4709,6 @@ proof -
 qed
 
 lemma clean_up_inner_mapping_preserves:
-  \<comment> \<open>Lift clean_up_sats_preserves_wf_Sats' over the \<beta>-iteration: every surviving entry of the cleaned inner
-     mapping satisfies wf_Sats' at the new frontier.\<close>
   assumes cu: "clean_up_inner_mapping Temporal.Past fr_new I obs \<beta>s mapping = (\<beta>s', inner')"
       and wf: "\<And>b sats. mapping b = Some sats \<Longrightarrow> wf_Sats' fr_old Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> b sats"
       and le: "fr_old \<le> fr_new" and wfobs: "wf_obs_seq obs"
@@ -5035,8 +4739,6 @@ proof -
 qed
 
 lemma clean_up_temporal_mapping_lookup:
-  \<comment> \<open>\<alpha>-level extraction: a Some-lookup in the cleaned sats_seqs (snd of clean_up_temporal) traces back to a
-     surviving \<alpha> whose pseq was clean_up_pseq'd and whose inner \<beta>-map was clean_up_inner_mapping'd.\<close>
   assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
       and lk: "sats_seqs' \<alpha> = Some (inner', pseq')"
   shows "\<exists>inner pseq \<beta>s'. mapping \<alpha> = Some (inner, pseq)
@@ -5080,9 +4782,6 @@ proof -
 qed
 
 lemma clean_up_temporal_preserves_sats:
-  \<comment> \<open>clean_up_temporal preserves the wf_Sats' part of wf_sincei's sats_seqs conjunct: every Sats in the
-     cleaned mapping is wf_Sats' at fr_new.  Assembles clean_up_temporal_mapping_lookup (\<alpha>-level) +
-     clean_up_inner_mapping_preserves (\<beta>-level).\<close>
   assumes cu: "clean_up_temporal Temporal.Past fr_new I obs back_index mapping = (back_index', sats_seqs')"
       and wf: "\<And>\<alpha> inner pseq b sats. mapping \<alpha> = Some (inner, pseq) \<Longrightarrow> inner b = Some sats
                   \<Longrightarrow> wf_Sats' fr_old Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> b sats"
@@ -5102,8 +4801,6 @@ qed
 
 
 lemma clean_up_temporal_back_index_dom:
-  \<comment> \<open>clean_up_temporal keeps back_index' and sats_seqs' on the SAME surviving \<alpha>-domain (both are built from
-     the same filtered mapping'''), so the back_index domain conjunct relativises structurally.\<close>
   assumes "clean_up_temporal Temporal.Past fr_new I obs back_index mapping = (back_index', sats_seqs')"
   shows "fst ` set back_index' = dom sats_seqs'"
 proof -
@@ -5120,10 +4817,6 @@ proof -
 qed
 
 definition "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs \<longleftrightarrow>
-  \<comment> \<open>frontier-RELATIVISED wf_sincei (Since-local).  Identical to wf_sincei EXCEPT: wf_Sats \<rightarrow> wf_Sats' fr;
-     pseq conjunct restricted to the not-yet-expired positions (\<and> fr \<le> i); and the two ooov-domain equalities
-     (wf_sincei's L43/L44) — which GC breaks — are dropped, the back_index\<leftrightarrow>sats_seqs tie (kept below) carrying
-     the domain structure.  All kept conjuncts are GC-preserved (clean_up_temporal_preserves_sats/_pseq/_back_index_dom).\<close>
   f (1 :: 2) = wm_\<alpha> \<and>
   f (2 :: 2) = wm_\<beta> \<and>
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
@@ -5149,8 +4842,6 @@ lemma clean_up_pseq_distinct: "distinct pseq \<Longrightarrow> distinct (clean_u
   unfolding clean_up_pseq_def by (induct pseq) auto
 
 lemma clean_up_inner_mapping_dom_eq:
-  \<comment> \<open>the cleaned inner \<beta>-map's DOMAIN is exactly the surviving \<beta>-list \<beta>s' — both are the keys of the same
-     filter-then-map list.  Gives the wf_sincei' G1 conjunct (dom inner = back_index_all_\<beta> \<alpha>) under GC.\<close>
   assumes "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
   shows "dom inner' = set \<beta>s'"
 proof -
@@ -5164,7 +4855,6 @@ proof -
 qed
 
 lemma clean_up_inner_mapping_dom:
-  \<comment> \<open>a surviving key of the cleaned inner \<beta>-map was present (Some) in the original — for the \<beta>-membership conjuncts.\<close>
   assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
       and lk: "inner' b' = Some sats'"
   shows "\<exists>sats. mapping b' = Some sats"
@@ -5190,7 +4880,6 @@ proof -
 qed
 
 lemma clean_up_inner_mapping_betas_subset:
-  \<comment> \<open>the surviving \<beta>-keys of the cleaned inner map are a subset of the input \<beta>s (= back_index's \<beta>-list). For L42.\<close>
   assumes "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
   shows "set \<beta>s' \<subseteq> set \<beta>s"
 proof
@@ -5221,7 +4910,6 @@ proof
 qed
 
 lemma clean_up_temporal_back_index_lookup:
-  \<comment> \<open>back_index' entry lookup (analogous to clean_up_temporal_mapping_lookup, for back_index' = map fst mapping'''). For L42.\<close>
   assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
       and mem: "(a, bs) \<in> set back_index'"
   shows "\<exists>inner pseq inner'. mapping a = Some (inner, pseq)
@@ -5257,9 +4945,6 @@ proof -
 qed
 
 lemma clean_up_temporal_dropped_pseq_empty:
-  \<comment> \<open>a key present in back_index but ABSENT (None) from the cleaned sats_seqs was DROPPED, which (per the
-     clean_up_temporal drop condition \<beta>s'=[] \<and> pseq'=[]) forces its cleaned pseq empty.  This is what gives the
-     wf_sincei' None-branch "no live \<alpha>-positions" conjunct {i. (\<alpha>,i)\<in>ooov\<alpha> \<and> fr\<le>i} = \<emptyset>.\<close>
   assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
       and lk: "sats_seqs' \<alpha> = None"
       and in\<alpha>s: "\<alpha> \<in> set (back_index_all_\<alpha> back_index)"
@@ -5291,7 +4976,6 @@ proof (rule ccontr)
 qed
 
 lemma clean_up_inner_mapping_survivor:
-  \<comment> \<open>a \<beta> whose Sat survives clean_up_sats (=Some) stays in the cleaned inner map and its \<beta>-list.\<close>
   assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
       and bin: "b \<in> set \<beta>s"
       and mb:  "mapping b = Some sats"
@@ -5312,7 +4996,6 @@ proof -
 qed
 
 lemma clean_up_temporal_key_survives:
-  \<comment> \<open>an \<alpha> whose cleaned inner \<beta>-list is nonempty survives in back_index' (hence in dom sats_seqs').\<close>
   assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
       and ain: "\<alpha> \<in> set (back_index_all_\<alpha> back_index)"
       and mp:  "mapping \<alpha> = Some (inner, pseq)"
@@ -5339,9 +5022,6 @@ proof -
 qed
 
 lemma clean_up_temporal_preserves_wf_sincei':
-  \<comment> \<open>THE clean-up preservation: clean_up_temporal at fr_new takes a wf_sincei' fr_old state to a wf_sincei' fr_new state.
-     Conjuncts 1-10 are unchanged (don't mention back_index/sats_seqs); the back_index/sats_seqs conjuncts assemble the
-     verified preservation lemmas.  (L42 + distinct still sorried; sats_seqs conjunct next.)\<close>
   assumes wf: "wf_sincei' fr_old wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and cu: "(back_index', sats_seqs') = clean_up_temporal Temporal.Past fr_new I obs back_index sats_seqs"
       and le: "fr_old \<le> fr_new"
@@ -5582,26 +5262,18 @@ proof -
 qed
 
 lemma wf_Sats'_cong:
-  \<comment> \<open>relativised analogue of wf_Sats_cong (Temporal.thy:217): wf_Sats' is invariant under ooov changes that
-     agree on (proj v,\<sqdot>)/(v,\<sqdot>) — alive_tp is ooov-independent so the relativisation does not affect congruence.\<close>
   assumes a: "\<forall>j. ((proj v, j) \<in> ooov\<alpha>') = ((proj v, j) \<in> ooov\<alpha>)"
       and b: "\<forall>j. ((v, j) \<in> ooov\<beta>') = ((v, j) \<in> ooov\<beta>)"
   shows "wf_Sats' fr mode proj I obs obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats' fr mode proj I obs obs ooov\<alpha> ooov\<beta> v sats"
   using a b by (simp add: wf_Sats'_def wf_Sat_pre_def wf_Sat'_def active_beta_def SEQ_def region_subsumes_def)
 
 lemma wf_Sats'_empty_no_alive_beta:
-  \<comment> \<open>an empty buffer Sats [] [] is wf_Sats' at value v whenever v has NO alive \<beta>: every SEQ point (v,i,j) has
-     (v,j)\<in>ooov\<beta> (SEQ_def), so an alive anchor j is ruled out \<Longrightarrow> the alive-guarded coverage c6' holds vacuously;
-     all other conjuncts are \<forall> over the empty active/parked lists.  This is the base the \<beta>-heart needs in the
-     wf_sincei'_insert_beta None branch (key freshly created / GC-nulled has no alive \<beta> by the wf_sincei' invariant).\<close>
   assumes "\<forall>j. (v, j) \<in> ooov\<beta> \<longrightarrow> \<not> alive_tp fr I obs j"
   shows "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v (Sats [] [])"
   unfolding wf_Sats'_def using assms by (auto simp: SEQ_def)
 
 
 lemma update_alpha_sats_kept_wf':
-  \<comment> \<open>relativised copy of Temporal.update_alpha_sats_kept_wf@8645 — COVERAGE-AGNOSTIC (uses only the per-Sat
-     wf_Sat/sorted/\<not>overlap/eok conjuncts, which wf_Sats' shares); proof identical modulo wf_Sats_def\<rightarrow>wf_Sats'_def.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
       and inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs k}"
@@ -5745,9 +5417,6 @@ proof -
 qed
 
 lemma update_time_parked'_ready':
-  \<comment> \<open>alive (wf_Sats') analog of update_time_parked'_ready: the parked seq's stored sequence equals its get_pseq reach
-     over the ALIVE pseq' (over obs_ref).  Same maximality argument; uses get_pseq_run_complete_alive / get_pseq_run_
-     alpha_alive (the alive anchor beta_tp s is alive over obs_ref by wf_Sats's alive_park).\<close>
   assumes wf:    "wf_Sats' fr Temporal.Past proj I obs obs_ref ooov\<alpha> ooov\<beta> v sats"
       and inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha> \<and> alive_tp fr I obs_ref k}"
       and dist': "distinct pseq'"
@@ -5777,8 +5446,6 @@ proof
 qed
 
 lemma update_alpha_union_cover':
-  \<comment> \<open>relativised coverage: like update_alpha_union_cover@678 but the goal+C5 carry alive_tp fr (the wf_Sats'
-     coverage); the threaded alive_tp fr j feeds the relativised C5 at both branches.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
       and inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs k}"
@@ -5847,10 +5514,6 @@ proof (intro allI impI)
 qed
 
 lemma update_time_union_cover':
-  \<comment> \<open>relativised update_time_union_cover for the TS step: goal+C5 are guarded by alive_tp fr OVER obs_ref (the GC
-     reference — the buffer covers everything not-yet-GC'd).  Qualification + the buffer's active/parked split are over
-     the NEW live obs'; the parked readiness + run-reach live over obs_ref.  No antitone bridge: the input C5' guard is
-     now itself over obs_ref, fed directly.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs_ref ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
@@ -5916,10 +5579,6 @@ proof (intro allI impI)
 qed
 
 lemma cover_per_cluster':
-  \<comment> \<open>relativised cover_per_cluster_from_union (Temporal.8814): the FULL per-cluster cover from the ALIVE union
-     cover (ucov) + the cluster Sats being alive_act fr.  ALIVE j: between-cluster tp-sep argument (as the
-     original).  DEAD j (\<not>alive_tp fr j): self-covered by the MIN-lt cluster Sat e — if ht e < j then j sits
-     above a non-expired survivor's ht, forcing alive_tp fr j, contradiction.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and inv: "cl_inv proj I obs ooov\<alpha> ooov\<beta> v Css'"
       and alive: "\<forall>S\<in>set Css'. \<forall>e\<in>S. alive_act fr I obs e"
@@ -5994,10 +5653,6 @@ proof (intro ballI allI impI)
 qed
 
 lemma cover_per_cluster'':
-  \<comment> \<open>TS analog of cover_per_cluster': the dead-j self-cover reasons over the GC reference obs_ref (cluster Sats
-     alive_act over obs_ref, carried from the input wf_Sats'), while the alive-j branch is the alive-over-obs_ref union
-     cover ucov whose qualification is over the new live obs'.  A j dead-over-obs_ref is self-covered by the MIN-lt
-     cluster Sat (alive-over-obs_ref); cl_inv / tp-separation are obs-independent so cl_inv is taken over obs'.\<close>
   assumes wfref: "wf_obs_seq obs_ref"
       and inv: "cl_inv proj I obs' ooov\<alpha> ooov\<beta> v Css'"
       and alive: "\<forall>S\<in>set Css'. \<forall>e\<in>S. alive_act fr I obs_ref e"
@@ -6072,8 +5727,6 @@ proof (intro ballI allI impI)
 qed
 
 lemma update_time_sats_parked_wf':
-  \<comment> \<open>relativised update_time_sats_parked_wf — coverage-agnostic: the still-parked seqs after the TS split keep the
-     sorted/run/\<beta> conjuncts, all shared by wf_Sats' (over the input obs).  Proof identical modulo wf_Sats_def\<rightarrow>wf_Sats'_def.\<close>
   assumes wf:    "wf_Sats' fr Temporal.Past proj I obs obs_ref ooov\<alpha> ooov\<beta> v sats"
       and pmax:  "parked_seq_maximal proj ooov\<alpha> v sats"
   shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I))
@@ -6146,7 +5799,6 @@ proof -
   show ?thesis using kept_wf kept_sorted kept_nov kept_eok by blast
 qed
 
-
 lemma update_time_sats_updates_wf':
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs_ref ooov\<alpha> ooov\<beta> v sats"
@@ -6189,8 +5841,6 @@ qed
 
 
 lemma foldl_insert_active_alive:
-  \<comment> \<open>fold of insert_into_active over alive Sats stays alive: each result Sat's highest_tp is ACHIEVED by
-     some input (insert_into_active_inner_tp_achieved), which is alive, and alive_act = alive_tp at highest_tp.\<close>
   assumes "\<forall>s\<in>set A. alive_act fr I obs s" and "\<forall>x\<in>set xs. alive_act fr I obs x"
   shows "\<forall>s\<in>set (foldl (\<lambda>A x. fst (insert_into_active_inner Temporal.Past A x False)) A xs). alive_act fr I obs s"
   using assms
@@ -6211,9 +5861,6 @@ next
 qed
 
 lemma wf_Sats'_update_alpha_sats:
-  \<comment> \<open>relativised wf_Sats_update_alpha_sats@860: insert_alpha preserves wf_Sats' (GC-clean).  Uses the
-     relativised \<alpha>-path sub-lemmas + cover_per_cluster' (full cover = alive union_cover' + dead self-cover).
-     SKELETON: ku_alive / C5' / alive_new / alive_stillp are sorried, to be filled next.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
       and inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs k}"
@@ -6677,13 +6324,11 @@ proof -
 qed
 
 lemma back_index_add_\<alpha>_proj:
-  \<comment> \<open>back_index_add_\<alpha> preserves the (a = proj b) conjunct: it only ever appends (v, []) (no new b's).\<close>
   assumes "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
   shows "\<forall>(a, bs)\<in>set (back_index_add_\<alpha> v back_index). \<forall>b\<in>set bs. a = proj b"
   using assms by (cases "find (\<lambda>(val, _). val = v) back_index") (auto simp: back_index_add_\<alpha>_def)
 
 lemma back_index_add_\<beta>_proj:
-  \<comment> \<open>back_index_add_\<beta> preserves (a = proj b): the only new b is v under key \<alpha>, and \<alpha> = proj v.\<close>
   assumes "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
       and "\<alpha> = proj v"
   shows "\<forall>(a, bs)\<in>set (back_index_add_\<beta> \<alpha> v back_index). \<forall>b\<in>set bs. a = proj b"
@@ -6707,7 +6352,7 @@ next
     proof (cases "val = \<alpha>")
       case True
       hence ab: "a = \<alpha>" "bs = List.insert v vals" using eq by auto
-      with bin have "b = v \<or> b \<in> set vals" by (auto simp: set_insert)
+      with bin have "b = v \<or> b \<in> set vals" by (auto)
       thus ?thesis using assms vv True ab by auto
     next
       case False
@@ -6718,8 +6363,6 @@ next
 qed
 
 lemma back_index_add_\<beta>_distinct_all_\<alpha>:
-  \<comment> \<open>back_index_add_\<beta> preserves distinctness of the \<alpha>-keys: appends a FRESH \<alpha> (find None \<Longrightarrow> \<alpha>\<notin>keys), else
-     the map keeps every first-component val unchanged \<Longrightarrow> back_index_all_\<alpha> unchanged.\<close>
   assumes "distinct (back_index_all_\<alpha> back_index)"
   shows "distinct (back_index_all_\<alpha> (back_index_add_\<beta> \<alpha> v back_index))"
 proof (cases "find (\<lambda>(val, _). val = \<alpha>) back_index")
@@ -6735,8 +6378,6 @@ next
 qed
 
 lemma back_index_all_\<beta>_add_\<beta>_other:
-  \<comment> \<open>adding \<beta> under key a leaves the \<beta>-list of any OTHER key \<alpha>_key unchanged (the map preserves first-components,
-     find by \<alpha>_key\<noteq>a picks the same entry, untouched).\<close>
   assumes "\<alpha>_key \<noteq> a"
   shows "back_index_all_\<beta> \<alpha>_key (back_index_add_\<beta> a v back_index) = back_index_all_\<beta> \<alpha>_key back_index"
 proof (cases "find (\<lambda>(val,_). val=a) back_index")
@@ -6753,7 +6394,6 @@ next
 qed
 
 lemma back_index_all_\<beta>_add_\<beta>_same:
-  \<comment> \<open>adding \<beta>=v under key a augments a's \<beta>-list by v (as a set): set (\<beta>-list a after) = insert v (set before).\<close>
   shows "set (back_index_all_\<beta> a (back_index_add_\<beta> a v back_index)) = insert v (set (back_index_all_\<beta> a back_index))"
 proof (cases "find (\<lambda>(val,_). val=a) back_index")
   case None
@@ -6771,11 +6411,10 @@ next
   have lhs: "back_index_all_\<beta> a (back_index_add_\<beta> a v back_index) = List.insert v vals0"
     unfolding back_index_all_\<beta>_def ba using fm Some xeq by simp
   have rhs: "back_index_all_\<beta> a back_index = vals0" using Some xeq by (simp add: back_index_all_\<beta>_def)
-  show ?thesis using lhs rhs by (simp add: set_insert)
+  show ?thesis using lhs rhs by (simp)
 qed
 
 lemma back_index_add_\<alpha>_distinct_all_\<alpha>:
-  \<comment> \<open>back_index_add_\<alpha> preserves distinctness of the \<alpha>-keys: appends a FRESH v (find None \<Longrightarrow> v\<notin>keys), else no-op.\<close>
   assumes "distinct (back_index_all_\<alpha> back_index)"
   shows "distinct (back_index_all_\<alpha> (back_index_add_\<alpha> v back_index))"
 proof (cases "find (\<lambda>(val, _). val = v) back_index")
@@ -6789,7 +6428,6 @@ next
 qed
 
 lemma wf_sincei'I:
-  \<comment> \<open>constructor for the frontier-relativised invariant (parallels wf_sinceiI; drops L43/L44, inner-None = True).\<close>
   "f (1 :: 2) = wm_\<alpha> \<Longrightarrow> f (2 :: 2) = wm_\<beta> \<Longrightarrow>
    proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<Longrightarrow> wf_obs_seq obs \<Longrightarrow>
    attrs (1 :: 2) = fv_tra \<alpha> \<Longrightarrow> attrs (2 :: 2) = fv_tra \<beta> \<Longrightarrow> FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
@@ -6809,9 +6447,6 @@ lemma wf_sincei'I:
   by (auto simp add: wf_sincei'_def)
 
 lemma wf_Sat'_imp_ho:
-  \<comment> \<open>alive version of wf_Sat_imp_ho (Temporal.3273): highest_out = min(b2, seq).  Uses wf_Sat' only via
-     the \<Longrightarrow> direction (range\<subseteq>reachable, P1) for the witness and the alive \<Longleftarrow> direction (P2) at the alive
-     highest_tp for b2\<in>range — so needs aht: alive_tp of highest_tp.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:   "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       and aph:  "qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) (seq s)) = Ranges.Range a2 b2"
@@ -6867,8 +6502,6 @@ proof -
 qed
 
 lemma chain_merge_endpoints':
-  \<comment> \<open>alive version of chain_merge_endpoints (Temporal.5459): sat_endpoints_ok of the chain-merge from
-     component eok + the fold-field geometry; the lone ho-equation uses wf_Sat'_imp_ho (needs aht of the merge's highest_tp).\<close>
   assumes wfobs:   "wf_obs_seq obs"
       and cc_wf:   "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> B v (fst (chain_merge Temporal.Past sat xs acc))"
       and eok:     "\<forall>e\<in>insert sat (set xs). sat_endpoints_ok I obs e"
@@ -6955,10 +6588,6 @@ proof -
 qed
 
 lemma wf_Sats'_insert_beta_in_sats:
-  \<comment> \<open>alive (wf_Sats') version of the on-key \<beta> heart wf_Sats_insert_beta_in_sats (Temporal.6945): same case
-     structure; c6\<rightarrow>c6' just ADDS the alive_tp j guard (only helps — threaded into c6_base'); the Inr struct/merge
-     go through the ' machinery (wf_Sat'_insert_beta_any, no_overlap_struct', merge_struct', chain_merge_wf_cov',
-     merge_block_region_sep', region_overlap_imp_connected' for dr'); alive_act/alive_park reconstructed from aivi.\<close>
   assumes wf:       "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
       and pseq_inv: "set pseq = {j. (proj v, j) \<in> ooov\<alpha> \<and> alive_tp fr I obs j}"
       and pseq_dst: "distinct pseq"
@@ -6993,7 +6622,6 @@ proof -
   have seq_eq_off: "\<And>i' j. j \<noteq> i \<Longrightarrow>
       ((v,i',j) \<in> SEQ proj ooov\<alpha> ?\<beta>') = ((v,i',j) \<in> SEQ proj ooov\<alpha> ooov\<beta>)"
     by (auto simp: SEQ_def)
-
   show ?thesis
   proof (cases res)
     case (Inl seq_val)
@@ -7018,8 +6646,7 @@ proof -
       using cs Inl by (simp add: insert_beta_in_sats_def insert_into_parked_def nd0 Let_def split: prod.split)
     have fresh': "\<forall>s\<in>set (parked sats). beta_tp s \<noteq> beta_tp seq_val" using nd0 by (auto simp: list_ex_iff)
     have d_p: "distinct (map beta_tp (parked sats))"
-      using sorted_p apply (induct "parked sats") apply auto
-      using sorted_wrt_map_mono strict_sorted_iff by blast
+      using sorted_p sorted_wrt_map strict_sorted_iff by blast
     let ?ys = "parked sats @ [seq_val]"
     have d_y: "distinct (map beta_tp ?ys)" using d_p fresh' by auto
     have d_z: "distinct (map beta_tp ?parked')"
@@ -7475,10 +7102,6 @@ proof -
 qed
 
 lemma wf_sincei'_insert_alpha:
-  \<comment> \<open>relativised wf_sincei_insert_alpha: insert_alpha preserves wf_sincei' at the SAME frontier fr (needs fr \<le> i
-     so the freshly-inserted \<alpha>-position i is alive).  Uses wf_Sats'_update_alpha_sats (alive inv'); the G1
-     dom-inner conjunct makes inner_map \<beta>_key = Some for \<beta>_key \<in> back_index_all_\<beta> v, so the base sats come from
-     PKin's Some-branch (NOT Sats [] []), and the inner-None branch is just True (no wf_back_index machinery).\<close>
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
   shows "wf_sincei' fr wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs (back_index_add_\<alpha> v back_index)
@@ -7655,10 +7278,6 @@ proof -
 qed
 
 lemma wf_sincei'_insert_beta:
-  \<comment> \<open>relativised wf_sincei_insert_beta: insert_beta (v,i) preserves wf_sincei' at the SAME frontier fr (needs fr \<le> i).
-     Uses the \<beta>-heart wf_Sats'_insert_beta_in_sats for the affected key proj v / \<beta>-key v (base = the existing buffer,
-     or wf_Sats'_empty_no_alive_beta when fresh — sound because the global alive-domain-tie gives NO alive \<beta> at a
-     None / non-buffered key), wf_Sats'_cong for \<beta>-keys \<noteq> v, and the back_index_add_\<beta> / back_index_all_\<beta> helpers.\<close>
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
   shows "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> f proj I obs obs attrs (back_index_add_\<beta> (proj v) v back_index)
@@ -7902,10 +7521,6 @@ proof -
 qed
 
 lemma wf_sincei'_insert_time:
-  \<comment> \<open>relativised wf_sincei_insert_time: a clean TS step (no clean_up) preserves wf_sincei' at the SAME fr and
-     obs_ref — only obs\<rightarrow>obs' and the per-key inner maps via update_sats_time.  Per-key wf_Sats' via wf_Sats'_
-     update_sats_time; dom-inner / alive-pseq / global-None carry; G1 bridges alive-over-obs'\<rightarrow>over-obs via
-     alive_tp_antimono_obs (exB).\<close>
   assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -8045,9 +7660,6 @@ proof -
 qed
 
 lemma seq_imp_active_out':
-  \<comment> \<open>\<Longleftarrow> (alive): an ALIVE SEQ-qualifying m lies in some active Sat's output range.  C5' coverage is over obs_ref
-     (fed by the refinement aref: alive-over-obs \<Longrightarrow> alive-over-obs_ref, since the GC reference is coarser than the
-     live obs); the per-sat \<Longleftarrow> (wf_Sat' conjunct 2) is alive over obs.\<close>
   assumes wf:  "wf_Sats' fr Temporal.Past proj I obs obs_ref ooov\<alpha> ooov\<beta> v sats"
       and seq: "(v, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta>"
       and ir:  "tp_qualifies I obs j m"
@@ -8073,14 +7685,7 @@ proof -
   thus ?thesis using s by auto
 qed
 
-
-
-
-
-
 lemma compute_sat_Inr_out_ge:
-  \<comment> \<open>a Past compute_sat at tp yields a Sat whose lowest_out \<ge> tp: its output range = qual_band over
-     get_pseq Past tp = Range tp _, and qual_band only retains positions inside that range (\<ge> tp).\<close>
   assumes wfobs: "wf_obs_seq obs"
       and cs:    "compute_sat Temporal.Past tp I obs pseq = (Inr lone, ov)"
   shows "tp \<le> lowest_out lone"
@@ -8105,15 +7710,7 @@ proof -
   thus ?thesis using lo by simp
 qed
 
-
-
-
-
-
 lemma compute_sat_Inr_lonef:
-  \<comment> \<open>the wf_Sat_pre output/seq bounds for a compute_sat_Inr Sat, WITHOUT needing the ooov\<alpha>-inv:
-     lowest_tp = tp \<le> lowest_out (out_ge) \<le> highest_out (lone_output_bounds) \<le> seq (= up get_pseq,
-     and qual_band \<subseteq> get_pseq bounds the upper output).\<close>
   assumes wfobs: "wf_obs_seq obs"
       and cs:    "compute_sat Temporal.Past tp I obs pseq = (Inr lone, ov)"
   shows "lowest_tp lone \<le> lowest_out lone \<and> lowest_out lone \<le> highest_out lone \<and> highest_out lone \<le> seq lone"
@@ -8144,14 +7741,7 @@ proof -
   show ?thesis using c1 c2 c3 by simp
 qed
 
-
-
-
 lemma insert_into_active_inner_snd_is_filter_false:
-  \<comment> \<open>the OUTPUT list of insert_into_active_inner (Past, init=True) is ALWAYS a filter (sublist) of the
-     fixed base [lowest_out lone ..< highest_out lone + 1]: it is either that base (no overlap) or
-     novel_output base _ = filter (\<notin> _) base (overlap).  (Discharged with explicit exI — NEVER metis,
-     which loops here.)\<close>
   shows "\<exists>Q. snd (insert_into_active_inner Temporal.Past xs lone False)
            = filter Q [lowest_out lone ..< highest_out lone + 1]"
 proof -
@@ -8180,19 +7770,7 @@ proof -
   qed
 qed
 
-
-
-
-
-
-
-
-
-
 lemma overlap_filter_nov:
-  \<comment> \<open>\<not>overlap is preserved by FILTERING a wf, region-sorted active list: the strict output gap
-     (out_gap_sorted) is an ALL-pairs sorted_wrt property, inherited by filter (sorted_wrt_filter_keep),
-     and re-yields \<not>overlap (out_gap_imp_no_overlap).  No new adjacency can be created.\<close>
   assumes wfa:   "\<forall>x\<in>set sats. wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
       and srt:   "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) sats"
       and nov:   "\<not> overlap sats Temporal.Past"
@@ -8207,18 +7785,7 @@ proof -
   show ?thesis by (rule out_gap_imp_no_overlap[OF wff gf])
 qed
 
-
-
-
-
-
-
-
-
 lemma apply_updates_list_out_in_updates:
-  \<comment> \<open>each apply_updates_list step emits \<subseteq> the inserted update's own range (insert_into_active_inner_snd_is_filter_false:
-     snd = filter Q [lowest_out u..<highest_out u+1]); so the whole fold output \<subseteq> res \<union> \<Union>(updates' ranges).  The
-     out'' absorption ingredient: out'' \<subseteq> \<Union>(unparked@updated ranges) \<subseteq> set(out@out') \<union> old_reach.\<close>
   "set (snd (apply_updates_list Temporal.Past base U res))
    \<subseteq> set res \<union> (\<Union>u\<in>set U. {lowest_out u .. highest_out u})"
 proof (induction U arbitrary: base res)
@@ -8245,10 +7812,6 @@ qed
 
 
 lemma update_sats_time_out''_absorb:
-  \<comment> \<open>the apply_updates_list output out'' is ABSORBED by out@out' and the old active reach: unparked ranges =
-     set out (split_passive_out_unparked_gen), updated ranges \<subseteq> old reach \<union> set out' (split_active_upd_reach),
-     out'' \<subseteq> \<Union>(unparked@updated ranges) (apply_updates_list_out_in_updates).  Parameterized by the active/parked
-     LISTS aas/pas (not a Sats record) to avoid selector-mismatch on the cleaned (filtered) instantiation.\<close>
   assumes bnd: "\<forall>s\<in>set aas. lowest_tp s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> seq s"
       and sp:  "split_on_opt_time_passive Temporal.Past pas [] [] [] obs I = (parked', unparked, out)"
       and sa:  "split_on_opt_time_active Temporal.Past aas [] [] [] obs I = (active', updated, out')"
@@ -8278,57 +7841,6 @@ proof -
     using unp upd by auto
   finally show ?thesis .
 qed
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-(* need to update obs in the left of tbe output   overall obs needs to updated
-*)
 
 lemma SINCE_mono:
   assumes "ooov\<alpha> \<subseteq> ooov\<alpha>'" and "ooov\<beta> \<subseteq> ooov\<beta>'"
@@ -8544,19 +8056,6 @@ next
   qed
 qed
 
-text \<open>Active analogue of @{thm pseq_fn_seq_ready}: when an active Sat's seq is reach-saturated over the OLD
-  \<alpha>-set (its wf_Sat_pre reach @{term \<open>{highest_tp s0 + 1 .. seq s0}\<close>} \<subseteq> ooov\<alpha>), the @{const pseq_fn_sat} remap onto
-  the grown pseq' pins its new seq to the full pseq'-reach @{term \<open>up (get_pseq Temporal.Past (highest_tp s0) pseq')\<close>}.\<close>
-text \<open>The @{const pseq_fn_sat}-remapped active Sat is maximal over the grown \<alpha>-set: its new seq is the pseq'-reach
-  (\<open>pseq_fn_sat_ready\<close>), one past which is not in ooov\<alpha>' (@{thm get_pseq_run_maximal}).\<close>
-text \<open>Ready-variant of \<open>update_sats_time_seqmax\<close>: takes the active-maximality (aM) and parked-readiness
-  (seqr) facts DIRECTLY (rather than deriving them from a wf_Sats + pmax), so it can be fed the post-pseq_fn
-  intermediate @{term \<open>Sats active' parked'\<close>} of @{const update_alpha_sats} (where wf over the grown \<alpha>-set is not
-  yet to hand).  Body identical to \<open>update_sats_time_seqmax\<close> from the split onwards.\<close>
-text \<open>\<alpha>-path maximality core: @{const update_alpha_sats} preserves active/parked-seq-maximality from the OLD
-  \<alpha>-set onto the GROWN one ooov\<alpha>'.  Active Sats are re-keyed maximal via \<open>pseq_fn_sat_seqmax\<close> (reach from
-  wf_Sat_pre); parked Seqs become reach-ready via @{thm update_alpha_parked'_ready} (C7/C8); then the
-  @{const update_sats_time} stage preserves maximality via \<open>update_sats_time_seqmax_ready\<close>.\<close>
 lemma since_TS_delta_tp_lb:
   assumes wf: "wf_obs_seq obs"
     and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -8645,45 +8144,14 @@ lemma sats_maximalI:
    \<Longrightarrow> sats_maximal proj ooov\<alpha> sats_seqs"
   by (auto simp: sats_maximal_def)
 
-text \<open>\<alpha>-mapping maximality (k=1 Val producer): @{const insert_alpha} preserves @{const sats_maximal} onto the
-  grown \<alpha>-set @{term \<open>insert (v, i) ooov\<alpha>\<close>}.  Structure mirrors \<open>wf_sincei_insert_alpha\<close>: untouched keys
-  (\<alpha>_key \<noteq> v) keep maximality and stay maximal over the grown set since their key proj \<beta>_key = \<alpha>_key \<noteq> v;
-  the re-keyed key v drives every \<beta>\<in>back_index_all_\<beta> v through \<open>update_alpha_sats_seqmax\<close>.\<close>
-text \<open>\<open>since_op_step_Val\<close> strengthened with the new-state @{const sats_maximal} (needed for the case-2 IH
-  of \<open>since_op_steps\<close>).  Output/wf parts reuse \<open>since_op_step_Val\<close>; maximality via the concrete
-  producer lemmas \<open>insert_alpha_seqmax\<close> (k=1) / \<open>insert_beta_seqmax\<close> (k\<noteq>1).\<close>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 definition "ooolowertp \<pi> j = Max {i. i \<le> j \<and> ooo\<tau> \<pi> i \<noteq> None}"
 
 lemma ooolowertp_le: "0 < wm_pred \<pi> \<Longrightarrow> ooolowertp \<pi> j \<le> j"
 proof - 
   assume somes: "0 < wm_pred \<pi>"
   from somes have has_somes: "ooo\<tau> \<pi> 0 \<noteq> None"
-    apply (auto simp: wm_pred_def ooo\<tau>_def)
-    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq) 
+    by (auto simp: wm_pred_def ooo\<tau>_def)
+       (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq) 
   then show ?thesis
     unfolding ooolowertp_def
     by (metis (mono_tags, lifting) Collect_mono_iff Max_in bot_least finite_ooo\<tau> finite_subset le_0_eq mem_Collect_eq)
@@ -8693,13 +8161,12 @@ lemma ooolowertp_not_None: "0 < wm_pred \<pi> \<Longrightarrow> ooo\<tau> \<pi> 
 proof - 
   assume somes: "0 < wm_pred \<pi>"
   from somes have has_somes: "ooo\<tau> \<pi> 0 \<noteq> None"
-    apply (auto simp: wm_pred_def ooo\<tau>_def)
-    by (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq) 
+    by (auto simp: wm_pred_def ooo\<tau>_def)
+       (metis nonzero_wm_pred_ooo\<tau> not_None_eq ooo\<tau>.rep_eq wm_pred.rep_eq) 
   then show ?thesis
     unfolding ooolowertp_def ooolower_def Option.these_def
-    apply (subst mono_Max_commute_postproc[where f="ooo\<tau> \<pi>" and g = the and h = Some])
-        apply (auto simp: mono_on_def ooo\<tau>_Some_mono intro!: Max_eq_if)
-    done
+    by (subst mono_Max_commute_postproc[where f="ooo\<tau> \<pi>" and g = the and h = Some])
+       (auto simp: mono_on_def ooo\<tau>_Some_mono intro!: Max_eq_if)
 qed
 
 lemma extend_pinput_wm: "extend_pinput input \<pi> = Some \<pi>' \<Longrightarrow> wm \<pi> \<alpha> \<le> wm \<pi>' \<alpha>"
@@ -8738,103 +8205,134 @@ next
   then show ?case by auto
 next
     case (Until \<alpha>1 x2 \<alpha>2)
-  then show ?case
-    apply (auto simp: extend_pinput_wm_pred)
-    apply (rule cInf_mono)
-    subgoal
-      apply (subst Set.ex_in_conv[symmetric])
-      apply (rule exI[of _ \<open>wm_pred \<pi>'\<close>])
-      apply (subst mem_Collect_eq)
-      apply (rule allI)
-      by (meson add_increasing2 dual_order.trans enat_ord_simps(1) ooolower_le_oooupper wm_pred_ooolower zero_le)
-     apply auto
-    subgoal premises prems for j
-      apply (cases \<open>wm_pred \<pi>\<close>)
-       apply fastforce
-      using prems
-      apply (intro exI[of _ "ooolowertp \<pi> j"])
-      apply (rule conjI)
-       apply safe
-      subgoal for n k
-        apply (cases "k < j")
-        subgoal
-          apply (drule nonzero_wm_pred_ooo\<tau>)
-          apply (subst (asm) not_None_eq)
-          apply (erule exE)
-          subgoal for \<tau>'
-            apply (drule (1) ooolower_ge[of k j])
-            apply (subgoal_tac \<open>ooolowertp \<pi> j \<le> j\<close>)
-             apply (simp add: add_increasing2 ooo\<tau>_Some_eq_oooupper ooolowertp_not_None)
-            using ooolowertp_le by force
-          done
-        apply (drule spec[of _ k])
-        apply (frule nonzero_wm_pred_ooo\<tau>)
-        apply (subst (asm) not_None_eq)
-        apply (erule exE)
-        apply (frule extend_pinput_ooo\<tau>_Some, assumption)
-        apply simp
-        subgoal for \<tau>'
-          apply (rule order_trans)
-           apply (erule mp)
-          using extend_pinput_wm_pred apply fastforce
-          apply (subgoal_tac \<open>j \<le> n\<close>)
-           apply (metis (no_types) extend_pinput_ooo\<tau>_Some less_Suc_eq_le nonzero_wm_pred_ooo\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooolowertp_not_None option.exhaust_sel order_le_less zero_less_Suc)
-          by simp
-        done
-      using ooolowertp_le by force
-    done
+  then have ih\<alpha>: "wm \<pi> \<alpha>1 \<le> wm \<pi>' \<alpha>1" and ih\<beta>: "wm \<pi> \<alpha>2 \<le> wm \<pi>' \<alpha>2"
+        and ext: "extend_pinput input \<pi> = Some \<pi>'" by auto
+  show ?case
+    unfolding wm.simps
+  proof (rule cInf_mono)
+    show "{i. \<forall>k. k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' i + right x2} \<noteq> {}"
+    proof -
+      have "\<forall>k. k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' (wm_pred \<pi>') + right x2"
+        by (meson add_increasing2 dual_order.trans enat_ord_simps(1) ooolower_le_oooupper wm_pred_ooolower zero_le)
+      then show ?thesis by blast
+    qed
+  next
+    fix b assume bmem: "b \<in> {i. \<forall>k. k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' i + right x2}"
+    show "\<exists>a\<in>{i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> i + right x2}. a \<le> b"
+    proof (cases "wm_pred \<pi> = 0")
+      case True
+      then show ?thesis by fastforce
+    next
+      case False
+      then have wmp: "0 < wm_pred \<pi>" by simp
+      have lej: "ooolowertp \<pi> b \<le> b" using ooolowertp_le[OF wmp] by force
+      show ?thesis
+      proof (rule bexI[of _ "ooolowertp \<pi> b"])
+        show "ooolowertp \<pi> b \<in> {i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> i + right x2}"
+        proof (intro CollectI allI impI)
+          fix k assume kc: "k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2)"
+          then have k1: "k < wm_pred \<pi>" by simp
+          from k1 obtain \<tau>' where \<tau>': "ooo\<tau> \<pi> k = Some \<tau>'"
+            by (meson nonzero_wm_pred_ooo\<tau> not_None_eq)
+          show "enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> (ooolowertp \<pi> b) + right x2"
+          proof (cases "k < b")
+            case True
+            from ooolower_ge[OF True \<tau>'] show ?thesis
+              using lej \<tau>' wmp by (simp add: add_increasing2 ooo\<tau>_Some_eq_oooupper ooolowertp_not_None)
+          next
+            case False
+            have \<tau>'2: "ooo\<tau> \<pi>' k = Some \<tau>'" using extend_pinput_ooo\<tau>_Some[OF ext \<tau>'] .
+            from bmem have bcond: "k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' b + right x2" by blast
+            have ant: "k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2)"
+              using kc k1 ih\<alpha> ih\<beta> extend_pinput_wm_pred ext
+              by (metis min_less_iff_conj order_less_le_trans)
+            have bwm: "b < wm_pred \<pi>" using False k1 by simp
+            from bwm obtain \<sigma> where \<sigma>: "ooo\<tau> \<pi> b = Some \<sigma>"
+              by (meson nonzero_wm_pred_ooo\<tau> not_None_eq)
+            have m1: "enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi>' b + right x2"
+              using bcond ant \<tau>'2 \<tau>' by simp
+            have m2: "oooupper \<pi>' b = enat \<sigma>"
+              by (metis extend_pinput_ooo\<tau>_Some[OF ext \<sigma>] ooo\<tau>_Some_eq_oooupper)
+            have m3: "oooupper \<pi> (ooolowertp \<pi> b) = enat \<sigma>"
+              by (metis ooolowertp_not_None[OF wmp] ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower[OF \<sigma>])
+            from m1 m2 m3 show ?thesis by simp
+          qed
+        qed
+      next
+        show "ooolowertp \<pi> b \<le> b" by (rule lej)
+      qed
+    qed
+  next
+    show "bdd_below {i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> i + right x2}"
+      by simp
+  qed
 next
   case (NegSince \<alpha>1 x2 \<alpha>2)
   then show ?case by auto
 next
     case (NegUntil \<alpha>1 x2 \<alpha>2)
-  then show ?case
-    apply (auto simp: extend_pinput_wm_pred)
-    apply (rule cInf_mono)
-    subgoal
-      apply (subst Set.ex_in_conv[symmetric])
-      apply (rule exI[of _ \<open>wm_pred \<pi>'\<close>])
-      apply (subst mem_Collect_eq)
-      apply (rule allI)
-      by (meson add_increasing2 dual_order.trans enat_ord_simps(1) ooolower_le_oooupper wm_pred_ooolower zero_le)
-     apply auto
-    subgoal premises prems for j
-      apply (cases \<open>wm_pred \<pi>\<close>)
-       apply fastforce
-      using prems
-      apply (intro exI[of _ "ooolowertp \<pi> j"])
-      apply (rule conjI)
-       apply safe
-      subgoal for n k
-        apply (cases "k < j")
-        subgoal
-          apply (drule nonzero_wm_pred_ooo\<tau>)
-          apply (subst (asm) not_None_eq)
-          apply (erule exE)
-          subgoal for \<tau>'
-            apply (drule (1) ooolower_ge[of k j])
-            apply (subgoal_tac \<open>ooolowertp \<pi> j \<le> j\<close>)
-             apply (simp add: add_increasing2 ooo\<tau>_Some_eq_oooupper ooolowertp_not_None)
-            using ooolowertp_le by force
-          done
-        apply (drule spec[of _ k])
-        apply (frule nonzero_wm_pred_ooo\<tau>)
-        apply (subst (asm) not_None_eq)
-        apply (erule exE)
-        apply (frule extend_pinput_ooo\<tau>_Some, assumption)
-        apply simp
-        subgoal for \<tau>'
-          apply (rule order_trans)
-           apply (erule mp)
-          using extend_pinput_wm_pred apply fastforce
-          apply (subgoal_tac \<open>j \<le> n\<close>)
-           apply (metis (no_types) extend_pinput_ooo\<tau>_Some less_Suc_eq_le nonzero_wm_pred_ooo\<tau> ooo\<tau>_Some_eq_ooolower ooo\<tau>_Some_eq_oooupper ooolowertp_not_None option.exhaust_sel order_le_less zero_less_Suc)
-          by simp
-        done
-      using ooolowertp_le by force
-    done
+  then have ih\<alpha>: "wm \<pi> \<alpha>1 \<le> wm \<pi>' \<alpha>1" and ih\<beta>: "wm \<pi> \<alpha>2 \<le> wm \<pi>' \<alpha>2"
+        and ext: "extend_pinput input \<pi> = Some \<pi>'" by auto
+  show ?case
+    unfolding wm.simps
+  proof (rule cInf_mono)
+    show "{i. \<forall>k. k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' i + right x2} \<noteq> {}"
+    proof -
+      have "\<forall>k. k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' (wm_pred \<pi>') + right x2"
+        by (meson add_increasing2 dual_order.trans enat_ord_simps(1) ooolower_le_oooupper wm_pred_ooolower zero_le)
+      then show ?thesis by blast
+    qed
+  next
+    fix b assume bmem: "b \<in> {i. \<forall>k. k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' i + right x2}"
+    show "\<exists>a\<in>{i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> i + right x2}. a \<le> b"
+    proof (cases "wm_pred \<pi> = 0")
+      case True
+      then show ?thesis by fastforce
+    next
+      case False
+      then have wmp: "0 < wm_pred \<pi>" by simp
+      have lej: "ooolowertp \<pi> b \<le> b" using ooolowertp_le[OF wmp] by force
+      show ?thesis
+      proof (rule bexI[of _ "ooolowertp \<pi> b"])
+        show "ooolowertp \<pi> b \<in> {i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> i + right x2}"
+        proof (intro CollectI allI impI)
+          fix k assume kc: "k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2)"
+          then have k1: "k < wm_pred \<pi>" by simp
+          from k1 obtain \<tau>' where \<tau>': "ooo\<tau> \<pi> k = Some \<tau>'"
+            by (meson nonzero_wm_pred_ooo\<tau> not_None_eq)
+          show "enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> (ooolowertp \<pi> b) + right x2"
+          proof (cases "k < b")
+            case True
+            from ooolower_ge[OF True \<tau>'] show ?thesis
+              using lej \<tau>' wmp by (simp add: add_increasing2 ooo\<tau>_Some_eq_oooupper ooolowertp_not_None)
+          next
+            case False
+            have \<tau>'2: "ooo\<tau> \<pi>' k = Some \<tau>'" using extend_pinput_ooo\<tau>_Some[OF ext \<tau>'] .
+            from bmem have bcond: "k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi>' k)) \<le> oooupper \<pi>' b + right x2" by blast
+            have ant: "k < wm_pred \<pi>' \<and> k < min (wm \<pi>' \<alpha>1) (wm \<pi>' \<alpha>2)"
+              using kc k1 ih\<alpha> ih\<beta> extend_pinput_wm_pred ext
+              by (metis min_less_iff_conj order_less_le_trans)
+            have bwm: "b < wm_pred \<pi>" using False k1 by simp
+            from bwm obtain \<sigma> where \<sigma>: "ooo\<tau> \<pi> b = Some \<sigma>"
+              by (meson nonzero_wm_pred_ooo\<tau> not_None_eq)
+            have m1: "enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi>' b + right x2"
+              using bcond ant \<tau>'2 \<tau>' by simp
+            have m2: "oooupper \<pi>' b = enat \<sigma>"
+              by (metis extend_pinput_ooo\<tau>_Some[OF ext \<sigma>] ooo\<tau>_Some_eq_oooupper)
+            have m3: "oooupper \<pi> (ooolowertp \<pi> b) = enat \<sigma>"
+              by (metis ooolowertp_not_None[OF wmp] ooo\<tau>_Some_eq_oooupper ooo\<tau>_Some_eq_ooolower[OF \<sigma>])
+            from m1 m2 m3 show ?thesis by simp
+          qed
+        qed
+      next
+        show "ooolowertp \<pi> b \<le> b" by (rule lej)
+      qed
+    qed
+  next
+    show "bdd_below {i. \<forall>k. k < wm_pred \<pi> \<and> k < min (wm \<pi> \<alpha>1) (wm \<pi> \<alpha>2) \<longrightarrow> enat (the (ooo\<tau> \<pi> k)) \<le> oooupper \<pi> i + right x2}"
+      by simp
+  qed
 qed
-
 
 lemma extend_pinput_ooomon:
   assumes "extend_pinput input \<pi> = Some \<pi>'"
@@ -8850,21 +8348,16 @@ proof (induct \<alpha> arbitrary: i v)
     case 2
     then show ?case
       unfolding wm.simps ooomon.simps
-      apply transfer
-      apply (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
-    safe_list_update_def nth_append nth_list_update_alt
-    split: if_splits pinput.splits)
-      done
+      by transfer (auto simp: Let_def eq_onp_def wm_pred.abs_eq ooo\<tau>.abs_eq ooolength.abs_eq ooo\<Gamma>.abs_eq
+                   safe_list_update_def nth_append nth_list_update_alt
+                   split: if_splits pinput.splits)
   }
 next
   case (AntiJoin \<alpha>1 \<alpha>2)
   {
     case 1
     with AntiJoin extend_pinput_wm[of input \<pi> \<pi>'] show ?case
-      apply auto
-      apply (meson linorder_not_less)
-      using order_less_le_trans apply blast
-      done
+      by (meson dual_order.trans linorder_not_le ooomon.simps(7))
   next
     case 2
     with AntiJoin show ?case by (fastforce simp: min_def)
@@ -8874,10 +8367,7 @@ next
   {
     case 1
     then show ?case
-      using extend_pinput_wm[of input \<pi> \<pi>']
-      apply auto
-      using Union.hyps(1) apply blast
-      using Union.hyps(3) by auto
+      using extend_pinput_wm[of input \<pi> \<pi>'] Union.hyps(1,3) by fastforce
   next
     case 2
     then show ?case
@@ -8892,32 +8382,47 @@ next
           extend_pinput_oooupper_leq)
   next
     case 2 
-    with Since[where v="v"] show ?case
-      apply (auto)
-      subgoal for j
-        apply (cases "ooomon \<pi> v j \<beta>")
-         apply auto
-         apply (drule spec)
-         apply (drule mp)
-          apply assumption
-         apply auto
-        subgoal for \<tau> \<tau>'
-          apply (rule ccontr)
-          apply (simp add: not_le)
-          by (smt (verit, del_insts) extend_pinput_ooolower_eq
-              extend_pinput_oooupper_eq le_trans linorder_not_less
-              wm_wm_pred)
-        subgoal
-          apply (rule ccontr)
-          apply (simp add: not_le)
-          apply (smt (verit, del_insts) extend_pinput_ooolower_eq
-              extend_pinput_oooupper_eq le_trans linorder_not_less
-              wm_wm_pred)
-          done
-        apply (metis greaterThanAtMost_iff linorder_not_le   min.strict_boundedE min_absorb2)
-        apply (meson le_trans min.cobounded2)
-        done
-      done
+    with Since[where v="v"] show ?case    proof (auto, goal_cases main)
+      case (main j)
+      have ji: "j \<le> i"
+        and Hmem: "\<forall>\<tau>\<ge>ooolower \<pi>' i. enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> (\<forall>\<tau>'\<ge>ooolower \<pi>' j. enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I)"
+        and Hja: "\<forall>k\<in>{j<..i}. ooomon \<pi>' v k \<alpha>"
+        and H1: "\<forall>j. ooomon \<pi> v j \<beta> \<longrightarrow> j \<le> i \<longrightarrow> ((\<exists>\<tau>\<ge>ooolower \<pi> i. enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I))) \<or> (\<exists>k\<in>{j<..i}. \<not> ooomon \<pi> v k \<alpha>))"
+        using main by blast+
+      have IHa2: "\<And>x. ooomon \<pi>' v x \<alpha> \<Longrightarrow> \<not> ooomon \<pi> v x \<alpha> \<Longrightarrow> wm \<pi> \<alpha> \<le> x"
+        and IHb2: "\<And>x. ooomon \<pi>' v x \<beta> \<Longrightarrow> \<not> ooomon \<pi> v x \<beta> \<Longrightarrow> wm \<pi> \<beta> \<le> x"
+        using main by blast+
+      have Hjb: "ooomon \<pi>' v j \<beta>" using main by blast
+      show ?case
+      proof (cases "ooomon \<pi> v j \<beta>")
+        case True
+        with H1 ji have "(\<exists>\<tau>\<ge>ooolower \<pi> i. enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I))) \<or> (\<exists>k\<in>{j<..i}. \<not> ooomon \<pi> v k \<alpha>)"
+          by blast
+        then show ?thesis
+        proof
+          assume "\<exists>\<tau>\<ge>ooolower \<pi> i. enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I))"
+          then obtain \<tau> \<tau>' where \<tau>\<tau>': "ooolower \<pi> i \<le> \<tau>" "enat \<tau> \<le> oooupper \<pi> i"
+            "ooolower \<pi> j \<le> \<tau>'" "enat \<tau>' \<le> oooupper \<pi> j"
+            "left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I" by blast
+          have wmp: "min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<le> wm_pred \<pi>"
+            using wm_wm_pred[of \<pi> "Since \<alpha> I \<beta>"] by simp
+          show ?thesis
+          proof (rule ccontr)
+            assume "\<not> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<le> i"
+            then show False
+              using \<tau>\<tau>' Hmem ji assms wmp by (smt (verit, del_insts) extend_pinput_ooolower_eq extend_pinput_oooupper_eq le_trans linorder_not_less)
+          qed
+        next
+          assume "\<exists>k\<in>{j<..i}. \<not> ooomon \<pi> v k \<alpha>"
+          then show ?thesis
+            using Hja IHa2 by (metis greaterThanAtMost_iff linorder_not_le min.strict_boundedE min_absorb2)
+        qed
+      next
+        case False
+        with Hjb IHb2 have "wm \<pi> \<beta> \<le> j" by blast
+        then show ?thesis using ji by (meson le_trans min.cobounded2)
+      qed
+    qed
   }
 next
   case (Until \<alpha> I \<beta>)
@@ -9204,30 +8709,47 @@ next
   next
     case 2 
     with NegSince[where v="v"] show ?case
-      apply (auto)
-      subgoal for j
-        apply (cases "ooomon \<pi> v j \<beta>")
-         apply auto
-         apply (drule spec)
-         apply (drule mp)
-          apply assumption
-         apply auto
-        subgoal for \<tau> \<tau>'
-          apply (rule ccontr)
-          apply (simp add: not_le)
-          by (smt (verit, del_insts) extend_pinput_ooolower_eq
-              extend_pinput_oooupper_eq le_trans linorder_not_less
-              wm_wm_pred)
-        subgoal
-          apply (rule ccontr)
-          apply (simp add: not_le)
-          apply (smt (verit, del_insts) extend_pinput_ooolower_eq
-              extend_pinput_oooupper_eq le_trans linorder_not_less
-              wm_wm_pred)
-          done
-        apply (metis linorder_not_le min.strict_boundedE min_absorb2)
-        done
-      done
+    proof (auto, goal_cases main)
+      case (main j)
+      have ji: "j \<le> i"
+        and Hmem: "\<forall>\<tau>\<ge>ooolower \<pi>' i. enat \<tau> \<le> oooupper \<pi>' i \<longrightarrow> (\<forall>\<tau>'\<ge>ooolower \<pi>' j. enat \<tau>' \<le> oooupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I)"
+        and Hja: "\<forall>k\<in>{j<..i}. k < wm \<pi>' \<alpha> \<and> \<not> ooomon \<pi>' v k \<alpha>"
+        and H1: "\<forall>j. ooomon \<pi> v j \<beta> \<longrightarrow> j \<le> i \<longrightarrow> ((\<exists>\<tau>\<ge>ooolower \<pi> i. enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I))) \<or> (\<exists>k\<in>{j<..i}. k < wm \<pi> \<alpha> \<longrightarrow> ooomon \<pi> v k \<alpha>))"
+        using main by blast+
+      have IHa1: "\<And>x. ooomon \<pi> v x \<alpha> \<Longrightarrow> ooomon \<pi>' v x \<alpha>"
+        and IHb2: "\<And>x. ooomon \<pi>' v x \<beta> \<Longrightarrow> \<not> ooomon \<pi> v x \<beta> \<Longrightarrow> wm \<pi> \<beta> \<le> x"
+        using main by blast+
+      have Hjb: "ooomon \<pi>' v j \<beta>" using main by blast
+      show ?case
+      proof (cases "ooomon \<pi> v j \<beta>")
+        case True
+        with H1 ji have "(\<exists>\<tau>\<ge>ooolower \<pi> i. enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I))) \<or> (\<exists>k\<in>{j<..i}. k < wm \<pi> \<alpha> \<longrightarrow> ooomon \<pi> v k \<alpha>)"
+          by blast
+        then show ?thesis
+        proof
+          assume "\<exists>\<tau>\<ge>ooolower \<pi> i. enat \<tau> \<le> oooupper \<pi> i \<and> (\<exists>\<tau>'\<ge>ooolower \<pi> j. enat \<tau>' \<le> oooupper \<pi> j \<and> (left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I))"
+          then obtain \<tau> \<tau>' where \<tau>\<tau>': "ooolower \<pi> i \<le> \<tau>" "enat \<tau> \<le> oooupper \<pi> i"
+            "ooolower \<pi> j \<le> \<tau>'" "enat \<tau>' \<le> oooupper \<pi> j"
+            "left I \<le> \<tau> - \<tau>' \<longrightarrow> \<not> enat (\<tau> - \<tau>') \<le> right I" by blast
+          have wmp: "min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<le> wm_pred \<pi>"
+            using wm_wm_pred[of \<pi> "NegSince \<alpha> I \<beta>"] by simp
+          show ?thesis
+          proof (rule ccontr)
+            assume "\<not> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) \<le> i"
+            then show False
+              using \<tau>\<tau>' Hmem ji assms wmp by (smt (verit, del_insts) extend_pinput_ooolower_eq extend_pinput_oooupper_eq le_trans linorder_not_less)
+          qed
+        next
+          assume "\<exists>k\<in>{j<..i}. k < wm \<pi> \<alpha> \<longrightarrow> ooomon \<pi> v k \<alpha>"
+          then show ?thesis
+            using Hja IHa1 by (metis greaterThanAtMost_iff linorder_not_le min.strict_boundedE min_absorb2)
+        qed
+      next
+        case False
+        with Hjb IHb2 have "wm \<pi> \<beta> \<le> j" by blast
+        then show ?thesis using ji by (meson le_trans min.cobounded2)
+      qed
+    qed
   }
 next
   case (Next I \<beta>)
@@ -9895,10 +9417,6 @@ next
   show ?thesis unfolding TS using mintp conds rest by simp
 qed
 
-text \<open>The spec-side anchor: under the obs\<leftrightarrow>\<pi> reflection, @{const tp_qualifies} is EQUIVALENT to the
-  \<forall>-pairs window condition of @{const ooomon}'s Since clause.\<close>
-text \<open>THE Since bridge: under the obs-reflection invariant, the ooomon verdicts of Since are exactly
-  the (output-normalized) anchored beta-alpha sequences qualified by @{const tp_qualifies}.\<close>
 lemma oooverdicts_Since_qualifies:
   assumes refl: "obs_reflects_trace \<pi> obs"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
@@ -10045,27 +9563,6 @@ text \<open>=== merged from SinceGC.thy: the GC'd positive Since operator (since
 
 
 section \<open>The GC'd positive Since operator: clean-up reflected in the invariant\<close>
-
-text \<open>Sibling of the (already merged) Until redesign, at Past mode.  \<open>since_op\<close> ALREADY runs
-  \<open>clean_up_temporal Temporal.Past\<close> at the raw new min-watermark on every Adv — the 2 sorries in
-  Since.thy exist because the full-knowledge \<open>wf_sincei\<close> is falsified by that cleanup (the
-  commutation route, documented unprovable at the merge case).  This theory finishes the
-  frontier-relativised route instead: Since.thy already provides, sory-free, the invariant
-  \<open>wf_sincei'\<close> (pseq pinned to the \<open>alive_tp\<close> subset, per-cell \<open>wf_Sats'\<close>, obs_ref-threaded),
-  \<open>clean_up_temporal_preserves_wf_sincei'\<close>, the honest Adv step \<open>since_op_step_Adv'\<close>, and all
-  three insert-preservation waves \<open>wf_sincei'_insert_alpha/beta/time\<close>.  HERE we add what is
-  missing for a capstone: the obs_ref-general Adv machinery (Adv re-syncs obs_ref := obs via
-  aliveness antimonotonicity), the out/seqmax legs at \<open>wf_sincei'\<close>, the step assembly, the
-  capstone \<open>since_op_steps\<close>, and the trace-level packaging \<open>wf_since_gc\<close>.  \<open>since_op\<close> is a
-  copy of \<open>since_op\<close> with ONE change: the Adv branch cleans at \<open>min (f' 1) (f' 2) - 1\<close> instead of
-  the raw new min — the NegativeSince convention.  Cleaning strictly BELOW the min watermark keeps
-  the frontier inside the literal-complete region, so every timestamp entering \<open>alive_tp fr\<close> is
-  exact and FROZEN under later TS refinement: aliveness is stable, \<open>obs_ref\<close> stays \<equiv> \<open>obs\<close>
-  throughout, and the pinned (obs_ref = obs) \<open>wf_sincei'\<close> waves of Since.thy apply verbatim.
-  (At the raw min, \<open>ts fr\<close> may still be inexact; a later literal can raise it and retro-kill
-  obs_ref-alive survivors — the source of the old commutation sorries.)  The copy isolates this
-  theory from Since.thy until the eventual merge, exactly as UntilGC did for Until.\<close>
-
 primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a binary_operator" where
   "since_op f proj I obs attrs back_index sats_seqs = Op (\<lambda>i. case i of 
      input.Val k i v \<Rightarrow> (if k=1 
@@ -10083,26 +9580,6 @@ primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
        adv = if min (f 1) (f 2) < m then [output.Adv m] else [];
        (back_index', sats_seqs') = clean_up_temporal Temporal.Past (m - 1) I obs back_index sats_seqs
       in (adv, since_op f' proj I obs attrs back_index' sats_seqs'))"
-
-
-(* ============================================================================================
-   DRAFT: the m-1 stability kernel for SinceGC.thy — append before `end`.
-   ARCHITECTURE (the pivot): since_op's Adv branch cleans at fr = min wm - 1 (SinceGC.thy:42),
-   NOT the raw min.  Every position feeding alive_tp fr (both n < fr and fr itself) is < min wm,
-   i.e. inside the literal-complete region (compl), so approximate_ts is EXACT there
-   (compl_imp_exact) and FROZEN under later insert_into_obsseq (approximate_ts_insert_exact):
-   aliveness is STABLE (alive_tp_compl_stable), the obs_ref thread of wf_sincei' can be re-pinned
-   to obs after every TS step (wf_sincei'_obs_ref_syncD), and the PINNED (obs_ref = obs) Since.thy
-   machinery — clean_up_temporal_preserves_wf_sincei' (7599), wf_sincei'_insert_alpha (9804),
-   wf_sincei'_insert_beta (9984) — applies verbatim between Advs.  The obs_ref-GENERAL _gen chain
-   of the earlier Adv draft is thereby unnecessary; of its 11 lemmas only the two obs_ref-blind
-   keepers (clean_up_inner_mapping_lookup_sats, sats_maximal_clean) survive, copied verbatim
-   below, and the step lemma is REWRITTEN for the m-1 operator.
-   Dependency order: compl_imp_exact (transplant) -> alive_tp_insert_stable ->
-   alive_tp_compl_stable -> alive_tp_compl_stable_pred -> wf_Sats'_obs_ref_sync ->
-   wf_sincei'_obs_ref_sync -> wf_sincei'_obs_ref_syncD -> clean_up_inner_mapping_lookup_sats ->
-   sats_maximal_clean -> since_op_step_Adv.
-   ============================================================================================ *)
 
 subsection \<open>Exactness below the literal-complete frontier (transplant)\<close>
 
@@ -10280,12 +9757,6 @@ proof -
 qed
 
 lemma sats_maximal_clean:
-  \<comment> \<open>the GC only FILTERS the active/parked lists (clean_up_sats_subset, Since.thy:5788), and
-     active/parked_seq_maximal (Since.thy:1920/1923) are \<forall> over exactly those lists — so
-     sats_maximal (Since.thy:14004) descends to the cleaned mapping.  New Adv-side conjunct
-     for since_op_step_Adv, matching the seqmax/pseqmax hypotheses of
-     wf_sincei'_insert_time (Since.thy:10243-10244).  obs- and frontier-generic (m is the m-1
-     cleanup frontier at the call site below).\<close>
   assumes sm: "sats_maximal proj ooov\<alpha> sats_seqs"
       and cu: "clean_up_temporal Temporal.Past m I obs back_index sats_seqs = (back_index', sats_seqs')"
   shows "sats_maximal proj ooov\<alpha> sats_seqs'"
@@ -10315,17 +9786,6 @@ qed
 subsection \<open>The Adv step at the m-1 operator\<close>
 
 lemma since_op_step_Adv:
-  \<comment> \<open>Adv step at since_op, whose Adv branch cleans at the NEW min - 1 (SinceGC.thy:42) — the
-     EMISSION is still min-based, identical to since_op's.  With obs_ref PINNED to obs (the freeze +
-     sync lemmas above keep it so across every TS between Advs), the pre-state is the pinned
-     wf_sincei' and the PINNED preservation lemma clean_up_temporal_preserves_wf_sincei'
-     (Since.thy:7599) applies directly — no obs_ref-general machinery.  Mirror of since_op_step_Adv'
-     (Since.thy:7842) with (a) cleanup/post frontier new-min - 1, (b) frle at min wm - 1
-     (refl-dischargeable: the capstone's frontier IS min wm - 1), (c) the NEW sats_maximal conjunct
-     (sats_maximal_clean), matching wf_sincei'_insert_time's seqmax/pseqmax hypotheses
-     (Since.thy:10243-10244).  Frontier arithmetic: wm_gt raises the min (minle, template step),
-     monus is monotone (diff_le_mono), so fr \<le> min wm - 1 \<le> new min - 1; at min wm = 0 this reads
-     fr \<le> 0 \<le> new min - 1 and stays valid — monus is total, no side condition.\<close>
   assumes wf:    "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and sm:    "sats_maximal proj ooov\<alpha> sats_seqs"
       and frle:  "fr \<le> min wm_\<alpha> wm_\<beta> - 1"
@@ -10382,36 +9842,11 @@ proof -
   qed
 qed
 
-(* ======================================================================================
-   SinceGC.thy draft: OUT and SEQMAX legs at wf_sincei', for all three inputs.
-
-   Append-ready for SinceGC.thy (imports Since).  Layout:
-     PART 0  generic helpers (aliveness / dead-anchor / bridge wrappers / band geometry
-             / emission tracing / geometric insert_into_active_inner out)
-     PART 1  \<beta>-input:  compute_sat_Inr_newreach_alive, insert_beta_in_sats_out_gc,
-             insert_beta_out_gc
-     PART 2  \<alpha>-input:  update_alpha_emit_anchored, update_alpha_out_gc, insert_alpha_out_gc
-     PART 3  TS-input:  update_time_emit_anchored, update_time_out_gc, insert_time_out_gc
-     PART 4  SEQMAX legs: alive walk-maximality kernel, per-cell lemmas,
-             insert_beta_seqmax_gc / insert_alpha_seqmax_gc / insert_time_seqmax_gc
-
-   Convention (mirrors the proven wf_sincei' insert waves): the Val-side lemmas (\<alpha>/\<beta>)
-   PIN obs_ref := obs (invariant instance \<open>... I obs obs ...\<close>); the TS-side lemmas also
-   pin obs_ref := obs for the OUT leg (the freeze/coverage closures need the per-sat
-   alive-over-obs and the stored alive-over-obs_ref sets to coincide; the wave itself is
-   obs_ref-general, and only the seqmax TS leg stays general).  See the report.
-   ====================================================================================== *)
-
 section \<open>PART 0: helpers\<close>
 
-text \<open>Positions at or above the frontier are alive over ANY obs (the \<open>tp < fr\<close> conjunct of
-  the death condition fails).  Inlined as \<open>aivi\<close> in the waves; named here for reuse.\<close>
 lemma alive_tp_ge_fr: "fr \<le> k \<Longrightarrow> alive_tp fr I obs k"
   by (simp add: alive_tp_def)
 
-text \<open>A dead anchor cannot qualify any output at or above the frontier — the wrapper of
-  @{thm clean_up_sats_drop_dead} used throughout: dead-anchored SINCE witnesses force the
-  output position strictly below the frontier.\<close>
 lemma not_alive_not_qual_ge:
   assumes wfobs: "wf_obs_seq obs"
       and na:    "\<not> alive_tp fr I obs j"
@@ -10423,7 +9858,6 @@ proof -
   show ?thesis by (rule clean_up_sats_drop_dead[OF wfobs drop ge])
 qed
 
-text \<open>Contrapositive form: a qualifying anchor of a super-frontier output is alive.\<close>
 lemma qual_ge_imp_alive:
   assumes wfobs: "wf_obs_seq obs"
       and tq:    "tp_qualifies I obs j m"
@@ -10434,9 +9868,6 @@ proof (rule ccontr)
   from not_alive_not_qual_ge[OF wfobs this ge] tq show False by simp
 qed
 
-text \<open>A key absent from the back_index has an empty \<beta>-list.  Local copy of the identically
-  named Until.thy helper (Since does not import Until); replaces the dropped
-  \<open>wf_back_index\<close> image equations in fresh-key branches.\<close>
 lemma back_index_all_\<beta>_notin_nil:
   assumes nbi: "a \<notin> fst ` set back_index"
   shows "back_index_all_\<beta> a back_index = []"
@@ -10452,8 +9883,6 @@ next
   with nbi show ?thesis by simp
 qed
 
-text \<open>obs_ref := obs instance of @{thm seq_imp_active_out'} — discharges the alive-refinement
-  premise by reflexivity.  All Val-path coverage steps go through this wrapper.\<close>
 lemma seq_imp_active_out_gc:
   assumes wf:  "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
       and seq: "(v, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta>"
@@ -10465,9 +9894,6 @@ proof (rule seq_imp_active_out'[OF wf seq ir aj])
   then show "alive_tp fr I obs p" .
 qed
 
-text \<open>TS instance of @{thm seq_imp_active_out'}: the invariant lives at (obs', obs_ref = obs)
-  after the TS insert; the alive-refinement premise is @{thm alive_tp_antimono_obs} fed the
-  sub-frontier exactness bundle exB.\<close>
 lemma seq_imp_active_out_gc_ts:
   assumes obs':   "obs' = insert_into_obsseq tp ts obs"
       and wf:  "wf_Sats' fr Temporal.Past proj I obs' obs ooov\<alpha> ooov\<beta> v sats"
@@ -10486,9 +9912,6 @@ proof (rule seq_imp_active_out'[OF wf seq ir aj])
     by (rule alive_tp_antimono_obs[OF wfobs notlit tslo tshi exB a'[unfolded obs']])
 qed
 
-text \<open>Band geometry (\<alpha>-path): growing ONLY the walk end of a Past qual_band keeps the band
-  Min and can only raise the Max — the added candidates all sit strictly above the old walk
-  end, hence above the old Max.  Kills lower-side emissions in the \<alpha>-path.\<close>
 lemma qual_band_grow:
   assumes r:  "qual_band I obs j (Ranges.Range lo S) = Ranges.Range a b"
       and le: "S \<le> S'"
@@ -10527,9 +9950,6 @@ proof -
   thus ?thesis using minQ' maxle by auto
 qed
 
-text \<open>Emission shape of a Past @{const update_sat}: every emitted point is a LOWER point
-  (from the prev band, strictly below the old lowest_out) or an UPPER point (from the curr
-  band, strictly above the old highest_out), and in both cases within the tp/seq frame.\<close>
 lemma update_sat_out_cases:
   assumes m: "m \<in> set (snd (update_sat Temporal.Past sat pr cr))"
   shows "((\<exists>aa bb. pr = Ranges.Range aa bb \<and> aa \<le> m \<and> m < lowest_out sat)
@@ -10537,9 +9957,6 @@ lemma update_sat_out_cases:
         \<and> lowest_tp sat \<le> m \<and> m \<le> seq sat"
   using m by (cases pr; cases cr) (auto simp: update_sat_def Let_def)
 
-text \<open>Tracing of the active-split accumulator: every emitted point of
-  @{const split_on_opt_time_active} came from the initial accumulator or from the
-  @{const update_sat} of one of the source Sats (fired with its two current bands).\<close>
 lemma split_active_out_trace:
   "m \<in> set (snd (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I))) \<Longrightarrow>
    m \<in> set acc \<or> (\<exists>a\<in>set xs. m \<in> set (snd (update_sat Temporal.Past a
@@ -10575,10 +9992,6 @@ next
   qed
 qed
 
-text \<open>GEOMETRIC form of @{thm insert_into_active_inner_out}: the wf_Sat hypotheses are
-  replaced by their only two consequences the proof uses — the per-Sat frame bounds and the
-  STRICT output gap (nth form derived from the sorted_wrt form).  Body is the base proof
-  verbatim; both the full and the wf_Sats' instantiations factor through this.\<close>
 lemma insert_into_active_inner_out_geom:
   assumes fsats0: "\<And>s. s \<in> set sats \<Longrightarrow> lowest_tp s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> seq s"
       and gap:    "sorted_wrt (\<lambda>x y. Suc (highest_out x) < lowest_out y) sats"
@@ -10714,14 +10127,6 @@ proof -
   finally show ?thesis .
 qed
 
-text \<open>Per-cell \<beta> OUT heart at wf_Sats' (obs_ref = obs): the emitted output is EXACTLY the
-  full-knowledge delta.  Inl \<Rightarrow> both sides empty (@{thm compute_sat_Inl_no_out_alive});
-  Inr \<Rightarrow> geometric @{thm insert_into_active_inner_out_geom} (gap via
-  @{thm output_gap_from_ordered'}) yields reach \<setminus> \<Union>(active ranges), which the two
-  wf_Sats' bridges convert: soundness via @{thm active_out_imp_seq'} unconditionally, and
-  completeness because every already-covered point of the new reach sits at
-  \<open>m \<ge> lowest_out lone \<ge> i \<ge> fr\<close> (@{thm compute_sat_Inr_out_ge}), so its old witness is
-  ALIVE (@{thm qual_ge_imp_alive}) and @{thm seq_imp_active_out_gc} applies.\<close>
 lemma insert_beta_in_sats_out_gc:
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
@@ -10813,11 +10218,6 @@ proof -
   qed
 qed
 
-text \<open>Operator-level \<beta> OUT leg at wf_sincei' (obs_ref = obs).  Same conclusion as the
-  full-knowledge \<open>insert_beta_out\<close>; the dropped domain equations are replaced by the
-  invariant's None-branch emptiness (\<open>{alive \<alpha>-slot} = {}\<close>) and the global alive-\<beta>
-  cell-existence conjunct, which make the fresh/off-cell buffers wf via
-  @{thm wf_Sats'_empty_no_alive_beta}.\<close>
 lemma insert_beta_out_gc:
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
@@ -10903,16 +10303,6 @@ proof -
 qed
 
 section \<open>PART 2: \<alpha>-input OUT leg\<close>
-
-text \<open>Alive-anchor characterisation of the \<alpha>-path emissions: every point that
-  @{const update_alpha_sats} emits at the wf_Sats' state carries a REAL, obs-qualifying,
-  ALIVE-anchored SEQ witness over the grown \<alpha>-set.  The three sources: fired parked Seqs
-  (anchor beta_tp, alive by alive_park; full wf_Sat via
-  @{thm compute_sat_Inr_wf_Sat_mem_alive} after the interval-walk\<rightarrow>pseq' rewrite),
-  @{const update_sat} band extensions (lower side IMPOSSIBLE by @{thm qual_band_grow} +
-  sat_endpoints_ok, upper side anchored at the alive highest_tp via
-  @{thm qual_band_in_range}), and the merge outputs (absorbed into the other two by
-  @{thm update_sats_time_out''_absorb} modulo the old-reach filter).\<close>
 lemma update_alpha_emit_anchored:
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
@@ -11063,8 +10453,6 @@ proof -
     show ?thesis
       using cases
     proof (elim disjE exE conjE)
-      \<comment> \<open>LOWER side: impossible in the \<alpha> path — the band Min is stable under walk growth
-         (qual_band_grow) and sat_endpoints_ok pins the old lowest_out at that Min.\<close>
       fix aa bb assume prE: "qual_band I obs (lowest_tp a') (Ranges.Range (lowest_tp a') (seq a')) = Ranges.Range aa bb"
         and aam: "aa \<le> m" and mlo: "m < lowest_out a'"
       from qual_band_grow[OF pa0 seqle] obtain b1' where
@@ -11076,8 +10464,6 @@ proof -
       with mlo have False by simp
       thus ?thesis ..
     next
-      \<comment> \<open>UPPER side: the emitted point sits inside the (gapless) highest_tp band, so it
-         obs-qualifies from the ALIVE highest_tp, and its run is real (frame + alive walk).\<close>
       fix cc dd assume crE: "qual_band I obs (highest_tp a') (Ranges.Range (lowest_tp a') (seq a')) = Ranges.Range cc dd"
         and hom: "highest_out a' < m" and mdd: "m \<le> dd"
       from qual_band_grow[OF ca0 seqle] obtain b2' where
@@ -11123,13 +10509,6 @@ proof -
   qed
 qed
 
-text \<open>Per-cell \<alpha> OUT heart at wf_Sats': the emitted output IS the full-knowledge SINCE
-  delta over the grown \<alpha>-set.  \<open>newge\<close> ties the growth to the frontier (all new \<alpha>
-  positions at this key are \<ge> fr) — instantiated with \<open>\<alpha>' = insert (v, i) ooov\<alpha>\<close>,
-  \<open>fr \<le> i\<close> at the operator level.  \<subseteq> via the alive emission anchor (a delta-free
-  emitted point would be old news anchored alive, hence inside the old reach, hence
-  filtered); \<supseteq> via the result-state coverage (the delta witness's run must use a new
-  \<ge>-frontier position, so the witness is alive and the result wf_Sats' covers it).\<close>
 lemma update_alpha_out_gc:
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
@@ -11304,11 +10683,6 @@ proof -
   qed
 qed
 
-text \<open>Operator-level \<alpha> OUT leg at wf_sincei' (obs_ref = obs): the packaged SINCE delta.
-  The base's wf_back_index legs are replaced: every novel pair's run must use the new
-  \<open>(v, i)\<close>, pushing the output \<ge> fr, so the pair's \<beta>-anchor is ALIVE and the invariant's
-  cell-existence conjunct provides the stored cell (\<open>novelcell\<close>); the per-key \<beta>-domain
-  equation (G1) then locates its \<beta>-key inside \<open>back_index_all_\<beta> v back_index\<close>.\<close>
 lemma insert_alpha_out_gc:
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
@@ -11488,16 +10862,6 @@ proof -
 qed
 
 section \<open>PART 3: TS-input OUT leg\<close>
-
-text \<open>Alive-anchor characterisation of the TS-path emissions (obs_ref = obs): every point
-  emitted by @{const update_sats_time} over the refined obs' carries a real obs'-qualifying
-  SEQ witness (over the UNCHANGED \<alpha>-set) with an obs-ALIVE anchor.  Sources: fired parked
-  Seqs (anchor beta_tp, alive_park; full obs' wf_Sat via
-  @{thm compute_sat_Inr_wf_Sat_mem_alive_ref}); @{const update_sat} band moves — the lower
-  side is anchored at lowest_tp whose deadness is EXCLUDED (dead \<Rightarrow> the qualification is
-  frozen below the frontier by exB + @{thm tp_qualifies_insert_det}, putting the point back
-  inside the old band, contradiction with the emission), the upper side at the alive
-  highest_tp; merge outputs absorbed by @{thm update_sats_time_out''_absorb}.\<close>
 lemma update_time_emit_anchored:
   assumes wfobs:  "wf_obs_seq obs"
       and wf:     "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
@@ -11727,13 +11091,6 @@ proof -
   qed
 qed
 
-text \<open>Per-cell TS OUT heart at wf_Sats' (obs_ref = obs): the emitted output IS the
-  full-knowledge obs\<rightarrow>obs' SINCE delta.  \<subseteq>: the alive emission anchor either sits at/above
-  the frontier (then any old witness would be alive and old-covered — filtered) or below it
-  (then exB freezes its qualification, making it old-covered through the anchor itself);
-  \<supseteq>: a delta point is \<ge> fr (sub-frontier pairs are frozen), its witness is obs'-alive
-  (dead anchors cannot qualify \<ge> fr over obs'), so the RESULT invariant
-  (@{thm wf_Sats'_update_sats_time}) covers it via @{thm seq_imp_active_out_gc_ts}.\<close>
 lemma update_time_out_gc:
   assumes wfobs:  "wf_obs_seq obs"
       and wf:     "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
@@ -11900,11 +11257,6 @@ proof -
   qed
 qed
 
-text \<open>Operator-level TS OUT leg at wf_sincei' (obs_ref = obs): the packaged obs\<rightarrow>obs' SINCE
-  delta.  The base's sats_dom_ok/wf_back_index legs are replaced by the invariant's
-  None-branch (\<open>nn\<close>) and the delta witness isolation: every delta pair sits \<ge> fr (exB
-  freeze), its witness is obs- and obs'-alive, so the cell-existence conjunct provides the
-  stored cell and the per-key \<beta>-domain equation locates the \<beta>-key.\<close>
 lemma insert_time_out_gc:
   assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
@@ -12008,11 +11360,7 @@ proof -
                            (back_index_all_\<beta> \<alpha>k back_index)))
             (back_index_all_\<alpha> back_index))"
     unfolding insert_time_def Let_def prod.sel map_map
-    apply (rule arg_cong[where f=concat])
-    apply (rule map_cong[OF refl])
-    apply (frule nn, elim exE)
-    apply (simp add: comp_def)
-    done
+    by (smt (verit) case_prod_conv comp_def map_eq_conv nn option.simps(5) snd_conv)
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
         set (snd (update_sats_time Temporal.Past sats obs' I)) = D \<beta>k"
   proof -
@@ -12104,10 +11452,6 @@ qed
 
 section \<open>PART 4: SEQMAX legs\<close>
 
-text \<open>Walk maximality at the ALIVE inventory: one past the walk end is no \<alpha> — over the FULL
-  \<alpha>-set.  If it were, it would be alive (aliveness is upward closed above the alive anchor,
-  @{thm alive_tp_mono} inside @{thm get_pseq_run_complete_alive}), hence stored, hence the
-  walk would extend.  The alive analog of @{thm get_pseq_run_maximal}.\<close>
 lemma get_pseq_run_maximal_alive:
   assumes inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> alive_tp fr I obs_ref k}"
       and dist: "distinct pseq"
@@ -12200,9 +11544,6 @@ proof -
   qed
 qed
 
-text \<open>Alive analog of \<open>pseq_fn_sat_ready\<close>: the remapped active Sat's seq is pinned to
-  the alive-walk reach from its ALIVE highest_tp (its wf_Sat'-pre reach is real, so the
-  walk completes past it).\<close>
 lemma pseq_fn_sat_ready_alive:
   assumes inv': "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>' \<and> alive_tp fr I obs_ref k}"
       and dist': "distinct pseq'"
@@ -12232,9 +11573,6 @@ lemma pseq_fn_sat_seqmax_alive:
   using pseq_fn_sat_ready_alive[where proj=proj and v=v, OF inv' dist' sub run aht wfref]
         get_pseq_run_maximal_alive[where proj=proj and v=v, OF inv' dist' aht wfref] by simp
 
-text \<open>Alive analog of @{thm split_passive_time_seqmax}: the walk-agreement + maximality of
-  the re-fired parked Seqs, at the alive inventory with ALIVE beta anchors (bundled into the
-  readiness premise).\<close>
 lemma split_passive_time_seqmax_alive:
   assumes inv': "set pseq' = {j. (proj v, j) \<in> ooov\<alpha> \<and> alive_tp fr I obs_ref j}"
       and dist': "distinct pseq'"
@@ -12284,8 +11622,6 @@ next
   qed
 qed
 
-text \<open>Alive analog of \<open>update_sats_time_seqmax_ready\<close>: maximality preservation through
-  the @{const update_sats_time} stage, fed the alive readiness bundle directly.\<close>
 lemma update_sats_time_seqmax_ready_alive:
   assumes aM:    "\<forall>s\<in>set (active sats). (proj v, seq s + 1) \<notin> ooov\<alpha>"
       and seqr:  "\<forall>s\<in>set (parked sats). sequence s = up (get_pseq Temporal.Past (beta_tp s) pseq') \<and> alive_tp fr I obs_ref (beta_tp s)"
@@ -12317,10 +11653,6 @@ proof -
   show ?thesis using nactM parkedM unfolding res by (simp add: active_seq_maximal_def parked_seq_maximal_def)
 qed
 
-text \<open>Per-cell \<alpha> SEQMAX heart at wf_Sats' (obs_ref = obs): @{const update_alpha_sats}
-  yields maximality over the GROWN \<alpha>-set — actives via @{thm pseq_fn_sat_seqmax_alive}
-  (reach from wf_Sat'-pre, alive highest_tp), parked readiness via
-  @{thm update_alpha_parked'_ready'}.\<close>
 lemma update_alpha_sats_seqmax_gc:
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats' fr Temporal.Past proj I obs obs ooov\<alpha> ooov\<beta> v sats"
@@ -12358,9 +11690,6 @@ proof -
   qed
 qed
 
-text \<open>Per-cell TS SEQMAX heart at wf_Sats' (obs_ref-GENERAL): the parked readiness comes
-  from @{thm update_time_parked'_ready'} (maximality pins the stored sequence to the alive
-  walk), aliveness from alive_park; the \<alpha>-set is unchanged.\<close>
 lemma update_sats_time_seqmax_gc:
   assumes wf:    "wf_Sats' fr Temporal.Past proj I obs obs_ref ooov\<alpha> ooov\<beta> v sats"
       and amax:  "active_seq_maximal proj ooov\<alpha> v sats"
@@ -12385,9 +11714,6 @@ proof -
     by (rule update_sats_time_seqmax_ready_alive[where proj=proj and v=v and ooov\<alpha>=ooov\<alpha>, OF aM seqr inv' dist' wfref])
 qed
 
-text \<open>Operator-level \<beta> SEQMAX leg at wf_sincei' (obs_ref = obs): @{const sats_maximal} is
-  preserved.  The base's wf_back_index leg in the fresh-key branch is replaced by the
-  None-branch emptiness of the alive \<alpha>-slot.\<close>
 lemma insert_beta_seqmax_gc:
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and sm: "sats_maximal proj ooov\<alpha> sats_seqs"
@@ -12483,10 +11809,6 @@ proof -
   qed
 qed
 
-text \<open>Operator-level \<alpha> SEQMAX leg at wf_sincei' (obs_ref = obs): @{const sats_maximal}
-  onto the grown \<alpha>-set.  The base's back_index/\<beta>-verdict legs are replaced by the per-key
-  \<beta>-domain equation (every listed \<beta>-key has a stored cell, whose PKin branch delivers
-  \<open>proj \<beta>_key = v\<close> and the wf_Sats').\<close>
 lemma insert_alpha_seqmax_gc:
   assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and sm: "sats_maximal proj ooov\<alpha> sats_seqs"
@@ -12569,9 +11891,6 @@ proof -
   qed
 qed
 
-text \<open>Operator-level TS SEQMAX leg at wf_sincei' (obs_ref GENERAL — the walk lemmas only
-  need the stored reference): maximality of every stored cell is preserved by insert_time.
-  The base's sats_dom_ok leg is replaced by the invariant's None-branch.\<close>
 lemma insert_time_seqmax_gc:
   assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
       and wfref:  "wf_obs_seq obs_ref"
@@ -12643,51 +11962,9 @@ proof -
   show ?thesis using key by blast
 qed
 
-(* ============================================================================================
-   DRAFT: SinceGC capstone wave — append to SinceGC.thy AFTER (in this order)
-     1. sincegc_kernel_draft.thy   (compl_imp_exact .. since_op_step_Adv)
-     2. sincegc_out_draft.thy      (insert_beta/alpha/time_out_gc + the three *_seqmax_gc legs)
-   Contents, in dependency order:
-     A. since_op_step_Val_max   — unified Val step at wf_sincei' (mirror of
-                                     since_op_step_Val_max, Since.thy:14196, fused with the
-                                     out-assembly of since_op_step_Val, Since.thy:1812)
-     B. since_op_step_TS        — TS step at wf_sincei' (mirror of since_op_step_TS,
-                                     Since.thy:3250) + the NEW obs_ref re-pin (syncD after the
-                                     obs_ref-general wave) + compl maintenance at obs'
-     C. since_op_steps          — THE CAPSTONE (mirror of since_op_steps, Since.thy:14862,
-                                     shape of neg_since_op_steps_gc, NegativeSince.thy:5791)
-     D. wf_since_gc + packaging    — trace-level invariant (mirror of wf_since tail conjuncts,
-                                     Since.thy:52-76, and wf_negsince_gc, NegativeSince.thy:6375)
-   External names consumed (grep-verified this session):
-     Since.thy:  wf_sincei' (7380), wf_sincei'_insert_alpha (9804), wf_sincei'_insert_beta (9984),
-                 wf_sincei'_insert_time (10231), sats_maximal (14004), sats_maximalI (14009),
-                 active/parked_seq_maximal (1920/1923), since_delta_via_seq (373),
-                 SINCE_mono (13459), SINCE_obs_mono (13464), since_TS_delta_tp_lb (13874),
-                 SINCE_Binsert_delta_tp (13913), SINCE_Ainsert_delta_tp (13932)
-     Base.thy:   steps_Nil (1728), steps_Cons (1737), not1_2_eq_2 (1755), not2_2_eq_1 (1758),
-                 valid_inputs (1831), valid_Adv (1858), insert_Collect_compr (1861),
-                 valid_Adv_mono (1871), finite_adv (1926), valid_outputs_append (1945),
-                 maps_Val_set (2023), Val_image_eq_iff (2028), valid_outputs_all_Val (2052)
-     Temporal.thy: insert_preserves_lit_cover (9906), obs_after (9938), obs_reflects_trace (9950),
-                 valid_ts (10056)
-     ObservationSequence.thy: wf_obs_seq_insert_into_obsseq (1456)
-     kernel wave: compl_imp_exact, alive_tp_compl_stable_pred, wf_sincei'_obs_ref_syncD,
-                 since_op_step_Adv
-     out wave:   insert_beta_out_gc, insert_alpha_out_gc, insert_time_out_gc,
-                 insert_beta_seqmax_gc, insert_alpha_seqmax_gc, insert_time_seqmax_gc
-   ============================================================================================ *)
-
 subsection \<open>A. The unified Val step at the GC invariant\<close>
 
 lemma since_op_step_Val_max:
-  \<comment> \<open>Mirror of since_op_step_Val_max (Since.thy:14196) at wf_sincei' pinned (obs, obs): Val k i v
-     grows the k-side ooov set, obs and the frontier are FIXED.  The base's wm-hypothesis is kept;
-     the frontier hypothesis frle (refl-dischargeable in the capstone, where fr IS min wm - 1)
-     yields the fri: fr \<le> i the pinned waves and the _gc out/seqmax legs need:
-     fr \<le> min wm - 1 \<le> min wm \<le> wm_k \<le> i — monus-total (at min wm = 0: fr \<le> 0 \<le> i).
-     Out conjunct assembled EXACTLY as since_op_step_Val (Since.thy:1838-1850 for k=1 via
-     maps_Val_set/Val_image_eq_iff, 1868-1901 for k=2 via since_delta_via_seq).  len is carried
-     for capstone-callsite mirror fidelity (unused here, as in the _gc leg signatures).\<close>
   assumes wf:   "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and sm:   "sats_maximal proj ooov\<alpha> sats_seqs"
       and frle: "fr \<le> min wm_\<alpha> wm_\<beta> - 1"
@@ -12808,17 +12085,6 @@ qed
 subsection \<open>B. The TS step at the GC invariant: wave, re-pin, out, compl maintenance\<close>
 
 lemma since_op_step_TS:
-  \<comment> \<open>Mirror of since_op_step_TS (Since.thy:3250) at wf_sincei', with THE new composition: the
-     obs_ref-GENERAL wave wf_sincei'_insert_time (10231) takes the pinned pre-state (obs, obs) to
-     (obs', obs); the m-1 freeze alive_tp_compl_stable_pred (kernel) certifies aliveness agreement
-     between obs' and obs at fr = min wm - 1, and wf_sincei'_obs_ref_syncD (kernel) re-pins to
-     (obs', obs').  The SAME notlit/tslo/tshi/compl bundle discharges both the wave and the freeze.
-     exB (the wave's sub-frontier exactness) = compl_imp_exact after p < fr \<le> min wm (diff_le_self,
-     no case split).  Out via insert_time_out_gc (out wave) + the maps_Val_set bridge (base idiom
-     3280-3288).  sats_maximal via insert_time_seqmax_gc (obs_ref-general; obs_ref := obs) +
-     sats_maximalI.  Compl re-established at obs' via insert_preserves_lit_cover (Temporal.thy:9906),
-     tp \<noteq> 0 from tpc + p < min wm; min wm = 0 makes the \<forall> vacuous — no explicit split needed.
-     back_index is UNCHANGED by the TS branch, so only sats_seqs' is existential.\<close>
   assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and frm:    "fr = min wm_\<alpha> wm_\<beta> - 1"
       and tpc:    "min wm_\<alpha> wm_\<beta> \<le> tp"
@@ -12902,17 +12168,6 @@ qed
 subsection \<open>C. THE CAPSTONE: since_op over a valid input batch\<close>
 
 lemma since_op_steps:
-  \<comment> \<open>Mirror of since_op_steps (Since.thy:14862) with the GC deltas: operator since_op; invariant
-     wf_sincei' at the frontier min wm - 1, obs_ref PINNED to obs (pre) resp. obs' (post) — the
-     re-pin after every TS is inside since_op_step_TS; the sats_maximal premise/conclusion and
-     ALL spec-level conjuncts (valid_outputs, output-delta telescoping, SINCE-mono, obs' = obs_after,
-     valid_Adv) are IDENTICAL to the base — SINCE sets do not mention the frontier.  Shape precedent:
-     neg_since_op_steps_gc (NegativeSince.thy:5791, GREEN).  Case dispatch: Val \<rightarrow>
-     since_op_step_Val_max (frle by order_refl: the carried frontier IS min wm - 1); TS \<rightarrow>
-     since_op_step_TS (frm by refl; compl' returned by the step); Adv \<rightarrow> since_op_step_Adv
-     (kernel; frle by order_refl, frontier re-keyed to the raised min via f 1/f 2 = wm rewrites;
-     compl re-supplied at the raised min from valid_ts's \<forall>p<i literals, exactly as the base
-     15026-15033).\<close>
   "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs \<and> sats_maximal proj ooov\<alpha> sats_seqs \<Longrightarrow>
    valid_inputs f attrs is \<Longrightarrow> valid_ts f obs is \<Longrightarrow>
    steps (since_op f proj I obs attrs back_index sats_seqs) is = (out, M) \<Longrightarrow>
@@ -12944,8 +12199,6 @@ proof (induct f attrs "is" arbitrary: out M wm_\<alpha> wm_\<beta> ooov\<alpha> 
     by (auto intro!: exI[where x=f] exI[where x=back_index] exI[where x=sats_seqs] exI[where x=obs])
 next
   case (2 f attrs k i v "is")
-  \<comment> \<open>Val k i v: since_op_step_Val_max (obs FIXED, frontier FIXED, ooov grows by (v,i),
-      maximality re-keyed); apply IH; telescope the output delta via SINCE_mono.\<close>
   have wfs2: "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs" using "2.prems"(1) by simp
   have sm2: "sats_maximal proj ooov\<alpha> sats_seqs" using "2.prems"(1) by simp
   from "2.prems"(2) have fki: "f k \<le> i" and lenv: "length v = length (attrs k)" and vis: "valid_inputs f attrs is" by auto
@@ -13067,9 +12320,6 @@ next
   qed
 next
   case (3 f attrs k i "is")
-  \<comment> \<open>Adv k i: since_op_step_Adv (kernel — cleanup at the raised min - 1 REFLECTED in the state);
-      frontier re-keyed via f 1/f 2 = wm; apply IH at the raised watermarks with compl re-derived
-      from valid_ts's \<forall>p<i literals; valid_outputs/valid_Adv accumulate the Adv.\<close>
   have wf3: "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs" using "3.prems"(1) by simp
   have sm3: "sats_maximal proj ooov\<alpha> sats_seqs" using "3.prems"(1) by simp
   have wmf: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" using wf3 by (simp_all add: wf_sincei'_def)
@@ -13197,10 +12447,6 @@ next
   qed
 next
   case (4 f attrs k i "is")
-  \<comment> \<open>TS k i (k=tp, i=ts): obs \<rightarrow> obs' = insert_into_obsseq k i obs, ooov and watermarks (hence
-      the frontier) FIXED.  since_op_step_TS packages the wave, the re-pin, maximality, the
-      out-delta AND the compl maintenance; IH over is; telescope (B\<subseteq>A via SINCE_obs_mono, A\<subseteq>C via
-      IH mono).  TS adds no Adv/Val so Max/ooov sets are unchanged.\<close>
   define obs' where "obs' = insert_into_obsseq k i obs"
   have wfs4: "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs" using "4.prems"(1) by simp
   have sm4: "sats_maximal proj ooov\<alpha> sats_seqs" using "4.prems"(1) by simp
@@ -13308,12 +12554,6 @@ qed
 
 subsection \<open>D. Trace-level packaging: the GC'd Since invariant\<close>
 
-\<comment> \<open>Relativised (GC) high-level Since invariant: mirror of wf_since's tail conjuncts
-   (Since.thy:52-76 — the inline seqmax/pseqmax conjunct at oooverdicts \<pi> \<alpha> and the three
-   obs\<leftrightarrow>trace mirroring conjuncts) over wf_sincei' at the GC frontier min wm - 1, obs_ref PINNED
-   to obs; packaging pattern of wf_negsince_gc (NegativeSince.thy:6375-6405).  Survives the
-   operator's Adv-branch clean_up_temporal at min - 1 (cf. the FINDING that full wf_sincei
-   cannot — the two Since.thy sorries this route replaces).\<close>
 definition "wf_since_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   wf_sincei' (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) - 1) (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)
         \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs \<and>
@@ -13324,8 +12564,6 @@ definition "wf_since_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sat
   (\<forall>k t. find (inside_tp k) obs = Some (Literal k t) \<longrightarrow> ooo\<tau> \<pi> k = Some t) \<and>
   (\<forall>k. approximate_ts k obs = oooTsInterval \<pi> k)"
 
-\<comment> \<open>GC-wiring helpers (mirror wf_negi_gc_init / wf_negsince_gc_imp_* / wf_negsince_gc_repack,
-   NegativeSince.thy:6387-6405): project onto since_op_steps' premises and repack its result.\<close>
 lemma wf_sincei'_gc_init: "wf_since_gc \<pi> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<Longrightarrow>
   wf_sincei' (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) - 1) (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
   unfolding wf_since_gc_def by blast
@@ -13338,10 +12576,6 @@ lemma wf_since_gc_imp_obs_reflects: "wf_since_gc \<pi> \<alpha> \<beta> f proj I
   unfolding wf_since_gc_def obs_reflects_trace_def by blast
 
 lemma wf_since_gc_repack:
-  \<comment> \<open>post-run repackaging (mirror wf_since_repack, Since.thy:16729, at the weakened invariant, and
-     wf_negsince_gc_repack, NegativeSince.thy:6398): consumes the capstone's post-state at the
-     \<pi>'-instantiated slots (after the Max/\<union> rewrites, cf. Correct.thy:2294-2311) plus the
-     obs-reflection transported to (\<pi>', obs') via obs_reflects_Val/_Adv/_TS (Correct.thy:2316-2329).\<close>
   assumes wfi: "wf_sincei' (min (wm \<pi> \<alpha>) (wm \<pi> \<beta>) - 1) (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and sm: "sats_maximal proj (oooverdicts \<pi> \<alpha>) sats_seqs"
       and refl: "obs_reflects_trace \<pi> obs"

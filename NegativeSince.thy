@@ -584,7 +584,6 @@ proof -
     unfolding ns_def by (rule anti_pseq_fn_sat_extend_run[OF old inv le])
   have smaxi: "(proj v, ns + 1) \<notin> absent_below i ooov\<alpha>"
     unfolding ns_def by (rule anti_pseq_fn_sat_extend_maximal[OF old inv le])
-  \<comment> \<open>qual_band over the LONGER range: lower bound kept, upper grows\<close>
   obtain b1u where apl': "qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) ns) = Range a1 b1u" and b1u: "b1 \<le> b1u"
     using qual_band_extend_up[OF apl nsge] by blast
   obtain b2u where aph': "qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) ns) = Range a2 b2u" and b2u: "b2 \<le> b2u"
@@ -595,12 +594,10 @@ proof -
                   (qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) ns))
                   (qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) ns)))
               = Sat (lowest_tp s) (highest_tp s) ns (max a1 (lowest_tp s)) (min b2u ns)"
-    unfolding apl' aph' using a1lo b2ho
-    apply (simp add: update_sat_def Let_def min_def max_def ltRA htRA loRA hoRA ns_def[symmetric])
-    using anti_pseq_fn_sat_geom ns_def by auto
+    unfolding apl' aph' using a1lo b2ho anti_pseq_fn_sat_geom ns_def
+    by (simp add: update_sat_def Let_def min_def max_def ltRA htRA loRA hoRA ns_def[symmetric])
   have ltns: "lowest_tp s \<le> ns" using ltseq nsge by simp
   have htns: "highest_tp s \<le> ns" using htho hoseq nsge by simp
-  \<comment> \<open>bound: every SEQ-qual q (anchor in [lowest_tp,highest_tp]) over absent_below i lands in [max a1 lowest_tp, min b2u ns]\<close>
   have bound: "\<And>j q. lowest_tp s \<le> j \<Longrightarrow> j \<le> highest_tp s \<Longrightarrow> j \<le> q \<Longrightarrow> (\<forall>k\<in>{j+1..q}. (proj v,k) \<in> absent_below i ooov\<alpha>)
                  \<Longrightarrow> tp_qualifies I obs j q \<Longrightarrow> q \<in> {max a1 (lowest_tp s) .. min b2u ns}"
   proof -
@@ -718,15 +715,11 @@ proof -
     thus ?thesis unfolding apl' aph' RAeq by simp
   qed
   show ?thesis using coreWf nofire 
-    apply (cases "new_output (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) ns)) \<or> new_output (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) ns))") 
-     apply auto
-    by (metis ns_def One_nat_def)+
+    by (cases "new_output (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) ns)) \<or> new_output (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) ns))") 
+       (auto simp add: ns_def)
 qed
 
 lemma update_sat_seq_extend_eok:
-  \<comment> \<open>eok companion of \<open>update_sat_seq_extend_wf\<close>: re-anchored/output-recomputed sat keeps
-     \<open>sat_endpoints_ok\<close> (obs UNCHANGED).  Same scaffold as the wf core; fire result eok via \<open>res_eq\<close>
-     (witnesses a1,b1u,a2,b2u), no-fire branch reduces to the fire result by \<open>update_sat_no_fire_Range\<close>.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and old:    "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and eok:    "sat_endpoints_ok I obs s"
@@ -788,8 +781,7 @@ proof -
   have res_eq: "fst (update_sat Temporal.Past (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) (ns))) (qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) (ns))))
               = Sat (lowest_tp s) (highest_tp s) ns (max a1 (lowest_tp s)) (min b2u ns)"
     unfolding apl' aph' using a1lo b2ho
-    apply (simp add: update_sat_def Let_def min_def max_def ltRA htRA loRA hoRA ns_def[symmetric])
-    using anti_pseq_fn_sat_geom ns_def by auto
+    by (simp add: anti_pseq_fn_sat_geom ns_def update_sat_def Let_def min_def max_def ltRA htRA loRA hoRA ns_def[symmetric])
   have RAeq: "anti_pseq_fn_sat Temporal.Past s pseq (i - 1) = Sat (lowest_tp s) (highest_tp s) ns (lowest_out s) (highest_out s)"
     unfolding ns_def by (cases s) (simp add: anti_pseq_fn_sat_def Let_def)
   have fireEok: "sat_endpoints_ok I obs (fst (update_sat Temporal.Past (anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) (ns))) (qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) (ns)))))"
@@ -2069,8 +2061,8 @@ lemma wf_Sats_live_neg_comp_res:
            (fst (neg_comp_res Temporal.Past tp sats obs' I pseq (wm_\<alpha> - 1)))"
 proof -
   have nc: "neg_comp_res Temporal.Past tp sats obs' I pseq (wm_\<alpha> - 1) = update_sats_time Temporal.Past sats obs' I"
-    apply (simp add: neg_comp_res_def Let_def neg_reanti_idem_live[OF wf amax pmax inv])
-    using amax inv wf neg_reanti_idem_live pmax by fastforce
+    using amax inv wf neg_reanti_idem_live pmax
+    by (simp add: neg_comp_res_def Let_def neg_reanti_idem_live[OF wf amax pmax inv]) fastforce
   define pseq' where "pseq' = filter (\<lambda>k. (proj v, k) \<notin> ooov\<alpha>) [0..<wm_\<alpha>]"
   have inv': "set pseq' = {k. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>}"
     by (auto simp: pseq'_def absent_below_def)
@@ -2559,9 +2551,6 @@ next
 qed
 
 lemma qual_anchor_live:
-  \<comment> \<open>obs-only variant of \<open>recent_qual_anchor_live\<close>: a qualifying pair (j,mm) over \<open>obs\<close> with verdict mm at/above
-     the frontier fr has a LIVE anchor j (no insert bridge needed — pure \<open>approximate_ts_mono\<close> + fr exactness).
-     Used for the old-full witness in \<open>update_time_out_gc\<close>'s \<open>snd\<subseteq>D\<close>.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
       and qual:   "tp_qualifies I obs j mm"
@@ -2582,11 +2571,7 @@ next
 qed
 
 lemma recent_qual_anchor_live:
-  \<comment> \<open>GC-soundness core: a qualifying pair (j,m) over obs' whose verdict m is at/above the frontier fr has a
-     LIVE anchor j.  qual \<Longrightarrow> snd(approx m) \<le> fst(approx j)+right; m\<ge>fr \<Longrightarrow> snd(approx fr)\<le>snd(approx m) (mono);
-     fr exact \<Longrightarrow> snd(approx fr)=fst(approx fr); exactness below fr keeps approx j/fr stable obs'\<leftrightarrow>obs.  So a
-     recent NEGSINCE-delta verdict is never produced by a GC-removed (dead-anchor) cell — live cells suffice.\<close>
-  assumes wfobs:  "wf_obs_seq obs"
+ assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
       and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
@@ -2617,9 +2602,6 @@ next
 qed
 
 lemma negsince_full_below_fr_eq:
-  \<comment> \<open>Below the frontier fr the SEQ-derived verdict set is obs\<leftrightarrow>obs' invariant: a verdict mm<fr has all its
-     anchors j\<le>mm<fr exact, so \<open>tp_qualifies\<close> is unchanged (\<open>tp_qualifies_insert_det\<close>).  Hence new-full and
-     old-full agree below fr — the engine of \<open>update_time_out_gc\<close>'s \<open>snd\<subseteq>[fr,\<infinity>)\<close>.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -2642,7 +2624,6 @@ proof -
 qed
 
 lemma active_out_imp_seq_gc:
-  \<comment> \<open>\<open>active_out_imp_seq\<close> for \<open>wf_Sats_live\<close>: output\<subseteq>full-SEQ-derived, using only the FULL per-sat wf_Sat (conj 1).\<close>
   assumes wf: "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and s:  "s \<in> set (active sats)"
       and m1: "lowest_out s \<le> mm" and m2: "mm \<le> highest_out s"
@@ -2656,8 +2637,6 @@ proof -
 qed
 
 lemma seq_imp_active_out_gc:
-  \<comment> \<open>\<open>seq_imp_active_out\<close> for \<open>wf_Sats_live\<close>: a LIVE SEQ point lies in some active sat's output range
-     (relativised completeness covers live anchors; full per-sat gives the output-region char).\<close>
   assumes wf:  "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and seq: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)"
       and ir:  "tp_qualifies I obs j mm"
@@ -2685,13 +2664,7 @@ proof -
 qed
 
 lemma update_sats_time_snd_lb:
-  \<comment> \<open>The GC'd cell's recompute emits only verdicts \<ge> the frontier m.  A mm<m output point lies in some output
-     active sat (out_sound); by \<open>apply_updates_list_reach_subset\<close> it comes from a kept / updated / unparked sat.
-     KEPT\<subseteq>input-active (directly old-region); UPDATED shares its source's span (\<open>update_sat\<close> keeps lowest/highest_tp,
-     \<open>ku_reg\<close>) so the source covers mm (qual unchanged below m, \<open>tp_qualifies_insert_det\<close>); UNPARKED is single-\<beta> at a
-     parked \<open>beta_tp\<close> (\<open>split_passive_unparked_beta\<close>) which \<open>wf_Sats_live\<close> forces LIVE \<Longrightarrow> \<open>seq_imp_active_out_gc\<close>
-     routes mm into an active sat.  Either way mm\<in>old-region, contradicting the recompute filter.\<close>
-  assumes wf:     "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
+ assumes wf:     "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -3291,11 +3264,7 @@ proof -
                            (back_index_all_\<beta> \<alpha>k back_index)))
             (back_index_all_\<alpha> back_index))"
     unfolding neg_compute_results_def Let_def prod.sel map_map
-    apply (rule arg_cong[where f=concat])
-    apply (rule map_cong[OF refl])
-    apply (frule nn, elim exE)
-    apply (simp add: comp_def)
-    done
+    by (smt (verit, ccfv_threshold) comp_apply map_eq_conv nn old.prod.case option.simps(5) snd_conv)
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
         set (snd (neg_comp_res Temporal.Past tp sats obs' I pseq (wm_\<alpha> - 1))) = D \<beta>k"
   proof -
@@ -3470,11 +3439,7 @@ proof -
                            (back_index_all_\<beta> \<alpha>k back_index)))
             (back_index_all_\<alpha> back_index))"
     unfolding neg_compute_results_def Let_def prod.sel map_map
-    apply (rule arg_cong[where f=concat])
-    apply (rule map_cong[OF refl])
-    apply (frule nn, elim exE)
-    apply (simp add: comp_def)
-    done
+    by (smt (verit, best) case_prod_conv comp_def map_eq_conv nn option.simps(5) snd_conv)
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
         set (snd (neg_comp_res Temporal.Past i sats obs I pseq (i - 1))) = D \<beta>k"
   proof -
@@ -4208,8 +4173,7 @@ proof -
         using cs_Inl by (simp add: insert_neg_beta_in_sats_def insert_into_parked_def nd0 Let_def split: prod.split)
       have fresh': "\<forall>s\<in>set (parked sats). beta_tp s \<noteq> beta_tp seq_val" using nd0 by (auto simp: list_ex_iff)
       have d_p: "distinct (map beta_tp (parked sats))"
-        using sorted_p apply (induct "parked sats") apply auto
-        using sorted_wrt_map_mono strict_sorted_iff by blast
+        using sorted_p sorted_wrt_map strict_sorted_iff by blast
       let ?ys = "parked sats @ [seq_val]"
       have d_y: "distinct (map beta_tp ?ys)" using d_p fresh' by auto
       have d_z: "distinct (map beta_tp ?parked')"

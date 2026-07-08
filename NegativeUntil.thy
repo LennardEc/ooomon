@@ -712,8 +712,7 @@ proof -
         using cs Inl by (simp add: insert_neg_beta_in_sats_def insert_into_parked_def nd0 Let_def split: prod.split)
       have fresh': "\<forall>s\<in>set (parked sats). beta_tp s \<noteq> beta_tp seq_val" using nd0 by (auto simp: list_ex_iff)
       have d_p: "distinct (map beta_tp (parked sats))"
-        using sorted_p apply (induct "parked sats") apply auto
-        using sorted_wrt_map_mono strict_sorted_iff by blast
+        using sorted_p sorted_wrt_map_mono strict_sorted_iff by blast
       have d_y: "distinct (map beta_tp (parked sats @ [seq_val]))" using d_p fresh' by auto
       have d_z: "distinct (map beta_tp ?parked')"
         by (metis (no_types, lifting) d_y length_map length_sort set_sort card_distinct distinct_card set_map)
@@ -1416,8 +1415,6 @@ proof
 qed
 
 lemma update_sats_time_seqmax_live_fut:
-  \<comment> \<open>live (wf_Sats_fut_live) variant of update_sats_time_seqmax_fut@Until12066 \<dash> wf used ONLY for the parked
-     readiness via update_time_parked'_ready_live_fut; the split/apply seqmax lemmas are wf-free.\<close>
   assumes wf: "wf_Sats_fut_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and amax: "active_seq_maximal_fut proj ooov\<alpha> v sats"
       and pmax: "parked_seq_maximal_fut proj ooov\<alpha> v sats"
@@ -2042,11 +2039,6 @@ proof -
 qed
 
 lemma insert_neg_beta_in_sats_out_gc_fut:
-  \<comment> \<open>Future dual of insert_neg_beta_in_sats_out_gc@NegSince4962.  The live pseq is the FULL pseq of the
-     live \<alpha>-set Al = {(w,k)\<in>ooov\<alpha>. live_tp m k}, so the compute_neg_sat_*_fut lemmas apply over Al; the
-     new reach over Al equals the full reach on the qualifying region (seq_fut_qual_live_imp_full_fut);
-     every new-reach verdict mm has m \<le> mm (frontierP, from wm_until_op), so old-full witnesses j \<ge> mm \<ge> m
-     are in the completeness set B \<Longrightarrow> live active sats cover them.  NO exM / live-anchor-eq needed.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats_fut_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
@@ -2656,9 +2648,7 @@ proof -
     proof -
       fix s assume q: "qual_band_fut I obs i (Ranges.Range s i) = Range lo hi"
       have "in_range lo (qual_band_fut I obs i (Ranges.Range s i))" and "in_range hi (qual_band_fut I obs i (Ranges.Range s i))"
-        using q
-        apply (simp add: in_range_def qual_band_fut_le)
-        using in_range_def q qual_band_fut_le by force
+        using in_range_def q qual_band_fut_le by auto
       hence "in_range lo (Ranges.Range s i)" "in_range hi (Ranges.Range s i)"
         using qual_band_fut_in_range[OF wfobs] by blast+
       thus "s \<le> lo \<and> lo \<le> hi \<and> hi \<le> i" using q in_range_def qual_band_fut_le by force
@@ -3585,10 +3575,6 @@ proof -
 qed
 
 lemma foldl_insert_active_inner_htp_achieved_fut:
-  \<comment> \<open>each Sat produced by the active-merge fold has its highest_tp achieved by some input
-     (kept/updates): the cluster merge (set_merge_fut) takes Max of the cluster's highest_tp, and
-     clusters are finite nonempty subsets of the inputs.  Underlies naive frontier survival (m \<le> highest_tp)
-     for the Future TS wf preservation.\<close>
   assumes wfobs: "wf_obs_seq obs"
       and kc1: "\<forall>a\<in>set kept. wf_Sat_fut proj I obs ooov\<alpha> ooov\<beta> v a"
       and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
@@ -4530,10 +4516,7 @@ proof -
       by (rule update_sat_no_fire_Range_fut[OF np nc2]) (use nslo hoht a1dl b1ht a2dl b2ht qual_band_fut_le[OF apl'] qual_band_fut_le[OF aph'] in simp_all)
     thus ?thesis unfolding apl' aph' RAeq by simp
   qed
-  show ?thesis using coreWf nofire
-    apply (cases "new_output_fut (anti_pseq_fn_sat_fut m i s pseq) (qual_band_fut I obs (lowest_tp s) (Ranges.Range (seq (anti_pseq_fn_sat_fut m i s pseq)) (highest_tp s))) \<or> new_output_fut (anti_pseq_fn_sat_fut m i s pseq) (qual_band_fut I obs (highest_tp s) (Ranges.Range (seq (anti_pseq_fn_sat_fut m i s pseq)) (highest_tp s)))")
-     apply (auto simp: ns_def[symmetric])
-    done
+  show ?thesis using coreWf nofire ns_def by fastforce
 qed
 
 lemma update_time_parked_wf_pre_fut:
@@ -4746,10 +4729,7 @@ proof -
       by (rule update_sat_no_fire_Range_fut[OF np nc2]) (use nslo hoht a1dl b1ht a2dl b2ht qual_band_fut_le[OF apl'] qual_band_fut_le[OF aph'] in simp_all)
     thus ?thesis unfolding apl' aph' RAeq by simp
   qed
-  show ?thesis using coreEok nofire
-    apply (cases "new_output_fut (anti_pseq_fn_sat_fut m i s pseq) (qual_band_fut I obs (lowest_tp s) (Ranges.Range (seq (anti_pseq_fn_sat_fut m i s pseq)) (highest_tp s))) \<or> new_output_fut (anti_pseq_fn_sat_fut m i s pseq) (qual_band_fut I obs (highest_tp s) (Ranges.Range (seq (anti_pseq_fn_sat_fut m i s pseq)) (highest_tp s)))")
-     apply (auto simp: ns_def[symmetric])
-    done
+  show ?thesis using coreEok nofire ns_def by auto
 qed
 
 lemma split_active_extend_wf_fut:
@@ -5379,9 +5359,6 @@ proof -
 qed
 
 lemma neg_comp_res_fut_seqmax_extend:
-  \<comment> \<open>Adv per-cell seqmax (dual of the idem-collapsed \<open>update_sats_time_seqmax_live_fut\<close>): the re-anchored
-     recompute is seq-maximal at the GROWN slot \<open>absent_below i\<close> \<dash> actives via the extend-maximality leg,
-     parked via the readiness equation (intrinsically maximal), then the split/apply seqmax lemmas.\<close>
   assumes wf:   "wf_Sats_fut_live m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax: "active_seq_maximal_fut proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and rinv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> (m \<le> k \<or> \<not> (\<exists>j. (proj v, j) \<in> ooov\<alpha> \<and> k < j \<and> j < m))}"
@@ -5996,11 +5973,7 @@ proof -
                            (back_index_all_\<beta> \<alpha>k back_index)))
             (back_index_all_\<alpha> back_index))"
     unfolding neg_compute_results_fut_def Let_def prod.sel map_map
-    apply (rule arg_cong[where f=concat])
-    apply (rule map_cong[OF refl])
-    apply (frule nn, elim exE)
-    apply (simp add: comp_def)
-    done
+    by (smt (verit, ccfv_SIG) comp_def map_eq_conv nn old.prod.case option.simps(5)snd_conv)
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
         set (snd (neg_comp_res_fut m i tp sats obs I pseq)) = D \<beta>k"
   proof -
@@ -6105,9 +6078,6 @@ proof -
 qed
 
 lemma neg_until_op_step_Adv_max_unified_gc:
-  \<comment> \<open>Adv step (dual of neg_since_op_step_Adv_max_unified_gc@NegSince5670): EXTEND (k=1 neg_compute_results
-     Future) + CLEAN (clean_up_temporal Future, via (b) clean_up_temporal_preserves_wf_negi_gc_fut) + the
-     Adv watermark at wm_until_op.  STUB \<dash> pins the capstone Adv-case interface.\<close>
   assumes wf: "wf_negi_gc Temporal.Future (wm_until_op I obs (min wm_\<alpha> wm_\<beta>) - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and sm: "sats_maximal_fut proj (absent_below wm_\<alpha> ooov\<alpha>) sats_seqs"
       and wm_gt: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
@@ -6877,11 +6847,7 @@ proof -
                            (back_index_all_\<beta> \<alpha>k back_index)))
             (back_index_all_\<alpha> back_index))"
     unfolding neg_compute_results_fut_def Let_def prod.sel map_map
-    apply (rule arg_cong[where f=concat])
-    apply (rule map_cong[OF refl])
-    apply (frule nn, elim exE)
-    apply (simp add: comp_def)
-    done
+    by (smt (verit, ccfv_SIG) comp_def map_eq_conv nn old.prod.case option.simps(5)snd_conv)
   have perw: "\<And>\<alpha>k \<beta>k inner pseq sats. sats_seqs \<alpha>k = Some (inner, pseq) \<Longrightarrow> inner \<beta>k = Some sats \<Longrightarrow>
         set (snd (neg_comp_res_fut m wm_\<alpha> tp sats obs' I pseq)) = D \<beta>k"
   proof -

@@ -12,7 +12,6 @@ theory Correct
     TemporalSpecial
     NegativeSince
     NegativeUntil
-    "HOL-ex.Sketch_and_Explore"
 begin
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
