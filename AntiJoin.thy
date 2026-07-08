@@ -95,7 +95,6 @@ lemma wf_antijoin_init: "wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs \<
 
 lemmas wf_antijoini_init = wf_antijoin_init
 
-text \<open>Adding a tuple to a buffer inserts exactly that tuple into the buffer's contents set.\<close>
 lemma add_to_buf_set:
   "{(w, tp). w \<in> case_option {} set (add_to_buf k i v bufs k tp)} =
    insert (v, i) {(w, tp). w \<in> case_option {} set (bufs k tp)}"
@@ -107,8 +106,6 @@ lemma add_to_buf_set_other:
          {(w, tp). w \<in> case_option {} set (bufs k' tp)}"
   using assms by (auto simp: add_to_buf_alt)
 
-text \<open>Feeding a tuple that survives the antijoin into buffer 1 preserves the invariant,
-      adding the tuple to the \<alpha>-verdicts.\<close>
 lemma wf_antijoini_add_buf1:
   assumes wf: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
   assumes ige: "wm_\<beta> \<le> i" and pv: "(proj v, i) \<notin> ooov\<beta>" and lv: "length v = length (attrs 1)"

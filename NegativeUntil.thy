@@ -5880,49 +5880,7 @@ proof -
   show ?thesis using A P by (cases sats) simp
 qed
 
-lemma alive_tp_mono_obs:
-  assumes wfobs:  "wf_obs_seq obs"
-      and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
-      and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
-      and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-      and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-      and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
-      and alive:  "alive_tp fr I obs j"
-  shows "alive_tp fr I (insert_into_obsseq tp ts obs) j"
-proof (cases "j < fr")
-  case False thus ?thesis unfolding alive_tp_def by simp
-next
-  case True
-  have frpos: "0 < fr" using True by simp
-  let ?obs' = "insert_into_obsseq tp ts obs"
-  have fj: "approximate_ts j ?obs' = approximate_ts j obs"
-    by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exJ[OF True]])
-  have ffr: "approximate_ts fr ?obs' = approximate_ts fr obs"
-    by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exFr[OF frpos]])
-  from alive True have "enat (fst (approximate_ts fr obs)) \<le> enat (fst (approximate_ts j obs)) + right I"
-    unfolding alive_tp_def by simp
-  thus ?thesis unfolding alive_tp_def using True fj ffr by simp
-qed
 
-lemma live_tp_obs_insert_eq:
-  assumes wfobs:  "wf_obs_seq obs"
-      and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
-      and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
-      and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-      and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-      and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
-  shows "live_tp fr I (insert_into_obsseq tp ts obs) j = live_tp fr I obs j"
-proof
-  assume A: "live_tp fr I (insert_into_obsseq tp ts obs) j"
-  have "alive_tp fr I obs j"
-    by (rule alive_tp_antimono_obs[OF wfobs notlit tslo tshi exJ A[unfolded live_tp_eq_alive_tp]])
-  thus "live_tp fr I obs j" by (simp add: live_tp_eq_alive_tp)
-next
-  assume A: "live_tp fr I obs j"
-  have "alive_tp fr I (insert_into_obsseq tp ts obs) j"
-    by (rule alive_tp_mono_obs[OF wfobs notlit tslo tshi exJ exFr A[unfolded live_tp_eq_alive_tp]])
-  thus "live_tp fr I (insert_into_obsseq tp ts obs) j" by (simp add: live_tp_eq_alive_tp)
-qed
 
 lemma wf_negi_gc_neg_compute_results_fut:
   assumes wf:     "wf_negi_gc Temporal.Future m wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"

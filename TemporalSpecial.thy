@@ -227,9 +227,6 @@ proof -
     by (auto simp: wfobs0 tsint)
 qed
 
-text \<open>Generic unary composition step (keeps the TS-prefix contribution — the special operators are
-  TS-stateful, unlike exists/filtereq).\<close>
-
 lemma step_comp_op_1_gen:
   "step (comp_op (\<lambda>k::1. N) P) input =
    (let (vsi, P') = steps P (ii input);

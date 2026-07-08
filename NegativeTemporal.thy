@@ -10,18 +10,11 @@ definition absent_below :: "nat \<Rightarrow> ('a list \<times> nat) set \<Right
 definition live_verdicts :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> ('a list \<times> tp) set" where
   "live_verdicts m I obs V = {(v, tp) \<in> V. live_tp m I obs tp}"
 
-text \<open>\<open>live_tp\<close> is definitionally positive Since's \<open>alive_tp\<close>, so all of that file's GC machinery
-  (\<open>alive_tp_mono\<close>, \<open>clean_up_pseq_relativised\<close>, \<open>clean_up_temporal_mapping_lookup\<close>,
-  \<open>clean_up_temporal_back_index_dom\<close>, \<dots>) applies to the NegSince state directly.\<close>
 lemma live_tp_eq_alive_tp: "live_tp m I obs n = alive_tp m I obs n"
   by (simp add: live_tp_def alive_tp_def)
 
-text \<open>A point at/above the frontier is always live \<dash> the workhorse for the producer re-proofs:
-  a freshly-inserted \<alpha>-point or \<beta>-anchor arrives at \<open>i \<ge> wm \<ge> m\<close>, hence is live.\<close>
 lemma live_tp_ge: "m \<le> i \<Longrightarrow> live_tp m I obs i"
   by (simp add: live_tp_def)
-
-text \<open>Keystone validation: \<open>live_tp\<close> is exactly the keep-condition of the garbage collector.\<close>
 
 lemma clean_up_pseq_eq_live:
   "set (clean_up_pseq f_tp I obs pseq) = {i \<in> set pseq. live_tp f_tp I obs i}"
@@ -39,9 +32,6 @@ lemma clean_up_sats_Past_parked_live:
   using assms
   by (auto simp: clean_up_sats_def live_tp_def Let_def case_prod_beta split: if_splits)
 
-text \<open>Advancing the frontier only kills more: liveness is antitone in the frontier.  This is
-  what makes \<open>clean_up_temporal\<close> preserve the relativised invariant: cleaning at a higher
-  frontier \<open>m'\<close> drops exactly the entries that the live slice at \<open>m'\<close> excludes.\<close>
 lemma live_tp_antimono:
   assumes wf: "wf_obs_seq obs" and le: "m \<le> m'" and L: "live_tp m' I obs n"
   shows "live_tp m I obs n"
@@ -60,9 +50,6 @@ proof -
   qed
 qed
 
-text \<open>Liveness is UPWARD-closed in the tp (for a fixed frontier): if a lower tp is live, every
-  higher tp is live.  This is what makes the SEQ-completeness survive GC \<dash> the sat covering a
-  live anchor \<open>j\<close> has \<open>highest_tp \<ge> j\<close> (resp. \<open>beta_tp = j\<close>), hence is itself live and kept.\<close>
 lemma live_tp_upward:
   assumes wf: "wf_obs_seq obs" and le: "n \<le> n'" and L: "live_tp m I obs n"
   shows "live_tp m I obs n'"
@@ -78,8 +65,6 @@ proof (rule ccontr)
   with nm L show False unfolding live_tp_def by auto
 qed
 
-text \<open>Hence cleaning a live-\<open>m\<close> slice at a higher frontier \<open>m'\<close> yields exactly the live-\<open>m'\<close>
-  slice: the relativised \<open>pseq\<close> condition is preserved by \<open>clean_up_pseq\<close>.\<close>
 lemma clean_up_pseq_preserves_live:
   assumes wf: "wf_obs_seq obs" and le: "m \<le> m'"
       and pseq: "set pseq = {i. P i \<and> live_tp m I obs i}"
@@ -94,9 +79,6 @@ proof -
   finally show ?thesis .
 qed
 
-text \<open>Same for the active / parked sat sets: a live-\<open>m\<close> slice cleaned at \<open>m'\<close> is the live-\<open>m'\<close>
-  slice.  Together with \<open>clean_up_pseq_preserves_live\<close> these are the per-component pieces of
-  \<open>clean_up_temporal\<close>-preserves-\<open>wf_negi\<close> (relativised form).\<close>
 lemma clean_up_sats_Past_active_preserves_live:
   assumes wf: "wf_obs_seq obs" and le: "m \<le> m'"
       and inv: "set (active sats) = {s. Q s \<and> live_tp m I obs (highest_tp s)}"
@@ -127,8 +109,6 @@ proof -
   finally show ?thesis .
 qed
 
-text \<open>The SEQ anchor sits in the \<open>\<beta>\<close>-slot, so relativising that slot to the live verdicts
-  filters SEQ-tuples to live anchors; and for a live anchor the live and full SEQ coincide.\<close>
 lemma SEQ_live_anchor:
   "(v, i, j) \<in> SEQ proj A (live_verdicts m I obs B) \<Longrightarrow> live_tp m I obs j"
   by (auto simp: SEQ_def live_verdicts_def)
@@ -138,11 +118,6 @@ lemma SEQ_live_iff:
    ((v, i, j) \<in> SEQ proj A (live_verdicts m I obs B)) = ((v, i, j) \<in> SEQ proj A B)"
   by (auto simp: SEQ_def live_verdicts_def)
 
-text \<open>\<open>wf_Sats_live\<close>: the NegSince state invariant.  Identical to \<open>wf_Sats Past\<close> EXCEPT the
-  SEQ-completeness obligation is relativised to live anchors (live \<open>\<beta>\<close>-slot).  \<open>\<beta>\<close>-membership in
-  \<open>wf_Sat_pre\<close> stays over the FULL \<open>ooov\<beta>\<close> (so a GC-surviving multi-anchor active sat whose
-  \<open>lowest_tp\<close> has dropped below the frontier is still well-formed); only completeness drops the
-  dead anchors, which is exactly what GC removes.\<close>
 definition "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
   (\<forall>s \<in> set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
@@ -159,8 +134,6 @@ definition "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleft
   (\<forall>s \<in> set (active sats). live_tp m I obs (highest_tp s)) \<and>
   (\<forall>s \<in> set (parked sats). live_tp m I obs (beta_tp s))"
 
-text \<open>The producer lemmas establish the full \<open>wf_Sats Past\<close>; it implies \<open>wf_Sats_live\<close> for any
-  frontier (completeness over live anchors is weaker, and on live anchors live/full SEQ agree).\<close>
 lemma wf_Sats_imp_wf_Sats_live:
   assumes "wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v sats"
       and "\<forall>s\<in>set (active sats). live_tp m I obs (highest_tp s)"
@@ -179,10 +152,6 @@ lemma clean_up_sats_Past_parked_list:
    parked sats' = filter (\<lambda>s. live_tp m' I obs (beta_tp s)) (parked sats)"
   by (auto simp: clean_up_sats_def live_tp_def Let_def case_prod_beta split: if_splits)
 
-text \<open>CRUX: \<open>clean_up_sats\<close> preserves \<open>wf_Sats_live\<close>.  Surviving sats are unchanged \<dash> conjuncts
-  1\<dash>7,9 are inherited by the filtered sublist.  Completeness (8): a live-\<open>m'\<close> anchor \<open>j\<close>'s
-  covering active sat has \<open>highest_tp \<ge> j\<close> (resp. parked \<open>beta_tp = j\<close>), hence is live-\<open>m'\<close>
-  (\<open>live_tp_upward\<close>) and survives GC.\<close>
 lemma clean_up_sats_preserves_wf_Sats_live:
   assumes wf: "wf_obs_seq obs" and le: "m \<le> m'"
       and wfS: "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -269,8 +238,6 @@ proof -
   qed
 qed
 
-text \<open>\<beta>-map level: lift \<open>clean_up_sats_preserves_wf_Sats_live\<close> over the \<beta>-iteration (mirror of
-  positive Since's \<open>clean_up_inner_mapping_preserves\<close>, with my complete sats lemma).\<close>
 lemma clean_up_inner_mapping_preserves_live:
   assumes cu: "clean_up_inner_mapping Temporal.Past m' I obs \<beta>s mapping = (\<beta>s', inner')"
       and wf: "\<And>b sats. mapping b = Some sats \<Longrightarrow> wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> b sats"
@@ -301,7 +268,6 @@ proof -
   qed
 qed
 
-text \<open>\<alpha>-level: assemble \<open>clean_up_temporal_mapping_lookup\<close> (reused) + the \<beta>-map lemma.\<close>
 lemma clean_up_temporal_preserves_wf_Sats_live:
   assumes cu: "clean_up_temporal Temporal.Past m' I obs back_index sats_seqs = (back_index', sats_seqs')"
       and wf: "\<And>\<alpha> inner pseq b sats. sats_seqs \<alpha> = Some (inner, pseq) \<Longrightarrow> inner b = Some sats
@@ -319,11 +285,6 @@ proof -
   show ?thesis
     by (rule clean_up_inner_mapping_preserves_live[OF ci[symmetric] wfinner le wfobs lkb])
 qed
-
-text \<open>For the structural back_index\<leftrightarrow>sats_seqs domain tie under GC we REUSE positive Since's
-  \<open>clean_up_temporal_back_index_dom\<close> (\<open>fst ` set back_index' = dom sats_seqs'\<close>) and the \<open>\<alpha>\<close>-level
-  \<open>clean_up_temporal_mapping_lookup\<close> \<dash> NegSince mirrors positive Since's \<open>wf_sincei'\<close> design
-  (drop the GC-broken ooov-domain equalities, keep the structural tie).\<close>
 
 definition "wf_negi mode wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
@@ -349,10 +310,6 @@ definition "wf_negi mode wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> \<alp
       \<alpha>_key \<in> fst ` set back_index \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov_\<alpha>})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index)"
 
-text \<open>The relativised (GC-baked-in) invariant.  Identical to \<open>wf_negi\<close> EXCEPT the state\<dash>verdict
-  relation is taken over the LIVE slice (frontier \<open>min wm_\<alpha> wm_\<beta>\<close>): mirror-\<open>\<alpha>\<close>/\<open>\<beta>\<close> and \<open>pseq\<close>
-  range over live verdicts/anchors, and the Past sat-block uses \<open>wf_Sats_live\<close>.  \<open>absent_below\<close>
-  stays over the FULL \<open>ooov_\<alpha>\<close>.  \<open>clean_up_temporal\<close> preserves this intrinsically.\<close>
 definition "wf_negi_gc mode m wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   f (1 :: 2) = wm_\<alpha> \<and>
   f (2 :: 2) = wm_\<beta> \<and>
@@ -463,9 +420,6 @@ proof -
   show ?thesis unfolding wf_negi_gc_def PKeq by simp
 qed
 
-text \<open>THE clean-up preservation for NegSince \<dash> mirror of positive Since's
-  \<open>clean_up_temporal_preserves_wf_sincei'\<close>, with \<open>wf_Sats_live\<close> / \<open>live_tp\<close> in place of
-  \<open>wf_Sats'\<close> / \<open>alive_tp\<close>, assembling the reused structural lemmas + my complete sats preservation.\<close>
 lemma clean_up_temporal_preserves_wf_negi_gc:
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and cu: "(back_index', sats_seqs') = clean_up_temporal Temporal.Past m' I obs back_index sats_seqs"
@@ -1259,10 +1213,6 @@ proof -
   qed
 qed
 
-text \<open>\<open>get_anti_sequence Past gaps s e\<close> depends only on the gaps STRICTLY ABOVE \<open>s\<close>.  Hence two
-  pseqs agreeing on \<open>{g. g > s}\<close> give the same absence-run \<dash> the foundation for the recompute
-  being unaffected by GC: a live anchor \<open>s\<close> has no dead \<alpha>-point above it (\<open>live_tp_upward\<close>), so
-  the live pseq and the full pseq agree above \<open>s\<close>.\<close>
 lemma get_anti_sequence_Past_set_above_cong:
   assumes "{g \<in> set gaps1. s < g} = {g \<in> set gaps2. s < g}"
   shows "get_anti_sequence Temporal.Past gaps1 s e = get_anti_sequence Temporal.Past gaps2 s e"
@@ -1274,9 +1224,6 @@ proof -
   show ?thesis unfolding get_anti_sequence_def Let_def using s12 e12 by simp
 qed
 
-text \<open>For a live anchor \<open>s\<close>, a live-filtered pseq has the SAME above-\<open>s\<close> content as the full set:
-  every \<open>\<alpha>\<close>-point above the live \<open>s\<close> is itself live (\<open>live_tp_upward\<close>), so the live filter drops
-  nothing above \<open>s\<close>.  Hence the absence-run from \<open>s\<close> is GC-invariant.\<close>
 lemma live_pseq_above_eq:
   assumes wfobs: "wf_obs_seq obs" and lives: "live_tp m I obs s"
       and pl: "set pseq = {k. P k \<and> live_tp m I obs k}"
@@ -1290,10 +1237,6 @@ lemma get_anti_sequence_live_anchor_eq:
   by (rule get_anti_sequence_Past_set_above_cong)
      (simp add: live_pseq_above_eq[OF wfobs lives pl] pf)
 
-text \<open>\<open>neg_comp_res\<close>'s only pseq-dependence is via \<open>get_anti_sequence\<close> from each sat's anchor
-  (\<open>highest_tp\<close> for active, \<open>beta_tp\<close> for parked).  So two pseqs agreeing above every anchor give
-  the same recompute.  Combined with \<open>live_pseq_above_eq\<close> (anchors live \<Rightarrow> live=full above them),
-  the recompute is GC-invariant.\<close>
 lemma anti_pseq_fn_sat_cong:
   assumes "{g \<in> set pseq1. highest_tp s < g} = {g \<in> set pseq2. highest_tp s < g}"
   shows "anti_pseq_fn_sat Temporal.Past s pseq1 \<alpha>f = anti_pseq_fn_sat Temporal.Past s pseq2 \<alpha>f"
@@ -1318,10 +1261,6 @@ proof -
   show ?thesis by (simp add: neg_comp_res_def Let_def A P)
 qed
 
-text \<open>\<open>absent_below\<close> is INSENSITIVE to verdicts at/above the \<alpha>-watermark (it only looks below
-  \<open>wm_\<alpha>\<close>): inserting an \<alpha>-point at \<open>i \<ge> wm_\<alpha>\<close> leaves it unchanged.  This is why NegSince's
-  \<open>insert_neg_alpha\<close> trivially preserves \<open>wf_Sats_live\<close> (unlike positive Since's \<open>insert_alpha\<close>,
-  which recomputes the inner sats).\<close>
 lemma absent_below_insert_ge:
   "wmi \<le> i \<Longrightarrow> absent_below wmi (insert (v, i) A) = absent_below wmi A"
   by (auto simp: absent_below_def)
@@ -1334,9 +1273,6 @@ lemma back_index_all_\<beta>_add_\<alpha>_eq:
   "back_index_all_\<beta> v (back_index_add_\<alpha> v back_index) = back_index_all_\<beta> v back_index"
   by (cases "find (\<lambda>(val, _). val = v) back_index") (auto simp: back_index_add_\<alpha>_def back_index_all_\<beta>_def)
 
-text \<open>Producer re-proof 1/3: \<open>insert_neg_alpha\<close> preserves \<open>wf_negi_gc\<close> at the SAME frontier.
-  Mirror of \<open>wf_sincei'_insert_alpha\<close>, but the inner sats and \<open>absent_below\<close> are both unchanged
-  so the \<open>wf_Sats_live\<close> block carries over verbatim (no \<open>update_alpha_sats\<close>).\<close>
 lemma wf_negi_gc_insert_neg_alpha:
   assumes wf: "wf_negi_gc Temporal.Past m wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs"
       and mle: "m \<le> wm_\<alpha>" and wmi: "wm_\<alpha> \<le> i"
@@ -1493,5 +1429,49 @@ definition "wf_neguntil \<pi> \<alpha> \<beta> f proj I obs attrs back_index sat
   (\<forall>k t. ooo\<tau> \<pi> k = Some t \<longrightarrow> find (inside_tp k) obs = Some (Literal k t)) \<and>
   (\<forall>k t. find (inside_tp k) obs = Some (Literal k t) \<longrightarrow> ooo\<tau> \<pi> k = Some t) \<and>
   (\<forall>k. approximate_ts k obs = oooTsInterval \<pi> k)"
+
+lemma alive_tp_mono_obs:
+  assumes wfobs:  "wf_obs_seq obs"
+      and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
+      and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
+      and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
+      and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
+      and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
+      and alive:  "alive_tp fr I obs j"
+  shows "alive_tp fr I (insert_into_obsseq tp ts obs) j"
+proof (cases "j < fr")
+  case False thus ?thesis unfolding alive_tp_def by simp
+next
+  case True
+  have frpos: "0 < fr" using True by simp
+  let ?obs' = "insert_into_obsseq tp ts obs"
+  have fj: "approximate_ts j ?obs' = approximate_ts j obs"
+    by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exJ[OF True]])
+  have ffr: "approximate_ts fr ?obs' = approximate_ts fr obs"
+    by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exFr[OF frpos]])
+  from alive True have "enat (fst (approximate_ts fr obs)) \<le> enat (fst (approximate_ts j obs)) + right I"
+    unfolding alive_tp_def by simp
+  thus ?thesis unfolding alive_tp_def using True fj ffr by simp
+qed
+
+lemma live_tp_obs_insert_eq:
+  assumes wfobs:  "wf_obs_seq obs"
+      and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
+      and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
+      and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
+      and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
+      and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
+  shows "live_tp fr I (insert_into_obsseq tp ts obs) j = live_tp fr I obs j"
+proof
+  assume A: "live_tp fr I (insert_into_obsseq tp ts obs) j"
+  have "alive_tp fr I obs j"
+    by (rule alive_tp_antimono_obs[OF wfobs notlit tslo tshi exJ A[unfolded live_tp_eq_alive_tp]])
+  thus "live_tp fr I obs j" by (simp add: live_tp_eq_alive_tp)
+next
+  assume A: "live_tp fr I obs j"
+  have "alive_tp fr I (insert_into_obsseq tp ts obs) j"
+    by (rule alive_tp_mono_obs[OF wfobs notlit tslo tshi exJ exFr A[unfolded live_tp_eq_alive_tp]])
+  thus "live_tp fr I (insert_into_obsseq tp ts obs) j" by (simp add: live_tp_eq_alive_tp)
+qed
 
 end

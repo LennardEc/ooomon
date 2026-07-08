@@ -1021,49 +1021,7 @@ proof -
   show ?thesis using updated_wf updated_eok unparked_wf unparked_eok by auto
 qed
 
-lemma alive_tp_mono_obs:
-  assumes wfobs:  "wf_obs_seq obs"
-      and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
-      and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
-      and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-      and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-      and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
-      and alive:  "alive_tp fr I obs j"
-  shows "alive_tp fr I (insert_into_obsseq tp ts obs) j"
-proof (cases "j < fr")
-  case False thus ?thesis unfolding alive_tp_def by simp
-next
-  case True
-  have frpos: "0 < fr" using True by simp
-  let ?obs' = "insert_into_obsseq tp ts obs"
-  have fj: "approximate_ts j ?obs' = approximate_ts j obs"
-    by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exJ[OF True]])
-  have ffr: "approximate_ts fr ?obs' = approximate_ts fr obs"
-    by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exFr[OF frpos]])
-  from alive True have "enat (fst (approximate_ts fr obs)) \<le> enat (fst (approximate_ts j obs)) + right I"
-    unfolding alive_tp_def by simp
-  thus ?thesis unfolding alive_tp_def using True fj ffr by simp
-qed
 
-lemma live_tp_obs_insert_eq:
-  assumes wfobs:  "wf_obs_seq obs"
-      and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
-      and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
-      and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-      and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-      and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
-  shows "live_tp fr I (insert_into_obsseq tp ts obs) j = live_tp fr I obs j"
-proof
-  assume A: "live_tp fr I (insert_into_obsseq tp ts obs) j"
-  have "alive_tp fr I obs j"
-    by (rule alive_tp_antimono_obs[OF wfobs notlit tslo tshi exJ A[unfolded live_tp_eq_alive_tp]])
-  thus "live_tp fr I obs j" by (simp add: live_tp_eq_alive_tp)
-next
-  assume A: "live_tp fr I obs j"
-  have "alive_tp fr I (insert_into_obsseq tp ts obs) j"
-    by (rule alive_tp_mono_obs[OF wfobs notlit tslo tshi exJ exFr A[unfolded live_tp_eq_alive_tp]])
-  thus "live_tp fr I (insert_into_obsseq tp ts obs) j" by (simp add: live_tp_eq_alive_tp)
-qed
 
 lemma update_time_parked_ready_live:
   assumes wf:    "wf_Sats_live m proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -2574,7 +2532,7 @@ proof (rule ccontr)
     thus ?thesis by fastforce
   qed
   have mm_new: "mm \<in> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-    using mm update_sats_time_out_sound[of sats obs' I] nact_eq by blast
+    using mm update_sats_time_out_sound[of Temporal.Past sats obs' I] nact_eq by blast
   have kc1: "\<forall>s\<in>set kept. wf_Sat Temporal.Past proj I obs' ooov\<alpha> ooov\<beta> v s"
    and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
    and kc4: "\<not> overlap kept Temporal.Past"
@@ -2586,7 +2544,7 @@ proof (rule ccontr)
       \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
     using apply_updates_list_reach_subset[OF Sobs' kc1 kc2 kc4 kc6 uwf] au by simp
   have kept_sub: "set kept \<subseteq> set (active sats)"
-    using split_active_old_subset[of "active sats" "[]" "[]" "[]" obs' I] sa by simp
+    using split_active_old_subset[of Temporal.Past "active sats" "[]" "[]" "[]" obs' I] sa by simp
   have ku_reg: "\<forall>s\<in>set upd. \<exists>a\<in>set (active sats). lowest_tp s = lowest_tp a \<and> highest_tp s = highest_tp a"
   proof
     fix s assume "s \<in> set upd"
@@ -2684,7 +2642,7 @@ proof (rule ccontr)
     thus ?thesis using RAaout by blast
   qed
   have mm_new: "mm \<in> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-    using mm update_sats_time_out_sound[of "Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))" obs I] nact_eq by blast
+    using mm update_sats_time_out_sound[of Temporal.Past "Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))" obs I] nact_eq by blast
   have kc1: "\<forall>s\<in>set kept. wf_Sat Temporal.Past proj I obs (absent_below i ooov\<alpha>) ooov\<beta> v s"
    and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
    and kc4: "\<not> overlap kept Temporal.Past"
@@ -2696,7 +2654,7 @@ proof (rule ccontr)
       \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
     using apply_updates_list_reach_subset[OF wfobs kc1 kc2 kc4 kc6 uwf] au by simp
   have kept_sub: "set kept \<subseteq> set (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats))"
-    using split_active_old_subset[of "map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)" "[]" "[]" "[]" obs I] sa by simp
+    using split_active_old_subset[of Temporal.Past "map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)" "[]" "[]" "[]" obs I] sa by simp
   have ku_reg: "\<forall>s\<in>set upd. \<exists>a0\<in>set (active sats). lowest_tp s = lowest_tp a0 \<and> highest_tp s = highest_tp a0"
   proof
     fix s assume "s \<in> set upd"
@@ -2804,7 +2762,7 @@ proof -
       \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
     using apply_updates_list_reach_subset[OF Sobs' kc1 kc2 kc4 kc6 uwf] au by simp
   have kept_sub: "set kept \<subseteq> set (active sats)"
-    using split_active_old_subset[of "active sats" "[]" "[]" "[]" obs' I] sa by simp
+    using split_active_old_subset[of Temporal.Past "active sats" "[]" "[]" "[]" obs' I] sa by simp
   have unp_out: "(\<Union>s\<in>set unp. {lowest_out s..highest_out s}) = set out"
   proof -
     have "set (snd (snd (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I)))
@@ -2838,7 +2796,7 @@ proof -
       fix mm assume mm: "mm \<in> set (snd (update_sats_time Temporal.Past sats obs' I))"
       have mge: "m \<le> mm" by (rule update_sats_time_snd_lb[OF wf obs' wfobs notlit tslo tshi seqmax pseqmax inv' dist' exJ mm])
       have "mm \<in> (\<Union>s\<in>set (active (fst (update_sats_time Temporal.Past sats obs' I))). {lowest_out s..highest_out s})"
-        using mm update_sats_time_out_sound[of sats obs' I] by blast
+        using mm update_sats_time_out_sound[of Temporal.Past sats obs' I] by blast
       then obtain s where s: "s \<in> set (active (fst (update_sats_time Temporal.Past sats obs' I)))" and mms: "mm \<in> {lowest_out s..highest_out s}" by blast
       have mm_newfull: "\<exists>j. (v, mm, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs' j mm"
         using active_out_imp_seq_gc[OF wf' s] mms by auto
@@ -2971,7 +2929,7 @@ proof -
       \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
     using apply_updates_list_reach_subset[OF wfobs kc1 kc2 kc4 kc6 uwf] au by simp
   have kept_sub: "set kept \<subseteq> set (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats))"
-    using split_active_old_subset[of "map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)" "[]" "[]" "[]" obs I] sa by simp
+    using split_active_old_subset[of Temporal.Past "map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)" "[]" "[]" "[]" obs I] sa by simp
   have claimA: "(\<Union>s\<in>set nact. {lowest_out s..highest_out s})
       \<subseteq> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s}) \<union> set (out @ out' @ out'')"
   proof -
@@ -2988,7 +2946,7 @@ proof -
       fix mm assume mm: "mm \<in> set (snd (update_sats_time Temporal.Past (Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))) obs I))"
       have mge: "m \<le> mm" by (rule update_sats_time_snd_lb_extend[OF wfobs wf inv le mle inv_i' dist_i' mm])
       have "mm \<in> (\<Union>s\<in>set (active (fst (update_sats_time Temporal.Past (Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))) obs I))). {lowest_out s..highest_out s})"
-        using mm update_sats_time_out_sound[of "Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))" obs I] by blast
+        using mm update_sats_time_out_sound[of Temporal.Past "Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))" obs I] by blast
       then obtain s where s: "s \<in> set (active (fst (update_sats_time Temporal.Past (Sats (map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (i - 1)) (active sats)) (map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (i - 1)) (parked sats))) obs I)))" and mms: "mm \<in> {lowest_out s..highest_out s}" by blast
       have mm_newfull: "\<exists>j. (v, mm, j) \<in> SEQ proj (absent_below i ooov\<alpha>) ooov\<beta> \<and> tp_qualifies I obs j mm"
         using active_out_imp_seq_gc[OF wf'_i s] mms by auto
@@ -5508,15 +5466,6 @@ proof (rule ccontr)
   thus False using notinS by simp
 qed
 
-lemma compl_imp_exact:
-  assumes compl: "\<forall>p < L. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-      and jL: "j < L"
-  shows "snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-proof -
-  from compl jL obtain t where lit: "find (inside_tp j) obs = Some (Literal j t)" by blast
-  have "approximate_ts j obs = to_ts_range (Literal j t)" unfolding approximate_ts_def lit by simp
-  thus ?thesis by simp
-qed
 
 lemma neg_since_op_steps_gc:
   "wf_negi_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<and> sats_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) sats_seqs \<Longrightarrow>

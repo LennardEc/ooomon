@@ -503,9 +503,6 @@ lemma wf_obs_seq_adj:
      is_Inf (last obs) \<and> (\<forall>e \<in> set (butlast obs). \<not> is_Inf e)"
   by (simp add: wf_obs_seq_def obs_sorted_adj adj_nth)
 
-text \<open>Splice: replacing one entry @{term e} of a well-formed obs-seq by a locally-valid
-  refinement @{term elems} (same tp-span, ts compatible at the seams, internally well-formed)
-  preserves @{const wf_obs_seq}.\<close>
 lemma wf_obs_seq_splice:
   assumes wf:    "wf_obs_seq (pre @ e # suf)"
     and ne:      "elems \<noteq> []"
@@ -686,9 +683,6 @@ proof -
   thus ?thesis by simp
 qed
 
-text \<open>Main result: a valid TS-input (timepoint @{term tp} currently unresolved, timestamp
-  @{term ts} consistent with the bounds of the entry covering @{term tp}) keeps the obs-seq
-  well-formed.\<close>
 lemma wf_obs_seq_insert_into_obsseq:
   assumes wf:     "wf_obs_seq obs"
     and notlit:   "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -818,9 +812,6 @@ proof -
   qed
 qed
 
-text \<open>@{const insert_into_obsseq} refines the obs-seq: every entry of the result is
-  covered by, and has ts-range contained in, some entry of the input.  This is the
-  structural fact underlying obs-refinement monotonicity of @{const approximate_ts}.\<close>
 lemma insert_into_obsseq_refines:
   assumes wf:     "wf_obs_seq obs"
     and notlit:   "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"

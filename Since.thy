@@ -315,186 +315,11 @@ proof -
   thus ?thesis by (simp add: apply_updates_list_fst)
 qed
 
-lemma split_active_new_mono:
-  "set new \<subseteq> set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons sat xs)
-  let ?pa = "qual_band I obs (lowest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  let ?ca = "qual_band I obs (highest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  show ?case
-  proof (cases "new_output sat ?pa \<or> new_output sat ?ca")
-    case True
-    obtain sat' out where us: "update_sat Temporal.Past sat ?pa ?ca = (sat', out)"
-      by (cases "update_sat Temporal.Past sat ?pa ?ca") auto
-    have "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I
-        = split_on_opt_time_active Temporal.Past xs old (sat'#new) (List.remdups (out @ acc)) obs I"
-      using True us by (simp add: Let_def)
-    thus ?thesis using Cons.IH[of old "sat'#new" "List.remdups (out @ acc)"]
-      using local.Cons by fastforce
-  next
-    case False
-    have "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I
-        = split_on_opt_time_active Temporal.Past xs (old @ [sat]) new acc obs I"
-      using False by (simp add: Let_def)
-    thus ?thesis using Cons.IH[of "old @ [sat]" new acc]
-      using local.Cons by presburger
-  qed
-qed
-
-lemma split_active_out_in_updated:
-  "set (snd (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))
-   \<subseteq> set acc \<union> (\<Union>s\<in>set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I))). {lowest_out s..highest_out s})"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons sat xs)
-  let ?pa = "qual_band I obs (lowest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  let ?ca = "qual_band I obs (highest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  show ?case
-  proof (cases "new_output sat ?pa \<or> new_output sat ?ca")
-    case True
-    obtain sat' out where us: "update_sat Temporal.Past sat ?pa ?ca = (sat', out)"
-      by (cases "update_sat Temporal.Past sat ?pa ?ca") auto
-    have rec: "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I
-        = split_on_opt_time_active Temporal.Past xs old (sat'#new) (List.remdups (out @ acc)) obs I"
-      using True us by (simp add: Let_def)
-    have outsub: "set out \<subseteq> {lowest_out sat'..highest_out sat'}"
-      using update_sat_out_in_sat[of Temporal.Past sat ?pa ?ca] us by simp
-    have sv_in: "sat' \<in> set (fst (snd (split_on_opt_time_active Temporal.Past xs old (sat'#new) (List.remdups (out @ acc)) obs I)))"
-      using split_active_new_mono[of "sat'#new" xs old "List.remdups (out @ acc)" obs I] by auto
-    show ?thesis unfolding rec using Cons.IH[of old "sat'#new" "List.remdups (out @ acc)"] outsub sv_in by auto
-  next
-    case False
-    have rec: "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I
-        = split_on_opt_time_active Temporal.Past xs (old @ [sat]) new acc obs I"
-      using False by (simp add: Let_def)
-    show ?thesis unfolding rec using Cons.IH[of "old @ [sat]" new acc] by simp
-  qed
-qed
-
-lemma split_passive_out_unparked_gen:
-  "set acc = (\<Union>s\<in>set new. {lowest_out s..highest_out s}) \<Longrightarrow>
-   set (snd (snd (split_on_opt_time_passive Temporal.Past xs old new acc obs I)))
-   = (\<Union>s\<in>set (fst (snd (split_on_opt_time_passive Temporal.Past xs old new acc obs I))). {lowest_out s..highest_out s})"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons sat xs)
-  obtain seq_sat r where cs: "compute_sat Temporal.Past (beta_tp sat) I obs [beta_tp sat ..< sequence sat + 1] = (seq_sat, r)"
-    by fastforce
-  show ?case
-  proof (cases seq_sat)
-    case (Inl seq_val)
-    have rec: "split_on_opt_time_passive Temporal.Past (sat#xs) old new acc obs I
-        = split_on_opt_time_passive Temporal.Past xs (old @ [seq_val]) new acc obs I"
-      using cs Inl by (simp add: Let_def)
-    show ?thesis unfolding rec using Cons.IH[OF Cons.prems] by blast
-  next
-    case (Inr sat_val)
-    have rne: "r \<noteq> Empty" using cs[unfolded Inr] by (auto simp: compute_sat_def Let_def split: if_splits)
-    have sv: "lowest_out sat_val = low r \<and> highest_out sat_val = up r"
-      using compute_sat_Inr_shape[OF cs[unfolded Inr]] by simp
-    have rec: "split_on_opt_time_passive Temporal.Past (sat#xs) old new acc obs I
-        = split_on_opt_time_passive Temporal.Past xs old (sat_val # new) (List.remdups ([low r ..< up r + 1] @ acc)) obs I"
-      using cs Inr rne by (simp add: Let_def)
-    have hyp': "set (List.remdups ([low r ..< up r + 1] @ acc)) = (\<Union>s\<in>set (sat_val # new). {lowest_out s..highest_out s})"
-      using Cons.prems sv by auto
-    show ?thesis unfolding rec using Cons.IH[OF hyp'] by blast
-  qed
-qed
-
-lemma update_sats_time_out_sound:
-  "set (snd (update_sats_time Temporal.Past sats obs I))
-   \<subseteq> (\<Union>s\<in>set (active (fst (update_sats_time Temporal.Past sats obs I))). {lowest_out s..highest_out s})"
-proof -
-  obtain prk unp out where sp:
-    "split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs I = (prk, unp, out)"
-    by (cases "split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs I") auto
-  obtain kept upd out' where sa:
-    "split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs I = (kept, upd, out')"
-    by (cases "split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs I") auto
-  obtain nact out'' where au:
-    "apply_updates_list Temporal.Past kept (unp @ upd) [] = (nact, out'')"
-    by (cases "apply_updates_list Temporal.Past kept (unp @ upd) []") auto
-  have fst_eq: "active (fst (update_sats_time Temporal.Past sats obs I)) = nact"
-    using sp sa au by (simp add: update_sats_time_def Let_def)
-  have snd_sub: "set (snd (update_sats_time Temporal.Past sats obs I)) \<subseteq> set out \<union> set out' \<union> set out''"
-    using sp sa au by (auto simp: update_sats_time_def Let_def)
-  have nact_super: "(\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})
-                    \<subseteq> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-    using apply_updates_list_reach_super[where A=kept and updates="unp @ upd" and mode=Temporal.Past and res="[]"] au by simp
-  have out_sub: "set out \<subseteq> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-  proof -
-    have "set (snd (snd (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs I)))
-        = (\<Union>s\<in>set (fst (snd (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs I))). {lowest_out s..highest_out s})"
-      by (rule split_passive_out_unparked_gen) simp
-    thus ?thesis using sp nact_super by auto
-  qed
-  have out'_sub: "set out' \<subseteq> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-  proof -
-    have "set (snd (snd (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs I)))
-        \<subseteq> set [] \<union> (\<Union>s\<in>set (fst (snd (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs I))). {lowest_out s..highest_out s})"
-      by (rule split_active_out_in_updated)
-    thus ?thesis using sa nact_super by auto
-  qed
-  have out''_sub: "set out'' \<subseteq> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-    using apply_updates_list_out_sound[where A=kept and updates="unp @ upd" and mode=Temporal.Past and res="[]"] au by simp
-  show ?thesis using fst_eq snd_sub out_sub out'_sub out''_sub by auto
-qed
-
 lemma update_sat_reach_eq:
   assumes "lowest_tp sat \<le> lowest_out sat" and "lowest_out sat \<le> highest_out sat" and "highest_out sat \<le> seq sat"
   shows "{lowest_out (fst (update_sat Temporal.Past sat prev_r curr_r)) .. highest_out (fst (update_sat Temporal.Past sat prev_r curr_r))}
        = {lowest_out sat .. highest_out sat} \<union> set (snd (update_sat Temporal.Past sat prev_r curr_r))"
   using assms by (auto simp: update_sat_def Let_def split: Ranges.split)
-
-lemma split_active_acc_mono:
-  "set acc \<subseteq> set (snd (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons sat xs)
-  let ?pa = "qual_band I obs (lowest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  let ?ca = "qual_band I obs (highest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  show ?case
-  proof (cases "new_output sat ?pa \<or> new_output sat ?ca")
-    case True
-    obtain sat' out where us: "update_sat Temporal.Past sat ?pa ?ca = (sat', out)" by (cases "update_sat Temporal.Past sat ?pa ?ca") auto
-    have "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I = split_on_opt_time_active Temporal.Past xs old (sat'#new) (List.remdups (out @ acc)) obs I"
-      using True us by (simp add: Let_def)
-    thus ?thesis using Cons.IH[where old=old and new="sat'#new" and acc="List.remdups (out @ acc)"] by auto
-  next
-    case False
-    have "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I = split_on_opt_time_active Temporal.Past xs (old @ [sat]) new acc obs I"
-      using False by (simp add: Let_def)
-    thus ?thesis using Cons.IH[where old="old @ [sat]" and new=new and acc=acc] by simp
-  qed
-qed
-
-lemma split_active_old_subset:
-  "set (fst (split_on_opt_time_active Temporal.Past xs old new acc obs I)) \<subseteq> set old \<union> set xs"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons sat xs)
-  let ?pa = "qual_band I obs (lowest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  let ?ca = "qual_band I obs (highest_tp sat) (Ranges.Range (lowest_tp sat) (seq sat))"
-  show ?case
-  proof (cases "new_output sat ?pa \<or> new_output sat ?ca")
-    case True
-    obtain sat' out where us: "update_sat Temporal.Past sat ?pa ?ca = (sat', out)" by (cases "update_sat Temporal.Past sat ?pa ?ca") auto
-    have "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I = split_on_opt_time_active Temporal.Past xs old (sat'#new) (List.remdups (out @ acc)) obs I"
-      using True us by (simp add: Let_def)
-    thus ?thesis using Cons.IH[of old "sat'#new" "List.remdups (out @ acc)"] by auto
-  next
-    case False
-    have "split_on_opt_time_active Temporal.Past (sat#xs) old new acc obs I = split_on_opt_time_active Temporal.Past xs (old @ [sat]) new acc obs I"
-      using False by (simp add: Let_def)
-    thus ?thesis using Cons.IH[of "old @ [sat]" new acc] by auto
-  qed
-qed
 
 lemma split_active_upd_reach:
   "\<forall>s\<in>set xs. lowest_tp s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> seq s \<Longrightarrow>
@@ -521,7 +346,7 @@ next
     have sat'_reach: "{lowest_out sat'..highest_out sat'} = {lowest_out sat..highest_out sat} \<union> set out"
       using update_sat_reach_eq[of sat ?pa ?ca] bnd us by simp
     have outsub: "set out \<subseteq> set (snd (snd (split_on_opt_time_active Temporal.Past xs old (sat'#new) (List.remdups (out @ acc)) obs I)))"
-      using split_active_acc_mono[of "List.remdups (out @ acc)" xs old "sat'#new" obs I] by auto
+      using split_active_acc_mono[of "List.remdups (out @ acc)" Temporal.Past xs old "sat'#new" obs I] by auto
     show ?thesis unfolding rec using Cons.IH[OF bnds_xs, of old "sat'#new" "List.remdups (out @ acc)"] sat'_reach outsub by auto
   next
     case False
@@ -568,22 +393,9 @@ proof -
   finally show ?thesis .
 qed
 
-text \<open>(B) per-\<beta> output = SINCE-delta.  \<subseteq> is \<open>update_alpha_out_subset\<close>.  \<supseteq> (coverage): every new
-  SINCE point is in the new active reach (= newSINCE, \<open>update_alpha_new_reach\<close>), which by the no-bridge
-  fold (@{thm apply_updates_list_reach_subset}) lies in the old reach \<union> the emitted output; not being old,
-  it is emitted and survives the @{term old_reach} filter.\<close>
-lemma insert_time_dom:
-  "(fst (insert_time Temporal.Past tp obs' I back_index sats_seqs) \<alpha>_key = None)
-     = (\<alpha>_key \<notin> fst ` set back_index)"
-  by (simp add: insert_time_def Let_def map_of_zip_map set_back_index_all_\<alpha>)
 
-lemma insert_time_lookup:
-  assumes a: "sats_seqs \<alpha>_key = Some (inner, pseq)" and m: "\<alpha>_key \<in> fst ` set back_index"
-  shows "fst (insert_time Temporal.Past tp obs' I back_index sats_seqs) \<alpha>_key
-       = Some (map_of (zip (back_index_all_\<beta> \<alpha>_key back_index)
-              (map (\<lambda>\<beta>. fst (case inner \<beta> of None \<Rightarrow> (Sats [] [], []) | Some sats \<Rightarrow> update_sats_time Temporal.Past sats obs' I))
-                   (back_index_all_\<beta> \<alpha>_key back_index))), pseq)"
-  using a m by (simp add: insert_time_def Let_def map_of_zip_map set_back_index_all_\<alpha> comp_def)
+
+
 
 definition active_seq_maximal :: "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> bool" where
   "active_seq_maximal proj ooov\<alpha> v sats \<longleftrightarrow> (\<forall>s \<in> set (active sats). (proj v, seq s + 1) \<notin> ooov\<alpha>)"
@@ -2439,117 +2251,13 @@ proof -
   qed
 qed
 
-lemma split_active_set:
-  "set (fst (split_on_opt_time_active Temporal.Past xs old new acc obs I))
-     \<union> set (fst (snd (split_on_opt_time_active Temporal.Past xs old new acc obs I)))
-   = (\<lambda>e. if new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-              \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-          then fst (update_sat Temporal.Past e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                                              (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))
-          else e) ` set xs \<union> set old \<union> set new"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons e es)
-  show ?case
-  proof (cases "new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                  \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))")
-    case True
-    have sp: "split_on_opt_time_active Temporal.Past (e#es) old new acc obs I
-          = split_on_opt_time_active Temporal.Past es old
-              (fst (update_sat Temporal.Past e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                                              (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))) # new)
-              (remdups (snd (update_sat Temporal.Past e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                                              (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))) @ acc)) obs I"
-      using True by (simp add: Let_def case_prod_beta)
-    show ?thesis unfolding sp using Cons.IH True by auto
-  next
-    case False
-    have sp: "split_on_opt_time_active Temporal.Past (e#es) old new acc obs I
-          = split_on_opt_time_active Temporal.Past es (old @ [e]) new acc obs I"
-      using False by (simp add: Let_def)
-    show ?thesis unfolding sp using Cons.IH[of "old @ [e]" new acc] False by auto
-  qed
-qed
 
-lemma split_active_filter:
-  "fst (split_on_opt_time_active Temporal.Past xs old new acc obs I)
-     = old @ filter (\<lambda>e. \<not> (new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                            \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))) xs"
-proof (induction xs arbitrary: old new acc)
-  case Nil thus ?case by simp
-next
-  case (Cons e es)
-  show ?case
-  proof (cases "new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                  \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))")
-    case True
-    have sp: "split_on_opt_time_active Temporal.Past (e#es) old new acc obs I
-          = split_on_opt_time_active Temporal.Past es old
-              (fst (update_sat Temporal.Past e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                                              (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))) # new)
-              (remdups (snd (update_sat Temporal.Past e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                                              (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))) @ acc)) obs I"
-      using True by (simp add: Let_def case_prod_beta)
-    show ?thesis unfolding sp using Cons.IH True by simp
-  next
-    case False
-    have sp: "split_on_opt_time_active Temporal.Past (e#es) old new acc obs I
-          = split_on_opt_time_active Temporal.Past es (old @ [e]) new acc obs I"
-      using False by (simp add: Let_def)
-    show ?thesis unfolding sp using Cons.IH[of "old @ [e]" new acc] False by simp
-  qed
-qed
 
-lemma split_active_kept_sublist:
-  "fst (split_on_opt_time_active Temporal.Past xs [] new acc obs I)
-     = filter (\<lambda>e. \<not> (new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                      \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))) xs"
-  by (simp add: split_active_filter)
 
-lemma pseq_fn_sat_geom:
-  "lowest_tp  (pseq_fn_sat mode s p) = lowest_tp s"
-  "highest_tp (pseq_fn_sat mode s p) = highest_tp s"
-  "lowest_out (pseq_fn_sat mode s p) = lowest_out s"
-  "highest_out(pseq_fn_sat mode s p) = highest_out s"
-  by (simp_all add: pseq_fn_sat_def Let_def)
 
-lemma pseq_fn_seq_beta_tp:
-  "beta_tp (pseq_fn_seq mode s p) = beta_tp s"
-  by (simp add: pseq_fn_seq_def Let_def)
 
-lemma sorted_map_pseq_fn_sat:
-  "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) xs \<Longrightarrow>
-   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (\<lambda>s. pseq_fn_sat mode s p) xs)"
-  by (induction xs) (auto simp: pseq_fn_sat_geom)
 
-lemma no_overlap_kept_active:
-  assumes wfa:    "\<forall>x\<in>set acts. wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v x"
-      and srt:    "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) acts"
-      and nov:    "\<not> overlap acts Temporal.Past"
-      and wfobs:  "wf_obs_seq obs"
-      and keptwf: "\<forall>x\<in>set (fst (split_on_opt_time_active Temporal.Past
-                       (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts) [] [] [] obs I)).
-                   wf_Sat Temporal.Past proj I obs ooov\<alpha>' ooov\<beta> v x"
-  shows "\<not> overlap (fst (split_on_opt_time_active Temporal.Past
-                     (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts) [] [] [] obs I)) Temporal.Past"
-proof -
-  let ?Q = "\<lambda>e. \<not> (new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                   \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))"
-  have keq: "fst (split_on_opt_time_active Temporal.Past
-               (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts) [] [] [] obs I)
-           = filter ?Q (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts)"
-    by (rule split_active_kept_sublist)
-  have ga: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) acts"
-    by (rule out_gap_sorted[OF wfa srt nov wfobs])
-  have gm: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts)"
-    using ga by (simp add: sorted_wrt_map pseq_fn_sat_geom)
-  have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b)
-              (filter ?Q (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts))"
-    by (rule sorted_wrt_filter_keep[OF gm])
-  show ?thesis unfolding keq
-    by (rule out_gap_imp_no_overlap[OF keptwf[unfolded keq] gf])
-qed
+
 
 lemma wf_Sat'_alive_in_range:
   "wf_Sat' fr Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s \<Longrightarrow> (v, q, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<Longrightarrow>
@@ -2770,20 +2478,6 @@ proof -
     by (rule out_gap_imp_no_overlap[OF keptwf[unfolded keq] gf])
 qed
 
-lemma sorted_kept_active:
-  assumes "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) acts"
-  shows "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y)
-           (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts) [] [] [] obs I))"
-proof -
-  have "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts)"
-    by (rule sorted_map_pseq_fn_sat[OF assms])
-  hence "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y)
-           (filter (\<lambda>e. \<not> (new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
-                           \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))))
-            (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts))"
-    by (rule sorted_wrt_filter_keep)
-  thus ?thesis unfolding split_active_kept_sublist .
-qed
 
 lemma split_active_alpha_eok_alive:
   assumes wfobs: "wf_obs_seq obs"
@@ -2843,35 +2537,7 @@ proof
   qed
 qed
 
-lemma collect_seq_upt:
-  "collect_seq Temporal.Past tp [Suc tp ..< Suc tp + n] (\<lambda>i x. i + 1 = x) acc
-   = acc @ [Suc tp ..< Suc tp + n]"
-proof (induction n arbitrary: tp acc)
-  case 0 thus ?case by simp
-next
-  case (Suc n)
-  have hd: "[Suc tp ..< Suc tp + Suc n] = Suc tp # [Suc (Suc tp) ..< Suc (Suc tp) + n]"
-    by (simp add: upt_conv_Cons)
-  have "collect_seq Temporal.Past tp [Suc tp ..< Suc tp + Suc n] (\<lambda>i x. i + 1 = x) acc
-        = collect_seq Temporal.Past (Suc tp) [Suc (Suc tp) ..< Suc (Suc tp) + n] (\<lambda>i x. i + 1 = x) (acc @ [Suc tp])"
-    unfolding hd by simp
-  also have "... = (acc @ [Suc tp]) @ [Suc (Suc tp) ..< Suc (Suc tp) + n]" by (rule Suc.IH)
-  also have "... = acc @ [Suc tp ..< Suc tp + Suc n]" unfolding hd by simp
-  finally show ?case .
-qed
 
-lemma get_pseq_upt:
-  assumes "tp \<le> S"
-  shows "get_pseq Temporal.Past tp [tp ..< Suc S] = Range tp S"
-proof -
-  have srt: "sort [tp ..< Suc S] = [tp ..< Suc S]" by (rule sorted_sort_id[OF sorted_upt])
-  have flt: "filter (\<lambda>i. tp < i) [tp ..< Suc S] = [Suc tp ..< Suc S]"
-    using assms by (simp add: upt_conv_Cons del: upt_Suc)
-  have rw: "[Suc tp ..< Suc S] = [Suc tp ..< Suc tp + (S - tp)]" using assms by simp
-  have len: "length (collect_seq Temporal.Past tp [Suc tp ..< Suc S] (\<lambda>i x. i + 1 = x) []) = S - tp"
-    unfolding rw using collect_seq_upt[where tp=tp and n="S - tp" and acc="[]"] by (simp del: upt_Suc)
-  show ?thesis using assms len by (simp add: get_pseq_def srt flt del: upt_Suc)
-qed
 
 lemma compute_sat_Inr_wf_Sat_alive:
   assumes cs:   "compute_sat Temporal.Past i I obs pseq = (Inr lone, ov)"
@@ -3293,11 +2959,7 @@ proof -
 qed
 
 
-lemma clean_up_sats_subset:
-  assumes "clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>', sats')"
-  shows "set (active sats') \<subseteq> set (active sats) \<and> set (parked sats') \<subseteq> set (parked sats) \<and> \<beta>' = \<beta>"
-  using assms unfolding clean_up_sats_def
-  by (auto simp: Let_def split: if_splits prod.splits)
+
 
 lemma clean_up_sats_filter:
   assumes "clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>', sats')"
@@ -4841,73 +4503,11 @@ definition "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alph
 lemma clean_up_pseq_distinct: "distinct pseq \<Longrightarrow> distinct (clean_up_pseq fr I obs pseq)"
   unfolding clean_up_pseq_def by (induct pseq) auto
 
-lemma clean_up_inner_mapping_dom_eq:
-  assumes "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
-  shows "dom inner' = set \<beta>s'"
-proof -
-  define L where "L = map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None
-              | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs b sats) \<beta>s))"
-  have ie: "inner' = map_of L" using assms by (simp add: clean_up_inner_mapping_def Let_def L_def)
-  have be: "\<beta>s' = map fst L" using assms by (simp add: clean_up_inner_mapping_def Let_def L_def split_def)
-  have "dom inner' = fst ` set L" using ie by (simp add: dom_map_of_conv_image_fst)
-  moreover have "set \<beta>s' = fst ` set L" using be by simp
-  ultimately show ?thesis by simp
-qed
 
-lemma clean_up_inner_mapping_dom:
-  assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
-      and lk: "inner' b' = Some sats'"
-  shows "\<exists>sats. mapping b' = Some sats"
-proof -
-  have inner'_eq: "inner' = map_of (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs b sats) \<beta>s)))"
-    using cu by (simp add: clean_up_inner_mapping_def Let_def)
-  from lk inner'_eq have "map_of (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs b sats) \<beta>s))) b' = Some sats'"
-    by simp
-  from map_of_clean_lookup[OF this] obtain b where
-    someb: "(case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs b sats) = Some (b', sats')"
-    by auto
-  show ?thesis
-  proof (cases "mapping b")
-    case None with someb show ?thesis by simp
-  next
-    case (Some sats)
-    with someb have cs: "clean_up_sats Temporal.Past f_tp I obs b sats = Some (b', sats')" by simp
-    have "b' = b" using clean_up_sats_subset[OF cs] by simp
-    with Some show ?thesis by auto
-  qed
-qed
 
-lemma clean_up_inner_mapping_betas_subset:
-  assumes "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
-  shows "set \<beta>s' \<subseteq> set \<beta>s"
-proof
-  fix x assume xin: "x \<in> set \<beta>s'"
-  have bs': "\<beta>s' = map (\<lambda>(\<beta>,_). \<beta>) (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta> sats) \<beta>s)))"
-    using assms by (simp add: clean_up_inner_mapping_def Let_def)
-  from xin have "x \<in> set (map (\<lambda>(\<beta>,_). \<beta>) (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta> sats) \<beta>s))))"
-    using bs' by simp
-  from map_clean_fst_some[OF this] obtain e where
-    someE: "Some e \<in> set (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta> sats) \<beta>s)"
-    and xe: "x = fst e" by blast
-  from someE have "Some e \<in> (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta> sats) ` set \<beta>s" by simp
-  then obtain \<beta>0 where \<beta>0: "\<beta>0 \<in> set \<beta>s"
-    and ev: "(case mapping \<beta>0 of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta>0 sats) = Some e" by force
-  show "x \<in> set \<beta>s"
-  proof (cases "mapping \<beta>0")
-    case None with ev show ?thesis by simp
-  next
-    case (Some sats)
-    with ev have cs0: "clean_up_sats Temporal.Past f_tp I obs \<beta>0 sats = Some e" by simp
-    obtain b s where bs: "e = (b, s)" by (cases e)
-    with cs0 have "clean_up_sats Temporal.Past f_tp I obs \<beta>0 sats = Some (b, s)" by simp
-    from clean_up_sats_subset[OF this] have "b = \<beta>0" by simp
-    with bs xe \<beta>0 show ?thesis by simp
-  qed
-qed
+
+
+
 
 lemma clean_up_temporal_back_index_lookup:
   assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
@@ -4975,25 +4575,7 @@ proof (rule ccontr)
   thus False using lk by (simp add: domIff)
 qed
 
-lemma clean_up_inner_mapping_survivor:
-  assumes cu: "clean_up_inner_mapping Temporal.Past f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
-      and bin: "b \<in> set \<beta>s"
-      and mb:  "mapping b = Some sats"
-      and cs:  "clean_up_sats Temporal.Past f_tp I obs b sats = Some (b, sats')"
-  shows "b \<in> set \<beta>s' \<and> inner' b \<noteq> None"
-proof -
-  let ?fm = "map the (filter (\<lambda>i. i \<noteq> None)
-      (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some s \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta> s) \<beta>s))"
-  have inSome: "Some (b, sats') \<in> set (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some s \<Rightarrow> clean_up_sats Temporal.Past f_tp I obs \<beta> s) \<beta>s)"
-    using bin mb cs by force
-  hence fm: "(b, sats') \<in> set ?fm" by (metis (mono_tags, lifting) image_eqI list.set_map mem_Collect_eq
-        option.distinct(1) option.sel set_filter)
-  have be: "\<beta>s' = map (\<lambda>(\<beta>,_). \<beta>) ?fm" using cu by (simp add: clean_up_inner_mapping_def Let_def)
-  have ie: "inner' = map_of ?fm" using cu by (simp add: clean_up_inner_mapping_def Let_def)
-  from fm have "b \<in> set \<beta>s'" unfolding be by force
-  moreover from fm ie have "inner' b \<noteq> None" by (simp add: weak_map_of_SomeI)
-  ultimately show ?thesis by blast
-qed
+
 
 lemma clean_up_temporal_key_survives:
   assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
@@ -9508,9 +9090,6 @@ proof -
   qed
 qed
 
-text \<open>obs\<leftrightarrow>\<pi> timestamp link (the invariant @{const wf_since} currently lacks): every KNOWN trace timestamp
-  @{term \<open>ooo\<tau> \<pi> k = Some t\<close>} is recorded in obs as @{term \<open>Literal k t\<close>}.  This is the foundation for discharging
-  \<open>since_op_steps\<close>'s completeness premise (5) and the Adv-cases of its @{const valid_ts} premise (3).\<close>
 definition obs_known_lit where
   "obs_known_lit \<pi> obs \<longleftrightarrow> (\<forall>k t. ooo\<tau> \<pi> k = Some t \<longrightarrow> find (inside_tp k) obs = Some (Literal k t))"
 
@@ -9523,10 +9102,6 @@ proof (intro allI impI)
   then obtain t where "ooo\<tau> \<pi> p = Some t" by auto
   thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" using assms unfolding obs_known_lit_def by blast
 qed
-
-text \<open>Premise (1) discharger for \<open>since_op_steps\<close> in the ooomon Since case: the inlined maximality
-  conjunct of @{const wf_since} IS @{const sats_maximal} over @{term \<open>oooverdicts \<pi> \<alpha>\<close>}.\<close>
-
 
 lemma obs_after_append: "obs_after obs (xs @ ys) = obs_after (obs_after obs xs) ys"
 proof (induct xs arbitrary: obs)
@@ -9547,10 +9122,6 @@ next
   show ?case using Cons.prems by (cases a) (auto simp: IH)
 qed
 
-text \<open>Repackaging: the operator-side invariant at the post-step trace, plus maximality and the
-  obs-reflection, yields @{const wf_since} at \<pi>.\<close>
-text \<open>The Since bridge in @{const SINCE} form: ooomon's Since verdicts are the perm-wrapped image of
-  @{const SINCE} over the children's verdict sets.\<close>
 lemma oooverdicts_Since_SINCE:
   assumes refl: "obs_reflects_trace \<pi> obs"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
@@ -9558,9 +9129,6 @@ lemma oooverdicts_Since_SINCE:
   shows "oooverdicts \<pi> (Since \<alpha> I \<beta>)
        = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) ` SINCE I obs attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
   unfolding oooverdicts_Since_qualifies[OF refl fv] SINCE_def a1 a2 ..
-
-text \<open>=== merged from SinceGC.thy: the GC'd positive Since operator (since_op) + relativised invariant, cleaner, capstone, and packaging ===\<close>
-
 
 section \<open>The GC'd positive Since operator: clean-up reflected in the invariant\<close>
 primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a binary_operator" where
@@ -9584,9 +9152,9 @@ primcorec since_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow>
 subsection \<open>Exactness below the literal-complete frontier (transplant)\<close>
 
 lemma compl_imp_exact:
-  \<comment> \<open>local copy (third): NegativeSince.thy:5778 and NegativeUntil.thy:163 hold byte-identical
-     copies, but neither theory is imported here (SinceGC imports Since only) — same transplant
-     convention NegativeUntil already uses.  Below the Literal-certain frontier, approximate_ts is
+  \<comment> \<open>canonical (only) copy since the 2026-07-08 dedup deleted the NegativeSince/NegativeUntil
+     duplicates; the Negative family reaches this fact through NegativeTemporal's Since import.
+     Below the Literal-certain frontier, approximate_ts is
      EXACT (snd = enat fst).  Supplies exFr (fr < min wm since fr = min wm - 1) and exN (n < fr)
      to the freeze lemmas below.\<close>
   assumes compl: "\<forall>p < L. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
@@ -9628,10 +9196,6 @@ next
 qed
 
 lemma alive_tp_compl_stable:
-  \<comment> \<open>batch form: under literal-completeness below L and fr STRICTLY below L, aliveness at fr is
-     stable for ALL n — n < fr gives n < L (exact), n \<ge> fr is trivial, and fr itself is < L (exact).
-     The TS side conditions (notlit/tslo/tshi) are the SAME bundle wf_sincei'_insert_time
-     (Since.thy:10236-10240) takes, so the capstone discharges both waves from one context.\<close>
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -10091,10 +9655,6 @@ proof -
 qed
 
 section \<open>PART 1: \<beta>-input OUT leg\<close>
-
-text \<open>Alive-inventory form of \<open>compute_sat_Inr_newreach\<close>: the fired Sat's output range
-  is exactly the new anchor's qualifying reach.  Direct from the FULL @{const wf_Sat} that
-  @{thm compute_sat_Inr_wf_Sat_alive} already produces from the alive slot + alive anchor.\<close>
 lemma compute_sat_Inr_newreach_alive:
   assumes cs:   "compute_sat Temporal.Past i I obs pseq = (Inr lone, ov)"
       and wfobs: "wf_obs_seq obs"
@@ -10615,7 +10175,7 @@ proof -
         \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
       using apply_updates_list_reach_subset[OF wfobs kc kc2 kc4 kc6 uwf] au by simp
     have kept_sub: "set kept \<subseteq> set active'"
-      using split_active_old_subset[of active' "[]" "[]" "[]" obs I] sa by simp
+      using split_active_old_subset[of Temporal.Past active' "[]" "[]" "[]" obs I] sa by simp
     have unp_out: "(\<Union>s\<in>set unp. {lowest_out s..highest_out s}) = set out"
     proof -
       have "set (snd (snd (split_on_opt_time_passive Temporal.Past parked' [] [] [] obs I)))
@@ -11186,7 +10746,6 @@ proof -
         and m1: "lowest_out s \<le> m" and m2: "m \<le> highest_out s" by auto
       from active_out_imp_seq'[OF wf s m1 m2] mold show False by blast
     qed
-    \<comment> \<open>claimA: new reach \<subseteq> old reach \<union> emitted, via the ' TS kept/updates machinery\<close>
     have kc: "\<forall>a\<in>set kept. wf_Sat Temporal.Past proj I obs' ooov\<alpha> ooov\<beta> v a"
      and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
      and kc4: "\<not> overlap kept Temporal.Past"
@@ -11198,7 +10757,7 @@ proof -
         \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s}) \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
       using apply_updates_list_reach_subset[OF Sobs' kc kc2 kc4 kc6 uwf] au by simp
     have kept_sub: "set kept \<subseteq> set (active sats)"
-      using split_active_old_subset[of "active sats" "[]" "[]" "[]" obs' I] sa by simp
+      using split_active_old_subset[of Temporal.Past "active sats" "[]" "[]" "[]" obs' I] sa by simp
     have unp_out: "(\<Union>s\<in>set unp. {lowest_out s..highest_out s}) = set out"
     proof -
       have "set (snd (snd (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I)))
@@ -11284,7 +10843,6 @@ proof -
                           - {m. \<exists>j. (w, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j m})"
   have Dchar: "\<And>w m. (m \<in> D w) = ((w, m) \<in> SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
     unfolding D_def using since_seq by auto
-  \<comment> \<open>delta-pair witness isolation: the pair is \<ge> fr and its \<beta>-key has a stored cell\<close>
   have deltacell: "\<And>w m. (w, m) \<in> SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>
       \<Longrightarrow> \<exists>inner pseq sats. sats_seqs (proj w) = Some (inner, pseq) \<and> inner w = Some sats"
   proof -
@@ -11495,9 +11053,6 @@ proof -
   show ?thesis using b1 b2 by simp
 qed
 
-text \<open>Per-cell \<beta> SEQMAX heart at the alive inventory (mirror of
-  \<open>insert_beta_in_sats_seqmax\<close>; the two compute_sat maximality facts go through the
-  alive walk kernel, everything else is inventory-free).\<close>
 lemma insert_beta_in_sats_seqmax_gc:
   assumes inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> alive_tp fr I obs_ref k}"
       and dist: "distinct pseq"
