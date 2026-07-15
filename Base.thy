@@ -818,7 +818,7 @@ lift_definition extend_pinput :: "'a pinput \<Rightarrow> (Formula.name \<times>
   "\<lambda>input (complete, incomplete). if valid_pinput input (Abs_oootrace (complete, incomplete)) then Some (let j = pinput.tp_of input - length complete in case input of
     pinput.Val p i v \<Rightarrow> (complete, safe_list_update incomplete j (map_prod (insert (p, v)) id))
   | pinput.Adv i \<Rightarrow> (complete @ map (map_prod id the) (take j incomplete), drop j incomplete)
-  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some))))  else None"
+  | pinput.TS i t \<Rightarrow> (complete, safe_list_update incomplete j (map_prod id (case_option (Some t) Some)))) else None"
 proof (goal_cases)
   case (1 pinput prod)
   obtain complete incomplete where prod: "prod = (complete, incomplete)" by fastforce

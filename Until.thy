@@ -7135,6 +7135,12 @@ lemmas clean_up_inner_mapping_survivor_fut = clean_up_inner_mapping_survivor[whe
 definition clean_up_pseq_fut_pos :: "tp \<Rightarrow> tp list \<Rightarrow> tp list" where
   "clean_up_pseq_fut_pos f_tp pseq = filter (\<lambda>n. f_tp \<le> n \<or> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq)) pseq"
 
+lemma clean_up_pseq_fut_pos_code [code]:
+  "clean_up_pseq_fut_pos f_tp pseq =
+   filter (\<lambda>n. f_tp \<le> n \<or> (\<forall>k \<in> set [Suc n..<f_tp]. k \<in> set pseq)) pseq"
+  unfolding clean_up_pseq_fut_pos_def
+  by (rule filter_cong[OF refl]) auto
+
 lemma clean_up_pseq_fut_pos_set:
   "set (clean_up_pseq_fut_pos f_tp pseq) = {n \<in> set pseq. f_tp \<le> n \<or> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq)}"
   by (auto simp: clean_up_pseq_fut_pos_def)
