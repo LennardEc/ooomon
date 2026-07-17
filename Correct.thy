@@ -3036,6 +3036,35 @@ proof -
   thus ?thesis using monitor_complete_wrt_trace[OF wf leg run emb _ sat] by blast
 qed
 
+text \<open>The verdicts are a function of the prefix alone. Any two legal input sequences that build the
+  same prefix emit the same set of verdicts, however they were ordered and whatever they interleaved.
+  This is immediate: @{thm [source] monitor_correct} pins the verdict set to @{term "oooverdicts \<pi> \<phi>"},
+  an expression naming only the prefix and the formula, so two runs reaching the same prefix cannot
+  disagree. Note the hypothesis is not that @{term xs} and @{term ys} are permutations of one another,
+  which is both stronger than needed and not sufficient (a permutation of a legal sequence need not be
+  legal, since an @{term "pinput.Adv i"} requires every earlier time-stamp to have arrived), but only
+  that they reach the same prefix.
+
+  What is \emph{not} claimed: the emission order, the multiplicity of verdicts, and the intermediate
+  progress notifications may all differ between the two runs. @{term valid_Adv} pins the final
+  watermark but permits the announcements leading to it to vary, and the specification constrains
+  @{term "set out"}, so it is insensitive to how often a verdict is emitted.\<close>
+
+corollary monitor_order_insensitive:
+  assumes wf:   "wf_tra \<phi>"
+      and leg:  "extend_pinputs xs oooempty = Some \<pi>"
+      and leg': "extend_pinputs ys oooempty = Some \<pi>"
+      and run:  "steps (build \<phi>) xs = (out, M)"
+      and run': "steps (build \<phi>) ys = (out', M')"
+  shows "{(v, i). output.Val i v \<in> set out} = {(v, i). output.Val i v \<in> set out'}"
+proof -
+  have "{(v, i). output.Val i v \<in> set out} = oooverdicts \<pi> \<phi>"
+    using monitor_correct[OF wf leg run] by blast
+  moreover have "{(v, i). output.Val i v \<in> set out'} = oooverdicts \<pi> \<phi>"
+    using monitor_correct[OF wf leg' run'] by blast
+  ultimately show ?thesis by simp
+qed
+
 
 
 end
