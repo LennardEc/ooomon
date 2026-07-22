@@ -664,6 +664,59 @@ proof -
   thus ?thesis using m j by auto
 qed
 
+text \<open>The four temporal conditions demand a known timestamp at the query point unconditionally,
+  outside the quantifier over the window.  The rules above cannot deliver that fact when the window
+  is empty, since they take a member of it as a hypothesis, so the unconditional half is extracted
+  separately here.\<close>
+
+lemma coh_Since_\<tau>:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Since \<alpha> I \<beta>)"
+  shows "r\<tau> \<pi> i \<noteq> None"
+proof -
+  have "S (Since \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by auto
+  thus ?thesis using m by auto
+qed
+
+lemma coh_NegSince_\<tau>:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegSince \<alpha> I \<beta>)"
+  shows "r\<tau> \<pi> i \<noteq> None"
+proof -
+  have "S (NegSince \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by blast
+  thus ?thesis using m by auto
+qed
+
+lemma coh_Until_\<tau>:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Until \<alpha> I \<beta>)"
+  shows "r\<tau> \<pi> i \<noteq> None"
+proof -
+  have "S (Until \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by blast
+  thus ?thesis using m by auto
+qed
+
+lemma coh_NegUntil_\<tau>:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegUntil \<alpha> I \<beta>)"
+  shows "r\<tau> \<pi> i \<noteq> None"
+proof -
+  have "S (NegUntil \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by blast
+  thus ?thesis using m by auto
+qed
+
 section \<open>Collapsing the timestamp condition\<close>
 
 text \<open>The semantics quantifies over every timestamp the trace has not ruled out.  Where the
@@ -1199,6 +1252,19 @@ proof -
   thus ?thesis using emb coh ag by (rule ooomon_rt_sound)
 qed
 
+text \<open>The examples that follow all instantiate this theorem at one formula, the motivating
+  example of the introduction: a user for whom no server is recorded.  Fixing it here keeps the
+  traces and the settledness families as the only things that vary between them.\<close>
+
+abbreviation wit_present :: tra where
+  "wit_present \<equiv> Pred (STR ''user'') [Formula.Var 0]"
+
+abbreviation wit_absent :: tra where
+  "wit_absent \<equiv> Pred (STR ''server'') [Formula.Var 0]"
+
+abbreviation wit_fml :: tra where
+  "wit_fml \<equiv> AntiJoin wit_present wit_absent"
+
 section \<open>Why the witness range cannot be relativised\<close>
 
 text \<open>@{const Until} and @{const Since} were relativised: their coherence conditions quantify not
@@ -1432,6 +1498,24 @@ text \<open>Between settling a prefix and settling a single key there is an inte
 definition tp_complete :: "'a rtrace \<Rightarrow> nat \<Rightarrow> bool" where
   "tp_complete \<pi> i \<longleftrightarrow> (\<forall>x. (x, i) \<in> rsettled \<pi>)"
 
+text \<open>Completeness of a time-point says exactly that the record there is not merely a subset of
+  the truth but all of it.  One inclusion is the unconditional half of @{const rembed} and holds of
+  every trace; the other is what the settled set buys.\<close>
+
+lemma tp_complete_exact:
+  assumes tc: "tp_complete \<pi> i" and emb: "rembed \<pi> \<sigma>"
+  shows "r\<Gamma> \<pi> i = \<Gamma> \<sigma> i"
+proof
+  show "r\<Gamma> \<pi> i \<subseteq> \<Gamma> \<sigma> i" using emb unfolding rembed_def by blast
+next
+  show "\<Gamma> \<sigma> i \<subseteq> r\<Gamma> \<pi> i"
+  proof
+    fix x assume g: "x \<in> \<Gamma> \<sigma> i"
+    have s: "(x, i) \<in> rsettled \<pi>" using tc unfolding tp_complete_def by blast
+    show "x \<in> r\<Gamma> \<pi> i" using s g emb by (rule rsettled_rembed)
+  qed
+qed
+
 definition tp_settled :: "(tra \<Rightarrow> nat set) \<Rightarrow> event_data settled" where
   "tp_settled D \<alpha> = {(v, i). i \<in> D \<alpha>}"
 
@@ -1624,6 +1708,840 @@ text \<open>The picture the section leaves is not a ladder of successive weakeni
   second; @{const Exists} constrains the second and says nothing about the first.  A monitor that
   wanted both would pay both prices, and nothing in the development forces that choice.\<close>
 
+text \<open>The prefix family, read per time-point, satisfies the per-time-point coherence
+  conditions.  This is not an instance of @{thm [source] coherent_rt_of_oootrace}: at the base
+  case @{const tp_coherent} makes the stronger demand, a complete time-point where the
+  verdict-level condition asks only for the facts a formula names, and the prefix supplies it
+  because below @{const wm_pred} everything is settled.  The remaining clauses are inherited
+  from the verdict level by instantiating the valuation.  Together with
+  @{thm [source] prefix_settled_tp_settled} this places the watermark inside the refinement at
+  both levels: as a settledness family and as a per-time-point notion.\<close>
+
+theorem tp_coherent_prefix:
+  "tp_coherent (of_oootrace \<pi>) (\<lambda>\<alpha>. {i. i < wm \<pi> \<alpha>})"
+proof -
+  let ?D = "\<lambda>\<alpha>. {i. i < wm \<pi> \<alpha>}"
+  let ?\<rho> = "of_oootrace \<pi>"
+  let ?v = "Map.empty :: nat \<rightharpoonup> event_data"
+  note coh = coherent_rt_of_oootrace[of \<pi>]
+  have mem: "\<And>\<alpha> i. i \<in> ?D \<alpha> \<Longrightarrow> (?v, i) \<in> prefix_settled \<pi> \<alpha>"
+    by (simp add: prefix_settled_def)
+  have back_: "\<And>v \<alpha> i. (v, i) \<in> prefix_settled \<pi> \<alpha> \<Longrightarrow> i \<in> ?D \<alpha>"
+    by (simp add: prefix_settled_def)
+  have c1: "\<forall>r ts i. i \<in> ?D (Pred r ts) \<longrightarrow> tp_complete ?\<rho> i"
+  proof (intro allI impI)
+    fix r ts i assume "i \<in> ?D (Pred r ts)"
+    hence "i < wm_pred \<pi>" by simp
+    thus "tp_complete ?\<rho> i" by (simp add: tp_complete_def rsettled_of_oootrace)
+  qed
+  have c2: "\<forall>t1 t2 i. i \<in> ?D (Equality t1 t2) \<longrightarrow> r\<tau> ?\<rho> i \<noteq> None"
+  proof (intro allI impI)
+    fix t1 t2 i assume "i \<in> ?D (Equality t1 t2)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Equality t1 t2)" by (rule mem)
+    show "r\<tau> ?\<rho> i \<noteq> None" using coh m by (rule coh_Equality)
+  qed
+  have c3: "\<forall>\<alpha> x t i. i \<in> ?D (ExtendEq \<alpha> x t) \<longrightarrow> i \<in> ?D \<alpha>"
+  proof (intro allI impI)
+    fix \<alpha> x t i assume "i \<in> ?D (ExtendEq \<alpha> x t)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (ExtendEq \<alpha> x t)" by (rule mem)
+    have "(?v, i) \<in> prefix_settled \<pi> \<alpha>" using coh m by (rule coh_ExtendEq)
+    thus "i \<in> ?D \<alpha>" by (rule back_)
+  qed
+  have c4: "\<forall>\<alpha> n a b i. i \<in> ?D (FilterEq \<alpha> n a b) \<longrightarrow> i \<in> ?D \<alpha>"
+  proof (intro allI impI)
+    fix \<alpha> n a b i assume "i \<in> ?D (FilterEq \<alpha> n a b)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (FilterEq \<alpha> n a b)" by (rule mem)
+    have "(?v, i) \<in> prefix_settled \<pi> \<alpha>" using coh m by (rule coh_FilterEq)
+    thus "i \<in> ?D \<alpha>" by (rule back_)
+  qed
+  have c5: "\<forall>\<alpha> \<beta> i. i \<in> ?D (tra.Union \<alpha> \<beta>) \<longrightarrow> i \<in> ?D \<alpha> \<and> i \<in> ?D \<beta>"
+  proof (intro allI impI)
+    fix \<alpha> \<beta> i assume "i \<in> ?D (tra.Union \<alpha> \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (tra.Union \<alpha> \<beta>)" by (rule mem)
+    have "(?v, i) \<in> prefix_settled \<pi> \<alpha> \<and> (?v, i) \<in> prefix_settled \<pi> \<beta>"
+      using coh m by (rule coh_Union)
+    thus "i \<in> ?D \<alpha> \<and> i \<in> ?D \<beta>" using back_ by blast
+  qed
+  have c6: "\<forall>\<alpha> \<beta> i. i \<in> ?D (Join \<alpha> \<beta>) \<longrightarrow> i \<in> ?D \<alpha> \<and> i \<in> ?D \<beta>"
+  proof (intro allI impI)
+    fix \<alpha> \<beta> i assume "i \<in> ?D (Join \<alpha> \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Join \<alpha> \<beta>)" by (rule mem)
+    have "(?v, i) \<in> prefix_settled \<pi> \<alpha> \<and> (?v, i) \<in> prefix_settled \<pi> \<beta>"
+      using coh m by (rule coh_Join)
+    thus "i \<in> ?D \<alpha> \<and> i \<in> ?D \<beta>" using back_ by blast
+  qed
+  have c7: "\<forall>\<alpha> \<beta> i. i \<in> ?D (AntiJoin \<alpha> \<beta>) \<longrightarrow> i \<in> ?D \<alpha> \<and> i \<in> ?D \<beta>"
+  proof (intro allI impI)
+    fix \<alpha> \<beta> i assume "i \<in> ?D (AntiJoin \<alpha> \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (AntiJoin \<alpha> \<beta>)" by (rule mem)
+    have "(?v, i) \<in> prefix_settled \<pi> \<alpha> \<and> (?v, i) \<in> prefix_settled \<pi> \<beta>"
+      using coh m by (rule coh_AntiJoin)
+    thus "i \<in> ?D \<alpha> \<and> i \<in> ?D \<beta>" using back_ by blast
+  qed
+  have c8: "\<forall>\<alpha> i. i \<in> ?D (Exists \<alpha>) \<longrightarrow> i \<in> ?D \<alpha>"
+  proof (intro allI impI)
+    fix \<alpha> i assume "i \<in> ?D (Exists \<alpha>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Exists \<alpha>)" by (rule mem)
+    have "(case_nat (Some (EInt 0)) ?v, i) \<in> prefix_settled \<pi> \<alpha>"
+      using coh m by (rule coh_Exists)
+    thus "i \<in> ?D \<alpha>" by (rule back_)
+  qed
+  have c9: "\<forall>I \<beta> i. i \<in> ?D (Prev I \<beta>) \<longrightarrow>
+      r\<tau> ?\<rho> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta>)"
+  proof (intro allI impI)
+    fix I \<beta> i assume "i \<in> ?D (Prev I \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Prev I \<beta>)" by (rule mem)
+    have "r\<tau> ?\<rho> i \<noteq> None \<and>
+          (\<forall>j. i = Suc j \<longrightarrow> r\<tau> ?\<rho> j \<noteq> None \<and> (?v, j) \<in> prefix_settled \<pi> \<beta>)"
+      using coh m by (rule coh_Prev)
+    thus "r\<tau> ?\<rho> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta>)"
+      using back_ by blast
+  qed
+  have c10: "\<forall>I \<beta> i. i \<in> ?D (Next I \<beta>) \<longrightarrow>
+      r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> (Suc i) \<noteq> None \<and> Suc i \<in> ?D \<beta>"
+  proof (intro allI impI)
+    fix I \<beta> i assume "i \<in> ?D (Next I \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Next I \<beta>)" by (rule mem)
+    have "r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> (Suc i) \<noteq> None \<and>
+          (?v, Suc i) \<in> prefix_settled \<pi> \<beta>"
+      using coh m by (rule coh_Next)
+    thus "r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> (Suc i) \<noteq> None \<and> Suc i \<in> ?D \<beta>"
+      using back_ by blast
+  qed
+  have c11: "\<forall>\<alpha> I \<beta> i. i \<in> ?D (Since \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> ?D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> ?D (Since \<alpha> I \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Since \<alpha> I \<beta>)" by (rule mem)
+    have t: "r\<tau> ?\<rho> i \<noteq> None" using coh m by (rule coh_Since_\<tau>)
+    have w: "r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> ?D \<alpha>)"
+      if jr: "j \<in> rreach_past ?\<rho> I i" for j
+    proof -
+      have "r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> j \<noteq> None \<and> (?v, j) \<in> prefix_settled \<pi> \<beta> \<and>
+            (\<forall>k \<in> {j <.. i}. (?v, k) \<in> prefix_settled \<pi> \<alpha>)"
+        using coh m jr by (rule coh_Since)
+      thus ?thesis using back_ by blast
+    qed
+    show "r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> ?D \<alpha>))"
+      using t w by blast
+  qed
+  have c12: "\<forall>\<alpha> I \<beta> i. i \<in> ?D (NegSince \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> ?D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> ?D (NegSince \<alpha> I \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (NegSince \<alpha> I \<beta>)" by (rule mem)
+    have t: "r\<tau> ?\<rho> i \<noteq> None" using coh m by (rule coh_NegSince_\<tau>)
+    have w: "r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> ?D \<alpha>)"
+      if jr: "j \<in> rreach_past ?\<rho> I i" for j
+    proof -
+      have "r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> j \<noteq> None \<and> (?v, j) \<in> prefix_settled \<pi> \<beta> \<and>
+            (\<forall>k \<in> {j <.. i}. (?v, k) \<in> prefix_settled \<pi> \<alpha>)"
+        using coh m jr by (rule coh_NegSince)
+      thus ?thesis using back_ by blast
+    qed
+    show "r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> ?D \<alpha>))"
+      using t w by blast
+  qed
+  have c13: "\<forall>\<alpha> I \<beta> i. i \<in> ?D (Until \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> ?D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> ?D (Until \<alpha> I \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (Until \<alpha> I \<beta>)" by (rule mem)
+    have t: "r\<tau> ?\<rho> i \<noteq> None" using coh m by (rule coh_Until_\<tau>)
+    have w: "r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> ?D \<alpha>)"
+      if jr: "j \<in> rreach ?\<rho> I i" for j
+    proof -
+      have "r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> j \<noteq> None \<and> (?v, j) \<in> prefix_settled \<pi> \<beta> \<and>
+            (\<forall>k \<in> {i ..< j}. (?v, k) \<in> prefix_settled \<pi> \<alpha>)"
+        using coh m jr by (rule coh_Until)
+      thus ?thesis using back_ by blast
+    qed
+    show "r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> ?D \<alpha>))"
+      using t w by blast
+  qed
+  have c14: "\<forall>\<alpha> I \<beta> i. i \<in> ?D (NegUntil \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> ?D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> ?D (NegUntil \<alpha> I \<beta>)"
+    hence m: "(?v, i) \<in> prefix_settled \<pi> (NegUntil \<alpha> I \<beta>)" by (rule mem)
+    have t: "r\<tau> ?\<rho> i \<noteq> None" using coh m by (rule coh_NegUntil_\<tau>)
+    have w: "r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> ?D \<alpha>)"
+      if jr: "j \<in> rreach ?\<rho> I i" for j
+    proof -
+      have "r\<tau> ?\<rho> i \<noteq> None \<and> r\<tau> ?\<rho> j \<noteq> None \<and> (?v, j) \<in> prefix_settled \<pi> \<beta> \<and>
+            (\<forall>k \<in> {i ..< j}. (?v, k) \<in> prefix_settled \<pi> \<alpha>)"
+        using coh m jr by (rule coh_NegUntil)
+      thus ?thesis using back_ by blast
+    qed
+    show "r\<tau> ?\<rho> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach ?\<rho> I i. r\<tau> ?\<rho> j \<noteq> None \<and> j \<in> ?D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> ?D \<alpha>))"
+      using t w by blast
+  qed
+  show ?thesis
+    unfolding tp_coherent_def
+    using c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 by blast
+qed
+
+
+section \<open>The greatest coherent family\<close>
+
+text \<open>Every condition of @{const coherent_rt} is an upper bound, so taking each as an equality
+  yields the largest family a given trace admits.  This is what makes questions of the form ``can
+  any coherent family settle this?'' answerable, and it answers them for the whole language rather
+  than for whichever formulas an example happens to exercise.\<close>
+
+primrec greatest_S ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+  "greatest_S \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+| "greatest_S \<pi> (ExtendEq \<alpha> x t) = greatest_S \<pi> \<alpha>"
+| "greatest_S \<pi> (FilterEq \<alpha> n t1 t2) = greatest_S \<pi> \<alpha>"
+| "greatest_S \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
+| "greatest_S \<pi> (tra.Union \<alpha> \<beta>) = greatest_S \<pi> \<alpha> \<inter> greatest_S \<pi> \<beta>"
+| "greatest_S \<pi> (Join \<alpha> \<beta>) = greatest_S \<pi> \<alpha> \<inter> greatest_S \<pi> \<beta>"
+| "greatest_S \<pi> (AntiJoin \<alpha> \<beta>) = greatest_S \<pi> \<alpha> \<inter> greatest_S \<pi> \<beta>"
+| "greatest_S \<pi> (Exists \<alpha>) =
+     {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> greatest_S \<pi> \<alpha>}"
+| "greatest_S \<pi> (Next I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> greatest_S \<pi> \<beta>}"
+| "greatest_S \<pi> (Prev I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta>)}"
+| "greatest_S \<pi> (Since \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> greatest_S \<pi> \<alpha>))}"
+| "greatest_S \<pi> (Until \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> greatest_S \<pi> \<alpha>))}"
+| "greatest_S \<pi> (NegSince \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> greatest_S \<pi> \<alpha>))}"
+| "greatest_S \<pi> (NegUntil \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> greatest_S \<pi> \<alpha>))}"
+
+
+text \<open>It is coherent, since every condition now holds by reflexivity.\<close>
+
+lemma coherent_rt_greatest_S: "coherent_rt \<pi> (greatest_S \<pi>)"
+  by (simp add: coherent_rt_def)
+
+text \<open>And it is the greatest: anything any coherent family settles, this one settles.  The
+  induction is a monotonicity argument, one case per constructor, each discharged by the
+  corresponding condition of @{const coherent_rt} together with the induction hypotheses.\<close>
+
+lemma greatest_S_greatest:
+  assumes coh: "coherent_rt \<pi> S"
+  shows "S \<alpha> \<subseteq> greatest_S \<pi> \<alpha>"
+proof (induct \<alpha>)
+  case (Pred r ts)
+  show ?case using coh_Pred[OF coh] by auto
+next
+  case (ExtendEq \<alpha> x t)
+  show ?case using coh_ExtendEq[OF coh] ExtendEq by auto
+next
+  case (FilterEq \<alpha> n t1 t2)
+  show ?case using coh_FilterEq[OF coh] FilterEq by auto
+next
+  case (Equality t1 t2)
+  show ?case using coh_Equality[OF coh] by auto
+next
+  case (Union \<alpha> \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (tra.Union \<alpha> \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (tra.Union \<alpha> \<beta>)" by simp
+    have "(v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>" using coh m by (rule coh_Union)
+    thus "x \<in> greatest_S \<pi> (tra.Union \<alpha> \<beta>)" unfolding x using Union by auto
+  qed
+next
+  case (Join \<alpha> \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (Join \<alpha> \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (Join \<alpha> \<beta>)" by simp
+    have "(v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>" using coh m by (rule coh_Join)
+    thus "x \<in> greatest_S \<pi> (Join \<alpha> \<beta>)" unfolding x using Join by auto
+  qed
+next
+  case (AntiJoin \<alpha> \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (AntiJoin \<alpha> \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (AntiJoin \<alpha> \<beta>)" by simp
+    have "(v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>" using coh m by (rule coh_AntiJoin)
+    thus "x \<in> greatest_S \<pi> (AntiJoin \<alpha> \<beta>)" unfolding x using AntiJoin by auto
+  qed
+next
+  case (Exists \<alpha>)
+  show ?case using coh_Exists[OF coh] Exists by auto
+next
+  case (Next I \<beta>)
+  show ?case using coh_Next[OF coh] Next by auto
+next
+  case (Prev I \<beta>)
+  show ?case using coh_Prev[OF coh] Prev by auto
+next
+  case (Since \<alpha> I \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (Since \<alpha> I \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (Since \<alpha> I \<beta>)" by simp
+    have t: "r\<tau> \<pi> i \<noteq> None" using coh m by (rule coh_Since_\<tau>)
+    have w: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+             (\<forall>k \<in> {j <.. i}. (v, k) \<in> greatest_S \<pi> \<alpha>)"
+      if jr: "j \<in> rreach_past \<pi> I i" for j
+      using coh_Since[OF coh m jr] Since by auto
+    show "x \<in> greatest_S \<pi> (Since \<alpha> I \<beta>)" unfolding x using t w by simp
+  qed
+next
+  case (Until \<alpha> I \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (Until \<alpha> I \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (Until \<alpha> I \<beta>)" by simp
+    have t: "r\<tau> \<pi> i \<noteq> None" using coh m by (rule coh_Until_\<tau>)
+    have w: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+             (\<forall>k \<in> {i ..< j}. (v, k) \<in> greatest_S \<pi> \<alpha>)"
+      if jr: "j \<in> rreach \<pi> I i" for j
+      using coh_Until[OF coh m jr] Until by auto
+    show "x \<in> greatest_S \<pi> (Until \<alpha> I \<beta>)" unfolding x using t w by simp
+  qed
+next
+  case (NegSince \<alpha> I \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (NegSince \<alpha> I \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (NegSince \<alpha> I \<beta>)" by simp
+    have t: "r\<tau> \<pi> i \<noteq> None" using coh m by (rule coh_NegSince_\<tau>)
+    have w: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+             (\<forall>k \<in> {j <.. i}. (v, k) \<in> greatest_S \<pi> \<alpha>)"
+      if jr: "j \<in> rreach_past \<pi> I i" for j
+      using coh_NegSince[OF coh m jr] NegSince by auto
+    show "x \<in> greatest_S \<pi> (NegSince \<alpha> I \<beta>)" unfolding x using t w by simp
+  qed
+next
+  case (NegUntil \<alpha> I \<beta>)
+  show ?case
+  proof (rule subsetI)
+    fix x assume xs: "x \<in> S (NegUntil \<alpha> I \<beta>)"
+    obtain v i where x: "x = (v, i)" by (cases x)
+    with xs have m: "(v, i) \<in> S (NegUntil \<alpha> I \<beta>)" by simp
+    have t: "r\<tau> \<pi> i \<noteq> None" using coh m by (rule coh_NegUntil_\<tau>)
+    have w: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+             (\<forall>k \<in> {i ..< j}. (v, k) \<in> greatest_S \<pi> \<alpha>)"
+      if jr: "j \<in> rreach \<pi> I i" for j
+      using coh_NegUntil[OF coh m jr] NegUntil by auto
+    show "x \<in> greatest_S \<pi> (NegUntil \<alpha> I \<beta>)" unfolding x using t w by simp
+  qed
+qed
+
+corollary settleable_iff_greatest:
+  "coherent_rt \<pi> S \<Longrightarrow> (m, i) \<in> S \<alpha> \<Longrightarrow> (m, i) \<in> greatest_S \<pi> \<alpha>"
+  using greatest_S_greatest by blast
+
+text \<open>The consequence that makes this worth stating.  To ask whether ANY coherent family can
+  settle a formula at a point, it suffices to ask whether @{const greatest_S} does, and that is
+  decided by the equations above rather than by whichever family an example happens to exhibit.
+  For a @{text Since} the answer is: exactly when the timestamp is known and the whole window the
+  interval can reach is itself settled.  A family that is empty at a temporal operator is
+  therefore a property of that family, not a limit of the refinement.\<close>
+
+lemma greatest_S_Since_iff:
+  "((v, i) \<in> greatest_S \<pi> (Since \<alpha> I \<beta>)) =
+     (r\<tau> \<pi> i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> greatest_S \<pi> \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. (v, k) \<in> greatest_S \<pi> \<alpha>)))"
+  by simp
+section \<open>Growing the trace\<close>
+
+text \<open>Nothing above says how a trace comes to be; the input relation is deliberately out of
+  scope.  What can be said already is that the coherence conditions are stable under every way a
+  trace can grow: more facts, more timestamps, more settled claims, more time-points.  Facts and
+  settled pairs never occur negatively in the conditions, and timestamp information only shrinks
+  the reachable windows, so growth loses obligations and never gains any.  This is the semantic
+  half of the claim that progress accumulates; the input discipline that enforces the growth is
+  future work, and this section is what it will discharge per token.\<close>
+
+definition rextends :: "'a rtrace \<Rightarrow> 'a rtrace \<Rightarrow> bool" where
+  "rextends \<pi>' \<pi> \<longleftrightarrow>
+     rlength \<pi> \<le> rlength \<pi>' \<and>
+     (\<forall>i. r\<Gamma> \<pi> i \<subseteq> r\<Gamma> \<pi>' i) \<and>
+     rsettled \<pi> \<subseteq> rsettled \<pi>' \<and>
+     (\<forall>i t. r\<tau> \<pi> i = Some t \<longrightarrow> r\<tau> \<pi>' i = Some t)"
+
+lemma rextends_r\<tau>:
+  assumes e: "rextends \<pi>' \<pi>" and t: "r\<tau> \<pi> i \<noteq> None"
+  shows "r\<tau> \<pi>' i \<noteq> None"
+proof -
+  obtain u where "r\<tau> \<pi> i = Some u" using t by (cases "r\<tau> \<pi> i") auto
+  hence "r\<tau> \<pi>' i = Some u" using e unfolding rextends_def by blast
+  thus ?thesis by simp
+qed
+
+lemma rlower_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "rlower \<pi> i \<le> rlower \<pi>' i"
+proof -
+  have mono: "\<And>u. u \<in> Option.these (r\<tau> \<pi> ` {x. x \<le> i}) \<Longrightarrow>
+                   u \<in> Option.these (r\<tau> \<pi>' ` {x. x \<le> i})"
+  proof -
+    fix u assume "u \<in> Option.these (r\<tau> \<pi> ` {x. x \<le> i})"
+    then obtain k where k: "k \<le> i" and kt: "r\<tau> \<pi> k = Some u"
+      by (auto simp: Option.these_def)
+    have "r\<tau> \<pi>' k = Some u" using e kt unfolding rextends_def by blast
+    thus "u \<in> Option.these (r\<tau> \<pi>' ` {x. x \<le> i})"
+      using k by (force simp: Option.these_def)
+  qed
+  have sub: "insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> i}))
+             \<subseteq> insert 0 (Option.these (r\<tau> \<pi>' ` {x. x \<le> i}))"
+    using mono by auto
+  have fin: "finite (insert 0 (Option.these (r\<tau> \<pi>' ` {x. x \<le> i})))"
+    by (simp add: Option.these_def)
+  show ?thesis unfolding rlower_def using sub fin by (intro Max_mono) auto
+qed
+
+lemma rupper_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "rupper \<pi>' i \<le> rupper \<pi> i"
+proof -
+  have mono: "\<And>u. u \<in> Option.these (r\<tau> \<pi> ` {x. i \<le> x \<and> x < rlength \<pi>}) \<Longrightarrow>
+                   u \<in> Option.these (r\<tau> \<pi>' ` {x. i \<le> x \<and> x < rlength \<pi>'})"
+  proof -
+    fix u assume "u \<in> Option.these (r\<tau> \<pi> ` {x. i \<le> x \<and> x < rlength \<pi>})"
+    then obtain k where k1: "i \<le> k" and k2: "k < rlength \<pi>" and kt: "r\<tau> \<pi> k = Some u"
+      by (auto simp: Option.these_def)
+    have le: "rlength \<pi> \<le> rlength \<pi>'" using e unfolding rextends_def by blast
+    have k2': "k < rlength \<pi>'" using k2 le by (rule order.strict_trans2)
+    have "r\<tau> \<pi>' k = Some u" using e kt unfolding rextends_def by blast
+    thus "u \<in> Option.these (r\<tau> \<pi>' ` {x. i \<le> x \<and> x < rlength \<pi>'})"
+      using k1 k2' by (force simp: Option.these_def)
+  qed
+  have sub: "insert \<infinity> (enat ` Option.these (r\<tau> \<pi> ` {x. i \<le> x \<and> x < rlength \<pi>}))
+             \<subseteq> insert \<infinity> (enat ` Option.these (r\<tau> \<pi>' ` {x. i \<le> x \<and> x < rlength \<pi>'}))"
+    using mono by auto
+  have eqi: "{x. i \<le> x \<and> x < rlength \<pi>'} = {i ..< rlength \<pi>'}" by auto
+  have fin: "finite (insert \<infinity> (enat ` Option.these (r\<tau> \<pi>' ` {x. i \<le> x \<and> x < rlength \<pi>'})))"
+    unfolding eqi by (simp add: Option.these_def)
+  show ?thesis unfolding rupper_def using sub fin by (intro Min_antimono) auto
+qed
+
+lemma rreach_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "rreach \<pi>' I i \<subseteq> rreach \<pi> I i"
+proof
+  fix j assume "j \<in> rreach \<pi>' I i"
+  hence ij: "i \<le> j" and bnd: "enat (rlower \<pi>' j) \<le> rupper \<pi>' i + right I"
+    unfolding rreach_def by auto
+  have lo: "enat (rlower \<pi> j) \<le> enat (rlower \<pi>' j)"
+    using rlower_rextends[OF e] by simp
+  have up: "rupper \<pi>' i + right I \<le> rupper \<pi> i + right I"
+    using rupper_rextends[OF e] by (rule add_right_mono)
+  have "enat (rlower \<pi> j) \<le> rupper \<pi>' i + right I" using lo bnd by (rule order_trans)
+  hence "enat (rlower \<pi> j) \<le> rupper \<pi> i + right I" using up by (rule order_trans)
+  thus "j \<in> rreach \<pi> I i" unfolding rreach_def using ij by simp
+qed
+
+lemma rreach_past_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "rreach_past \<pi>' I i \<subseteq> rreach_past \<pi> I i"
+proof
+  fix j assume "j \<in> rreach_past \<pi>' I i"
+  hence ji: "j \<le> i" and bnd: "enat (rlower \<pi>' i) \<le> rupper \<pi>' j + right I"
+    unfolding rreach_past_def by auto
+  have lo: "enat (rlower \<pi> i) \<le> enat (rlower \<pi>' i)"
+    using rlower_rextends[OF e] by simp
+  have up: "rupper \<pi>' j + right I \<le> rupper \<pi> j + right I"
+    using rupper_rextends[OF e] by (rule add_right_mono)
+  have "enat (rlower \<pi> i) \<le> rupper \<pi>' j + right I" using lo bnd by (rule order_trans)
+  hence "enat (rlower \<pi> i) \<le> rupper \<pi> j + right I" using up by (rule order_trans)
+  thus "j \<in> rreach_past \<pi> I i" unfolding rreach_past_def using ji by simp
+qed
+
+text \<open>Coherence survives growth.  A settledness family that is admissible for a trace remains
+  admissible for every extension of it, so nothing an input step does can invalidate the claims
+  already made.\<close>
+
+theorem tp_coherent_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and c: "tp_coherent \<pi> D"
+  shows "tp_coherent \<pi>' D"
+proof -
+  note c' = c[unfolded tp_coherent_def]
+  note P   = c'[THEN conjunct1, rule_format]
+  note EQ  = c'[THEN conjunct2, THEN conjunct1, rule_format]
+  note XE  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note FE  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note UN  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note JO  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note AJ  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note EXI = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note PV  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note NX  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note SI  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note NS  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note UT  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note NU  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, rule_format]
+  have c1: "\<forall>r ts i. i \<in> D (Pred r ts) \<longrightarrow> tp_complete \<pi>' i"
+  proof (intro allI impI)
+    fix r ts i assume "i \<in> D (Pred r ts)"
+    hence "tp_complete \<pi> i" by (rule P)
+    thus "tp_complete \<pi>' i" using e unfolding tp_complete_def rextends_def by blast
+  qed
+  have c2: "\<forall>t1 t2 i. i \<in> D (Equality t1 t2) \<longrightarrow> r\<tau> \<pi>' i \<noteq> None"
+  proof (intro allI impI)
+    fix t1 t2 i assume "i \<in> D (Equality t1 t2)"
+    hence "r\<tau> \<pi> i \<noteq> None" by (rule EQ)
+    thus "r\<tau> \<pi>' i \<noteq> None" by (rule rextends_r\<tau>[OF e])
+  qed
+  have c3: "\<forall>\<alpha> x t i. i \<in> D (ExtendEq \<alpha> x t) \<longrightarrow> i \<in> D \<alpha>"
+    by (intro allI impI) (erule XE)
+  have c4: "\<forall>\<alpha> n a b i. i \<in> D (FilterEq \<alpha> n a b) \<longrightarrow> i \<in> D \<alpha>"
+    by (intro allI impI) (erule FE)
+  have c5: "\<forall>\<alpha> \<beta> i. i \<in> D (tra.Union \<alpha> \<beta>) \<longrightarrow> i \<in> D \<alpha> \<and> i \<in> D \<beta>"
+    by (intro allI impI) (erule UN)
+  have c6: "\<forall>\<alpha> \<beta> i. i \<in> D (Join \<alpha> \<beta>) \<longrightarrow> i \<in> D \<alpha> \<and> i \<in> D \<beta>"
+    by (intro allI impI) (erule JO)
+  have c7: "\<forall>\<alpha> \<beta> i. i \<in> D (AntiJoin \<alpha> \<beta>) \<longrightarrow> i \<in> D \<alpha> \<and> i \<in> D \<beta>"
+    by (intro allI impI) (erule AJ)
+  have c8: "\<forall>\<alpha> i. i \<in> D (Exists \<alpha>) \<longrightarrow> i \<in> D \<alpha>"
+    by (intro allI impI) (erule EXI)
+  have c9: "\<forall>I \<beta> i. i \<in> D (Prev I \<beta>) \<longrightarrow>
+      r\<tau> \<pi>' i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta>)"
+  proof (intro allI impI)
+    fix I \<beta> i assume "i \<in> D (Prev I \<beta>)"
+    note hp = PV[OF this]
+    have t: "r\<tau> \<pi>' i \<noteq> None" using conjunct1[OF hp] by (rule rextends_r\<tau>[OF e])
+    have w: "r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta>" if ij: "i = Suc j" for j
+    proof -
+      have h: "r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta>" using conjunct2[OF hp] ij by blast
+      have "r\<tau> \<pi>' j \<noteq> None" using conjunct1[OF h] by (rule rextends_r\<tau>[OF e])
+      thus ?thesis using h by blast
+    qed
+    show "r\<tau> \<pi>' i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta>)"
+      using t w by blast
+  qed
+  have c10: "\<forall>I \<beta> i. i \<in> D (Next I \<beta>) \<longrightarrow>
+      r\<tau> \<pi>' i \<noteq> None \<and> r\<tau> \<pi>' (Suc i) \<noteq> None \<and> Suc i \<in> D \<beta>"
+  proof (intro allI impI)
+    fix I \<beta> i assume "i \<in> D (Next I \<beta>)"
+    note hp = NX[OF this]
+    have t1: "r\<tau> \<pi>' i \<noteq> None" using conjunct1[OF hp] by (rule rextends_r\<tau>[OF e])
+    have t2: "r\<tau> \<pi>' (Suc i) \<noteq> None"
+      using conjunct1[OF conjunct2[OF hp]] by (rule rextends_r\<tau>[OF e])
+    show "r\<tau> \<pi>' i \<noteq> None \<and> r\<tau> \<pi>' (Suc i) \<noteq> None \<and> Suc i \<in> D \<beta>"
+      using t1 t2 conjunct2[OF conjunct2[OF hp]] by blast
+  qed
+  have c11: "\<forall>\<alpha> I \<beta> i. i \<in> D (Since \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> D (Since \<alpha> I \<beta>)"
+    note hp = SI[OF this]
+    have t: "r\<tau> \<pi>' i \<noteq> None" using conjunct1[OF hp] by (rule rextends_r\<tau>[OF e])
+    have w: "r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>)"
+      if jr: "j \<in> rreach_past \<pi>' I i" for j
+    proof -
+      have jr0: "j \<in> rreach_past \<pi> I i" using rreach_past_rextends[OF e] jr by blast
+      have h: "r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>)"
+        using conjunct2[OF hp] jr0 by blast
+      have "r\<tau> \<pi>' j \<noteq> None" using conjunct1[OF h] by (rule rextends_r\<tau>[OF e])
+      thus ?thesis using h by blast
+    qed
+    show "r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>))"
+      using t w by blast
+  qed
+  have c12: "\<forall>\<alpha> I \<beta> i. i \<in> D (NegSince \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> D (NegSince \<alpha> I \<beta>)"
+    note hp = NS[OF this]
+    have t: "r\<tau> \<pi>' i \<noteq> None" using conjunct1[OF hp] by (rule rextends_r\<tau>[OF e])
+    have w: "r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>)"
+      if jr: "j \<in> rreach_past \<pi>' I i" for j
+    proof -
+      have jr0: "j \<in> rreach_past \<pi> I i" using rreach_past_rextends[OF e] jr by blast
+      have h: "r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>)"
+        using conjunct2[OF hp] jr0 by blast
+      have "r\<tau> \<pi>' j \<noteq> None" using conjunct1[OF h] by (rule rextends_r\<tau>[OF e])
+      thus ?thesis using h by blast
+    qed
+    show "r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>))"
+      using t w by blast
+  qed
+  have c13: "\<forall>\<alpha> I \<beta> i. i \<in> D (Until \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> D (Until \<alpha> I \<beta>)"
+    note hp = UT[OF this]
+    have t: "r\<tau> \<pi>' i \<noteq> None" using conjunct1[OF hp] by (rule rextends_r\<tau>[OF e])
+    have w: "r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>)"
+      if jr: "j \<in> rreach \<pi>' I i" for j
+    proof -
+      have jr0: "j \<in> rreach \<pi> I i" using rreach_rextends[OF e] jr by blast
+      have h: "r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>)"
+        using conjunct2[OF hp] jr0 by blast
+      have "r\<tau> \<pi>' j \<noteq> None" using conjunct1[OF h] by (rule rextends_r\<tau>[OF e])
+      thus ?thesis using h by blast
+    qed
+    show "r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>))"
+      using t w by blast
+  qed
+  have c14: "\<forall>\<alpha> I \<beta> i. i \<in> D (NegUntil \<alpha> I \<beta>) \<longrightarrow>
+      r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>))"
+  proof (intro allI impI)
+    fix \<alpha> I \<beta> i assume "i \<in> D (NegUntil \<alpha> I \<beta>)"
+    note hp = NU[OF this]
+    have t: "r\<tau> \<pi>' i \<noteq> None" using conjunct1[OF hp] by (rule rextends_r\<tau>[OF e])
+    have w: "r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>)"
+      if jr: "j \<in> rreach \<pi>' I i" for j
+    proof -
+      have jr0: "j \<in> rreach \<pi> I i" using rreach_rextends[OF e] jr by blast
+      have h: "r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>)"
+        using conjunct2[OF hp] jr0 by blast
+      have "r\<tau> \<pi>' j \<noteq> None" using conjunct1[OF h] by (rule rextends_r\<tau>[OF e])
+      thus ?thesis using h by blast
+    qed
+    show "r\<tau> \<pi>' i \<noteq> None \<and>
+      (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> j \<in> D \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>))"
+      using t w by blast
+  qed
+  show ?thesis
+    unfolding tp_coherent_def
+    using c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 by blast
+qed
+
+
+section \<open>Example: complete time-points, with a gap\<close>
+
+text \<open>The base case of the refinement, and the one a system is most likely to be able to supply.
+  Suppose the instrumentation can certify individual time-points but cannot certify a prefix,
+  because its sources are partitioned and one of them is late.  It signals that time-points
+  @{term 0}, @{term 1} and @{term 3} are complete, and says nothing about @{term 2}.
+
+  A watermark cannot use the third of those signals.  Its value here is @{term 2}, since that is
+  how far the completed points run without a gap, so every verdict at time-point @{term 3} is
+  withheld even though the system has explicitly certified that time-point.  A settled SET loses
+  nothing: it records all three, and the monitor answers at @{term 3} immediately.
+
+  The trace below is that situation.  Time-point @{term 3} carries the fact
+  @{text "user(0)"}; no @{text "server(0)"} occurs anywhere; and everything at time-points
+  @{term 0}, @{term 1} and @{term 3} is settled.\<close>
+
+lift_definition gap_trace :: "(Formula.name \<times> event_data list) rtrace" is
+  "([({}, Some 0), ({}, Some 1), ({}, Some 2), ({(STR ''user'', [EInt 0])}, Some 3)],
+    {q. snd q = 0 \<or> snd q = 1 \<or> snd q = (3 :: nat)})"
+  by auto
+
+lemma rsettled_gap_trace:
+  "rsettled gap_trace = {q. snd q = 0 \<or> snd q = 1 \<or> snd q = 3}"
+  by transfer simp
+
+lemma r\<Gamma>_gap_trace_3: "r\<Gamma> gap_trace 3 = {(STR ''user'', [EInt 0])}"
+  by transfer (simp add: nth_Cons')
+
+lemma tp_complete_gap_trace: "tp_complete gap_trace i \<longleftrightarrow> (i = 0 \<or> i = 1 \<or> i = 3)"
+  unfolding tp_complete_def rsettled_gap_trace by simp
+
+text \<open>The progress notion is the set of certified time-points, carried through the formula by the
+  conditions of @{const tp_coherent}.  Nothing here mentions a valuation: this is progress at its
+  coarsest useful granularity, one step finer than a watermark and no finer.\<close>
+
+primrec D_gap :: "tra \<Rightarrow> nat set" where
+  "D_gap (Pred r ts) = {0, 1, 3}"
+| "D_gap (ExtendEq \<alpha> x t) = {}"
+| "D_gap (FilterEq \<alpha> n t1 t2) = {}"
+| "D_gap (Equality t1 t2) = {}"
+| "D_gap (tra.Union \<alpha> \<beta>) = {}"
+| "D_gap (Join \<alpha> \<beta>) = {}"
+| "D_gap (AntiJoin \<alpha> \<beta>) = D_gap \<alpha> \<inter> D_gap \<beta>"
+| "D_gap (Exists \<alpha>) = {}"
+| "D_gap (Next I \<beta>) = {}"
+| "D_gap (Prev I \<beta>) = {}"
+| "D_gap (Since \<alpha> I \<beta>) = {}"
+| "D_gap (Until \<alpha> I \<beta>) = {}"
+| "D_gap (NegSince \<alpha> I \<beta>) = {}"
+| "D_gap (NegUntil \<alpha> I \<beta>) = {}"
+
+lemma tp_coherent_gap: "tp_coherent gap_trace D_gap"
+  by (simp add: tp_coherent_def tp_complete_gap_trace)
+
+theorem coherent_rt_gap: "coherent_rt gap_trace (tp_settled D_gap)"
+  using tp_coherent_gap by (rule tp_coherent_coherent_rt)
+
+text \<open>The verdict at the gapped time-point.  An @{const AntiJoin} consults the settled set only at
+  the point it is reporting, so a certified time-point is exactly what it needs, and the gap at
+  @{term 2} is irrelevant to it.\<close>
+
+theorem gap_antijoin_verdict:
+  assumes key: "the (m 0) = EInt 0"
+  shows "ooomon_rt (tp_settled D_gap) gap_trace m 3 wit_fml"
+proof (rule antijoin_verdict_pointwise)
+  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> gap_trace 3"
+    using key by (simp add: r\<Gamma>_gap_trace_3)
+  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> gap_trace 3"
+    using key by (simp add: r\<Gamma>_gap_trace_3)
+  show "(m, 3) \<in> tp_settled D_gap (Pred (STR ''server'') [Formula.Var 0])"
+    by (simp add: tp_settled_def)
+qed
+
+text \<open>And the sense in which this is ahead of a watermark, stated as a theorem rather than as an
+  observation about one number.  No prefix-shaped family that is coherent for this trace can
+  settle anything at time-point @{term 3}: being downward closed, it would have to settle
+  time-point @{term 2} as well, and the trace has not certified @{term 2}.  The verdict above is
+  therefore unavailable to any watermark whatsoever, not merely to the one this trace induces.\<close>
+
+theorem prefix_family_blocked_at_gap:
+  assumes coh: "coherent_rt gap_trace S"
+      and ps: "prefix_shaped S"
+      and mem: "(v, 3) \<in> S (Pred r ts)"
+  shows False
+proof -
+  from ps obtain n where n: "S (Pred r ts) = {(v, i). i < n}"
+    unfolding prefix_shaped_def by blast
+  have "(3 :: nat) < n" using mem n by simp
+  hence m2: "(v, 2) \<in> S (Pred r ts)" using n by simp
+  have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
+    using coh m2 by (rule coh_Pred)
+  thus False by (simp add: rsettled_gap_trace)
+qed
+
+text \<open>The separation of the two shapes follows, and is the general form of the same point.\<close>
+
+theorem gap_tp_shaped: "tp_shaped (tp_settled D_gap)"
+  unfolding tp_shaped_def by blast
+
+theorem gap_not_prefix_shaped: "\<not> prefix_shaped (tp_settled D_gap)"
+proof
+  assume "prefix_shaped (tp_settled D_gap)"
+  then obtain n where n: "tp_settled D_gap (Pred (STR ''p'') []) = {(v, i). i < n}"
+    unfolding prefix_shaped_def by blast
+  have iff: "((v :: nat \<rightharpoonup> event_data, i) \<in> tp_settled D_gap (Pred (STR ''p'') [])) = (i < n)"
+    for v i using n by auto
+  have "(3 :: nat) < n"
+    using iff[of "\<lambda>_. None" 3] by (simp add: tp_settled_def)
+  moreover have "\<not> (2 :: nat) < n"
+    using iff[of "\<lambda>_. None" 2] by (simp add: tp_settled_def)
+  ultimately show False by simp
+qed
+
+text \<open>The other half of the picture, and the reason the gap is not simply free.  A temporal
+  operator consults the settled set across the range its interval can reach, so if that range
+  crosses the gap it cannot decide.  Whenever time-point @{term 2} is reachable from
+  @{term 3}, which it is for any interval whose right endpoint is at least one time unit, no
+  coherent family settles a @{text Since} at @{term 3}.  The operator is not unsound there; it
+  is silent, which is correct.\<close>
+
+theorem gap_since_blocked:
+  assumes coh: "coherent_rt gap_trace S"
+      and reach: "2 \<in> rreach_past gap_trace I 3"
+      and mem: "(v, 3) \<in> S (Since \<alpha> I (Pred r ts))"
+  shows False
+proof -
+  have "r\<tau> gap_trace 3 \<noteq> None \<and> r\<tau> gap_trace 2 \<noteq> None \<and>
+        (v, 2) \<in> S (Pred r ts) \<and> (\<forall>k \<in> {2 <.. 3}. (v, k) \<in> S \<alpha>)"
+    using coh mem reach by (rule coh_Since)
+  hence m2: "(v, 2) \<in> S (Pred r ts)" by simp
+  have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
+    using coh m2 by (rule coh_Pred)
+  thus False by (simp add: rsettled_gap_trace)
+qed
+
+text \<open>The gapped verdict is about something.  A completion of the gapped trace is constructed
+  as for the per-key witness: the one fact at its one time-point, timestamps running as the
+  indices, nothing else anywhere.  Soundness at the gapped trace therefore quantifies over a
+  non-empty set of completions, and the verdict of @{thm [source] gap_antijoin_verdict} is true
+  in all of them.\<close>
+
+lemma r\<tau>_gap_trace_0 [simp]: "r\<tau> gap_trace 0 = Some 0"
+  by transfer (simp add: nth_Cons')
+lemma r\<tau>_gap_trace_1 [simp]: "r\<tau> gap_trace 1 = Some 1"
+  by transfer (simp add: nth_Cons')
+lemma r\<tau>_gap_trace_2 [simp]: "r\<tau> gap_trace 2 = Some 2"
+  by transfer (simp add: nth_Cons')
+lemma r\<tau>_gap_trace_3 [simp]: "r\<tau> gap_trace 3 = Some 3"
+  by transfer (simp add: nth_Cons')
+lemma r\<tau>_gap_trace_ge [simp]: "4 \<le> i \<Longrightarrow> r\<tau> gap_trace i = None"
+  by transfer simp
+lemma r\<Gamma>_gap_trace_0 [simp]: "r\<Gamma> gap_trace 0 = {}"
+  by transfer (simp add: nth_Cons')
+lemma r\<Gamma>_gap_trace_1 [simp]: "r\<Gamma> gap_trace 1 = {}"
+  by transfer (simp add: nth_Cons')
+lemma r\<Gamma>_gap_trace_2 [simp]: "r\<Gamma> gap_trace 2 = {}"
+  by transfer (simp add: nth_Cons')
+lemma r\<Gamma>_gap_trace_ge [simp]: "4 \<le> i \<Longrightarrow> r\<Gamma> gap_trace i = {}"
+  by transfer simp
+
+lift_definition gap_sigma :: "(Formula.name \<times> event_data list) trace" is
+  "smap (\<lambda>i. (if i = 3 then {(STR ''user'', [EInt 0])} else {}, i)) nats"
+  by (auto simp: stream.map_comp stream.map_ident cong: stream.map_cong)
+
+lemma \<Gamma>_gap_sigma: "\<Gamma> gap_sigma i = (if i = 3 then {(STR ''user'', [EInt 0])} else {})"
+  by transfer simp
+
+lemma \<tau>_gap_sigma: "\<tau> gap_sigma i = i"
+  by transfer simp
+
+theorem rembed_gap_sigma: "rembed gap_trace gap_sigma"
+  unfolding rembed_def
+proof (rule allI)
+  fix i :: nat
+  have "i = 0 \<or> i = 1 \<or> i = 2 \<or> i = 3 \<or> 4 \<le> i" by presburger
+  thus "(case r\<tau> gap_trace i of None \<Rightarrow> True | Some t \<Rightarrow> t = \<tau> gap_sigma i) \<and>
+        r\<Gamma> gap_trace i \<subseteq> \<Gamma> gap_sigma i \<and>
+        (\<forall>x. (x, i) \<in> rsettled gap_trace \<longrightarrow> x \<in> \<Gamma> gap_sigma i \<longrightarrow> x \<in> r\<Gamma> gap_trace i)"
+    by (elim disjE)
+       (auto simp: \<tau>_gap_sigma \<Gamma>_gap_sigma rsettled_gap_trace r\<Gamma>_gap_trace_3
+             simp del: One_nat_def)
+qed
+
+corollary gap_verdict_true:
+  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  shows "ooosat gap_sigma v 3 wit_fml"
+proof -
+  have "ooomon_rt (tp_settled D_gap) gap_trace m 3 wit_fml"
+    using key by (rule gap_antijoin_verdict)
+  thus ?thesis using rembed_gap_sigma coherent_rt_gap ag by (rule ooomon_rt_sound)
+qed
+
+
 section \<open>Example: a per-key witness\<close>
 text \<open>The witness trace, and the motivating example made concrete.  One time-point with a known
   timestamp holds a single fact, @{text "user(0)"}.  Its settled set contains that fact AND
@@ -1654,15 +2572,6 @@ lemma wit_trace_settles_one_key:
   "((STR ''server'', [EInt 0]), 0) \<in> rsettled wit_trace \<and>
    ((STR ''server'', [EInt 1]), 0) \<notin> rsettled wit_trace"
   by (simp add: rsettled_wit_trace)
-
-abbreviation wit_present :: tra where
-  "wit_present \<equiv> Pred (STR ''user'') [Formula.Var 0]"
-
-abbreviation wit_absent :: tra where
-  "wit_absent \<equiv> Pred (STR ''server'') [Formula.Var 0]"
-
-abbreviation wit_fml :: tra where
-  "wit_fml \<equiv> AntiJoin wit_present wit_absent"
 
 text \<open>The witness family.  An atom is settled at time-point @{term 0} for exactly those
   valuations under which its argument evaluates to the one decided key, and an @{const AntiJoin}
@@ -1894,49 +2803,6 @@ text \<open>Read together with @{thm [source] wit_verdict_true}, the two theorem
   settled set is not a conservative approximation of what the monitor could say; it is a
   description of what it is entitled to say.\<close>
 
-section \<open>Example: a witness with gaps in the time-points\<close>
-text \<open>Both inclusions are strict, and that is what makes the three notions genuinely different
-  rather than three ways of saying the same thing.
-
-  First, time-point shaped does not imply prefix shaped.  A trace may complete time-points
-  @{term 0} and @{term 2} and leave @{term 1} open, which is a claim no watermark can make.\<close>
-
-lift_definition gap_trace :: "(Formula.name \<times> event_data list) rtrace" is
-  "([({}, Some 0), ({}, Some 1), ({}, Some 2)], {q. snd q = 0 \<or> snd q = (2 :: nat)})"
-  by auto
-
-lemma rsettled_gap_trace: "rsettled gap_trace = {q. snd q = 0 \<or> snd q = 2}"
-  by transfer simp
-
-lemma tp_complete_gap_trace: "tp_complete gap_trace i \<longleftrightarrow> (i = 0 \<or> i = 2)"
-  unfolding tp_complete_def rsettled_gap_trace by simp
-
-definition D_gap :: "tra \<Rightarrow> nat set" where
-  "D_gap \<alpha> = (case \<alpha> of Pred r ts \<Rightarrow> {0, 2} | _ \<Rightarrow> {})"
-
-lemma tp_coherent_gap: "tp_coherent gap_trace D_gap"
-  unfolding tp_coherent_def D_gap_def by (auto simp: tp_complete_gap_trace)
-
-theorem coherent_rt_gap: "coherent_rt gap_trace (tp_settled D_gap)"
-  using tp_coherent_gap by (rule tp_coherent_coherent_rt)
-
-theorem gap_tp_shaped: "tp_shaped (tp_settled D_gap)"
-  unfolding tp_shaped_def by blast
-
-theorem gap_not_prefix_shaped: "\<not> prefix_shaped (tp_settled D_gap)"
-proof
-  assume "prefix_shaped (tp_settled D_gap)"
-  then obtain n where n: "tp_settled D_gap (Pred (STR ''p'') []) = {(v, i). i < n}"
-    unfolding prefix_shaped_def by blast
-  have iff: "((v :: nat \<rightharpoonup> event_data, i) \<in> tp_settled D_gap (Pred (STR ''p'') [])) = (i < n)"
-    for v i using n by auto
-  have "(2 :: nat) < n"
-    using iff[of "\<lambda>_. None" 2] by (simp add: tp_settled_def D_gap_def)
-  moreover have "\<not> (1 :: nat) < n"
-    using iff[of "\<lambda>_. None" 1] by (simp add: tp_settled_def D_gap_def)
-  ultimately show False by simp
-qed
-
 section \<open>Example: a witness under a quantifier\<close>
 text \<open>The per-key witness of the earlier section settles a single fact, and
   thm [source] wit_exists_closure_unsettled shows that this is not enough to settle anything
@@ -2075,5 +2941,28 @@ proof -
   qed
   thus ?thesis by auto
 qed
+
+text \<open>The slice trace, too, has a completion, and it is the same one that completes the per-key
+  witness: the trace holding exactly @{text "user(0)"} at every time-point.  It contains no
+  @{text server} fact at all, so the settled slice is absent from it throughout, and the slice
+  verdict is true there.\<close>
+
+lemma r\<tau>_slice_trace: "r\<tau> slice_trace i = (if i = 0 then Some 0 else None)"
+  by transfer auto
+
+theorem rembed_slice_wit_sigma: "rembed slice_trace wit_sigma"
+  unfolding rembed_def
+  by (auto simp: r\<tau>_slice_trace r\<Gamma>_slice_trace rsettled_slice_trace \<Gamma>_wit_sigma
+                 \<tau>_wit_sigma_0
+           split: option.splits if_splits)
+
+corollary slice_verdict_true:
+  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra slice_fml) m v"
+  shows "ooosat wit_sigma v 0 slice_fml"
+proof -
+  have "ooomon_rt slice_S slice_trace m 0 slice_fml" using key by (rule slice_verdict)
+  thus ?thesis using rembed_slice_wit_sigma coherent_rt_slice ag by (rule ooomon_rt_sound)
+qed
+
 
 end
