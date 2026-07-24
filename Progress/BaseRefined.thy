@@ -1,0 +1,533 @@
+theory BaseRefined
+  imports Base
+begin
+
+section ‹A clean token vocabulary for the refined pipeline›
+
+text ‹The rebuilt pipeline speaks exactly three tokens, as the original did ― ‹a fact, a
+  progress claim, and a timestamp› but the progress claim is per-time-point: ‹Adv i› settles
+  the single time-point ‹i›, and the settled set of a run is the union of its claims.  The
+  scalar watermark of the original model is the contiguous prefix of that set, and a batch of
+  claims may be gapped, which is the freedom the original token could not express.  The old
+  pipeline is frozen; this family is built beside it, operator by operator.›
+
+datatype 'a rpin = Val Formula.name (tp_of: tp) "'a list" | Adv "((Formula.name × 'a list) × nat) set" | is_TS: TS (tp_of: tp) ts
+
+text ‹The protocol acts on the refined trace itself: a fact lands in its time-point, a
+  timestamp lands in its slot, and a claim settles a set of (fact, time-point) pairs at
+  recorded time-points: settled-absent for facts never delivered, settled-present otherwise.
+  The per-time-point claim of the tool is the co-finite instance ‹{(f, j). j = i}›.›
+
+lemma rlower_ge_le_r: "k ≤ i ⟹ rτ π k = Some s ⟹ s ≤ rlower π i"
+  unfolding rlower_def by (subst Max_ge_iff) (fastforce simp: Option.these_def)+
+
+lemma rupper_le_ge_r:
+  assumes a: "i ≤ k" and b: "k < rlength π" and c: "rτ π k = Some s"
+  shows "rupper π i ≤ enat s"
+proof -
+  have fin: "finite {x. i ≤ x ∧ x < rlength π}"
+    by (rule finite_subset[of _ "{..< rlength π}"]) auto
+  have mem: "enat s ∈ insert ∞ (enat ` Option.these (rτ π ` {x. i ≤ x ∧ x < rlength π}))"
+    using a b c by (fastforce simp: Option.these_def image_iff)
+  show ?thesis
+    unfolding rupper_def
+    by (intro Min_le) (use fin mem in ‹auto simp: Option.these_def›)
+qed
+
+fun rvalid_pin :: "'a rpin ⇒ (Formula.name × 'a list) rtrace ⇒ bool" where
+  "rvalid_pin (rpin.Val p i v) π = ((p, v) ∉ rΓ π i ∧ ((p, v), i) ∉ rsettled π)"
+| "rvalid_pin (rpin.Adv A) π = (A ∩ rsettled π = {} ∧ (∀(f, i) ∈ A. i < rlength π))"
+| "rvalid_pin (rpin.TS i t) π = (rτ π i = None ∧ rlower π i ≤ t ∧ enat t ≤ rupper π i)"
+
+lift_definition extend_rt ::
+  "'a rpin ⇒ (Formula.name × 'a list) rtrace ⇒ (Formula.name × 'a list) rtrace option" is
+  "λx (tps, st). if rvalid_pin x (Abs_rtrace (tps, st))
+     then Some (case x of
+       rpin.Val p i v ⇒ (safe_list_update tps i (map_prod (insert (p, v)) id), st)
+     | rpin.Adv A ⇒ (tps, st ∪ A)
+     | rpin.TS i t ⇒ (safe_list_update tps i (map_prod id (case_option (Some t) Some)), st))
+     else None"
+proof (goal_cases)
+  case (1 x prod)
+  obtain tps st where prod: "prod = (tps, st)" by fastforce
+  let ?π = "Abs_rtrace (tps, st)"
+  from 1 prod have srt: "sorted (map (the ∘ snd) (filter (λy. snd y ≠ None) tps))"
+    and stinv: "∀i f. length tps ≤ i ⟶ (f, i) ∉ st" by auto
+  have rt: "⋀j. rτ ?π j = (if j < length tps then snd (tps ! j) else None)"
+    using 1 prod by (simp add: rτ.abs_eq eq_onp_def)
+  have rl: "rlength ?π = length tps"
+    using 1 prod by (simp add: rlength.abs_eq eq_onp_def)
+  show ?case
+  proof (cases "rvalid_pin x ?π")
+    case False
+    with prod show ?thesis by simp
+  next
+    case valid: True
+    show ?thesis
+    proof (cases x)
+      case (Adv A)
+      have inl: "∀(f, i) ∈ A. i < length tps" using valid Adv rl by simp
+      show ?thesis using prod valid Adv srt stinv inl by fastforce
+    next
+      case (Val p i v)
+      let ?u = "safe_list_update tps i (map_prod (insert (p, v)) id)"
+      have filteq: "map (the ∘ snd) (filter (λy. ∃z. snd y = Some z) ?u)
+                  = map (the ∘ snd) (filter (λy. ∃z. snd y = Some z) tps)"
+      proof (cases "i < length tps")
+        case True
+        then have "?u = tps[i := map_prod (insert (p, v)) id (tps ! i)]"
+          by (simp add: safe_list_update_def)
+        then show ?thesis using True by (simp add: map_filter_list_update)
+      next
+        case False
+        then have "?u = (tps @ replicate (i - length tps) ({}, None)) @ [({(p, v)}, None)]"
+          by (simp add: safe_list_update_def map_prod_def)
+        then show ?thesis by simp
+      qed
+      have g2: "sorted (map (the ∘ snd) (filter (λy. ∃z. snd y = Some z) ?u))"
+        using srt filteq by simp
+      have g1: "∀j f. length ?u ≤ j ⟶ (f, j) ∉ st"
+      proof -
+        have "length tps ≤ length ?u" by (simp add: safe_list_update_def)
+        thus ?thesis using stinv by (meson order_trans)
+      qed
+      show ?thesis using prod valid Val g1 g2 by auto
+    next
+      case (TS i t)
+      let ?u = "safe_list_update tps i (map_prod id (case_option (Some t) Some))"
+      from valid TS have tnone: "rτ ?π i = None"
+        and lo: "rlower ?π i ≤ t" and hi: "enat t ≤ rupper ?π i" by simp_all
+      have bound_le: "⋀k s. k ≤ i ⟹ rτ ?π k = Some s ⟹ s ≤ t"
+      proof -
+        fix k s assume a: "k ≤ i" and c: "rτ ?π k = Some s"
+        have "s ≤ rlower ?π i" using a c by (meson rlower_ge_le_r)
+        from order_trans[OF this lo] show "s ≤ t" .
+      qed
+      have bound_ge: "⋀k s. i ≤ k ⟹ k < length tps ⟹ rτ ?π k = Some s ⟹ t ≤ s"
+      proof -
+        fix k s assume a: "i ≤ k" and b: "k < length tps" and c: "rτ ?π k = Some s"
+        have "k < rlength ?π" using b rl by simp
+        hence "rupper ?π i ≤ enat s" using a c by (meson rupper_le_ge_r)
+        from order_trans[OF hi this] show "t ≤ s" by simp
+      qed
+      have g1: "∀j f. length ?u ≤ j ⟶ (f, j) ∉ st"
+      proof -
+        have "length tps ≤ length ?u" by (simp add: safe_list_update_def)
+        thus ?thesis using stinv by (meson order_trans)
+      qed
+      show ?thesis
+      proof (cases "i < length tps")
+        case True
+        have si: "snd (tps ! i) = None" using tnone True unfolding rt by (simp split: if_splits)
+        have u_eq: "?u = take i tps @ (fst (tps ! i), Some t) # drop (Suc i) tps"
+          using True si
+          by (simp add: safe_list_update_def upd_conv_take_nth_drop map_prod_def prod.case_eq_if)
+        have dropi: "drop i tps = tps ! i # drop (Suc i) tps"
+          using True by (simp add: Cons_nth_drop_Suc)
+        have kn_split: "map (the ∘ snd) (filter (λy. snd y ≠ None) tps)
+             = map (the ∘ snd) (filter (λy. snd y ≠ None) (take i tps))
+             @ map (the ∘ snd) (filter (λy. snd y ≠ None) (drop (Suc i) tps))"
+        proof -
+          have "filter (λy. snd y ≠ None) tps
+              = filter (λy. snd y ≠ None) (take i tps) @ filter (λy. snd y ≠ None) (drop i tps)"
+            by (metis append_take_drop_id filter_append)
+          thus ?thesis using dropi si by simp
+        qed
+        have kn_u: "map (the ∘ snd) (filter (λy. snd y ≠ None) ?u)
+             = map (the ∘ snd) (filter (λy. snd y ≠ None) (take i tps))
+             @ t # map (the ∘ snd) (filter (λy. snd y ≠ None) (drop (Suc i) tps))"
+          by (simp add: u_eq o_def)
+        have before_le: "∀y ∈ set (map (the ∘ snd) (filter (λy. snd y ≠ None) (take i tps))). y ≤ t"
+        proof (intro ballI)
+          fix y assume "y ∈ set (map (the ∘ snd) (filter (λy. snd y ≠ None) (take i tps)))"
+          then obtain m where m: "m < i" "m < length tps" "snd (tps ! m) = Some y"
+            using kn_set_take by fast
+          have "m ≤ i" using m(1) by simp
+          moreover have "rτ ?π m = Some y" using m by (simp add: rt)
+          ultimately show "y ≤ t" by (rule bound_le)
+        qed
+        have after_ge: "∀y ∈ set (map (the ∘ snd) (filter (λy. snd y ≠ None) (drop (Suc i) tps))). t ≤ y"
+        proof (intro ballI)
+          fix y assume "y ∈ set (map (the ∘ snd) (filter (λy. snd y ≠ None) (drop (Suc i) tps)))"
+          then obtain m where m: "Suc i ≤ m" "m < length tps" "snd (tps ! m) = Some y"
+            using kn_set_drop by fast
+          have "i ≤ m" using m(1) by simp
+          moreover have "m < length tps" using m(2) .
+          moreover have "rτ ?π m = Some y" using m by (simp add: rt)
+          ultimately show "t ≤ y" by (rule bound_ge)
+        qed
+        have g2: "sorted (map (the ∘ snd) (filter (λy. snd y ≠ None) ?u))"
+          unfolding kn_u
+          by (rule sorted_insert_mid) (use srt[unfolded kn_split] before_le after_ge in simp_all)
+        show ?thesis using prod valid TS g1 g2 by auto
+      next
+        case False
+        have u_eq2: "?u = (tps @ replicate (i - length tps) ({}, None)) @ [({}, Some t)]"
+          using False by (simp add: safe_list_update_def map_prod_def)
+        have kn_u2: "map (the ∘ snd) (filter (λy. snd y ≠ None) ?u)
+                   = map (the ∘ snd) (filter (λy. snd y ≠ None) tps) @ [t]"
+          by (simp add: u_eq2 o_def filter_empty_conv)
+        have allkn_le: "∀y ∈ set (map (the ∘ snd) (filter (λy. snd y ≠ None) tps)). y ≤ t"
+        proof (intro ballI)
+          fix y assume "y ∈ set (map (the ∘ snd) (filter (λy. snd y ≠ None) tps))"
+          then obtain m where m: "m < length tps" "snd (tps ! m) = Some y"
+            using kn_set_nth by fast
+          have "m ≤ i" using m(1) False by simp
+          moreover have "rτ ?π m = Some y" using m by (simp add: rt)
+          ultimately show "y ≤ t" by (rule bound_le)
+        qed
+        have g2: "sorted (map (the ∘ snd) (filter (λy. snd y ≠ None) ?u))"
+          unfolding kn_u2
+          by (rule sorted_insert_mid[where b="[]"]) (use srt allkn_le in simp_all)
+        show ?thesis using prod valid TS g1 g2 by auto
+      qed
+    qed
+  qed
+qed
+
+fun extend_rts :: "'a rpin list ⇒ (Formula.name × 'a list) rtrace ⇒ (Formula.name × 'a list) rtrace option" where
+  "extend_rts [] π = Some π"
+| "extend_rts (x # xs) π = (case extend_rt x π of None ⇒ None | Some π1 ⇒ extend_rts xs π1)"
+
+lemma extend_rt_Some_valid:
+  assumes ext: "extend_rt x π = Some π'"
+  shows "rvalid_pin x π"
+proof (rule ccontr)
+  assume nv: "¬ rvalid_pin x π"
+  obtain tps st where rep: "Rep_rtrace π = (tps, st)" by fastforce
+  have abs: "Abs_rtrace (tps, st) = π" using rep by (metis Rep_rtrace_inverse)
+  have "map_option Rep_rtrace (extend_rt x π) = None"
+    unfolding extend_rt.rep_eq rep using nv by (simp add: abs)
+  thus False using ext by simp
+qed
+
+lemma extend_rt_valid_Some:
+  assumes v: "rvalid_pin x π"
+  shows "∃π'. extend_rt x π = Some π'"
+proof -
+  obtain tps st where rep: "Rep_rtrace π = (tps, st)" by fastforce
+  have abs: "Abs_rtrace (tps, st) = π" using rep by (metis Rep_rtrace_inverse)
+  have "map_option Rep_rtrace (extend_rt x π) ≠ None"
+    unfolding extend_rt.rep_eq rep using v by (simp add: abs)
+  thus ?thesis by auto
+qed
+
+lemma extend_rt_Adv_rep:
+  assumes ext: "extend_rt (rpin.Adv A) π = Some π'"
+    and rep: "Rep_rtrace π = (tps, st)"
+  shows "Rep_rtrace π' = (tps, st ∪ A)"
+proof -
+  have abs: "Abs_rtrace (tps, st) = π" using rep by (metis Rep_rtrace_inverse)
+  have vl: "rvalid_pin (rpin.Adv A) π" by (rule extend_rt_Some_valid[OF ext])
+  have "map_option Rep_rtrace (extend_rt (rpin.Adv A) π) = Some (tps, st ∪ A)"
+    unfolding extend_rt.rep_eq rep using vl by (simp add: abs)
+  thus ?thesis using ext by simp
+qed
+
+lemma extend_rt_Val_rep:
+  assumes ext: "extend_rt (rpin.Val p i v) π = Some π'"
+    and rep: "Rep_rtrace π = (tps, st)"
+  shows "Rep_rtrace π' = (safe_list_update tps i (map_prod (insert (p, v)) id), st)"
+proof -
+  have abs: "Abs_rtrace (tps, st) = π" using rep by (metis Rep_rtrace_inverse)
+  have vl: "rvalid_pin (rpin.Val p i v) π" by (rule extend_rt_Some_valid[OF ext])
+  have "map_option Rep_rtrace (extend_rt (rpin.Val p i v) π)
+      = Some (safe_list_update tps i (map_prod (insert (p, v)) id), st)"
+    unfolding extend_rt.rep_eq rep using vl by (simp add: abs)
+  thus ?thesis using ext by simp
+qed
+
+lemma extend_rt_TS_rep:
+  assumes ext: "extend_rt (rpin.TS i t) π = Some π'"
+    and rep: "Rep_rtrace π = (tps, st)"
+  shows "Rep_rtrace π' = (safe_list_update tps i (map_prod id (case_option (Some t) Some)), st)"
+proof -
+  have abs: "Abs_rtrace (tps, st) = π" using rep by (metis Rep_rtrace_inverse)
+  have vl: "rvalid_pin (rpin.TS i t) π" by (rule extend_rt_Some_valid[OF ext])
+  have "map_option Rep_rtrace (extend_rt (rpin.TS i t) π)
+      = Some (safe_list_update tps i (map_prod id (case_option (Some t) Some)), st)"
+    unfolding extend_rt.rep_eq rep using vl by (simp add: abs)
+  thus ?thesis using ext by simp
+qed
+
+lemma extend_rt_Adv_facts:
+  assumes ext: "extend_rt (rpin.Adv A) π = Some π'"
+  shows "rΓ π' = rΓ π" "rτ π' = rτ π" "rlength π' = rlength π"
+        "rsettled π' = rsettled π ∪ A"
+proof -
+  obtain tps st where rep: "Rep_rtrace π = (tps, st)" by fastforce
+  have rep': "Rep_rtrace π' = (tps, st ∪ A)" by (rule extend_rt_Adv_rep[OF ext rep])
+  show "rΓ π' = rΓ π" "rτ π' = rτ π" "rlength π' = rlength π" "rsettled π' = rsettled π ∪ A"
+    by (auto simp: rΓ.rep_eq rτ.rep_eq rlength.rep_eq rsettled.rep_eq rep rep' fun_eq_iff)
+qed
+
+lemma extend_rt_Val_facts:
+  assumes ext: "extend_rt (rpin.Val p i v) π = Some π'"
+  shows "rΓ π' j = (if j = i then insert (p, v) (rΓ π j) else rΓ π j)"
+    and "rτ π' = rτ π" and "rsettled π' = rsettled π"
+proof -
+  obtain tps st where rep: "Rep_rtrace π = (tps, st)" by fastforce
+  let ?u = "safe_list_update tps i (map_prod (insert (p, v)) id)"
+  have rep': "Rep_rtrace π' = (?u, st)" by (rule extend_rt_Val_rep[OF ext rep])
+  show "rΓ π' j = (if j = i then insert (p, v) (rΓ π j) else rΓ π j)"
+  proof (cases "i < length tps")
+    case True
+    have u_upd: "?u = tps[i := (insert (p, v) (fst (tps ! i)), snd (tps ! i))]"
+      using True by (simp add: safe_list_update_def map_prod_def prod.case_eq_if)
+    show ?thesis using True
+      by (auto simp: rΓ.rep_eq rep rep' u_upd nth_list_update_alt)
+  next
+    case False
+    have u_app: "?u = (tps @ replicate (i - length tps) ({}, None)) @ [({(p, v)}, None)]"
+      using False by (simp add: safe_list_update_def map_prod_def)
+    have lenA: "length (tps @ replicate (i - length tps) ({}, None)) = i"
+    proof -
+      have "length (tps @ replicate (i - length tps) ({}, None)) = length tps + (i - length tps)"
+        by simp
+      also have "… = i" using False by presburger
+      finally show ?thesis .
+    qed
+    show ?thesis using False
+      by (auto simp: rΓ.rep_eq rep rep' u_app nth_append lenA nth_replicate)
+  qed
+  show "rτ π' = rτ π"
+  proof (rule HOL.ext)
+    fix k
+    show "rτ π' k = rτ π k"
+    proof (cases "i < length tps")
+      case True
+      have u_upd: "?u = tps[i := (insert (p, v) (fst (tps ! i)), snd (tps ! i))]"
+        using True by (simp add: safe_list_update_def map_prod_def prod.case_eq_if)
+      show ?thesis by (auto simp: rτ.rep_eq rep rep' u_upd nth_list_update_alt)
+    next
+      case False
+      have u_app: "?u = (tps @ replicate (i - length tps) ({}, None)) @ [({(p, v)}, None)]"
+        using False by (simp add: safe_list_update_def map_prod_def)
+      have lenA: "length (tps @ replicate (i - length tps) ({}, None)) = i"
+      proof -
+        have "length (tps @ replicate (i - length tps) ({}, None)) = length tps + (i - length tps)"
+          by simp
+        also have "… = i" using False by presburger
+        finally show ?thesis .
+      qed
+      show ?thesis using False
+        by (auto simp: rτ.rep_eq rep rep' u_app nth_append lenA nth_replicate)
+    qed
+  qed
+  show "rsettled π' = rsettled π"
+    by (simp add: rsettled.rep_eq rep rep')
+qed
+
+lemma extend_rt_TS_facts:
+  assumes ext: "extend_rt (rpin.TS i t) π = Some π'"
+  shows "rτ π' k = (if k = i then Some t else rτ π k)"
+    and "rΓ π' = rΓ π" and "rsettled π' = rsettled π"
+proof -
+  obtain tps st where rep: "Rep_rtrace π = (tps, st)" by fastforce
+  let ?u = "safe_list_update tps i (map_prod id (case_option (Some t) Some))"
+  have rep': "Rep_rtrace π' = (?u, st)" by (rule extend_rt_TS_rep[OF ext rep])
+  have tn: "rτ π i = None" using extend_rt_Some_valid[OF ext] by simp
+  show "rτ π' k = (if k = i then Some t else rτ π k)"
+  proof (cases "i < length tps")
+    case True
+    have si: "snd (tps ! i) = None" using tn True by (simp add: rτ.rep_eq rep)
+    have u_upd: "?u = tps[i := (fst (tps ! i), Some t)]"
+      using True si by (simp add: safe_list_update_def map_prod_def prod.case_eq_if)
+    show ?thesis using True by (auto simp: rτ.rep_eq rep rep' u_upd nth_list_update_alt)
+  next
+    case False
+    have u_app: "?u = (tps @ replicate (i - length tps) ({}, None)) @ [({}, Some t)]"
+      using False by (simp add: safe_list_update_def map_prod_def)
+    have lenA: "length (tps @ replicate (i - length tps) ({}, None)) = i"
+    proof -
+      have "length (tps @ replicate (i - length tps) ({}, None)) = length tps + (i - length tps)"
+        by simp
+      also have "… = i" using False by presburger
+      finally show ?thesis .
+    qed
+    show ?thesis using False
+      by (auto simp: rτ.rep_eq rep rep' u_app nth_append lenA nth_replicate)
+  qed
+  show "rΓ π' = rΓ π"
+  proof (rule HOL.ext)
+    fix k
+    show "rΓ π' k = rΓ π k"
+    proof (cases "i < length tps")
+      case True
+      have u_upd: "?u = tps[i := (fst (tps ! i), case_option (Some t) Some (snd (tps ! i)))]"
+        using True by (simp add: safe_list_update_def map_prod_def prod.case_eq_if)
+      show ?thesis by (auto simp: rΓ.rep_eq rep rep' u_upd nth_list_update_alt)
+    next
+      case False
+      have u_app: "?u = (tps @ replicate (i - length tps) ({}, None)) @ [({}, Some t)]"
+        using False by (simp add: safe_list_update_def map_prod_def)
+      have lenA: "length (tps @ replicate (i - length tps) ({}, None)) = i"
+      proof -
+        have "length (tps @ replicate (i - length tps) ({}, None)) = length tps + (i - length tps)"
+          by simp
+        also have "… = i" using False by presburger
+        finally show ?thesis .
+      qed
+      show ?thesis using False
+        by (auto simp: rΓ.rep_eq rep rep' u_app nth_append lenA nth_replicate)
+    qed
+  qed
+  show "rsettled π' = rsettled π"
+    by (simp add: rsettled.rep_eq rep rep')
+qed
+
+section ‹Operator-level tokens›
+
+datatype ('k, 'a) rinput = Val (inp: 'k) (tp_of: tp) "'a list" | Adv (inp: 'k) "('a list × nat) set" | is_TS: TS (tp_of: tp) ts
+datatype 'a routput = Val (tp_of: tp) "'a list" | Adv "('a list × nat) set"
+
+type_synonym 'a rpoperator = "('a rpin, 'a routput) op"
+type_synonym ('k, 'a) roperator = "(('k, 'a) rinput, 'a routput) op"
+type_synonym 'a runary_operator = "((1, 'a) rinput, 'a routput) op"
+type_synonym 'a rbinary_operator = "((2, 'a) rinput, 'a routput) op"
+
+fun roi where
+  "roi k (routput.Val i v) = rinput.Val k i v"
+| "roi k (routput.Adv A) = rinput.Adv k A"
+
+fun rii where
+  "rii (rpin.TS i t) = [rinput.TS i t]"
+| "rii _ = []"
+
+primcorec comp_op_r :: "('k :: enum ⇒ 'a rpoperator) ⇒ ('k, 'a) roperator ⇒ 'a rpoperator" where
+  "comp_op_r ops op = Op (λx. let (vsi, opi) = steps op (rii x);
+     (vs, ops', op') = fold (λk (vs, ops, op).
+     let (vsk, opk) = step (ops k) x;
+         (vs', op') = steps op (map (roi k) vsk)
+     in (vs @ vs', ops(k := opk), op')) Enum.enum (vsi, ops, opi)
+     in (vs, comp_op_r ops' op'))"
+
+section ‹Validity: the settled set replaces the frontier›
+
+text ‹A verdict is legal at any not-yet-settled point; a claim settles a fresh point.  The
+  set a batch leaves behind is literally the union with its claims, so batch composition is
+  exact by construction ― ‹the analogue of ‹out_wm› needs no Max algebra.››
+
+fun claims_of :: "'a routput list ⇒ ('a list × nat) set" where
+  "claims_of [] = {}"
+| "claims_of (routput.Val i v # os) = claims_of os"
+| "claims_of (routput.Adv A # os) = A ∪ claims_of os"
+
+lemma claims_of_append: "claims_of (xs @ ys) = claims_of xs ∪ claims_of ys"
+  by (induct xs rule: claims_of.induct) auto
+
+fun rvalid_outputs :: "('a list × nat) set ⇒ nat ⇒ 'a routput list ⇒ bool" where
+  "rvalid_outputs D n [] = True"
+| "rvalid_outputs D n (routput.Val i v # os) = ((v, i) ∉ D ∧ length v = n ∧ rvalid_outputs D n os)"
+| "rvalid_outputs D n (routput.Adv A # os) = (A ∩ D = {} ∧ rvalid_outputs (D ∪ A) n os)"
+
+fun rvalid_inputs :: "('k ⇒ ('a list × nat) set) ⇒ ('k ⇒ nat list) ⇒ ('k, 'a) rinput list ⇒ bool" where
+  "rvalid_inputs D attrs [] = True"
+| "rvalid_inputs D attrs (rinput.Val k i v # is) = ((v, i) ∉ D k ∧ length v = length (attrs k) ∧ rvalid_inputs D attrs is)"
+| "rvalid_inputs D attrs (rinput.Adv k A # is) = (A ∩ D k = {} ∧ rvalid_inputs (D(k := D k ∪ A)) attrs is)"
+| "rvalid_inputs D attrs (rinput.TS tp ts # is) = rvalid_inputs D attrs is"
+
+fun rout_D :: "('a list × nat) set ⇒ 'a routput list ⇒ ('a list × nat) set" where
+  "rout_D D [] = D"
+| "rout_D D (routput.Val i v # os) = rout_D D os"
+| "rout_D D (routput.Adv A # os) = rout_D (D ∪ A) os"
+
+lemma rout_D_conv: "rout_D D os = D ∪ claims_of os"
+  by (induct D os rule: rout_D.induct) auto
+
+lemma rvalid_outputs_append_iff:
+  "rvalid_outputs D n (xs @ ys) ⟷ rvalid_outputs D n xs ∧ rvalid_outputs (rout_D D xs) n ys"
+  by (induct D n xs rule: rvalid_outputs.induct) auto
+
+definition rvalid_claims :: "'x set ⇒ 'x set ⇒ 'x set ⇒ bool" where
+  "rvalid_claims A D D' ⟷ D ⊆ D' ∧ A = D'- D"
+
+lemma rvalid_claims_empty: "rvalid_claims {} D D"
+  by (simp add: rvalid_claims_def)
+
+lemma rvalid_claims_trans:
+  "rvalid_claims A D D' ⟹ rvalid_claims B D' D'' ⟹ rvalid_claims (A ∪ B) D D''"
+  unfolding rvalid_claims_def by auto
+
+lemma rout_D_rvalid_claims:
+  "rvalid_claims (claims_of os) D D' ⟹ rout_D D os = D'"
+  unfolding rvalid_claims_def rout_D_conv by auto
+
+lemma rvalid_outputs_all_Val:
+  "∀w ∈ set ws. length w = n ⟹ ∀w ∈ set ws. (w, i) ∉ D ⟹ rvalid_outputs D n (map (routput.Val i) ws)"
+  by (induct ws) auto
+
+lemma rvalid_outputs_antimono:
+  "rvalid_outputs D n os ⟹ D' ⊆ D ⟹ rvalid_outputs D' n os"
+proof (induct os arbitrary: D D')
+  case (Cons x os)
+  show ?case
+  proof (cases x)
+    case (Val i v) thus ?thesis using Cons by auto
+  next
+    case (Adv A)
+    have "rvalid_outputs (D' ∪ A) n os"
+      using Cons Adv
+      by (metis (no_types, lifting) Un_assoc Un_upper2 rvalid_outputs.simps(3) subset_Un_eq)
+    thus ?thesis using Cons Adv by auto
+  qed
+qed simp
+
+lemma rvalid_outputs_rvalid_inputs:
+  "rvalid_outputs Dv n os ⟹ Dv = D k ⟹ n = length (attrs k) ⟹
+   rvalid_inputs D attrs (map (roi k) os)"
+  by (induct Dv n os arbitrary: D rule: rvalid_outputs.induct) auto
+
+section ‹The leaf operator›
+
+text ‹The predicate operator of the rebuilt pipeline.  A claim passes straight through: the
+  trace settling time-point ‹i› settles the predicate's verdicts at ‹i›, which is the equation
+  ‹Dwm π (Pred r ts) = cdset π› of the announced-set specification.›
+
+primcorec pred_op_r where
+  "pred_op_r p ts = Op (λx. case x of
+     rpin.Val q i v ⇒ (if p = q then map (routput.Val i) (match ts v) else [], pred_op_r p ts)
+   | rpin.Adv A ⇒ ([routput.Adv {(u, i). ∃w f. ((p, w), i) ∈ A ∧ Monitor.match ts w = Some f ∧
+                                  u = map (the ∘ f) (fv_tra (Pred p ts))}], pred_op_r p ts)
+   | rpin.TS i t ⇒ ([], pred_op_r p ts))"
+
+text ‹The verdict/claim sets a batch leaves behind are the initial sets unioned with the input
+  ‹Val›-pairs (‹InV›) and the input ‹Adv›-claim unions (‹InA›) it carries.  Shared by every node.›
+
+definition "InV k xs = {(v, i). rinput.Val k i v ∈ set xs}"
+definition "InA k xs = ⋃ {A. rinput.Adv k A ∈ set xs}"
+
+lemma InV_Nil[simp]: "InV k [] = {}" by (simp add: InV_def)
+lemma InA_Nil[simp]: "InA k [] = {}" by (simp add: InA_def)
+
+lemma InV_Cons_Val: "InV k (rinput.Val k' i v # xs) = (if k = k' then insert (v, i) (InV k xs) else InV k xs)"
+  by (auto simp: InV_def)
+lemma InV_Cons_Adv[simp]: "InV k (rinput.Adv k' A # xs) = InV k xs" by (auto simp: InV_def)
+lemma InV_Cons_TS[simp]: "InV k (rinput.TS i t # xs) = InV k xs" by (auto simp: InV_def)
+
+lemma InA_Cons_Adv: "InA k (rinput.Adv k' A # xs) = (if k = k' then A ∪ InA k xs else InA k xs)"
+  by (auto simp: InA_def)
+lemma InA_Cons_Val[simp]: "InA k (rinput.Val k' i v # xs) = InA k xs" by (auto simp: InA_def)
+lemma InA_Cons_TS[simp]: "InA k (rinput.TS i t # xs) = InA k xs" by (auto simp: InA_def)
+
+text ‹Generic output/buffer helpers shared by the operator nodes.›
+
+lemma rvalid_outputs_all_Val_gen:
+  "(∀x ∈ set os. ∃j w. x = routput.Val j w ∧ (w, j) ∉ D ∧ length w = n) ⟹ rvalid_outputs D n os"
+  by (induct os) auto
+
+lemma add_to_buf_set_other_r:
+  "k ≠ k' ⟹ {(w, tp). w ∈ case_option {} set (add_to_buf k i v bufs k' tp)} =
+             {(w, tp). w ∈ case_option {} set (bufs k' tp)}"
+  by (auto simp: add_to_buf_alt)
+
+lemma claims_of_all_Val_list: "(⋀x. x ∈ set xs ⟹ ∃j w. x = routput.Val j w) ⟹ claims_of xs = {}"
+proof (induct xs)
+  case (Cons a xs)
+  have "a ∈ set (a # xs)" by simp
+  then obtain j w where a: "a = routput.Val j w" using Cons.prems by blast
+  have "claims_of xs = {}" using Cons.hyps Cons.prems by auto
+  then show ?case using a by simp
+qed simp
+
+end

@@ -1,0 +1,9 @@
+session OOOMonitor = MFODL_Monitor_Optimized +
+  sessions
+    "List-Index"
+  theories
+    CorrectRefined
+    AdequacyRefined
+    RefinedTruth
+    EndToEndRefined
+    RefinedExamples
