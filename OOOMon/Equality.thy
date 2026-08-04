@@ -1,20 +1,16 @@
 theory Equality
-  imports
-    Base
+  imports OpsCommon
 begin
+
+section \<open>The constant-equality test\<close>
+
+text \<open>The two-constant test the operator branches on, the witness it emits in the
+  one-free-variable case, and the free-variable arithmetic for both cases.\<close>
 
 definition "eq_ok t1 t2 = (case t1 of (Formula.Const x) \<Rightarrow> (case t2 of (Formula.Const y) \<Rightarrow> x = y | _ \<Rightarrow> False ) | _ \<Rightarrow> False)"
 
 definition get_val :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
   "get_val t1 t2 = (case t1 of Formula.Const x \<Rightarrow> x | _ \<Rightarrow> (case t2 of Formula.Const y \<Rightarrow> y | _ \<Rightarrow> undefined))"
-
-primcorec equality_op :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> event_data poperator" where
-  "equality_op t1 t2 = Op (\<lambda>input. case input of
-       pinput.Val q i v \<Rightarrow> ([], equality_op t1 t2)
-     | pinput.Adv i \<Rightarrow> ([output.Adv i], equality_op t1 t2)
-     | pinput.TS i s \<Rightarrow> (if Formula.is_Const t1 \<and> Formula.is_Const t2
-                          then (if eq_ok t1 t2 then ([output.Val i []], equality_op t1 t2) else ([], equality_op t1 t2))
-                          else ([output.Val i [get_val t1 t2]], equality_op t1 t2)))"
 
 lemma eq_ok_eval:
   "Formula.is_Const t1 \<Longrightarrow> Formula.is_Const t2 \<Longrightarrow>
@@ -36,17 +32,152 @@ lemma map_eval_Equality_vc:
    map (the \<circ> v) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
   by (cases t1; cases t2) (auto simp: fv_tra_def get_val_def)
 
+
+section \<open>The operator\<close>
+
+text \<open>A leaf driven by timestamps rather than facts: its verdicts depend on the timestamp map
+  alone, so a fact or a completion disturbs nothing and a timestamp decides exactly its own
+  time-point.  Stateless, hence no GC.\<close>
+
+primcorec equality_op :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> event_data poperator" where
+  "equality_op t1 t2 = Op (\<lambda>ev. case ev of
+       pVal q i v \<Rightarrow> ([], equality_op t1 t2)
+     | pTS i t \<Rightarrow> ((if Formula.is_Const t1 \<and> Formula.is_Const t2
+                     then (if eq_ok t1 t2 then [oVal i []] else [])
+                     else [oVal i [get_val t1 t2]]), equality_op t1 t2)
+     | pCmp lo hi \<Rightarrow> ([oCmp lo hi], equality_op t1 t2))"
+
+lemma equality_op_Cmp:
+  "step (equality_op t1 t2) (pCmp lo hi) = ([oCmp lo hi], equality_op t1 t2)"
+  by simp
+
+section \<open>Completion\<close>
+
+lemma equality_op_completion:
+  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
+  shows "completion_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pCmp lo hi))) (Equality t1 t2)"
+proof -
+  from assms have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
+    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" unfolding extends_def by auto
+  show ?thesis unfolding completion_ok_def using d fresh by auto
+qed
+
+section \<open>Verdicts and step_ok in full\<close>
+
+lemma oooverdicts_Equality_cong:
+  assumes "\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j"
+  shows "oooverdicts \<pi>' (Equality t1 t2) = oooverdicts \<pi> (Equality t1 t2)"
+  unfolding oooverdicts_def using assms by simp
+
+lemma oooverdicts_Equality_cc:
+  assumes cc: "Formula.is_Const t1" "Formula.is_Const t2"
+  shows "oooverdicts \<pi> (Equality t1 t2) =
+         (if eq_ok t1 t2 then {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None} else {})"
+proof (cases "eq_ok t1 t2")
+  case True
+  have fv: "fv_tra (Equality t1 t2) = []" using cc by simp
+  have ev: "eval_trm w t1 = eval_trm w t2" for w
+    using eq_ok_eval[OF cc] True by simp
+  have "oooverdicts \<pi> (Equality t1 t2) = {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None}"
+  proof (intro equalityI subsetI)
+    fix x assume "x \<in> oooverdicts \<pi> (Equality t1 t2)"
+    thus "x \<in> {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None}"
+      unfolding oooverdicts_def using fv by auto
+  next
+    fix x assume "x \<in> {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None}"
+    then obtain j where x: "x = ([], j)" and t: "r\<tau> \<pi> j \<noteq> None" by auto
+    have "ooomon \<pi> Map.empty j (Equality t1 t2)" using t ev by simp
+    moreover have "FV_tra (Equality t1 t2) \<subseteq> dom Map.empty" using fv by simp
+    ultimately show "x \<in> oooverdicts \<pi> (Equality t1 t2)"
+      unfolding oooverdicts_def x using fv by force
+  qed
+  thus ?thesis using True by simp
+next
+  case False
+  have ne: "eval_trm w t1 \<noteq> eval_trm w t2" for w
+    using eq_ok_eval[OF cc] False by simp
+  have "oooverdicts \<pi> (Equality t1 t2) = {}"
+    unfolding oooverdicts_def using ne by auto
+  thus ?thesis using False by simp
+qed
+
 lemma oooverdicts_Equality_vc:
   assumes wf: "wf_tra (Equality t1 t2)" and nc: "\<not> (Formula.is_Const t1 \<and> Formula.is_Const t2)"
-  shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. ooo\<tau> \<pi> j \<noteq> None}"
+  shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. r\<tau> \<pi> j \<noteq> None}"
 proof -
   have ev: "eval_trm (\<lambda>_. Some (get_val t1 t2)) t1 = eval_trm (\<lambda>_. Some (get_val t1 t2)) t2"
     using wf nc by (cases t1; cases t2) (auto simp: get_val_def)
-  have m: "\<And>w. eval_trm w t1 = eval_trm w t2 \<Longrightarrow> map (the \<circ> w) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
+  have m: "\<And>w. eval_trm w t1 = eval_trm w t2 \<Longrightarrow>
+                map (the \<circ> w) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
     using map_eval_Equality_vc[OF wf nc] by blast
   show ?thesis
-    unfolding oooverdicts_def
-    by (auto simp: m ev) (metis domI ev m subset_eq)
+    unfolding oooverdicts_def by (auto simp: m ev) (metis domI ev m subset_eq)
+qed
+
+lemma equality_op_step_ok_TS:
+  assumes ext: "extends (pTS i t) \<pi> \<pi>'" and wf: "wf_tra (Equality t1 t2)"
+  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pTS i t))) (Equality t1 t2)"
+proof -
+  from ext have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
+    and dset: "dset \<pi>' = dset \<pi>" and none: "r\<tau> \<pi> i = None"
+    and fresh: "i \<notin> dset \<pi>"
+    unfolding extends_def by auto
+  have vd: "{(w, j). oVal j w \<in> set (fst (step (equality_op t1 t2) (pTS i t)))}
+          = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
+  proof (cases "Formula.is_Const t1 \<and> Formula.is_Const t2")
+    case True
+    thus ?thesis using tau none
+      by (auto simp: oooverdicts_Equality_cc split: if_splits)
+  next
+    case False
+    thus ?thesis using tau none wf
+      by (auto simp: oooverdicts_Equality_vc)
+  qed
+  have cp: "announced (fst (step (equality_op t1 t2) (pTS i t)))
+          = compl_set \<pi>' (Equality t1 t2) - compl_set \<pi> (Equality t1 t2)"
+    using dset by (cases "Formula.is_Const t1 \<and> Formula.is_Const t2") simp_all
+  have lg: "valid_outputs (compl_set \<pi> (Equality t1 t2)) (length (fv_tra (Equality t1 t2)))
+              (fst (step (equality_op t1 t2) (pTS i t)))"
+  proof (cases "Formula.is_Const t1 \<and> Formula.is_Const t2")
+    case True thus ?thesis using fresh by simp
+  next
+    case False
+    have "length (fv_tra (Equality t1 t2)) = Suc 0" by (rule fv_len_Equality_vc[OF wf False])
+    thus ?thesis using False fresh by simp
+  qed
+  show ?thesis unfolding step_ok_def using vd cp lg by blast
+qed
+
+lemma equality_op_step_ok_Cmp:
+  assumes ext: "extends (pCmp lo hi) \<pi> \<pi>'"
+  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pCmp lo hi))) (Equality t1 t2)"
+proof -
+  from ext have tau: "\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" and d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
+    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" and le: "lo \<le> hi"
+    unfolding extends_def by auto
+  show ?thesis unfolding step_ok_def
+    using oooverdicts_Equality_cong[OF tau] d fresh le by auto
+qed
+
+lemma equality_op_step_ok_Val:
+  assumes ext: "extends (pVal q i v) \<pi> \<pi>'"
+  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pVal q i v))) (Equality t1 t2)"
+proof -
+  from ext have tau: "\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" and d: "dset \<pi>' = dset \<pi>"
+    unfolding extends_def by auto
+  show ?thesis unfolding step_ok_def
+    using oooverdicts_Equality_cong[OF tau] d by simp
+qed
+
+theorem equality_op_step_ok:
+  assumes ext: "extends ev \<pi> \<pi>'" and wf: "wf_tra (Equality t1 t2)"
+  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) ev)) (Equality t1 t2)"
+proof (cases ev)
+  case (pVal q i v) thus ?thesis using equality_op_step_ok_Val[OF ext[unfolded pVal]] by simp
+next
+  case (pTS i t) thus ?thesis using equality_op_step_ok_TS[OF ext[unfolded pTS] wf] by simp
+next
+  case (pCmp lo hi) thus ?thesis using equality_op_step_ok_Cmp[OF ext[unfolded pCmp]] by simp
 qed
 
 end

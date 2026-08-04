@@ -45,13 +45,6 @@ fun find_assoc_tps_inner :: "enat \<Rightarrow> enat \<Rightarrow> obs_seq \<Rig
 definition associated_time_points :: "enat \<Rightarrow> enat \<Rightarrow> obs_seq \<Rightarrow> (nat \<times> nat) option" where
   "associated_time_points low up obs = find_assoc_tps_inner low up obs None"
 
-fun qtps :: "enat \<Rightarrow> enat \<Rightarrow> obs \<Rightarrow> nat set" where
-  "qtps low up (Literal tp ts)               = (if between low up ts then {tp} else {})"
-| "qtps low up (Interval l_tp l_ts u_tp u_ts) = (if between low up l_ts \<and> between low up u_ts then {l_tp, u_tp} else {})"
-| "qtps low up (InfInterval tp ts)           = (if between low up ts \<and> up = \<infinity> then {tp} else {})"
-
-definition "qtps_seq low up obs = (\<Union>ob \<in> set obs. qtps low up ob)"
-
 fun wf_obs :: "obs \<Rightarrow> bool" where
   "wf_obs (Interval l_tp l_ts u_tp u_ts) = (l_tp \<le> u_tp \<and> l_ts \<le> u_ts)"
 | "wf_obs _ = True"
@@ -186,11 +179,6 @@ definition "wf_obs_seq obs \<equiv>
    obs_start (hd obs) = 0 \<and>
    (\<forall>k. Suc k < length obs \<longrightarrow> obs_end (obs ! k) + 1 = obs_start (obs ! (Suc k))) \<and>
    is_Inf (last obs) \<and> (\<forall>e \<in> set (butlast obs). \<not> is_Inf e)"
-
-
-fun accset :: "(nat \<times> nat) option \<Rightarrow> nat set" where
-  "accset None = {}"
-| "accset (Some (l, u)) = {l, u}"
 
 
 lemma inside_tp_iff: "inside_tp j e = (obs_start e \<le> j \<and> (is_Inf e \<or> j \<le> obs_end e))"
@@ -376,13 +364,6 @@ proof -
   have "i1 \<le> i2" by (rule cover_idx_mono[OF wf i1l in1 i2l in2 jle])
   from to_ts_mono_idx[OF srt wfo this i2l] show ?thesis using a1 a2 by simp
 qed
-
-fun eps :: "obs \<Rightarrow> (nat \<times> nat) set" where  (* (tp, ts) endpoint pairs of one entry *)
-  "eps (Literal p t) = {(p, t)}"
-| "eps (Interval l_tp l_ts u_tp u_ts) = {(l_tp, l_ts), (u_tp, u_ts)}"
-| "eps (InfInterval p t) = {(p, t)}"
-
-definition "eps_seq obs = (\<Union>e \<in> set obs. eps e)"
 
 lemma entry_gap:
   assumes wf: "wf_obs_seq obs" and lt: "k1 < k2" and k2l: "k2 < length obs"

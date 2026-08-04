@@ -1,504 +1,264 @@
+(*  AntiJoin on set progress: the operator whose behaviour actually changes.
+
+    Everything else in the non-temporal fragment relays progress.  AntiJoin CONSUMES it: it
+    may only report that no beta matches an alpha-tuple at time-point i once i is known to be
+    decided for beta.  In the prefix development that test was "i < f 2", so a single missing
+    time-point below i withheld the verdict at i.  Here it is membership, so the verdict is
+    available as soon as i itself is complete.
+
+    Two obligations from StepOk.step_ok dictate the two halves of the state:
+
+      the verdict obligation  needs a buffer of alpha-tuples still awaiting a decision,
+                              which is bufs, exactly as before;
+      the completion obligation needs the operator to know which time-points its OWN formula
+                              has decided, which is compl_set pi alpha INTER compl_set pi beta,
+                              hence one completed set per channel: dn.
+
+    So dn is not an implementation convenience, it is what the completion obligation forces.
+*)
+
 theory AntiJoin
-  imports
-    Base
+  imports OpsCommon
 begin
 
-primcorec antijoin_op :: "(2 \<Rightarrow> tp) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> 'a list list)) \<Rightarrow> 'a binary_operator" where
-  "antijoin_op f proj bufs = Op (\<lambda>i. case i of 
-    input.Val k i v \<Rightarrow> (if k = 1 \<and> i < f 2
-      then if proj v \<in> set (get_buf_epoch 2 i bufs)
-        then ([], antijoin_op f proj bufs)
-        else ([output.Val i v], antijoin_op f proj bufs)
-      else ([], antijoin_op f proj
-        (if k = 1 then if proj v \<in> set (get_buf_epoch 2 i bufs) then bufs else add_to_buf k i v bufs
-        else (add_to_buf k i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v])))))
-   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2);
-       out = if f 2 < f' 2 then concat (map (\<lambda>i. map (output.Val i) (get_buf_epoch 1 i bufs)) [f 2 ..< f' 2]) else [];
-       adv = if min (f 1) (f 2) < m then [output.Adv m] else []
-       in (out @ adv, antijoin_op f' proj (clean_up_buffer2 bufs (\<lambda>k. if k = 1 then f' 2 else m)))
-   | input.TS i t \<Rightarrow> ([], antijoin_op f proj bufs))"
+section \<open>The abstract ANTIJOIN set\<close>
+
+text \<open>The anti-join set, its two \<open>[simp]\<close> congruences, and the point-free
+  reformulation \<open>ANTIJOIN_alt\<close> that the batch proof works with.\<close>
 
 definition "ANTIJOIN proj A B = {(v,i). (v,i) \<in> A \<and> (\<forall>w. (w,i) \<in> B \<longrightarrow> w \<noteq> proj v)}"
 
-definition "wf_antijoini (wm_\<alpha> :: 'a :: preorder) (wm_\<beta> :: 'a) ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<longleftrightarrow>
-  f (1 :: 2) = wm_\<alpha> \<and>
-  f (2 :: 2) = wm_\<beta> \<and>
-  proj = perm_tuple (fv_tra \<alpha>)  (fv_tra \<beta>) \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<beta> \<subseteq> FV_tra \<alpha> \<and>
-  (\<forall>(v,_) \<in> ooov\<alpha>. length v = length (attrs 1)) \<and>
-  (\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2)) \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj v, tp) \<notin> ooov\<beta>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-
-lemma wf_antijoini_cong_ooov\<alpha>:
-  assumes "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes "{(v, tp) \<in> ooov\<alpha>'. tp \<ge> wm_\<beta>  \<and> (proj v, tp) \<notin> ooov\<beta>} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta>  \<and> (proj v, tp) \<notin> ooov\<beta>}"
-  assumes "\<forall>(v,_) \<in> ooov\<alpha>'. length v = length (attrs 1)"
-  shows "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha>' ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  using assms unfolding wf_antijoini_def by auto
-
-lemma wf_antijoini_cong_ooov\<beta>:
-  assumes "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes "{(v, tp) \<in> ooov\<beta>'. tp \<ge> min wm_\<alpha> wm_\<beta>} = {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-  assumes "\<forall>(v,_) \<in> ooov\<beta>'. length v = length (attrs 2)"
-  shows "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta>' \<alpha> \<beta> f proj attrs bufs"
-proof -
-  have H: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs" using assms(1) .
-  have H_conjs: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-    "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>" "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-    "\<forall>(v,_)\<in>ooov\<alpha>. length v = length (attrs 1)"
-    using H unfolding wf_antijoini_def by auto
-  have buf1: "{(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} =
-    {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj v, tp) \<notin> ooov\<beta>}"
-    using H unfolding wf_antijoini_def by auto
-  have buf2: "{(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} =
-    {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-    using H unfolding wf_antijoini_def by auto
-  have \<beta>cong: "\<And>v tp. tp \<ge> min wm_\<alpha> wm_\<beta> \<Longrightarrow> (v, tp) \<in> ooov\<beta>' \<longleftrightarrow> (v, tp) \<in> ooov\<beta>"
-    using assms(2) by (auto simp: set_eq_iff)
-  have aux: "\<And>v tp. wm_\<beta> \<le> tp \<Longrightarrow> (proj v, tp) \<notin> ooov\<beta>' \<longleftrightarrow> (proj v, tp) \<notin> ooov\<beta>"
-    by (metis \<beta>cong dual_order.trans min_def)
-  show ?thesis
-    unfolding wf_antijoini_def
-  proof (intro conjI)
-    show "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-      "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>" "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-      "\<forall>(v,_)\<in>ooov\<alpha>. length v = length (attrs 1)"
-      using H_conjs by auto
-    show "\<forall>(v,_)\<in>ooov\<beta>'. length v = length (attrs 2)"
-      using assms(3) .
-    show "{(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} =
-      {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj v, tp) \<notin> ooov\<beta>'}"
-      using buf1 aux by (simp add: set_eq_iff, auto)
-    show "{(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} =
-      {(v, tp) \<in> ooov\<beta>'. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-      using buf2 assms(2) by auto
-  qed
-qed
-
-definition "wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs \<longleftrightarrow>
-  f (1 :: 2) = wm \<pi> \<alpha> \<and>
-  f (2 :: 2) = wm \<pi> \<beta> \<and>
-  proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<beta> \<subseteq> FV_tra \<alpha> \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (1 :: 2) tp)} = {(v, tp) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). tp \<ge> wm \<pi> \<beta>} \<and>
-  {(v, tp). v \<in> case_option {} set (bufs (2 :: 2) tp)} = {(v, tp) \<in> oooverdicts \<pi> \<beta>. tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
-
-lemma wf_antijoin_init: "wf_antijoin \<pi> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow>
-  wf_antijoini (wm \<pi> \<alpha>) (wm \<pi> \<beta>) {(v, tp) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). tp \<ge> wm \<pi> \<beta>} (oooverdicts \<pi> \<beta>) \<alpha> \<beta> f proj attrs bufs"
-  unfolding wf_antijoini_def wf_antijoin_def ANTIJOIN_def
-  by (auto simp: oooverdicts_def)
-
-lemmas wf_antijoini_init = wf_antijoin_init
-
-lemma add_to_buf_set:
-  "{(w, tp). w \<in> case_option {} set (add_to_buf k i v bufs k tp)} =
-   insert (v, i) {(w, tp). w \<in> case_option {} set (bufs k tp)}"
-  by (auto simp: add_to_buf_alt split: option.splits)
-
-lemma add_to_buf_set_other:
-  assumes "k \<noteq> k'"
-  shows "{(w, tp). w \<in> case_option {} set (add_to_buf k i v bufs k' tp)} =
-         {(w, tp). w \<in> case_option {} set (bufs k' tp)}"
-  using assms by (auto simp: add_to_buf_alt)
-
-lemma wf_antijoini_add_buf1:
-  assumes wf: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes ige: "wm_\<beta> \<le> i" and pv: "(proj v, i) \<notin> ooov\<beta>" and lv: "length v = length (attrs 1)"
-  shows "wf_antijoini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f proj attrs (add_to_buf 1 i v bufs)"
-  unfolding wf_antijoini_def
-proof (intro conjI)
-  show "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-    "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>" "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-    using wf unfolding wf_antijoini_def by auto
-  show "\<forall>(v,_)\<in>insert (v, i) ooov\<alpha>. length v = length (attrs 1)"
-    using wf lv unfolding wf_antijoini_def by auto
-  show "\<forall>(v,_)\<in>ooov\<beta>. length v = length (attrs 2)"
-    using wf unfolding wf_antijoini_def by auto
-  show "{(w, tp). w \<in> case_option {} set (add_to_buf 1 i v bufs 1 tp)} =
-        {(w, tp) \<in> insert (v, i) ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj w, tp) \<notin> ooov\<beta>}"
-  proof -
-    have b1: "{(w, tp). w \<in> case_option {} set (bufs 1 tp)} =
-          {(w, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj w, tp) \<notin> ooov\<beta>}"
-      using wf unfolding wf_antijoini_def by simp
-    show ?thesis
-      unfolding add_to_buf_set b1 using ige pv by auto
-  qed
-  show "{(w, tp). w \<in> case_option {} set (add_to_buf 1 i v bufs 2 tp)} =
-        {(w, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-  proof -
-    have neq: "(1 :: 2) \<noteq> 2" by simp
-    have b2: "{(w, tp). w \<in> case_option {} set (bufs 2 tp)} =
-          {(w, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-      using wf unfolding wf_antijoini_def by simp
-    show ?thesis
-      unfolding add_to_buf_set_other[OF neq] b2 by (rule refl)
-  qed
-qed
-
-lemma wf_antijoini_add_buf2_filter1:
-  assumes wf: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes ige: "min wm_\<alpha> wm_\<beta> \<le> i" and lv: "length v = length (attrs 2)"
-  shows "wf_antijoini wm_\<alpha> wm_\<beta> (ANTIJOIN proj ooov\<alpha> {(v, i)}) (insert (v, i) ooov\<beta>) \<alpha> \<beta> f proj attrs
-           ((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v])))"
-  unfolding wf_antijoini_def
-proof (intro conjI)
-  show "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-    "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>" "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-    using wf unfolding wf_antijoini_def by auto
-  show "\<forall>(w,_)\<in>ANTIJOIN proj ooov\<alpha> {(v, i)}. length w = length (attrs 1)"
-    using wf unfolding wf_antijoini_def ANTIJOIN_def by auto
-  show "\<forall>(w,_)\<in>insert (v, i) ooov\<beta>. length w = length (attrs 2)"
-    using wf lv unfolding wf_antijoini_def by auto
-  show "{(w, tp). w \<in> case_option {} set (((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))) 1 tp)} =
-        {(w, tp) \<in> ANTIJOIN proj ooov\<alpha> {(v, i)}. tp \<ge> wm_\<beta> \<and> (proj w, tp) \<notin> insert (v, i) ooov\<beta>}"
-  proof -
-    have B1: "\<And>w tp. w \<in> case_option {} set (bufs 1 tp) \<longleftrightarrow> (w, tp) \<in> ooov\<alpha> \<and> tp \<ge> wm_\<beta> \<and> (proj w, tp) \<notin> ooov\<beta>"
-      using wf unfolding wf_antijoini_def by (auto simp: set_eq_iff)
-    have contents: "case_option {} set (((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))) 1 tp) =
-                    (if tp = i then {w \<in> case_option {} set (bufs 1 i). proj w \<noteq> v} else case_option {} set (bufs 1 tp))" for tp
-      by (auto simp: get_buf_epoch_def split: option.splits)
-    show ?thesis
-      unfolding ANTIJOIN_def
-      using B1 contents by auto
-  qed
-  show "{(w, tp). w \<in> case_option {} set (((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))) 2 tp)} =
-        {(w, tp) \<in> insert (v, i) ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-  proof -
-    have B2: "{(w, tp). w \<in> case_option {} set (bufs 2 tp)} = {(w, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-      using wf unfolding wf_antijoini_def by simp
-    have upd2: "((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))) 2 = add_to_buf 2 i v bufs 2"
-      by simp
-    have "{(w, tp). w \<in> case_option {} set (((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))) 2 tp)} =
-          insert (v, i) {(w, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-      unfolding upd2 add_to_buf_set B2 by (rule refl)
-    also have "... = {(w, tp) \<in> insert (v, i) ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-      using ige by auto
-    finally show ?thesis .
-  qed
-qed
-
-lemma ANTIJOIN_singleton:
-  "ANTIJOIN proj {(v, i)} ooov\<beta> = (if (proj v, i) \<notin> ooov\<beta> then {(v, i)} else {})"
-  unfolding ANTIJOIN_def by auto
-
-lemma antijoin_op_step_Val:
-  assumes wfi: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes wm_ge: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
-  assumes len_v: "length v = length (attrs k)"
-  assumes step: "step (antijoin_op f proj bufs) (input.Val k i v) = (out, M)"
-  shows "\<exists>bufs'. M = antijoin_op f proj bufs' \<and>
-     wf_antijoini wm_\<alpha> wm_\<beta>
-       (if k = 1 then if i \<ge> wm_\<beta> \<and> (v, i) \<in> ANTIJOIN proj {(v, i)} ooov\<beta> then insert (v, i) ooov\<alpha> else ooov\<alpha>
-        else ANTIJOIN proj ooov\<alpha> {(v, i)})
-       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj attrs bufs' \<and>
-     set out = (\<lambda>(v, i). output.Val i v) ` (if k = 1 \<and> i < wm_\<beta> then ANTIJOIN proj {(v, i)} ooov\<beta> else {})"
-proof -
-  have f2: "f 2 = wm_\<beta>" using wfi unfolding wf_antijoini_def by simp
-  have buf2_iff: "w \<in> set (get_buf_epoch 2 i bufs) \<longleftrightarrow> (w, i) \<in> ooov\<beta> \<and> min wm_\<alpha> wm_\<beta> \<le> i" for w
-  proof -
-    have eq: "{(w, tp). w \<in> case_option {} set (bufs 2 tp)} = {(w, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-      using wfi unfolding wf_antijoini_def by simp
-    have "w \<in> case_option {} set (bufs 2 i) \<longleftrightarrow> (w, i) \<in> ooov\<beta> \<and> min wm_\<alpha> wm_\<beta> \<le> i"
-      using eq by (auto simp: set_eq_iff)
-    then show ?thesis
-      unfolding get_buf_epoch_def by (auto split: option.splits)
-  qed
-  have step': "(if k = 1 \<and> i < f 2
-       then if proj v \<in> set (get_buf_epoch 2 i bufs)
-            then ([], antijoin_op f proj bufs)
-            else ([output.Val i v], antijoin_op f proj bufs)
-       else ([], antijoin_op f proj
-         (if k = 1 then if proj v \<in> set (get_buf_epoch 2 i bufs) then bufs else add_to_buf k i v bufs
-          else (add_to_buf k i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))))) = (out, M)"
-    using step by simp
-  consider (early) "k = 1" "i < wm_\<beta>"
-    | (blocked) "k = 1" "\<not> i < wm_\<beta>" "proj v \<in> set (get_buf_epoch 2 i bufs)"
-    | (buffer1) "k = 1" "\<not> i < wm_\<beta>" "proj v \<notin> set (get_buf_epoch 2 i bufs)"
-    | (buffer2) "k \<noteq> 1"
-    by blast
-  then show ?thesis
-  proof cases
-    case early
-    have "wm_\<alpha> \<le> i" using wm_ge early by simp
-    then have le: "min wm_\<alpha> wm_\<beta> \<le> i" by (rule min.coboundedI1)
-    have b2: "proj v \<in> set (get_buf_epoch 2 i bufs) \<longleftrightarrow> (proj v, i) \<in> ooov\<beta>"
-      using buf2_iff le by blast
-    have M_eq: "M = antijoin_op f proj bufs"
-      using step' early f2 by (simp split: if_splits)
-    have out_eq: "out = (if proj v \<in> set (get_buf_epoch 2 i bufs) then [] else [output.Val i v])"
-      using step' early f2 by (simp split: if_splits)
-    show ?thesis
-    proof (rule exI[of _ bufs], intro conjI, goal_cases)
-      case 1 show ?case by (rule M_eq)
-    next
-      case 2 show ?case using wfi early by simp
-    next
-      case 3 show ?case using out_eq b2 early by (auto simp: ANTIJOIN_singleton)
-    qed
-  next
-    case blocked
-    have "wm_\<alpha> \<le> i" using wm_ge blocked by simp
-    then have le: "min wm_\<alpha> wm_\<beta> \<le> i" by (rule min.coboundedI1)
-    have in\<beta>: "(proj v, i) \<in> ooov\<beta>" using blocked buf2_iff le by blast
-    have notin: "(v, i) \<notin> ANTIJOIN proj {(v, i)} ooov\<beta>" using in\<beta> by (simp add: ANTIJOIN_singleton)
-    have M_eq: "M = antijoin_op f proj bufs" using step' blocked f2 by simp
-    have out_eq: "out = []" using step' blocked f2 by simp
-    show ?thesis
-    proof (rule exI[of _ bufs], intro conjI, goal_cases)
-      case 1 show ?case by (rule M_eq)
-    next
-      case 2 show ?case using wfi notin blocked by simp
-    next
-      case 3 show ?case using out_eq blocked by simp
-    qed
-  next
-    case buffer1
-    have "wm_\<alpha> \<le> i" using wm_ge buffer1 by simp
-    then have le: "min wm_\<alpha> wm_\<beta> \<le> i" by (rule min.coboundedI1)
-    have ge: "wm_\<beta> \<le> i" using buffer1 by simp
-    have notin\<beta>: "(proj v, i) \<notin> ooov\<beta>" using buffer1 buf2_iff le by blast
-    have len1: "length v = length (attrs 1)" using len_v buffer1 by simp
-    have av: "(v, i) \<in> ANTIJOIN proj {(v, i)} ooov\<beta>" using notin\<beta> by (simp add: ANTIJOIN_singleton)
-    have M_eq: "M = antijoin_op f proj (add_to_buf 1 i v bufs)" using step' buffer1 f2 by simp
-    have out_eq: "out = []" using step' buffer1 f2 by simp
-    show ?thesis
-    proof (rule exI[of _ "add_to_buf 1 i v bufs"], intro conjI, goal_cases)
-      case 1 show ?case by (rule M_eq)
-    next
-      case 2
-      have "wf_antijoini wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f proj attrs (add_to_buf 1 i v bufs)"
-        by (rule wf_antijoini_add_buf1[OF wfi ge notin\<beta> len1])
-      then show ?case using av ge buffer1 by simp
-    next
-      case 3 show ?case using out_eq buffer1 by simp
-    qed
-  next
-    case buffer2
-    have k2: "k = 2" using buffer2 not1_2_eq_2 by blast
-    have "wm_\<beta> \<le> i" using wm_ge k2 by simp
-    then have le: "min wm_\<alpha> wm_\<beta> \<le> i" by (rule min.coboundedI2)
-    have len2: "length v = length (attrs 2)" using len_v k2 by simp
-    have M_eq: "M = antijoin_op f proj ((add_to_buf k i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v])))"
-      using step' buffer2 by simp
-    have out_eq: "out = []" using step' buffer2 by simp
-    show ?thesis
-    proof (rule exI[of _ "(add_to_buf k i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v]))"], intro conjI, goal_cases)
-      case 1 show ?case by (rule M_eq)
-    next
-      case 2
-      have "wf_antijoini wm_\<alpha> wm_\<beta> (ANTIJOIN proj ooov\<alpha> {(v, i)}) (insert (v, i) ooov\<beta>) \<alpha> \<beta> f proj attrs
-              ((add_to_buf 2 i v bufs)(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs. proj v' \<noteq> v])))"
-        by (rule wf_antijoini_add_buf2_filter1[OF wfi le len2])
-      then show ?case using k2 by simp
-    next
-      case 3 show ?case using out_eq buffer2 by simp
-    qed
-  qed
-qed
-
-lemma antijoin_op_step_TS:
-  "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow>
-   step (antijoin_op f proj bufs) (input.TS i ts) = (out, M) \<Longrightarrow>
-   M = antijoin_op f proj bufs \<and> wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<and> out = []"
-  unfolding antijoin_op.simps input.case by blast
-
-lemma length_zero_one: "ANTIJOIN proj {(v,i)} ooov\<beta> = out \<Longrightarrow> card out = 0 \<or> card out = 1"
-proof -
-  assume "ANTIJOIN proj {(v,i)} ooov\<beta> = out"
-  then have sub: "out \<subseteq> {(v,i)}"
-    unfolding ANTIJOIN_def by auto
-  have "card out \<le> card {(v,i)}"
-    by (rule card_mono[OF _ sub]) simp
-  also have "card {(v,i)} = 1"
-    by simp
-  finally have "card out \<le> 1" .
-  then show "card out = 0 \<or> card out = 1"
-    by linarith
-qed
-
 lemma ANTIJOIN_Un1[simp]: "ANTIJOIN proj (A \<union> B) C = ANTIJOIN proj A C \<union> ANTIJOIN proj B C"
   unfolding ANTIJOIN_def by auto
+
 lemma ANTIJOIN_Un2[simp]: "ANTIJOIN proj A (B \<union> C) = ANTIJOIN proj A B - {a. (proj (fst a), snd a) \<in> C}"
-  unfolding ANTIJOIN_def by auto
-lemma ANTIJOIN_compr: "ANTIJOIN proj (ANTIJOIN proj A B) C = ANTIJOIN proj A (B \<union> C)"
   unfolding ANTIJOIN_def by auto
 
 lemma ANTIJOIN_alt: "ANTIJOIN proj A B = {(v,i). (v,i) \<in> A \<and> (proj v, i) \<notin> B}"
   unfolding ANTIJOIN_def by auto
 
-lemma adv_k2:
-  fixes proj :: "'a list \<Rightarrow> 'a list" and ooov\<alpha> ooov\<beta> S1 S2 :: "('a list \<times> nat) set"
-    and wm_\<alpha> wm_\<beta> i Madv :: nat
-  assumes "wm_\<beta> < i" and "i \<le> Madv"
-    and S1v: "\<And>x j. (x,j) \<in> S1 \<Longrightarrow> wm_\<alpha> \<le> j"   and S2v: "\<And>x j. (x,j) \<in> S2 \<Longrightarrow> i \<le> j"
-  defines "a\<alpha> \<equiv> {(v,j). (v,j) \<in> ooov\<alpha> \<and> i \<le> j \<and> (proj v,j) \<notin> ooov\<beta>}"
-      and "a\<beta> \<equiv> {(v,j). (v,j) \<in> ooov\<beta> \<and> min wm_\<alpha> i \<le> j}"
-  shows
-   "ANTIJOIN proj {(v,j). (v,j) \<in> (ooov\<alpha> \<union> S1) \<and> j < Madv} (ooov\<beta> \<union> S2)
-      - ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> - S1 \<and> j < wm_\<beta>} ooov\<beta>
-    = ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < i} ooov\<beta>
-      \<union> (ANTIJOIN proj {(v,j). (v,j) \<in> (a\<alpha> \<union> S1) \<and> j < Madv} (a\<beta> \<union> S2)
-         - ANTIJOIN proj {(v,j). (v,j) \<in> a\<alpha> - S1 \<and> j < i} a\<beta>)"
-proof (rule set_eqI)
-  fix x :: "'a list \<times> nat"
-  obtain a b where x: "x = (a, b)" by (cases x)
-  consider "b < wm_\<beta>" | "wm_\<beta> \<le> b \<and> b < i" | "i \<le> b" using assms by linarith
-  then show
-    "(x \<in> ANTIJOIN proj {(v,j). (v,j) \<in> (ooov\<alpha> \<union> S1) \<and> j < Madv} (ooov\<beta> \<union> S2)
-            - ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> - S1 \<and> j < wm_\<beta>} ooov\<beta>)
-       = (x \<in> ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < i} ooov\<beta>
-            \<union> (ANTIJOIN proj {(v,j). (v,j) \<in> (a\<alpha> \<union> S1) \<and> j < Madv} (a\<beta> \<union> S2)
-               - ANTIJOIN proj {(v,j). (v,j) \<in> a\<alpha> - S1 \<and> j < i} a\<beta>))"
-  proof cases
-    case 1
-    then show ?thesis unfolding ANTIJOIN_def a\<alpha>_def a\<beta>_def using assms by (auto simp: x dest: S1v S2v) fastforce
+
+section \<open>The operator\<close>
+
+text \<open>The Cmp branch is the whole design in miniature.  A claim on channel 2 that
+  \<open>[lo, hi)\<close> is decided does three things, and the obligations say which:
+
+    \<^item> RELEASE the pending alpha-tuples at those time-points, because their verdicts are now
+      determined.  This is the per-time-point analogue of the prefix release over
+      \<open>[f 2 ..< f' 2]\<close>, with the range coming from the token instead of from a frontier
+      difference, which is why the existing fold is reused verbatim.
+    \<^item> RECORD the claim in \<open>dn 2\<close>, since the guard for later alpha-tuples reads it.
+    \<^item> ANNOUNCE the time-points that are now decided for the CONJUNCTION, which by
+      \<^const>\<open>compl_set\<close> at AntiJoin is the intersection.  Announcing the incoming range
+      unchanged would over-claim: alpha may not have decided those time-points yet.
+
+  The third point is the one a hand-written operator gets wrong, and the completion
+  obligation catches it.\<close>
+
+primcorec antijoin_op ::
+  "(2 \<Rightarrow> tpset) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> 'a bufs \<Rightarrow> 'a binary_op" where
+  "antijoin_op dn proj bufs = Op (\<lambda>ev. case ev of
+     Val k i v \<Rightarrow>
+       (if k = 1
+        then if covered (dn 2) i
+             then (if proj v \<in> set (buf_at bufs 2 i) then [] else [oVal i v],
+                   antijoin_op dn proj bufs)
+             else ([], antijoin_op dn proj
+                     (if proj v \<in> set (buf_at bufs 2 i) then bufs else buf_add 1 i v bufs))
+        else ([], antijoin_op dn proj
+                ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
+                   (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v])))))
+   | TS i t \<Rightarrow> ([], antijoin_op dn proj bufs)
+   | Cmp k lo hi \<Rightarrow>
+       (let dn' = dn(k := tps_insert_range lo hi (dn k));
+            rel = (if k = 2
+                   then concat (map (\<lambda>i. map (oVal i)
+                          [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])
+                   else []);
+            cmp = joint_claim (newly_joint_dn k lo hi dn) lo hi;
+            bufs' = (if k = 2 then buf_clear_range 1 lo hi bufs
+                     else buf_clear_range 2 lo hi bufs)
+        in (rel @ cmp, antijoin_op dn' proj bufs')))"
+
+section \<open>Basic step equations\<close>
+
+lemma antijoin_op_TS: "step (antijoin_op dn proj bufs) (TS i t) = ([], antijoin_op dn proj bufs)"
+  by simp
+
+lemma antijoin_op_Val_beta:
+  "step (antijoin_op dn proj bufs) (Val 2 i v) =
+     ([], antijoin_op dn proj ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
+             (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v]))))"
+  by simp
+
+text \<open>An alpha-tuple at a decided time-point is answered at once, which is the payoff: no
+  reference to any other time-point appears in this equation.\<close>
+
+lemma antijoin_op_Val_alpha_decided:
+  assumes "covered (dn 2) i"
+  shows "step (antijoin_op dn proj bufs) (Val 1 i v) =
+     ((if proj v \<in> set (buf_at bufs 2 i) then [] else [oVal i v]), antijoin_op dn proj bufs)"
+  using assms by simp
+
+text \<open>A pending alpha is filtered against the betas already seen before it is buffered, exactly
+  as in the prefix development.  Without this check an alpha arriving AFTER its matching beta would
+  sit in the buffer forever, and the pending set would no longer be an \<^const>\<open>ANTIJOIN\<close>.\<close>
+
+lemma antijoin_op_Val_alpha_pending:
+  assumes "\<not> covered (dn 2) i"
+  shows "step (antijoin_op dn proj bufs) (Val 1 i v) =
+     ([], antijoin_op dn proj
+            (if proj v \<in> set (buf_at bufs 2 i) then bufs else buf_add 1 i v bufs))"
+  using assms by simp
+
+
+section \<open>What the release-time GC does to the buffers\<close>
+
+text \<open>Clearing a range drops exactly the alpha entries inside it and touches nothing else.  The
+  fold is over a finite interval, so this is a straightforward induction, and it is what lets the
+  verdict proof treat the released tuples as removed from the pending set.\<close>
+
+lemma buf_at_clear:
+  "buf_at (buf_clear k i bufs) k' j = (if k = k' \<and> i = j then [] else buf_at bufs k' j)"
+  by (simp add: buf_clear_def buf_at_def)
+
+lemma buf_at_clear_range:
+  "buf_at (buf_clear_range k lo hi bufs) k' j
+   = (if k = k' \<and> j \<in> {lo ..< hi} then [] else buf_at bufs k' j)"
+proof (induct hi arbitrary: bufs rule: less_induct)
+  case (less hi)
+  show ?case
+  proof (cases "hi \<le> lo")
+    case True
+    hence "[lo ..< hi] = []" by simp
+    thus ?thesis using True by (simp add: buf_clear_range_def)
   next
-    case 2
-    then show ?thesis unfolding ANTIJOIN_def a\<alpha>_def a\<beta>_def using assms min_le_iff_disj by (auto simp: x dest: S1v S2v) fast
-  next
-    case 3
-    then show ?thesis unfolding ANTIJOIN_def a\<alpha>_def a\<beta>_def using assms by (auto simp: x dest: S1v S2v)
+    case False
+    then obtain h where h: "hi = Suc h" and lh: "lo \<le> h" by (cases hi) auto
+    have "[lo ..< hi] = [lo ..< h] @ [h]" using h lh by (simp add: upt_Suc)
+    hence unf: "buf_clear_range k lo hi bufs = buf_clear k h (buf_clear_range k lo h bufs)"
+      by (simp add: buf_clear_range_def)
+    have ih: "buf_at (buf_clear_range k lo h bufs) k' j
+            = (if k = k' \<and> j \<in> {lo ..< h} then [] else buf_at bufs k' j)"
+      using less.hyps[of h bufs] h by simp
+    show ?thesis unfolding unf buf_at_clear ih using h lh by auto
   qed
 qed
 
-lemma adv_k1:
-  fixes proj :: "'a list \<Rightarrow> 'a list" and ooov\<alpha> ooov\<beta> S1 S2 :: "('a list \<times> nat) set"
-  assumes "wm_\<alpha> < i" and "wm_\<beta> \<le> Mb"
-    and S1v: "\<And>x j. (x,j) \<in> S1 \<Longrightarrow> i \<le> j"   and S2v: "\<And>x j. (x,j) \<in> S2 \<Longrightarrow> wm_\<beta> \<le> j"
-  defines "a\<alpha> \<equiv> {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> (proj v,j) \<notin> ooov\<beta>}"
-      and "a\<beta> \<equiv> {(v,j). (v,j) \<in> ooov\<beta> \<and> min i wm_\<beta> \<le> j}"
-  shows
-   "ANTIJOIN proj {(v,j). (v,j) \<in> (ooov\<alpha> \<union> S1) \<and> j < Mb} (ooov\<beta> \<union> S2)
-      - ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> - S1 \<and> j < wm_\<beta>} ooov\<beta>
-    = ANTIJOIN proj {(v,j). (v,j) \<in> (a\<alpha> \<union> S1) \<and> j < Mb} (a\<beta> \<union> S2)
-      - ANTIJOIN proj {(v,j). (v,j) \<in> a\<alpha> - S1 \<and> j < wm_\<beta>} a\<beta>"
-proof (rule set_eqI)
-  fix x :: "'a list \<times> nat"
-  obtain a b where x: "x = (a, b)" by (cases x)
-  consider "b < wm_\<beta>" | "wm_\<beta> \<le> b \<and> b < i" | "i \<le> b" using assms by linarith
-  then show
-    "(x \<in> ANTIJOIN proj {(v,j). (v,j) \<in> (ooov\<alpha> \<union> S1) \<and> j < Mb} (ooov\<beta> \<union> S2)
-            - ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> - S1 \<and> j < wm_\<beta>} ooov\<beta>)
-       = (x \<in> ANTIJOIN proj {(v,j). (v,j) \<in> (a\<alpha> \<union> S1) \<and> j < Mb} (a\<beta> \<union> S2)
-            - ANTIJOIN proj {(v,j). (v,j) \<in> a\<alpha> - S1 \<and> j < wm_\<beta>} a\<beta>)"
-    by cases (use assms in \<open>auto simp: x ANTIJOIN_alt a\<alpha>_def a\<beta>_def dest: S1v S2v\<close>)
-qed
+section \<open>The pending alpha set\<close>
 
+text \<open>The verdict statement is about the tuples the operator is holding back, so it is phrased on
+  \<^const>\<open>buf_set\<close>: channel 1 holds the alphas still awaiting a decision, channel 2 the betas
+  seen so far.\<close>
 
-lemma antijoin_op_step_Adv:
-  assumes wfi: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-  assumes wm_gt: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
-  assumes step: "step (antijoin_op f proj bufs) (input.Adv k i) = (out, M)"
-  shows "\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-     f' = f(k := i) \<and>
-     bufs' = clean_up_buffer2 bufs (\<lambda>k'. if k' = 1 then f' 2 else min (f' 1) (f' 2)) \<and>
-     (let wm_\<alpha>' = f' 1; wm_\<beta>' = f' 2; m = min (f' 1) (f' 2) in
-      wf_antijoini wm_\<alpha>' wm_\<beta>'
-        {(v, j) \<in> ooov\<alpha>. j \<ge> wm_\<beta>' \<and> (proj v, j) \<notin> ooov\<beta>}
-        {(v, j) \<in> ooov\<beta>. j \<ge> m}
-        \<alpha> \<beta> f' proj attrs bufs' \<and>
-      out = (if f 2 < f' 2
-               then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2 ..< f' 2])
-               else []) @ (if min (f 1) (f 2) < m then [output.Adv m] else []))"
+lemma buf_set_clear_range:
+  "buf_set (buf_clear_range k lo hi bufs) k'
+   = (if k = k' then {(v, i) \<in> buf_set bufs k'. i \<notin> {lo ..< hi}} else buf_set bufs k')"
+  by (auto simp: buf_set_def buf_at_clear_range)
+
+section \<open>One alpha-tuple at a decided time-point\<close>
+
+text \<open>The payoff, as a verdict equation rather than an output equation: when beta has decided
+  \<open>i\<close>, the arriving alpha-tuple is answered immediately and the answer is exactly the
+  ANTIJOIN of that single tuple against the betas at \<open>i\<close>.  No other time-point occurs
+  anywhere in the statement, which is what the prefix guard could not achieve.\<close>
+
+lemma antijoin_out_alpha_decided:
+  assumes dec: "covered (dn 2) i"
+  shows "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 1 i v)))}
+       = ANTIJOIN proj {(v, i)} (buf_set bufs 2)"
+  using dec by (auto simp: ANTIJOIN_alt buf_set_def buf_at_def split: option.splits)
+
+lemma antijoin_out_alpha_pending:
+  assumes "\<not> covered (dn 2) i"
+  shows "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 1 i v)))} = {}"
+  using assms by simp
+
+lemma antijoin_out_beta:
+  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 2 i v)))} = {}"
+  by simp
+
+lemma antijoin_out_TS:
+  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (TS i t)))} = {}"
+  by simp
+
+section \<open>The release batch on a beta completion\<close>
+
+text \<open>A claim that \<open>[lo, hi)\<close> is decided for beta releases every pending alpha in that
+  range whose projection has no beta match, which is the ANTIJOIN of the pending alphas there
+  against the betas.  This is the one place the operator emits more than one verdict at a time,
+  and the released set is exactly what the pending set loses.\<close>
+
+lemma antijoin_out_Cmp_beta:
+  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)))}
+   = ANTIJOIN proj {(v, i) \<in> buf_set bufs 1. i \<in> {lo ..< hi}} (buf_set bufs 2)"
 proof -
-  have wf: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>"
-    "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) "
-    "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>"
-    "(\<forall>(v,_) \<in> ooov\<alpha>. length v = length (attrs 1))"
-    "(\<forall>(v,_) \<in> ooov\<beta>. length v = length (attrs 2))"
-    "{(v, tp). v \<in> case_option {} set (bufs 1 tp)} = {(v, tp) \<in> ooov\<alpha>. tp \<ge> wm_\<beta> \<and> (proj v, tp) \<notin> {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}}"
-    "{(v, tp). v \<in> case_option {} set (bufs 2 tp)} = {(v, tp) \<in> ooov\<beta>. tp \<ge> min wm_\<alpha> wm_\<beta>}"
-    using wfi unfolding wf_antijoini_def by auto
-  define f' where "f' \<equiv> f(k := i)"
-  define m where "m \<equiv> min (f' 1) (f' 2)"
-  define bufs' where "bufs' \<equiv> clean_up_buffer2 bufs (\<lambda>k'. if k' = 1 then f' 2 else m)"
-  have f'1: "f' 1 = (if k = 1 then i else wm_\<alpha>)" by (simp add: f'_def wf(1))
-  have f'2: "f' 2 = (if k = 2 then i else wm_\<beta>)" by (simp add: f'_def wf(2))
-  have m_ge: "m \<ge> min wm_\<alpha> wm_\<beta>"
-    using wm_gt
-    unfolding m_def f'1 f'2 by (auto dest!: not1_2_eq_2 not2_2_eq_1)
-  have step_eq: "out = (if f 2 < f' 2 then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<f' 2]) else []) @
-                       (if min (f 1) (f 2) < m then [output.Adv m] else [])"
-       "M = antijoin_op f' proj bufs'"
-    using step
-    unfolding antijoin_op.simps input.case Let_def f'_def m_def bufs'_def
-    by (auto simp: clean_up_buffer2_def)
-  have new_wf: "wf_antijoini (f' 1) (f' 2) {(v, j) \<in> ooov\<alpha>. j \<ge> f' 2 \<and> (proj v, j) \<notin> ooov\<beta>} {(v, j) \<in> ooov\<beta>. j \<ge> m}  \<alpha> \<beta> f' proj attrs bufs'"
-    unfolding wf_antijoini_def
-  proof (intro conjI)
-    show "f' 1 = f' 1" by simp
-    show "f' 2 = f' 2" by simp
-    show "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)" by (simp add: wf(3))
-    show "attrs 1 = fv_tra \<alpha>" by (simp add: wf(4))
-    show "attrs 2 = fv_tra \<beta>" by (simp add: wf(5))
-    show "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-      using wfi unfolding wf_antijoini_def by auto
-    show "\<forall>(v,_) \<in> {(v,j) \<in> ooov\<alpha>. j \<ge> f' 2 \<and>
-        (proj v, j) \<notin> ooov\<beta>}. length v = length (attrs 1)"
-      using wf(6) by auto
-    show "\<forall>(v,_) \<in> {(v,j) \<in> ooov\<beta>. j \<ge> m}. length v = length (attrs 2)"
-      using wf(7) by auto
-    show "{(v, tp). v \<in> (case bufs' 1 tp of None \<Rightarrow> {} | Some x \<Rightarrow> set x)} =
-    {(v, tp). (v, tp) \<in> {(v, j). (v, j) \<in> ooov\<alpha> \<and> f' 2 \<le> j \<and> (proj v, j) \<notin> ooov\<beta>} \<and> f' 2 \<le> tp \<and>
-     (proj v, tp) \<notin> {(v, j). (v, j) \<in> ooov\<beta> \<and> m \<le> j}}"
-    proof -
-      have f'2_ge: "f' 2 \<ge> wm_\<beta>"
-        using wm_gt unfolding f'2 by (auto dest!: not1_2_eq_2 not2_2_eq_1)
-      have buf1_cleanup: "bufs' 1 = clean_up_buffer (bufs 1) (f' 2)"
-        unfolding bufs'_def clean_up_buffer2_def by simp
-      hence "case_option {} set (bufs' 1 tp) =
-             (if tp \<ge> f' 2 then case_option {} set (bufs 1 tp) else {})" for tp
-        by (simp split: option.splits)
-      thus ?thesis using wf(8) f'2_ge by force
-    qed
-    show "{(v, tp). v \<in> case_option {} set (bufs' 2 tp)} =
-          {(v, tp) \<in> {(v, j) \<in> ooov\<beta>. j \<ge> m}. tp \<ge> min (f' 1) (f' 2)}"
-    proof -
-      have buf2_cleanup: "bufs' 2 = clean_up_buffer (bufs 2) m"
-        unfolding bufs'_def clean_up_buffer2_def m_def by simp
-      hence "case_option {} set (bufs' 2 tp) =
-             (if tp \<ge> m then case_option {} set (bufs 2 tp) else {})" for tp
-        by (simp split: option.splits)
-      thus ?thesis using wf(9) m_ge by (force simp: m_def)  
-    qed
-  qed
-  show ?thesis
-  proof (rule exI[of _ f'], rule exI[of _ bufs'], intro conjI)
-    show "M = antijoin_op f' proj bufs'" by (simp add: step_eq(2))
-    show "f' = f(k := i)" by (simp add: f'_def)
-    show "bufs' = clean_up_buffer2 bufs (\<lambda>k'. if k' = 1 then f' 2 else min (f' 1) (f' 2))"
-      unfolding bufs'_def m_def by (rule refl)
-    show "let wm_\<alpha>' = f' 1; wm_\<beta>' = f' 2; m = min (f' 1) (f' 2) in
-      wf_antijoini wm_\<alpha>' wm_\<beta>'
-        {(v, j) \<in> ooov\<alpha>. j \<ge> wm_\<beta>' \<and> (proj v, j) \<notin> ooov\<beta>}
-        {(v, j) \<in> ooov\<beta>. j \<ge> m}
-        \<alpha> \<beta> f' proj attrs bufs' \<and>
-      out = (if f 2 < f' 2
-               then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2 ..< f' 2])
-               else []) @ (if min (f 1) (f 2) < m then [output.Adv m] else [])"
-    proof (unfold Let_def, intro conjI)
-      show "wf_antijoini (f' 1) (f' 2)
-              {(v, j) \<in> ooov\<alpha>. j \<ge> f' 2 \<and> (proj v, j) \<notin> ooov\<beta>}
-              {(v, j) \<in> ooov\<beta>. j \<ge> min (f' 1) (f' 2)}
-              \<alpha> \<beta> f' proj attrs bufs'"
-        using new_wf[unfolded m_def] .
-      show "out = (if f 2 < f' 2
-                     then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2 ..< f' 2])
-                     else []) @ (if min (f 1) (f 2) < min (f' 1) (f' 2) then [output.Adv (min (f' 1) (f' 2))] else [])"
-        using step_eq(1)[unfolded m_def] .
-    qed
-  qed
+  define rel where "rel = concat (map (\<lambda>i. map (oVal i)
+      [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])"
+  define cmp :: "'a output list"
+    where "cmp = joint_claim (newly_joint_dn (2::2) lo hi dn) lo hi"
+  have out: "fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)) = rel @ cmp"
+    unfolding rel_def cmp_def by (simp add: Let_def)
+  have nocmp: "{(u, j). oVal j u \<in> set cmp} = {}"
+    unfolding cmp_def by (rule no_oVal_joint_claim)
+  have relset: "{(u, j). oVal j u \<in> set rel}
+              = {(u, j). j \<in> {lo ..< hi} \<and> u \<in> set (buf_at bufs 1 j)
+                         \<and> proj u \<notin> set (buf_at bufs 2 j)}"
+    unfolding rel_def by auto
+  have "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)))}
+      = {(u, j). oVal j u \<in> set rel} \<union> {(u, j). oVal j u \<in> set cmp}"
+    unfolding out by auto
+  also have "\<dots> = {(u, j). j \<in> {lo ..< hi} \<and> u \<in> set (buf_at bufs 1 j)
+                           \<and> proj u \<notin> set (buf_at bufs 2 j)}"
+    unfolding relset nocmp by simp
+  also have "\<dots> = ANTIJOIN proj {(v, i) \<in> buf_set bufs 1. i \<in> {lo ..< hi}} (buf_set bufs 2)"
+    by (auto simp: ANTIJOIN_alt buf_set_def)
+  finally show ?thesis .
 qed
+
+lemma antijoin_out_Cmp_alpha:
+  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Cmp 1 lo hi)))} = {}"
+  by (auto simp: Let_def joint_claim_def split: if_splits)
+
+section \<open>Completion, and the payoff step equations\<close>
+
+lemma antijoin_op_announced_Cmp:
+  "announced (fst (step (antijoin_op dn proj bufs) (Cmp k lo hi))) = newly_joint_dn k lo hi dn"
+  by (simp add: announced_joint_claim newly_joint_dn_finite)
+
+lemma antijoin_op_completion:
+  assumes dn\<alpha>: "set_of (dn 1) = compl_set \<pi> \<alpha>"
+      and grow: "compl_set \<pi>' \<beta> = compl_set \<pi> \<beta> \<union> {lo ..< hi}"
+      and same: "compl_set \<pi>' \<alpha> = compl_set \<pi> \<alpha>"
+      and fresh: "{lo ..< hi} \<inter> compl_set \<pi> \<beta> = {}"
+  shows "completion_ok \<pi> \<pi>' (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)))
+           (AntiJoin \<alpha> \<beta>)"
+proof -
+  have a: "announced (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi))) = newly_joint_dn 2 lo hi dn"
+    by (rule antijoin_op_announced_Cmp)
+  have b: "newly_joint_dn 2 lo hi dn =
+           (compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>) - (compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>)"
+    unfolding newly_joint_dn_def other_def covered_def using dn\<alpha> grow same fresh by auto
+  show ?thesis unfolding completion_ok_def a b by simp
+qed
+
+lemma antijoin_op_no_wait:
+  assumes "covered (dn 2) i" and "proj v \<notin> set (buf_at bufs 2 i)"
+  shows "fst (step (antijoin_op dn proj bufs) (Val 1 i v)) = [oVal i v]"
+  using assms by simp
+
+lemma antijoin_op_no_wait_gapped:
+  assumes "covered (dn 2) i" and "\<not> covered (dn 2) j" and "j < i"
+      and "proj v \<notin> set (buf_at bufs 2 i)"
+  shows "fst (step (antijoin_op dn proj bufs) (Val 1 i v)) = [oVal i v]"
+  using assms by simp
+
+section \<open>Spec-level verdict law\<close>
 
 lemma oooverdicts_AntiJoin:
   assumes "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
   shows "oooverdicts \<pi> (AntiJoin \<alpha> \<beta>) =
-    {(v,i) \<in> ANTIJOIN (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). i < wm \<pi> \<beta>}"
+    {(v,i) \<in> ANTIJOIN (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). i \<in> compl_set \<pi> \<beta>}"
   unfolding oooverdicts_def ANTIJOIN_def
   using assms
 proof (auto simp: sane_union_absorb perm_tuple_map perm_tuple_restrict map_upds_map_conv, goal_cases)
@@ -520,498 +280,860 @@ next
   with 2 show ?case by blast
 qed
 
-lemma antijoin_op_steps: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
-   steps (antijoin_op f proj bufs) is = (out, M) \<Longrightarrow>
-   valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out \<and>
-    (\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-      wf_antijoini
-        (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
-        (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
-        (ANTIJOIN proj (ooov\<alpha> \<union> {(v, i). input.Val 1 i v \<in> set is \<and> i \<ge> (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}) (ooov\<beta> \<union> {(v', i). input.Val 2 i v' \<in> set is}))
-        (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f' proj attrs bufs') \<and>
-   {(v, i). output.Val i v \<in> set out} = 
-    (ANTIJOIN proj 
-      {(v,i). (v,i) \<in> (ooov\<alpha> \<union> {(v, i). input.Val 1 i v \<in> set is}) \<and> i < (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}
-      (ooov\<beta> \<union> {(v, i). input.Val 2 i v \<in> set is})) - 
-    (ANTIJOIN proj {(v,i). (v,i) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set is} \<and> i < wm_\<beta>} ooov\<beta>)
-   \<and> valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
-     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
-proof (induct f attrs "is" arbitrary: proj bufs out M wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> rule: valid_inputs.induct)
-  case (1 f attrs)
-  then have wf: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-    and M: "M = antijoin_op f proj bufs" and out: "out = []" by auto
-  have wfA: "wf_antijoini wm_\<alpha> wm_\<beta> (ANTIJOIN proj ooov\<alpha> ooov\<beta>) ooov\<beta> \<alpha> \<beta> f proj attrs bufs"
-    using wf unfolding wf_antijoini_def ANTIJOIN_def by auto
-  show ?case unfolding M out
-    using wfA by (auto simp: ANTIJOIN_def intro!: exI[of _ f] exI[of _ bufs])
+section \<open>Completion over a whole batch: the announcements telescope\<close>
+
+text \<open>Same as Union's and Join's: \<^const>\<open>compl_set\<close> is the intersection at AntiJoin too, so
+  the completion side does not distinguish the three binary operators.  What is special about
+  AntiJoin is entirely on the verdict side, where the completed set is CONSUMED.\<close>
+
+lemma antijoin_op_announced_steps:
+  "steps (antijoin_op dn proj bufs) is = (out, M) \<Longrightarrow>
+   announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+     = set_of (final_dn dn is 1) \<inter> set_of (final_dn dn is 2)"
+proof (induct "is" arbitrary: dn bufs out M)
+  case Nil thus ?case by simp
 next
-  case (2 f attrs k i v "is")
-  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2" by (simp_all add: wf_antijoini_def)
-  then obtain out_val' M_val' where out'_M': "step (antijoin_op f proj bufs) (input.Val k i v) = (out_val', M_val')" by fastforce
-  have v_len: "length v = length (attrs k)" and v_ge: "f k \<le> i" using 2 by auto
-  have step_pre: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i" using v_ge wm_alt exhaust_2'[of k] by auto
-  from antijoin_op_step_Val[OF 2(2) step_pre v_len out'_M'] obtain bufs' where step1: "M_val' = antijoin_op f proj bufs'"
-     "wf_antijoini wm_\<alpha> wm_\<beta> 
-        (if k = 1 then
-          if i \<ge> wm_\<beta> \<and> (v, i) \<in> ANTIJOIN proj {(v, i)} ooov\<beta>
-          then insert (v, i) ooov\<alpha> else ooov\<alpha>
-          else ANTIJOIN proj ooov\<alpha> {(v, i)}) 
-        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) 
-        \<alpha> \<beta> f proj attrs bufs'"
-     "set out_val' = (\<lambda>(v,i). output.Val i v) ` (if k = 1 \<and> i < wm_\<beta> then ANTIJOIN proj {(v,i)} ooov\<beta> else {})" by auto
-  have len_out': "length u = length (attrs 1)" if uj: "output.Val j u \<in> set out_val'" for j u
-  proof -
-    from uj step1(3) have "(u, j) \<in> (if k = 1 \<and> i < wm_\<beta> then ANTIJOIN proj {(v, i)} ooov\<beta> else {})" by (force simp: image_iff)
-    then have "u = v" "k = 1" by (auto simp: ANTIJOIN_def split: if_splits)
-    then show ?thesis using v_len by simp
-  qed
-  let ?ooov\<alpha>' = "if k = 1 then
-          if i \<ge> wm_\<beta> \<and> (v, i) \<in> ANTIJOIN proj {(v, i)} ooov\<beta>
-          then insert (v, i) ooov\<alpha> else ooov\<alpha>
-          else ANTIJOIN proj ooov\<alpha> {(v, i)}"
-  let ?ooov\<beta>' = "if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>"
-  from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
-    "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (antijoin_op f proj bufs') is))"
-    "snd (steps (antijoin_op f proj bufs') is) = antijoin_op f'' proj bufs''"
-    "wf_antijoini
-        (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
-        (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
-        (ANTIJOIN proj (?ooov\<alpha>' \<union> {(v, i). input.Val 1 i v \<in> set is \<and> i \<ge> (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}) (?ooov\<beta>' \<union> {(v', i). input.Val 2 i v' \<in> set is}))
-        (?ooov\<beta>' \<union> {(v, i). input.Val 2 i v \<in> set is}) \<alpha> \<beta> f'' proj attrs bufs''"
-    "{(v, i). output.Val i v \<in> set (fst (steps (antijoin_op f proj bufs') is))} = 
-    (ANTIJOIN proj 
-      {(v,i). (v,i) \<in> (?ooov\<alpha>' \<union> {(v, i). input.Val 1 i v \<in> set is}) \<and> i < (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))}
-      (?ooov\<beta>' \<union> {(v, i). input.Val 2 i v \<in> set is})) - 
-    (ANTIJOIN proj {(v,i). (v,i) \<in>  ?ooov\<alpha>' - {(x,j). input.Val 1 j x \<in> set is} \<and> i < wm_\<beta>} ?ooov\<beta>')"
-    "valid_Adv {i. output.Adv i \<in> set (fst (steps (antijoin_op f proj bufs') is))} (min wm_\<alpha> wm_\<beta>)
-     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))" by auto
-  have out_val: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
-    (if k = k' then insert (v, i) {a. input.Val k' (snd a) (fst a) \<in> set is} else {a. input.Val k' (snd a) (fst a) \<in> set is})" for k' :: 2
-    by auto
-  have *: "ooov \<union> {(v, i). input.Val k' i v \<in> set is} =
-    ooov \<union> {a. input.Val k' (snd a) (fst a) \<in> set is}" for ooov :: "('a list \<times> nat) set" and k' by auto
-  have len_cond_\<alpha>': "\<forall>(v,_) \<in> ?ooov\<alpha>'. length v = length (attrs 1)" using step1(2) unfolding wf_antijoini_def by blast
-  have wf_antijoini_orig: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs" using 2(2) by blast
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (antijoin_op dn proj bufs) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems s1 s2 have outM: "out = o1 @ o2" by (simp add: steps_Cons)
   show ?case
-  proof (intro conjI)
-    have out_val'_set: "set out_val' \<subseteq> {output.Val i v}" using step1(3)
-      by (simp add: ANTIJOIN_def image_subset_iff)
-    have out_eq: "out = out_val' @ fst (steps (antijoin_op f proj bufs') is)"
-      using 2(4) out'_M' step1(1) unfolding steps_Cons Let_def split_beta by auto
-    have M_eq: "M = snd (steps (antijoin_op f proj bufs') is)"
-      using 2(4) out'_M' step1(1) unfolding steps_Cons Let_def split_beta by auto
-    have m_alt: "min wm_\<alpha> wm_\<beta> = min (f 1) (f 2)" using wm_alt by simp
-    show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
-    proof (cases "out_val' = []")
-      case True then show ?thesis using out_eq steps(1) m_alt by simp
-    next
-      case False have "k = 1"
-      proof (rule ccontr)
-        assume "k \<noteq> 1"
-        then have "k = (2 :: 2)" using not1_2_eq_2 by blast
-        then have "out_val' = []" using out'_M' by auto
-        with False show False by simp
-      qed
-      then have "out_val' = [output.Val i v]" using out'_M' False by (auto split: if_splits)
-      then have "out = output.Val i v # fst (steps (antijoin_op f proj bufs') is)" using out_eq by simp
-      moreover have "f 1 \<le> i" using v_ge \<open>k = 1\<close> by auto
-      moreover have "length v = length (attrs 1)" using v_len 2(3) wm_alt 
-        by (simp add: \<open>out_val' = [output.Val i v]\<close> len_out')
-      ultimately show ?thesis using wm_alt steps(1) by force
-    qed
-    have ext_Adv_sets:
-      "{i. input.Adv 1 i \<in> set (input.Val k i v # is)} = {i. input.Adv 1 i \<in> set is}"
-      "{i. input.Adv 2 i \<in> set (input.Val k i v # is)} = {i. input.Adv 2 i \<in> set is}"by auto
-    have ext_Val_sets:
-      "{(a,b). input.Val 1 b a \<in> set (input.Val k i v # is)} = (if k = 1 then {(v,i)} else {}) \<union> {(a,b). input.Val 1 b a \<in> set is}"
-      "{(a,b). input.Val 2 b a \<in> set (input.Val k i v # is)} = (if k = 2 then {(v,i)} else {}) \<union> {(a,b). input.Val 2 b a \<in> set is}"
-      by (cases "k = 1") auto
-    have out_val'_set_eq: "{(v,i). output.Val i v \<in> set out_val'} = (if k = 1 \<and> i < wm_\<beta> then ANTIJOIN proj {(v,i)} ooov\<beta> else {})"
-      using step1(3) by auto
-    have adv_out_set: "{i. output.Adv i \<in> set out} = {i. output.Adv i \<in> set (fst (steps (antijoin_op f proj bufs') is))}"
-      using out_eq step1(3) by (auto simp: ANTIJOIN_def)
-    have finMB: "wm_\<beta> \<le> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set is})"
-      by (rule Max_ge) (auto simp: finite_adv_pre)
-    show "\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-      wf_antijoini
-        (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Val k i v # is)}))
-        (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)}))
-        (ANTIJOIN proj
-          (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Val k i v # is) \<and>
-             Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)}) \<le> ia})
-          (ooov\<beta> \<union> {a. case a of (v', ia) \<Rightarrow> input.Val 2 ia v' \<in> set (input.Val k i v # is)}))
-        (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Val k i v # is)})
-        \<alpha> \<beta> f' proj attrs bufs'"
-    proof (intro exI[of _ f''] exI[of _ bufs''] conjI)
-      show "M = antijoin_op f'' proj bufs''" using M_eq steps(2) by simp
-    next
-      show "wf_antijoini
-        (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Val k i v # is)}))
-        (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)}))
-        (ANTIJOIN proj
-          (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Val k i v # is) \<and>
-             Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)}) \<le> ia})
-          (ooov\<beta> \<union> {a. case a of (v', ia) \<Rightarrow> input.Val 2 ia v' \<in> set (input.Val k i v # is)}))
-        (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Val k i v # is)})
-        \<alpha> \<beta> f'' proj attrs bufs''"
-      proof -
-        have advset: "{ia. input.Adv 1 ia \<in> set (input.Val k i v # is)} = {ia. input.Adv 1 ia \<in> set is}"
-                     "{ia. input.Adv 2 ia \<in> set (input.Val k i v # is)} = {ia. input.Adv 2 ia \<in> set is}" by auto
-        have \<beta>eq: "ooov\<beta> \<union> {a. case a of (v', ia) \<Rightarrow> input.Val 2 ia v' \<in> set (input.Val k i v # is)}
-                 = ?ooov\<beta>' \<union> {(v', ia). input.Val 2 ia v' \<in> set is}"
-          by (auto simp: ext_Val_sets dest: not1_2_eq_2)
-        show ?thesis unfolding advset \<beta>eq
-        proof (rule wf_antijoini_cong_ooov\<alpha>[OF steps(3)[unfolded advset \<beta>eq]], goal_cases set_eq len)
-          case set_eq then show ?case
-            using finMB by (auto simp: ext_Val_sets ANTIJOIN_alt Let_def dest: valid_inputs_Val_above[OF 2(3)] not1_2_eq_2)
-        next
-          case len
-          have l\<alpha>: "\<And>w tp. (w, tp) \<in> ooov\<alpha> \<Longrightarrow> length w = length (attrs 1)"
-            using wf_antijoini_orig by (auto simp: wf_antijoini_def)
-          have lV: "\<And>w tp. input.Val 1 tp w \<in> set is \<Longrightarrow> length w = length (attrs 1)"
-            using valid_inputs_Val_length[OF 2(3)] by fastforce
-          show ?case
-            using v_len by (auto simp: ANTIJOIN_def ext_Val_sets dest: l\<alpha> lV)
-        qed
-      qed
-    qed
-    show "{a. case a of (v, i) \<Rightarrow> output.Val i v \<in> set out} =
-       ANTIJOIN proj
-        {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Val k i v # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)})}
-        (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Val k i v # is)}) -
-       ANTIJOIN proj
-        {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Val k i v # is)} \<and> ia < wm_\<beta>}
-        ooov\<beta>"    
+  proof (cases a)
+    case (Val k i v)
+    have o1: "announced o1 = {}"
+      using s1 Val by (cases "k = 1") (auto simp: Let_def split: if_splits)
+    obtain bufs' where M1: "M1 = antijoin_op dn proj bufs'"
+      using s1 Val by (cases "k = 1") (auto simp: Let_def split: if_splits)
+    from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 Val by simp
+  next
+    case (TS i t)
+    have o1: "announced o1 = {}" and M1: "M1 = antijoin_op dn proj bufs"
+      using s1 TS by simp_all
+    from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 TS by simp
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    define rel where
+      "rel = (if k = 2
+              then concat (map (\<lambda>i. map (oVal i)
+                     [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])
+              else [])"
+    have o1e: "o1 = rel @ joint_claim (newly_joint_dn k lo hi dn) lo hi"
+      using s1 Cmp by (simp add: rel_def Let_def)
+    have arel: "announced rel = {}" unfolding rel_def by simp
+    have o1: "announced o1 = newly_joint_dn k lo hi dn"
+      unfolding o1e announced_append arel
+      using announced_joint_claim[OF newly_joint_dn_finite] by simp
+    obtain bufs' where M1: "M1 = antijoin_op dn' proj bufs'"
+      using s1 Cmp by (auto simp: dn'_def Let_def)
+    from Cons.hyps[OF s2[unfolded M1]]
+    have ih: "announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))
+            = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" .
+    have step: "newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+              = set_of (dn' 1) \<inter> set_of (dn' 2)"
+      unfolding dn'_def by (rule newly_joint_dn_step)
+    have "announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+        = announced o2 \<union> (newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2)))"
+      unfolding outM using o1 by auto
+    also have "\<dots> = announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))" unfolding step ..
+    also have "\<dots> = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" by (rule ih)
+    finally show ?thesis using Cmp by (simp add: dn'_def)
+  qed
+qed
+
+section \<open>Legality over a whole batch\<close>
+
+text \<open>An AntiJoin verdict is an alpha-tuple relayed unchanged, so it has channel 1's width; and it
+  is reported either on arrival or on release, at its own time-point, which neither channel has
+  completed.  Both facts come from \<^const>\<open>valid_inputs\<close>, and the released batch needs the
+  buffer-content bound: a buffered alpha also arrived at an uncompleted time-point.\<close>
+
+text \<open>The invariant the buffer really maintains is sharper than legality needs, and stating the
+  sharp form is what makes the proof go: a PENDING alpha-tuple sits at a time-point BETA has not
+  decided.  That is immediate from the operator, which buffers an alpha only when the guard fails
+  and releases exactly the claimed range when beta decides it.  Legality then follows, since a
+  time-point outside beta's set is outside the intersection.\<close>
+
+lemma antijoin_op_legal_steps:
+  "valid_inputs dn attrs is \<Longrightarrow>
+   (\<And>v i. (v, i) \<in> buf_set bufs 1 \<Longrightarrow>
+       length v = length (attrs 1) \<and> i \<notin> set_of (dn 2)) \<Longrightarrow>
+   steps (antijoin_op dn proj bufs) is = (out, M) \<Longrightarrow>
+   valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1)) out"
+proof (induct "is" arbitrary: dn bufs out M)
+  case Nil thus ?case by simp
+next
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (antijoin_op dn proj bufs) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems(3) s1 s2 have outM: "out = o1 @ o2" by (simp add: steps_Cons)
+  have B: "length v = length (attrs 1) \<and> i \<notin> set_of (dn 2)"
+    if "(v, i) \<in> buf_set bufs 1" for v i using Cons.prems(2) that by blast
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    from Cons.prems(1) Val have nc: "\<not> covered (dn k) i"
+      and lv: "length v = length (attrs k)" and vo: "valid_inputs dn attrs is" by simp_all
+    have fresh: "i \<notin> set_of (dn 1) \<inter> set_of (dn 2)"
+      using nc exhaust_2'[of k] unfolding covered_def by auto
+    have o1: "o1 = [] \<or> (o1 = [oVal i v] \<and> k = 1)"
+      using s1 Val by (cases "k = 1") (auto simp: Let_def split: if_splits)
+    obtain bufs' where M1: "M1 = antijoin_op dn proj bufs'"
+      and B': "\<And>w j. (w, j) \<in> buf_set bufs' 1 \<Longrightarrow>
+                  length w = length (attrs 1) \<and> j \<notin> set_of (dn 2)"
     proof (cases "k = 1")
       case True
-      then have k1: "k = 1" by simp
-      have \<beta>'_k1: "?ooov\<beta>' = ooov\<beta>" using k1 by simp
-      have out_val'_mem: "output.Val j x \<in> set out_val' \<longleftrightarrow> k = 1 \<and> i < wm_\<beta> \<and> x = v \<and> j = i \<and> (proj v, i) \<notin> ooov\<beta>"
-        for j x using step1(3) by (auto simp: ANTIJOIN_def image_iff split: if_splits)
       show ?thesis
-      proof (cases "i < wm_\<beta>")
-        case i_lt: True
-        have \<alpha>'_k1: "?ooov\<alpha>' = ooov\<alpha>" using k1 i_lt by (auto simp: Let_def)
-        have cont: "{(v,i). output.Val i v \<in> set (fst (steps (antijoin_op f proj bufs') is))} =
-          ANTIJOIN proj {(x,j). (x,j) \<in> (ooov\<alpha> \<union> {(x,j). input.Val 1 j x \<in> set is}) \<and> j < Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})} (ooov\<beta> \<union> {(x,j). input.Val 2 j x \<in> set is}) -
-          ANTIJOIN proj {(x,j). (x,j) \<in> ooov\<alpha> - {(v,i). input.Val 1 i v \<in> set is} \<and> j < wm_\<beta>} ooov\<beta>"
-          using steps(4) \<alpha>'_k1 \<beta>'_k1 by simp
-        have finB: "finite {ia. input.Adv 2 ia \<in> set is}" by (rule finite_adv_pre)
-        have i_lt_Max: "i < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set is})"
-        proof -
-          have "wm_\<beta> \<le> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set is})" by (rule Max_ge) (auto simp: finB)
-          then show ?thesis using i_lt by simp
-        qed
-        have S2v: "\<And>x j. input.Val 2 j x \<in> set is \<Longrightarrow> f 2 \<le> j"
-          using 2(3) valid_inputs_Val_above by fastforce
-        show ?thesis using out_eq cont out_val'_set_eq k1 i_lt i_lt_Max
-          by (auto simp: ext_Val_sets ext_Adv_sets Un_assoc set_eq_iff ANTIJOIN_def wm_alt split: if_splits prod.splits dest: S2v)
-      next
-        case i_ge: False
-        have \<alpha>'_k1: "?ooov\<alpha>' = (if (v,i) \<in> ANTIJOIN proj {(v,i)} ooov\<beta> then insert (v,i) ooov\<alpha> else ooov\<alpha>)" using k1 i_ge by (auto simp: Let_def)
-        have split_set: "{(a,b). output.Val b a \<in> set (xs @ ys)} = {(a,b). output.Val b a \<in> set xs} \<union> {(a,b). output.Val b a \<in> set ys}" for xs ys :: "'a output list" by auto
-        have LHS: "{a. case a of (v,i) \<Rightarrow> output.Val i v \<in> set out} =
-          ANTIJOIN proj
-            {(x,j). (x,j) \<in> (ooov\<alpha> \<union> {(v,i)} \<union> {(x,j). input.Val 1 j x \<in> set is}) \<and> j < Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})}
-            (ooov\<beta> \<union> {(x,j). input.Val 2 j x \<in> set is}) -
-          ANTIJOIN proj {(x,j). (x,j) \<in> (if (v,i) \<in> ANTIJOIN proj {(v,i)} ooov\<beta> then insert (v,i) ooov\<alpha> else ooov\<alpha>) - {(y,z). input.Val 1 z y \<in> set is} \<and> j < wm_\<beta>} ooov\<beta>"
-          using out_eq out_val'_set_eq steps(4) \<alpha>'_k1 \<beta>'_k1 ext_Adv_sets i_ge k1
-          by (auto simp: ext_Val_sets split_set ANTIJOIN_def set_eq_iff wm_alt split: if_splits prod.splits)
-        show ?thesis using LHS ext_Val_sets ext_Adv_sets k1 i_ge
-          by (simp add: ext_Val_sets ext_Adv_sets) (simp add: set_eq_iff ANTIJOIN_def split: prod.splits)
-      qed
-        next
-      case False
-      then have k2: "k = 2" using not1_2_eq_2 by blast
-      have \<alpha>'_k2: "?ooov\<alpha>' = ANTIJOIN proj ooov\<alpha> {(v,i)}" using False by simp
-      have \<beta>'_k2: "?ooov\<beta>' = insert (v,i) ooov\<beta>" using False by simp
-      have i_ge_wm\<beta>: "i \<ge> wm_\<beta>" using v_ge wm_alt k2 by simp
-      have split_set: "{(a,b). output.Val b a \<in> set (xs @ ys)} = {(a,b). output.Val b a \<in> set xs} \<union> {(a,b). output.Val b a \<in> set ys}" for xs ys :: "'a output list" by auto
-      have novals: "{(va,ia). output.Val ia va \<in> set out_val'} = {}" using out_val'_set_eq False by simp
-      have out_set: "{(va,ia). output.Val ia va \<in> set out} = {(va,ia). output.Val ia va \<in> set (fst (steps (antijoin_op f proj bufs') is))}"
-        using out_eq novals by (simp add: split_set)
-      have cont: "{(va,ia). output.Val ia va \<in> set (fst (steps (antijoin_op f proj bufs') is))} =
-          ANTIJOIN proj {(va,ia). (va,ia) \<in> (ANTIJOIN proj ooov\<alpha> {(v,i)} \<union> {(va,ia). input.Val 1 ia va \<in> set is}) \<and> ia < Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})}
-                        (insert (v,i) ooov\<beta> \<union> {(va,ia). input.Val 2 ia va \<in> set is}) -
-          ANTIJOIN proj {(va,ia). (va,ia) \<in> ANTIJOIN proj ooov\<alpha> {(v,i)} - {(x,j). input.Val 1 j x \<in> set is} \<and> ia < wm_\<beta>} (insert (v,i) ooov\<beta>)"
-        using steps(4) \<alpha>'_k2 \<beta>'_k2 by simp
-      show ?thesis unfolding out_set cont using i_ge_wm\<beta> False k2 by (auto simp: ext_Val_sets ext_Adv_sets ANTIJOIN_def)
-    qed
-   show "valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
-      (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Val k i v # is)})) (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Val k i v # is)})))"
-      using steps(5) adv_out_set ext_Adv_sets by auto
-  qed
-next
-  case (3 f attrs k i "is")
-  then have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2" by (simp_all add: wf_antijoini_def)
-  have wf_orig: "wf_antijoini wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj attrs bufs" using 3 by blast
-  have valid_tail: "valid_inputs (f(k := i)) attrs is" and wm_gt0: "f k < i" using 3 by auto
-  have wm_gt: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
-    using wm_gt0 wm_alt by (cases "k = 1") (auto dest: not1_2_eq_2)
-  have f'1: "(f(k:=i)) 1 = (if k = 1 then i else wm_\<alpha>)" using wm_alt by auto
-  have f'2: "(f(k:=i)) 2 = (if k = 2 then i else wm_\<beta>)" using wm_alt by (auto dest: not1_2_eq_2)
-  have finA: "finite {ia. input.Adv 1 ia \<in> set is}" "finite {ia. input.Adv 2 ia \<in> set is}"
-    by (rule finite_adv_pre)+
-  have ext_Adv: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = (if k=1 then insert i else id) {ia. input.Adv 1 ia \<in> set is}"
-                "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = (if k=2 then insert i else id) {ia. input.Adv 2 ia \<in> set is}"
-    by (cases "k=1"; cases "k=2"; auto)+
-  have maxA1: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
-             = Max (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is})"
-  proof (cases "k = 1")
-    case True
-    hence sr: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 1 ia \<in> set is}" by auto
-    have f1: "(f(k:=i)) 1 = i" using True by simp
-    show ?thesis unfolding sr f1 by (rule Max_insert_low[OF finA(1)]) (use wm_gt0 wm_alt True in simp)
-  next
-    case False
-    hence ne: "(1::2) \<noteq> k" by auto
-    have "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = {ia. input.Adv 1 ia \<in> set is}" using ne by auto
-    moreover have "(f(k:=i)) 1 = wm_\<alpha>" using ne wm_alt by (simp add: fun_upd_other)
-    ultimately show ?thesis by simp
-  qed
-  have maxA2: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
-             = Max (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is})"
-  proof (cases "k = 2")
-    case True
-    hence sr: "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 2 ia \<in> set is}" by auto
-    have f2: "(f(k:=i)) 2 = i" using True by simp
-    show ?thesis unfolding sr f2 by (rule Max_insert_low[OF finA(2)]) (use wm_gt0 wm_alt True in simp)
-  next
-    case False
-    hence ne: "(2::2) \<noteq> k" by auto
-    have "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = {ia. input.Adv 2 ia \<in> set is}" using ne by auto
-    moreover have "(f(k:=i)) 2 = wm_\<beta>" using ne wm_alt by (simp add: fun_upd_other)
-    ultimately show ?thesis by simp
-  qed
-  have minmono: "min wm_\<alpha> wm_\<beta> \<le> min ((f(k:=i)) 1) ((f(k:=i)) 2)"
-    using wm_gt0 wm_alt by (cases "k=1") (auto simp: f'1 f'2 dest: not1_2_eq_2)
-  obtain out_adv M_adv where out'_M': "step (antijoin_op f proj bufs) (input.Adv k i) = (out_adv, M_adv)" by fastforce
-  from antijoin_op_step_Adv[OF wf_orig wm_gt out'_M'] obtain bufs' where step1:
-    "M_adv = antijoin_op (f(k := i)) proj bufs'"
-    "wf_antijoini ((f(k:=i)) 1) ((f(k:=i)) 2)
-        {(v,j) \<in> ooov\<alpha>. j \<ge> (f(k:=i)) 2 \<and> (proj v,j) \<notin> ooov\<beta>} {(v,j) \<in> ooov\<beta>. j \<ge> min ((f(k:=i)) 1) ((f(k:=i)) 2)}
-        \<alpha> \<beta> (f(k:=i)) proj attrs bufs'"
-    "out_adv = (if f 2 < (f(k:=i)) 2 then concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2]) else [])
-              @ (if min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2) then [output.Adv (min ((f(k:=i)) 1) ((f(k:=i)) 2))] else [])"
-    by (auto simp: Let_def)
-  let ?oa = "{(v,j). (v,j) \<in> ooov\<alpha> \<and> j \<ge> (f(k:=i)) 2 \<and> (proj v,j) \<notin> ooov\<beta>}"
-  let ?ob = "{(v,j). (v,j) \<in> ooov\<beta> \<and> j \<ge> min ((f(k:=i)) 1) ((f(k:=i)) 2)}"
-    from valid_tail 3(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' bufs'' where steps:
-    "valid_outputs (min ((f(k:=i)) 1) ((f(k:=i)) 2)) (length (attrs 1)) (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))"
-    "snd (steps (antijoin_op (f(k:=i)) proj bufs') is) = antijoin_op f'' proj bufs''"
-    "wf_antijoini (Max (insert ((f(k:=i)) 1) {i. input.Adv 1 i \<in> set is})) (Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is}))
-        (ANTIJOIN proj (?oa \<union> {(v,ia). input.Val 1 ia v \<in> set is \<and> ia \<ge> Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is})})
-                       (?ob \<union> {(v,ia). input.Val 2 ia v \<in> set is}))
-        (?ob \<union> {(v,ia). input.Val 2 ia v \<in> set is}) \<alpha> \<beta> f'' proj attrs bufs''"
-    "{(v,ia). output.Val ia v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))} =
-        ANTIJOIN proj {(v,ia). (v,ia) \<in> (?oa \<union> {(v,ia). input.Val 1 ia v \<in> set is}) \<and> ia < Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is})}
-                      (?ob \<union> {(v,ia). input.Val 2 ia v \<in> set is})
-      - ANTIJOIN proj {(v,ia). (v,ia) \<in> ?oa - {(x,j). input.Val 1 j x \<in> set is} \<and> ia < (f(k:=i)) 2} ?ob"
-    "valid_Adv {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}
-        (min ((f(k:=i)) 1) ((f(k:=i)) 2))
-        (min (Max (insert ((f(k:=i)) 1) {i. input.Adv 1 i \<in> set is}))
-             (Max (insert ((f(k:=i)) 2) {i. input.Adv 2 i \<in> set is})))"
-    by (auto simp: fun_upd_def)
-  have out_eq: "out = out_adv @ fst (steps (antijoin_op (f(k:=i)) proj bufs') is)"
-    and M_eq:  "M = snd (steps (antijoin_op (f(k:=i)) proj bufs') is)"
-    using 3(4) out'_M' step1(1) unfolding steps_Cons Let_def split_beta by auto
-  have bufeq: "{(v, tp). v \<in> case_option {} set (bufs (1::2) tp)} = {(v, tp) \<in> ooov\<alpha>. wm_\<beta> \<le> tp \<and> (proj v, tp) \<notin> ooov\<beta>}"
-    using wf_orig unfolding wf_antijoini_def by blast
-  have buf1: "w \<in> set (get_buf_epoch 1 j bufs) \<longleftrightarrow> (w,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> (proj w,j) \<notin> ooov\<beta>" for w j
-    using bufeq[unfolded set_eq_iff, rule_format, of "(w,j)"]
-    by (simp add: get_buf_epoch_def split: option.splits)
-  have buf1_len: "\<And>w j. w \<in> set (get_buf_epoch 1 j bufs) \<Longrightarrow> length w = length (attrs 1)"
-    using wf_orig unfolding wf_antijoini_def by (force simp: buf1)
-  show ?case
-  proof (intro conjI)
-    show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
-    proof -
-      have rest: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))"
-        using valid_outputs_antimono[OF steps(1) minmono] .
-      have mn_eq: "min wm_\<alpha> wm_\<beta> = min (f 1) (f 2)" by (simp add: wm_alt)
-      have adv_tail: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1))
-          ((if min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2)
-              then [output.Adv (min ((f(k:=i)) 1) ((f(k:=i)) 2))] else [])
-           @ fst (steps (antijoin_op (f(k:=i)) proj bufs') is))"
-      proof (cases "min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2)")
-        case True then have "min wm_\<alpha> wm_\<beta> < min ((f(k:=i)) 1) ((f(k:=i)) 2)" using mn_eq by simp
-        with steps(1) True show ?thesis by simp
-      next
-        case False
-        show ?thesis unfolding if_not_P[OF False] using rest by simp
-      qed
-      show ?thesis
-      proof (cases "f 2 < (f(k:=i)) 2")
+      proof (cases "covered (dn 2) i")
         case True
-        have fl: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2]))"
-          by (rule valid_outputs_flush) (use buf1_len wm_alt in auto)
-        have flush_Vals: "\<forall>x \<in> set (concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2])). \<exists>va e. x = output.Val e va" by auto
-        show ?thesis using out_eq step1(3) True valid_outputs_append[OF fl adv_tail flush_Vals]
-          by (simp del: fun_upd_apply)
+        hence "M1 = antijoin_op dn proj bufs" using s1 Val \<open>k = 1\<close> by simp
+        thus ?thesis using that B by blast
       next
         case False
-        show ?thesis using out_eq step1(3) False adv_tail by (simp del: fun_upd_apply)
+        hence M: "M1 = antijoin_op dn proj
+                    (if proj v \<in> set (buf_at bufs 2 i) then bufs else buf_add 1 i v bufs)"
+          using s1 Val \<open>k = 1\<close> by simp
+        text \<open>The newly buffered tuple is at a time-point beta has not decided: that failing guard
+          is exactly why it was buffered.  If a buffered beta already kills it the tuple is not
+          buffered at all, and the bound is inherited unchanged.\<close>
+        have "\<And>w j. (w, j) \<in> buf_set (if proj v \<in> set (buf_at bufs 2 i) then bufs
+                                          else buf_add 1 i v bufs) 1 \<Longrightarrow>
+                 length w = length (attrs 1) \<and> j \<notin> set_of (dn 2)"
+          using B lv \<open>k = 1\<close> False unfolding covered_def
+          by (auto simp: buf_set_add_same split: if_splits)
+        with M show ?thesis using that by blast
       qed
-    qed
-   show "\<exists>f' bufs'. M = antijoin_op f' proj bufs' \<and>
-            wf_antijoini (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                         (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-              (ANTIJOIN proj (ooov\<alpha> \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is) \<and> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}) \<le> ia})
-                             (ooov\<beta> \<union> {(v', ia). input.Val 2 ia v' \<in> set (input.Adv k i # is)}))
-              (ooov\<beta> \<union> {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}) \<alpha> \<beta> f' proj attrs bufs'"
-      proof (intro exI[of _ f''] exI[of _ bufs''] conjI)
-      show "M = antijoin_op f'' proj bufs''" using M_eq steps(2) by simp
     next
-      show "wf_antijoini (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                         (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-              (ANTIJOIN proj (ooov\<alpha> \<union> {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is) \<and> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}) \<le> ia})
-                             (ooov\<beta> \<union> {(v', ia). input.Val 2 ia v' \<in> set (input.Adv k i # is)}))
-              (ooov\<beta> \<union> {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}) \<alpha> \<beta> f'' proj attrs bufs''"
-      proof -
-        have wmA_ge: "(f(k:=i)) 1 \<le> Max (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is})" using finA(1) by simp
-        have wmB_ge: "(f(k:=i)) 2 \<le> Max (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is})" using finA(2) by simp
-        have baseM_le: "min ((f(k:=i)) 1) ((f(k:=i)) 2) \<le> min (Max (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is}))
-                             (Max (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is}))"
-          using wmA_ge wmB_ge by (rule min.mono)
-        show ?thesis
-          unfolding maxA1 maxA2
-          by (rule wf_antijoini_cong_ooov\<alpha>[OF wf_antijoini_cong_ooov\<beta>[OF steps(3)]];
-              (use baseM_le wmB_ge wf_orig[unfolded wf_antijoini_def]
-                   valid_inputs_Val_length[OF valid_tail] in \<open>auto simp: ANTIJOIN_alt ANTIJOIN_def\<close>))
-      qed  
+      case False
+      hence k2: "k = 2" using exhaust_2'[of k] by simp
+      have M: "M1 = antijoin_op dn proj
+                 ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
+                    (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v])))"
+        using s1 Val k2 by simp
+      text \<open>A beta FACT only filters the alpha buffer -- whether or not the beta itself is kept --
+        so the bound is inherited.\<close>
+      have "\<And>w j. (w, j) \<in> buf_set ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
+                     (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v]))) 1 \<Longrightarrow>
+               length w = length (attrs 1) \<and> j \<notin> set_of (dn 2)"
+        using B by (auto simp: buf_set_def buf_at_def split: if_splits)
+      with M show ?thesis using that by blast
     qed
-    show "{a. case a of (v, i) \<Rightarrow> output.Val i v \<in> set out} =
-       ANTIJOIN proj {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> (ooov\<alpha> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 1 ia va \<in> set (input.Adv k i # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})}
-                     (ooov\<beta> \<union> {a. case a of (va, ia) \<Rightarrow> input.Val 2 ia va \<in> set (input.Adv k i # is)})
-     - ANTIJOIN proj {a. case a of (va, ia) \<Rightarrow> (va, ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Adv k i # is)} \<and> ia < wm_\<beta>} ooov\<beta>"
+    from Cons.hyps[OF vo B' s2[unfolded M1]]
+    have ih: "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1)) o2" .
+    show ?thesis unfolding outM using o1 ih lv fresh by auto
+  next
+    case (TS i t)
+    have o1: "o1 = []" and M1: "M1 = antijoin_op dn proj bufs" using s1 TS by simp_all
+    from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
+    from Cons.hyps[OF vo B s2[unfolded M1]] show ?thesis unfolding outM by (simp add: o1)
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    from Cons.prems(1) Cmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> set_of (dn k) = {}"
+      and vo: "valid_inputs dn' attrs is" by (simp_all add: dn'_def)
+    define rel where
+      "rel = (if k = 2
+              then concat (map (\<lambda>i. map (oVal i)
+                     [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])
+              else [])"
+    have o1e: "o1 = rel @ joint_claim (newly_joint_dn k lo hi dn) lo hi"
+      using s1 Cmp by (simp add: rel_def Let_def)
+    define bfs where
+      "bfs = (if k = 2 then buf_clear_range 1 lo hi bufs else buf_clear_range 2 lo hi bufs)"
+    have M1: "M1 = antijoin_op dn' proj bfs"
+      using s1 Cmp by (simp add: dn'_def bfs_def Let_def)
+    text \<open>The sharp invariant survives a claim: on a BETA claim the buffer loses exactly the
+      claimed range, which is exactly what beta's set gains, so pending alphas stay outside it;
+      on an ALPHA claim beta's set does not move at all.\<close>
+    have B': "\<And>w j. (w, j) \<in> buf_set bfs 1 \<Longrightarrow>
+                 length w = length (attrs 1) \<and> j \<notin> set_of (dn' 2)"
     proof -
-      have eqV: "\<And>P. {a. case a of (va,ia) \<Rightarrow> input.Val (P::2) ia va \<in> set (input.Adv k i # is)} = {a. case a of (va,ia) \<Rightarrow> input.Val P ia va \<in> set is}" by auto
-      have advVals: "{(v,j). output.Val j v \<in> set out_adv}
-           = (if f 2 < (f(k:=i)) 2 then ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < (f(k:=i)) 2} ooov\<beta> else {})"
-      proof (cases "f 2 < (f(k:=i)) 2")
+      fix w j assume inbfs: "(w, j) \<in> buf_set bfs 1"
+      show "length w = length (attrs 1) \<and> j \<notin> set_of (dn' 2)"
+      proof (cases "k = 2")
         case True
-        have "{(v,j). output.Val j v \<in> set out_adv} = {(v,j). output.Val j v \<in> set (concat (map (\<lambda>j. map (output.Val j) (get_buf_epoch 1 j bufs)) [f 2..<(f(k:=i)) 2]))}"
-          using step1(3) True by auto
-        also have "\<dots> = {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < (f(k:=i)) 2 \<and> (proj v,j) \<notin> ooov\<beta>}"
-          by (simp only: flush_Val_set buf1 wm_alt) auto
-        also have "\<dots> = ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < (f(k:=i)) 2} ooov\<beta>"
-          by (auto simp: ANTIJOIN_alt)
-        finally show ?thesis using True by simp
+        from inbfs True have inb: "(w, j) \<in> buf_set bufs 1" and outr: "j \<notin> {lo ..< hi}"
+          unfolding bfs_def by (simp_all add: buf_set_clear_range)
+        from B[OF inb] outr show ?thesis unfolding dn'_def using True by auto
       next
         case False
-        then show ?thesis using step1(3) by auto
-      qed
-      have split: "{(v,j). output.Val j v \<in> set out} = {(v,j). output.Val j v \<in> set out_adv} \<union> {(v,j). output.Val j v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-        using out_eq by auto
-      show ?thesis
-      proof (cases "k = 1")
-        case True
-        then have no_flush: "\<not> f 2 < (f(k:=i)) 2" by (simp add: f'2)
-        have novals: "{(v,j). output.Val j v \<in> set out_adv} = {}"
-          using advVals no_flush by simp
-        have LHS: "{(v,j). output.Val j v \<in> set out}
-                 = {(v,j). output.Val j v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-          using split novals by simp
-        have wmA_lt_i: "wm_\<alpha> < i" using wm_gt0 wm_alt True by simp
-        have wmB_le_Mb: "wm_\<beta> \<le> Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set is})"
-          using finA(2) by simp
-        have S1v: "\<And>x j. (x,j) \<in> {(x,j). input.Val 1 j x \<in> set is} \<Longrightarrow> i \<le> j"
-          using valid_inputs_Val_above[OF valid_tail] True f'1 by fastforce
-        have S2v: "\<And>x j. (x,j) \<in> {(x,j). input.Val 2 j x \<in> set is} \<Longrightarrow> wm_\<beta> \<le> j"
-          using valid_inputs_Val_above[OF valid_tail] True f'2 by fastforce
-        show ?thesis
-          unfolding LHS steps(4)
-          using S1v S2v valid_inputs_Val_above[OF valid_tail]
-          by (auto simp: adv_k1[OF wmA_lt_i wmB_le_Mb S1v S2v]
-                   eqV f'1 f'2 maxA2 True wm_alt set_eq_iff ANTIJOIN_def min_le_iff_disj not_le)
-      next
-        case False
-        then have k2: "k = 2" by (simp add: not1_2_eq_2)
-        have wmb_lt_i: "wm_\<beta> < i" using wm_gt0 wm_alt k2 by simp
-        have flush_active: "f 2 < (f(k:=i)) 2" using wm_gt0 k2 by (simp add: f'2)
-        have i_le_Madv: "i \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})"
-          using finA(2) by simp
-        have S1v: "\<And>x j. (x,j) \<in> {(x,j). input.Val 1 j x \<in> set is} \<Longrightarrow> wm_\<alpha> \<le> j"
-          using valid_inputs_Val_above[OF valid_tail] False f'1 by fastforce
-        have S2v: "\<And>x j. (x,j) \<in> {(x,j). input.Val 2 j x \<in> set is} \<Longrightarrow> i \<le> j"
-          using valid_inputs_Val_above[OF valid_tail] k2 by fastforce
-        have "{(v,ia). output.Val ia v \<in> set out}
-            = {(v,ia). output.Val ia v \<in> set out_adv}
-            \<union> {(v,ia). output.Val ia v \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-          using out_eq by auto
-                also have "\<dots> =
-            ANTIJOIN proj {(va,ia). (va,ia) \<in> (ooov\<alpha> \<union> {(va,ia). input.Val 1 ia va \<in> set (input.Adv k i # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})}
-                          (ooov\<beta> \<union> {(va,ia). input.Val 2 ia va \<in> set (input.Adv k i # is)})
-          - ANTIJOIN proj {(va,ia). (va,ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Adv k i # is)} \<and> ia < wm_\<beta>} ooov\<beta>"
-        proof -
-          have maxeq: "Max (insert wm_\<beta> {ia. ia = i \<or> input.Adv 2 ia \<in> set is}) = Max (insert i {ia. input.Adv 2 ia \<in> set is})"
-          proof -
-            have "insert wm_\<beta> {ia. ia = i \<or> input.Adv 2 ia \<in> set is}
-                = insert wm_\<beta> (insert i {ia. input.Adv 2 ia \<in> set is})" by auto
-            thus ?thesis using Max_insert_low[OF finA(2) wmb_lt_i] by simp
-          qed
-          show ?thesis
-          proof -
-            have F: "{(v,ia). output.Val ia v \<in> set out_adv} = ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> \<and> wm_\<beta> \<le> j \<and> j < i} ooov\<beta>"
-              by (simp add: advVals flush_active k2 f'2 ANTIJOIN_def) (metis wm_alt(2) wmb_lt_i)
-            have tgt: "ANTIJOIN proj {(va,ia). (va,ia) \<in> (ooov\<alpha> \<union> {(va,ia). input.Val 1 ia va \<in> set (input.Adv k i # is)}) \<and> ia < Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})}
-                                  (ooov\<beta> \<union> {(va,ia). input.Val 2 ia va \<in> set (input.Adv k i # is)})
-                     - ANTIJOIN proj {(va,ia). (va,ia) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set (input.Adv k i # is)} \<and> ia < wm_\<beta>} ooov\<beta>
-                   = ANTIJOIN proj {(v,j). (v,j) \<in> (ooov\<alpha> \<union> {(x,j). input.Val 1 j x \<in> set is}) \<and> j < Max (insert i {ia. input.Adv 2 ia \<in> set is})}
-                                   (ooov\<beta> \<union> {(x,j). input.Val 2 j x \<in> set is})
-                     - ANTIJOIN proj {(v,j). (v,j) \<in> ooov\<alpha> - {(x,j). input.Val 1 j x \<in> set is} \<and> j < wm_\<beta>} ooov\<beta>"
-              by (simp add: eqV k2 maxeq)
-            show ?thesis unfolding tgt F steps(4)
-              by (subst adv_k2[OF wmb_lt_i i_le_Madv S1v S2v]) (auto simp: f'1 f'2 k2 wm_alt dest!: not1_2_eq_2)
-          qed
-        qed
-        finally show ?thesis .
+        hence k1: "k = 1" using exhaust_2'[of k] by simp
+        text \<open>An ALPHA claim collects the BETA buffer, so channel 1 is untouched.\<close>
+        from inbfs k1 have inb: "(w, j) \<in> buf_set bufs 1"
+          unfolding bfs_def by (simp add: buf_set_clear_range)
+        from B[OF inb] show ?thesis unfolding dn'_def using k1 by simp
       qed
     qed
-    show "valid_Adv {ia. output.Adv ia \<in> set out} (min wm_\<alpha> wm_\<beta>)
-            (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                 (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})))"
-        proof -
-      have advAdv: "{ia. output.Adv ia \<in> set out}
-          = (if min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2)
-             then insert (min ((f(k:=i)) 1) ((f(k:=i)) 2)) else id)
-              {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-        using out_eq step1(3) by (auto split: if_splits)
-      have finO: "finite {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-      proof -
-        have "output.Adv ` {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}
-              \<subseteq> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))" by blast
-        from rev_finite_subset[OF finite_set this] show ?thesis by (rule finite_imageD) (auto simp: inj_on_def)
-      qed
+    from Cons.hyps[OF vo B' s2[unfolded M1]]
+    have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2)) (length (attrs 1)) o2" .
+    have jfresh: "newly_joint_dn k lo hi dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
+      using dj exhaust_2'[of k] unfolding newly_joint_dn_def other_def covered_def by auto
+    have jgrow: "set_of (dn' 1) \<inter> set_of (dn' 2)
+               = (set_of (dn 1) \<inter> set_of (dn 2)) \<union> newly_joint_dn k lo hi dn"
+      unfolding dn'_def using newly_joint_dn_step by blast
+    have cmpleg: "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1))
+                    (joint_claim (newly_joint_dn k lo hi dn) lo hi @ o2)"
+      by (rule joint_claim_legal[OF newly_joint_dn_finite jfresh le ih[unfolded jgrow]])
+    text \<open>The released alpha-tuples have channel 1's width and sit outside beta's OLD set, hence
+      outside the old intersection, so they prepend legally.\<close>
+    have relw: "\<And>u j. oVal j u \<in> set rel \<Longrightarrow>
+                  j \<notin> set_of (dn 1) \<inter> set_of (dn 2) \<and> length u = length (attrs 1)"
+    proof -
+      fix u j assume "oVal j u \<in> set rel"
+      hence "(u, j) \<in> buf_set bufs 1" unfolding rel_def
+        by (auto simp: buf_set_def split: if_splits)
+      thus "j \<notin> set_of (dn 1) \<inter> set_of (dn 2) \<and> length u = length (attrs 1)"
+        using B by blast
+    qed
+    have relnc: "\<And>lo' hi'. oCmp lo' hi' \<notin> set rel" unfolding rel_def by auto
+    show ?thesis unfolding outM o1e append_assoc
+      by (rule valid_outputs_Val_block[OF cmpleg _ relnc]) (use relw in blast)
+  qed
+qed
+
+section \<open>The verdict over a whole batch, and the assembly\<close>
+
+text \<open>AntiJoin is the one operator whose verdict is not a function of the two children's verdict
+  sets alone: it also reads the completed set, because a negative conclusion at a time-point is
+  only licensed once beta has DECIDED that time-point.  \<^const>\<open>compl_set\<close> at AntiJoin is
+  therefore consumed rather than relayed, and the specification says so:
+  \<open>ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta>
+  \<and> i \<in> compl_set \<pi> \<beta>)\<close>.
+
+  The batch statement below is the exact operational counterpart: the tuples emitted are the
+  ANTIJOIN of all alphas seen (buffered or arriving) against all betas, RESTRICTED to the
+  time-points beta has decided by the end of the batch, minus those already licensed at the
+  start.  The restriction is where the range token pays off: it is membership, so a single decided
+  time-point is enough, where the prefix guard needed every time-point below it.\<close>
+
+text \<open>Two set equations that read off the two buffers after a beta FACT.  Channel 1 is rebuilt
+  from the ORIGINAL buffer in the operator, so it does not matter whether the beta itself was
+  kept; channel 2 is untouched by the channel-1 update.\<close>
+
+lemma buf_set_beta_filter1:
+  "buf_set (bs(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v]))) 1
+     = {(u, j) \<in> buf_set bufs 1. j = i \<longrightarrow> proj u \<noteq> v}"
+  by (auto simp: buf_set_def buf_at_def split: if_splits option.splits)
+
+lemma buf_set_beta_filter2:
+  "buf_set (bs(1 := f)) 2 = buf_set bs 2"
+  by (auto simp: buf_set_def buf_at_def)
+
+lemma antijoin_op_verdict_steps:
+  "valid_inputs dn attrs is \<Longrightarrow>
+   buf_set bufs 1 \<subseteq> {(u, j). \<not> covered (dn 2) j} \<Longrightarrow>
+   ANTIJOIN proj (buf_set bufs 1) (buf_set bufs 2) = buf_set bufs 1 \<Longrightarrow>
+   steps (antijoin_op dn proj bufs) is = (out, M) \<Longrightarrow>
+   {(u, j). oVal j u \<in> set out}
+     = {(u, j) \<in> ANTIJOIN proj (buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                           (buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+          covered (final_dn dn is 2) j}"
+proof (induct "is" arbitrary: dn bufs out M)
+  case Nil
+  from Nil.prems(4) have "out = []" by simp
+  thus ?case using Nil.prems(2,3) by auto
+next
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (antijoin_op dn proj bufs) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems(4) s1 s2 have outM: "out = o1 @ o2" by (simp add: steps_Cons)
+  have split: "{(u, j). oVal j u \<in> set out}
+             = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
+    unfolding outM by auto
+  note H2 = Cons.prems(2) and H4 = Cons.prems(3)
+  text \<open>The anti-join invariant in the form the case analysis consumes it: no buffered alpha is
+    killed by a buffered beta.\<close>
+  have h4D: "(u, j) \<in> buf_set bufs 1 \<Longrightarrow> (proj u, j) \<notin> buf_set bufs 2" for u j
+    using H4 unfolding ANTIJOIN_alt by blast
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    from Cons.prems(1) Val have nc: "\<not> covered (dn k) i"
+      and vo: "valid_inputs dn attrs is" by simp_all
+    have dnsame: "final_dn dn (a # is) = final_dn dn is" unfolding Val by simp
+    show ?thesis
+    proof (cases "k = 1")
+      case True
+      note k1 = True
+      have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)}
+              = insert (v, i) {(u, j). Val 1 j u \<in> set is}"
+        unfolding Val k1 by auto
+      have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
+        unfolding Val k1 by auto
       show ?thesis
-      proof (cases "min (f 1) (f 2) < min ((f(k:=i)) 1) ((f(k:=i)) 2)")
-        case False
-        have wm_eq: "min wm_\<alpha> wm_\<beta> = min ((f(k:=i)) 1) ((f(k:=i)) 2)" using False minmono wm_alt by linarith
-        have set_eq: "{ia. output.Adv ia \<in> set out} = {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-          by (simp only: advAdv if_not_P[OF False] id_apply)
-        show ?thesis
-          unfolding set_eq wm_eq maxA1 maxA2 by (rule steps(5))
-      next
+      proof (cases "covered (dn 2) i")
         case True
-        have advout: "{ia. output.Adv ia \<in> set out} = insert (min ((f(k:=i)) 1) ((f(k:=i)) 2)) {ia. output.Adv ia \<in> set (fst (steps (antijoin_op (f(k:=i)) proj bufs') is))}"
-                  using advAdv True by simp
-        have n'eq: "min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-         = min (Max (insert wm_\<alpha> (insert ((f(k:=i)) 1) {ia. input.Adv 1 ia \<in> set is})))
-               (Max (insert wm_\<beta> (insert ((f(k:=i)) 2) {ia. input.Adv 2 ia \<in> set is})))"
-          using wm_gt wm_alt ext_Adv(1,2) by fastforce
-        show ?thesis unfolding advout n'eq
-          by (rule valid_Adv_mono[OF steps(5) refl refl finO finA(1) finA(2)]) (use True wm_gt wm_alt minmono in \<open>auto simp: f'1 f'2 dest: not1_2_eq_2\<close>)
+        text \<open>Beta has decided the time-point, so the answer is given now.  No beta can still
+          arrive there -- that would be an input at a time-point its own channel has completed --
+          so the betas seen so far are already all of them.\<close>
+        have o1: "{(u, j). oVal j u \<in> set o1}
+                = (if (proj v, i) \<in> buf_set bufs 2 then {} else {(v, i)})"
+          using s1 Val k1 True by (auto simp: buf_at_mem)
+        have nobeta: "(proj v, i) \<notin> {(u, j). Val (2::2) j u \<in> set is}"
+          using valid_inputs_Val_uncovered[OF vo, of 2 i "proj v"] True by auto
+        have cov': "covered (final_dn dn is 2) i"
+          using True final_dn_mono[of dn 2 "is"] unfolding covered_def by blast
+        have M1: "M1 = antijoin_op dn proj bufs" using s1 Val k1 True by simp
+        from Cons.hyps[OF vo H2 H4 s2[unfolded M1]]
+        have ih: "{(u, j). oVal j u \<in> set o2}
+          = {(u, j) \<in> ANTIJOIN proj (buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                (buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+               covered (final_dn dn is 2) j}" .
+        show ?thesis unfolding split dnsame NA NB o1 ih
+          using nobeta cov' by (auto simp: ANTIJOIN_alt)
+      next
+        case False
+        text \<open>Beta has not decided the time-point, so nothing is emitted and the tuple is
+          buffered unless a beta already kills it.\<close>
+        define bufs1 where
+          "bufs1 = (if proj v \<in> set (buf_at bufs 2 i) then bufs else buf_add 1 i v bufs)"
+        have M1: "M1 = antijoin_op dn proj bufs1"
+          using s1 Val k1 False unfolding bufs1_def by simp
+        have o1: "{(u, j). oVal j u \<in> set o1} = {}"
+          using s1 Val k1 False by simp
+        have s1set: "buf_set bufs1 1
+                   = (if (proj v, i) \<in> buf_set bufs 2 then buf_set bufs 1
+                      else insert (v, i) (buf_set bufs 1))"
+          unfolding bufs1_def by (simp add: buf_set_add_same buf_at_mem)
+        have s2set: "buf_set bufs1 2 = buf_set bufs 2"
+          unfolding bufs1_def by (simp add: buf_set_add_other)
+        have h2: "buf_set bufs1 1 \<subseteq> {(u, j). \<not> covered (dn 2) j}"
+          unfolding s1set using H2 False by auto
+        have h4: "ANTIJOIN proj (buf_set bufs1 1) (buf_set bufs1 2) = buf_set bufs1 1"
+          unfolding s1set s2set using H4 unfolding ANTIJOIN_alt by auto
+        from Cons.hyps[OF vo h2 h4 s2[unfolded M1]]
+        have ih: "{(u, j). oVal j u \<in> set o2}
+          = {(u, j) \<in> ANTIJOIN proj (buf_set bufs1 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                (buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+               covered (final_dn dn is 2) j}" .
+        show ?thesis unfolding split dnsame NA NB o1 ih
+          by (auto simp: s1set s2set ANTIJOIN_alt split: if_splits)
       qed
+    next
+      case False
+      hence k2: "k = 2" using exhaust_2'[of k] by simp
+      have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
+        unfolding Val k2 by auto
+      have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)}
+              = insert (v, i) {(u, j). Val 2 j u \<in> set is}"
+        unfolding Val k2 by auto
+      define bufs1 where
+        "bufs1 = ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
+                    (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v])))"
+      have M1: "M1 = antijoin_op dn proj bufs1"
+        using s1 Val k2 unfolding bufs1_def by simp
+      have o1: "{(u, j). oVal j u \<in> set o1} = {}" using s1 Val k2 by simp
+      have s1set: "buf_set bufs1 1 = {(u, j) \<in> buf_set bufs 1. j = i \<longrightarrow> proj u \<noteq> v}"
+        unfolding bufs1_def by (rule buf_set_beta_filter1)
+      have s2set: "buf_set bufs1 2
+                 = (if covered (dn 1) i then buf_set bufs 2 else insert (v, i) (buf_set bufs 2))"
+        unfolding bufs1_def buf_set_beta_filter2 by (simp add: buf_set_add_same)
+      have h2: "buf_set bufs1 1 \<subseteq> {(u, j). \<not> covered (dn 2) j}"
+        unfolding s1set using H2 by auto
+      have h4: "ANTIJOIN proj (buf_set bufs1 1) (buf_set bufs1 2) = buf_set bufs1 1"
+        unfolding s1set s2set using H4 unfolding ANTIJOIN_alt by auto
+      from Cons.hyps[OF vo h2 h4 s2[unfolded M1]]
+      have ih: "{(u, j). oVal j u \<in> set o2}
+        = {(u, j) \<in> ANTIJOIN proj (buf_set bufs1 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                              (buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+             covered (final_dn dn is 2) j}" .
+      text \<open>If the beta was dropped because alpha is decided at its time-point, no alpha can
+        arrive there later either, so dropping it changes nothing.\<close>
+      have noalpha: "covered (dn 1) i \<Longrightarrow> (u, i) \<notin> {(u, j). Val (1::2) j u \<in> set is}" for u
+        using valid_inputs_Val_uncovered[OF vo, of 1 i u] by auto
+      show ?thesis unfolding split dnsame NA NB o1 ih
+        using noalpha by (auto simp: s1set s2set ANTIJOIN_alt split: if_splits)
+    qed
+  next
+    case (TS i t)
+    have M1: "M1 = antijoin_op dn proj bufs" and o1: "{(u, j). oVal j u \<in> set o1} = {}"
+      using s1 TS by simp_all
+    from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
+    have dnsame: "final_dn dn (a # is) = final_dn dn is" unfolding TS by simp
+    have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
+      unfolding TS by auto
+    have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
+      unfolding TS by auto
+    from Cons.hyps[OF vo H2 H4 s2[unfolded M1]] show ?thesis
+      unfolding split dnsame NA NB o1 by simp
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    from Cons.prems(1) Cmp have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
+    define bfs where
+      "bfs = (if k = 2 then buf_clear_range 1 lo hi bufs else buf_clear_range 2 lo hi bufs)"
+    have M1: "M1 = antijoin_op dn' proj bfs"
+      using s1 Cmp by (simp add: dn'_def bfs_def Let_def)
+    have dnsame: "final_dn dn (a # is) = final_dn dn' is" unfolding Cmp dn'_def by simp
+    have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
+      unfolding Cmp by auto
+    have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
+      unfolding Cmp by auto
+    have k1: "k \<noteq> 2 \<Longrightarrow> k = 1" using exhaust_2'[of k] by simp
+    have s1set: "buf_set bfs 1
+               = (if k = 2 then {(u, j) \<in> buf_set bufs 1. j \<notin> {lo ..< hi}} else buf_set bufs 1)"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
+    have s2set: "buf_set bfs 2
+               = (if k = 2 then buf_set bufs 2 else {(u, j) \<in> buf_set bufs 2. j \<notin> {lo ..< hi}})"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
+    have dn'1: "set_of (dn' 1) = (if k = 2 then set_of (dn 1) else set_of (dn 1) \<union> {lo ..< hi})"
+      unfolding dn'_def using k1 by auto
+    have dn'2: "set_of (dn' 2) = (if k = 2 then set_of (dn 2) \<union> {lo ..< hi} else set_of (dn 2))"
+      unfolding dn'_def using k1 by auto
+    have h2: "buf_set bfs 1 \<subseteq> {(u, j). \<not> covered (dn' 2) j}"
+      unfolding s1set using H2 dn'2 unfolding covered_def by auto
+    have h4: "ANTIJOIN proj (buf_set bfs 1) (buf_set bfs 2) = buf_set bfs 1"
+      unfolding s1set s2set using H4 unfolding ANTIJOIN_alt by auto
+    from Cons.hyps[OF vo h2 h4 s2[unfolded M1]]
+    have ih: "{(u, j). oVal j u \<in> set o2}
+      = {(u, j) \<in> ANTIJOIN proj (buf_set bfs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                            (buf_set bfs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+           covered (final_dn dn' is 2) j}" .
+    text \<open>Everything the claim releases is covered at the end, and nothing that is released could
+      still be killed: a claimed range admits no further input on the claiming channel.\<close>
+    have cvd: "j \<in> {lo ..< hi} \<Longrightarrow> covered (final_dn dn' is k) j" for j
+      using final_dn_mono[of dn' k "is"] unfolding covered_def dn'_def by auto
+    text \<open>Specialised per channel: stated on the VARIABLE \<open>k\<close> the fact is useless to
+      \<open>auto\<close>, which cannot see that \<open>k\<close> is the channel the branch is about.\<close>
+    have cvdA: "j \<in> {lo ..< hi} \<Longrightarrow> k \<noteq> 2 \<Longrightarrow> covered (final_dn dn' is 1) j" for j
+      using cvd k1 by auto
+    have cvdB: "j \<in> {lo ..< hi} \<Longrightarrow> k = 2 \<Longrightarrow> covered (final_dn dn' is 2) j" for j
+      using cvd by auto
+    have nofreshB: "k = 2 \<Longrightarrow> j \<in> {lo ..< hi} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (2::2) j u \<in> set is}"
+      for u j
+      using valid_inputs_Val_uncovered[OF vo, of 2 j u] unfolding covered_def dn'_def by auto
+    have nofreshA: "k \<noteq> 2 \<Longrightarrow> j \<in> {lo ..< hi} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (1::2) j u \<in> set is}"
+      for u j
+      using valid_inputs_Val_uncovered[OF vo, of 1 j u] k1 unfolding covered_def dn'_def by auto
+    show ?thesis
+    proof (cases "k = 2")
+      case True
+      have o1: "{(u, j). oVal j u \<in> set o1}
+              = ANTIJOIN proj {(u, j) \<in> buf_set bufs 1. j \<in> {lo ..< hi}} (buf_set bufs 2)"
+        using s1 Cmp True antijoin_out_Cmp_beta[of dn proj bufs lo hi] by simp
+      show ?thesis unfolding split dnsame NA NB o1 ih
+        using True cvdA cvdB nofreshB H2 by (auto simp: s1set s2set ANTIJOIN_alt)
+    next
+      case False
+      have o1: "{(u, j). oVal j u \<in> set o1} = {}"
+        using s1 Cmp False k1 antijoin_out_Cmp_alpha[of dn proj bufs lo hi] by simp
+      show ?thesis unfolding split dnsame NA NB o1 ih
+        using False cvdA cvdB nofreshA h4D k1 by (auto simp: s1set s2set ANTIJOIN_alt)
     qed
   qed
+qed
+
+section \<open>The buffers after a batch\<close>
+
+text \<open>The batch counterpart of the buffer equations, and the last piece the assembly needs: after
+  a batch the operator is again an \<^const>\<open>antijoin_op\<close> over the completed sets the batch leaves
+  behind, its ALPHA buffer is the anti-join of everything seen against everything seen, cut to the
+  time-points beta has still not decided, and its BETA buffer is everything seen, cut to the
+  time-points ALPHA has still not decided.  The two cuts are exactly what the two collections
+  achieve, and the three hypotheses on the incoming buffers say they already hold -- which is what
+  \<open>wf_antijoin\<close> supplies.
+
+  The anti-join on the right is over the WHOLE batch, while the operator filters an arriving alpha
+  against only the betas seen SO FAR.  The two agree because a beta arriving later removes the
+  alpha when it arrives, and a beta that arrived earlier but was collected sat at an alpha-complete
+  time-point, where freshness forbids any alpha from arriving at all.\<close>
+
+lemma antijoin_op_state_steps:
+  "valid_inputs dn attrs is \<Longrightarrow>
+   buf_set bufs 1 \<subseteq> {(u, j). \<not> covered (dn 2) j} \<Longrightarrow>
+   buf_set bufs 2 \<subseteq> {(u, j). \<not> covered (dn 1) j} \<Longrightarrow>
+   ANTIJOIN proj (buf_set bufs 1) (buf_set bufs 2) = buf_set bufs 1 \<Longrightarrow>
+   steps (antijoin_op dn proj bufs) is = (out, M) \<Longrightarrow>
+   (\<exists>bufs'. M = antijoin_op (final_dn dn is) proj bufs' \<and>
+      buf_set bufs' 1
+        = {(u, j) \<in> ANTIJOIN proj (buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                              (buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+             \<not> covered (final_dn dn is 2) j} \<and>
+      buf_set bufs' 2
+        = {(u, j) \<in> buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+             \<not> covered (final_dn dn is 1) j})"
+proof (induct "is" arbitrary: dn bufs out M)
+  case Nil
+  from Nil.prems(5) have M: "M = antijoin_op dn proj bufs" by simp
+  have b1: "{(u, j) \<in> ANTIJOIN proj (buf_set bufs 1 \<union> {}) (buf_set bufs 2 \<union> {}).
+               \<not> covered (dn 2) j} = buf_set bufs 1"
+    using Nil.prems(2,4) by auto
+  have b2: "{(u, j) \<in> buf_set bufs 2 \<union> {}. \<not> covered (dn 1) j} = buf_set bufs 2"
+    using Nil.prems(3) by auto
+  show ?case unfolding M by (intro exI[of _ bufs]) (use b1 b2 in simp)
 next
-  case (4 f attrs tp ts "is")
-  obtain o1 M1 where s1: "step (antijoin_op f proj bufs) (input.TS tp ts) = (o1, M1)" by fastforce
-  from antijoin_op_step_TS[OF "4.prems"(1) s1] have e: "M1 = antijoin_op f proj bufs" "o1 = []" by auto
-  from e s1 "4.prems"(3) have sis: "steps (antijoin_op f proj bufs) is = (out, M)" by (auto simp: steps_Cons)
-  have vis: "valid_inputs f attrs is" using "4.prems"(2) by simp
-  from 4(1)[OF "4.prems"(1) vis sis] show ?case by simp
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (antijoin_op dn proj bufs) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems(5) s1 s2 have MM: "M = M2" by (simp add: steps_Cons)
+  note H2 = Cons.prems(2) and H3 = Cons.prems(3) and H4 = Cons.prems(4)
+  text \<open>The anti-join invariant in the form the case analysis consumes it: no buffered alpha is
+    killed by a buffered beta.\<close>
+  have h4D: "(u, j) \<in> buf_set bufs 1 \<Longrightarrow> (proj u, j) \<notin> buf_set bufs 2" for u j
+    using H4 unfolding ANTIJOIN_alt by blast
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    from Cons.prems(1) Val have nc: "\<not> covered (dn k) i"
+      and vo: "valid_inputs dn attrs is" by simp_all
+    have dnsame: "final_dn dn (a # is) = final_dn dn is" unfolding Val by simp
+    show ?thesis
+    proof (cases "k = 1")
+      case True
+      note k1 = True
+      have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
+        unfolding Val k1 by auto
+      have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)}
+              = insert (v, i) {(u, j). Val 1 j u \<in> set is}"
+        unfolding Val k1 by auto
+      show ?thesis
+      proof (cases "covered (dn 2) i")
+        case True
+        text \<open>Beta has decided the time-point, so the tuple is answered and nothing is buffered;
+          the final cut drops it because completed sets only grow.\<close>
+        hence M1: "M1 = antijoin_op dn proj bufs" using s1 Val k1 by simp
+        from Cons.hyps[OF vo H2 H3 H4 s2[unfolded M1]]
+        obtain bufs' where B: "M2 = antijoin_op (final_dn dn is) proj bufs'"
+          and E1: "buf_set bufs' 1
+                 = {(u, j) \<in> ANTIJOIN proj (buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                       (buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+                      \<not> covered (final_dn dn is 2) j}"
+          and E2: "buf_set bufs' 2
+                 = {(u, j) \<in> buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+                      \<not> covered (final_dn dn is 1) j}" by blast
+        have cov': "covered (final_dn dn is 2) i"
+          using True final_dn_mono[of dn 2 "is"] unfolding covered_def by blast
+        show ?thesis unfolding MM dnsame NA NB
+          by (intro exI[of _ bufs']) (use B E1 E2 cov' in \<open>auto simp: ANTIJOIN_alt\<close>)
+      next
+        case False
+        text \<open>Beta has not decided the time-point, so the tuple is buffered -- unless a beta
+          already in the buffer kills it, in which case the anti-join on the right kills it too.\<close>
+        define bufs1 where
+          "bufs1 = (if proj v \<in> set (buf_at bufs 2 i) then bufs else buf_add 1 i v bufs)"
+        have M1: "M1 = antijoin_op dn proj bufs1"
+          using s1 Val k1 False unfolding bufs1_def by simp
+        have s1set: "buf_set bufs1 1
+                   = (if (proj v, i) \<in> buf_set bufs 2 then buf_set bufs 1
+                      else insert (v, i) (buf_set bufs 1))"
+          unfolding bufs1_def by (simp add: buf_set_add_same buf_at_mem)
+        have s2set: "buf_set bufs1 2 = buf_set bufs 2"
+          unfolding bufs1_def by (simp add: buf_set_add_other)
+        have h2: "buf_set bufs1 1 \<subseteq> {(u, j). \<not> covered (dn 2) j}"
+          unfolding s1set using H2 False by auto
+        have h3: "buf_set bufs1 2 \<subseteq> {(u, j). \<not> covered (dn 1) j}"
+          unfolding s2set by (rule H3)
+        have h4: "ANTIJOIN proj (buf_set bufs1 1) (buf_set bufs1 2) = buf_set bufs1 1"
+          unfolding s1set s2set using H4 unfolding ANTIJOIN_alt by auto
+        from Cons.hyps[OF vo h2 h3 h4 s2[unfolded M1]]
+        obtain bufs' where B: "M2 = antijoin_op (final_dn dn is) proj bufs'"
+          and E1: "buf_set bufs' 1
+                 = {(u, j) \<in> ANTIJOIN proj (buf_set bufs1 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                       (buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+                      \<not> covered (final_dn dn is 2) j}"
+          and E2: "buf_set bufs' 2
+                 = {(u, j) \<in> buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+                      \<not> covered (final_dn dn is 1) j}" by blast
+        show ?thesis unfolding MM dnsame NA NB
+          by (intro exI[of _ bufs'])
+             (use B E1 E2 in \<open>auto simp: s1set s2set ANTIJOIN_alt split: if_splits\<close>)
+      qed
+    next
+      case False
+      hence k2: "k = 2" using exhaust_2'[of k] by simp
+      text \<open>A beta FACT filters the alpha buffer at its time-point and is itself buffered only
+        where alpha is still undecided.  Where alpha IS decided no alpha can arrive any more, so
+        dropping the beta is invisible to the anti-join.\<close>
+      have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
+        unfolding Val k2 by auto
+      have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)}
+              = insert (v, i) {(u, j). Val 2 j u \<in> set is}"
+        unfolding Val k2 by auto
+      define bufs1 where
+        "bufs1 = ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
+                    (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v])))"
+      have M1: "M1 = antijoin_op dn proj bufs1"
+        using s1 Val k2 unfolding bufs1_def by simp
+      have s1set: "buf_set bufs1 1 = {(u, j) \<in> buf_set bufs 1. j = i \<longrightarrow> proj u \<noteq> v}"
+        unfolding bufs1_def by (rule buf_set_beta_filter1)
+      have s2set: "buf_set bufs1 2
+                 = (if covered (dn 1) i then buf_set bufs 2 else insert (v, i) (buf_set bufs 2))"
+        unfolding bufs1_def buf_set_beta_filter2 by (simp add: buf_set_add_same)
+      have h2: "buf_set bufs1 1 \<subseteq> {(u, j). \<not> covered (dn 2) j}"
+        unfolding s1set using H2 by auto
+      have h3: "buf_set bufs1 2 \<subseteq> {(u, j). \<not> covered (dn 1) j}"
+        unfolding s2set using H3 nc k2 by auto
+      have h4: "ANTIJOIN proj (buf_set bufs1 1) (buf_set bufs1 2) = buf_set bufs1 1"
+        unfolding s1set s2set using H4 unfolding ANTIJOIN_alt by auto
+      from Cons.hyps[OF vo h2 h3 h4 s2[unfolded M1]]
+      obtain bufs' where B: "M2 = antijoin_op (final_dn dn is) proj bufs'"
+        and E1: "buf_set bufs' 1
+               = {(u, j) \<in> ANTIJOIN proj (buf_set bufs1 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                     (buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+                    \<not> covered (final_dn dn is 2) j}"
+        and E2: "buf_set bufs' 2
+               = {(u, j) \<in> buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+                    \<not> covered (final_dn dn is 1) j}" by blast
+      text \<open>The one place freshness is needed: if the beta was dropped because alpha is decided
+        at its time-point, then no alpha arrives there later in the batch either.\<close>
+      have noalpha: "covered (dn 1) i \<Longrightarrow> (u, i) \<notin> {(u, j). Val (1::2) j u \<in> set is}" for u
+        using valid_inputs_Val_uncovered[OF vo, of 1 i u] by auto
+      have cov1: "covered (dn 1) i \<Longrightarrow> covered (final_dn dn is 1) i"
+        using final_dn_mono[of dn 1 "is"] unfolding covered_def by blast
+      show ?thesis unfolding MM dnsame NA NB
+        by (intro exI[of _ bufs'])
+           (use B E1 E2 noalpha cov1 in
+              \<open>auto simp: s1set s2set ANTIJOIN_alt split: if_splits\<close>)
+    qed
+  next
+    case (TS i t)
+    have M1: "M1 = antijoin_op dn proj bufs" using s1 TS by simp
+    from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
+    have dnsame: "final_dn dn (a # is) = final_dn dn is" unfolding TS by simp
+    have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
+      unfolding TS by auto
+    have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
+      unfolding TS by auto
+    from Cons.hyps[OF vo H2 H3 H4 s2[unfolded M1]] show ?thesis
+      unfolding MM dnsame NA NB by blast
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    from Cons.prems(1) Cmp have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
+    define bfs where
+      "bfs = (if k = 2 then buf_clear_range 1 lo hi bufs else buf_clear_range 2 lo hi bufs)"
+    have M1: "M1 = antijoin_op dn' proj bfs"
+      using s1 Cmp by (simp add: dn'_def bfs_def Let_def)
+    have dnsame: "final_dn dn (a # is) = final_dn dn' is" unfolding Cmp dn'_def by simp
+    have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
+      unfolding Cmp by auto
+    have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
+      unfolding Cmp by auto
+    have k1: "k \<noteq> 2 \<Longrightarrow> k = 1" using exhaust_2'[of k] by simp
+    have s1set: "buf_set bfs 1
+               = (if k = 2 then {(u, j) \<in> buf_set bufs 1. j \<notin> {lo ..< hi}} else buf_set bufs 1)"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
+    have s2set: "buf_set bfs 2
+               = (if k = 2 then buf_set bufs 2 else {(u, j) \<in> buf_set bufs 2. j \<notin> {lo ..< hi}})"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
+    have dn'1: "set_of (dn' 1) = (if k = 2 then set_of (dn 1) else set_of (dn 1) \<union> {lo ..< hi})"
+      unfolding dn'_def using k1 by auto
+    have dn'2: "set_of (dn' 2) = (if k = 2 then set_of (dn 2) \<union> {lo ..< hi} else set_of (dn 2))"
+      unfolding dn'_def using k1 by auto
+    have h2: "buf_set bfs 1 \<subseteq> {(u, j). \<not> covered (dn' 2) j}"
+      unfolding s1set using H2 dn'2 unfolding covered_def by auto
+    have h3: "buf_set bfs 2 \<subseteq> {(u, j). \<not> covered (dn' 1) j}"
+      unfolding s2set using H3 dn'1 unfolding covered_def by auto
+    have h4: "ANTIJOIN proj (buf_set bfs 1) (buf_set bfs 2) = buf_set bfs 1"
+      unfolding s1set s2set using H4 unfolding ANTIJOIN_alt by auto
+    from Cons.hyps[OF vo h2 h3 h4 s2[unfolded M1]]
+    obtain bufs' where B: "M2 = antijoin_op (final_dn dn' is) proj bufs'"
+      and E1: "buf_set bufs' 1
+             = {(u, j) \<in> ANTIJOIN proj (buf_set bfs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                   (buf_set bfs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+                  \<not> covered (final_dn dn' is 2) j}"
+      and E2: "buf_set bufs' 2
+             = {(u, j) \<in> buf_set bfs 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+                  \<not> covered (final_dn dn' is 1) j}" by blast
+    text \<open>A claimed range is covered at the end, so everything the collection dropped is dropped
+      by the final cut too.  On an ALPHA claim the collection removes betas, and nothing they could
+      have killed survives: buffered alphas were already anti-joined, and no NEW alpha can arrive
+      in a range alpha has just declared complete.\<close>
+    have cvd: "j \<in> {lo ..< hi} \<Longrightarrow> covered (final_dn dn' is k) j" for j
+      using final_dn_mono[of dn' k "is"] unfolding covered_def dn'_def by auto
+    text \<open>Specialised per channel: stated on the VARIABLE \<open>k\<close> the fact is useless to
+      \<open>auto\<close>, which cannot see that \<open>k\<close> is the channel the branch is about.\<close>
+    have cvdA: "j \<in> {lo ..< hi} \<Longrightarrow> k \<noteq> 2 \<Longrightarrow> covered (final_dn dn' is 1) j" for j
+      using cvd k1 by auto
+    have cvdB: "j \<in> {lo ..< hi} \<Longrightarrow> k = 2 \<Longrightarrow> covered (final_dn dn' is 2) j" for j
+      using cvd by auto
+    have nofresh: "k \<noteq> 2 \<Longrightarrow> j \<in> {lo ..< hi} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (1::2) j u \<in> set is}"
+      for u j
+      using valid_inputs_Val_uncovered[OF vo, of 1 j u] k1 unfolding covered_def dn'_def by auto
+    show ?thesis unfolding MM dnsame NA NB
+      by (intro exI[of _ bufs'])
+         (use B E1 E2 cvdA cvdB nofresh h4D in
+            \<open>auto simp: s1set s2set ANTIJOIN_alt split: if_splits\<close>)
+  qed
+qed
+
+text \<open>Well-formedness in the prefix development's shape (\<open>wf_antijoin\<close>): the per-channel
+  completed sets, the projection and attribute agreements, the free-variable containment, and both
+  buffer contents.  The alpha buffer is the PENDING set (tuples at time-points beta has not decided),
+  which is exactly what the range GC leaves behind; the beta buffer is never collected.\<close>
+
+definition wf_antijoin ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow>
+   (event_data list \<Rightarrow> event_data list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> event_data bufs \<Rightarrow> bool"
+  where
+  "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs \<longleftrightarrow>
+     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta> \<and>
+     proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
+     attrs 1 = fv_tra \<alpha> \<and> attrs 2 = fv_tra \<beta> \<and> FV_tra \<beta> \<subseteq> FV_tra \<alpha> \<and>
+     buf_set bufs 1 = {(v, i) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
+                          i \<notin> compl_set \<pi> \<beta>} \<and>
+     buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
+
+text \<open>Two immediate consequences of the invariant, in the form the assembly consumes them: the
+  pending alphas are the undecided ones, and the released set at a decided time-point is the
+  ANTIJOIN there.  Together with \<open>ANTIJOIN_alt\<close> they say the operator withholds a verdict
+  for exactly one reason, namely that beta has not decided the time-point yet.\<close>
+
+
+text \<open>The beta buffer is collected as well: once alpha is decided at a time-point no further
+  alpha can arrive there, so the betas at that time-point can never be needed again.  This is the
+  range-track form of the prefix development's \<open>\<not> (\<forall>w. (w, tp) \<in> dn\<^sub>\<alpha>)\<close>
+  guard.  At a time-point alpha has NOT decided -- which is the only kind an arriving alpha can
+  carry, by freshness -- the buffer still holds every beta.\<close>
+
+lemma wf_antijoin_beta:
+  assumes "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs"
+  shows "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
+  using assms unfolding wf_antijoin_def by simp
+
+
+text \<open>The specification's verdict set at AntiJoin, in ANTIJOIN form.  This is the spec-level law
+  \<open>oooverdicts_AntiJoin\<close> restated so the operator's output can be compared with it directly:
+  the licensed tuples are the anti-join RESTRICTED to beta's completed set.\<close>
+
+lemma oooverdicts_AntiJoin_restrict:
+  assumes "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
+  shows "oooverdicts \<pi> (AntiJoin \<alpha> \<beta>)
+       = {(v, i) \<in> ANTIJOIN (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
+            i \<in> compl_set \<pi> \<beta>}"
+  by (rule oooverdicts_AntiJoin[OF assms])
+
+text \<open>The payoff, as the assembled statement: an alpha-tuple is licensed as soon as its OWN
+  time-point is decided for beta.  Read against \<open>oooverdicts_AntiJoin_restrict\<close>, the
+  operator's guard \<^const>\<open>covered\<close> is precisely the specification's membership condition, so the
+  two agree time-point by time-point with no reference to any other time-point.  Under the prefix
+  guard the same equation held only with \<open>i < min (wm \<alpha>) (wm \<beta>)\<close> on the right,
+  which is what forced a straggler to block every later verdict.\<close>
+
+theorem antijoin_op_licenses_pointwise:
+  assumes inv: "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs"
+      and dec: "covered (dn 2) i"
+      and fresh: "\<not> covered (dn 1) i"
+      and fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
+      and proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
+      and alpha: "(v, i) \<in> oooverdicts \<pi> \<alpha>"
+  shows "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 1 i v)))}
+       = {(u, j) \<in> oooverdicts \<pi> (AntiJoin \<alpha> \<beta>). (u, j) = (v, i)}"
+proof -
+  from inv fresh have inota: "i \<notin> compl_set \<pi> \<alpha>"
+    unfolding wf_antijoin_def covered_def by simp
+  have b2i: "((w, i) \<in> buf_set bufs 2) = ((w, i) \<in> oooverdicts \<pi> \<beta>)" for w
+    using wf_antijoin_beta[OF inv] inota by simp
+  from inv dec have icompl: "i \<in> compl_set \<pi> \<beta>"
+    unfolding wf_antijoin_def covered_def by simp
+  text \<open>The emitted set is the anti-join of the arriving tuple against the buffered betas; the
+    buffer is collected only at alpha-complete time-points, and \<open>i\<close> is not one of those
+    because the tuple is arriving there now.\<close>
+  have out: "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 1 i v)))}
+           = ANTIJOIN proj {(v, i)} (oooverdicts \<pi> \<beta>)"
+    unfolding antijoin_out_alpha_decided[where dn = dn and proj = proj and bufs = bufs
+                and i = i and v = v, OF dec] ANTIJOIN_alt
+    using b2i by auto
+  text \<open>The projection is rewritten in its own step: folded into one \<open>unfolding\<close> the
+    equations rewrite simultaneously, and \<open>proj_eq\<close> would erase the very \<open>proj\<close>
+    that \<open>out\<close> matches on.\<close>
+  have rhs: "{(u, j) \<in> oooverdicts \<pi> (AntiJoin \<alpha> \<beta>). (u, j) = (v, i)}
+           = {(u, j) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
+                j \<in> compl_set \<pi> \<beta> \<and> (u, j) = (v, i)}"
+    unfolding oooverdicts_AntiJoin_restrict[OF fv] proj_eq by auto
+  show ?thesis unfolding out rhs ANTIJOIN_alt using alpha icompl by auto
+qed
+
+text \<open>And the withheld case, which is the other half of the payoff: a verdict is withheld ONLY
+  because beta has not decided that very time-point.  So the operator's latency is exactly the
+  latency of the specification, per time-point.\<close>
+
+theorem antijoin_op_withholds_only_undecided:
+  assumes "\<not> covered (dn 2) i"
+  shows "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 1 i v)))} = {}"
+  by (rule antijoin_out_alpha_pending[where dn = dn and proj = proj and bufs = bufs
+          and i = i and v = v, OF assms])
+
+
+text \<open>The assembly, in the same shape as \<open>join_op_step_ok\<close>.  The verdict half is where
+  AntiJoin differs from every other operator: the emitted set is compared against a specification
+  that itself mentions \<^const>\<open>compl_set\<close>, so the batch's final completed set for beta is what
+  licenses the delta.  Two freshness facts carry the argument: no beta may arrive at a time-point
+  beta has completed, and no alpha verdict may appear at a time-point alpha has completed, which is
+  what makes the collected beta buffer as good as the full verdict set.\<close>
+
+theorem antijoin_op_step_ok:
+  assumes wf: "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs"
+      and steps: "steps (antijoin_op dn proj bufs) is = (out, M)"
+      and legal: "valid_inputs dn attrs is"
+      and merge1: "{(v, i). Val (1::2) i v \<in> set is} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
+      and merge2: "{(v, i). Val (2::2) i v \<in> set is} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+      and fin1: "set_of (final_dn dn is 1) = compl_set \<pi>' \<alpha>"
+      and fin2: "set_of (final_dn dn is 2) = compl_set \<pi>' \<beta>"
+      and mono1: "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
+      and mono2: "oooverdicts \<pi> \<beta> \<subseteq> oooverdicts \<pi>' \<beta>"
+      and fvA: "fv_tra (AntiJoin \<alpha> \<beta>) = fv_tra \<alpha>"
+  shows "step_ok \<pi> \<pi>' out (AntiJoin \<alpha> \<beta>)"
+proof -
+  from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
+    and proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
+    and a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
+    and fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
+    and b1: "buf_set bufs 1 = {(v, i) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
+                                 i \<notin> compl_set \<pi> \<beta>}"
+    and b2: "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
+    unfolding wf_antijoin_def by auto
+  have h2: "buf_set bufs 1 \<subseteq> {(u, j). \<not> covered (dn 2) j}"
+    unfolding b1 covered_def d2 by auto
+  have h4: "ANTIJOIN proj (buf_set bufs 1) (buf_set bufs 2) = buf_set bufs 1"
+    unfolding b1 b2 ANTIJOIN_alt by auto
+  have raw: "{(v, i). oVal i v \<in> set out}
+           = {(u, j) \<in> ANTIJOIN proj (buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set is})
+                                 (buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}).
+                covered (final_dn dn is 2) j}"
+    by (rule antijoin_op_verdict_steps[OF legal h2 h4 steps])
+  text \<open>A NEW alpha verdict cannot land at a time-point alpha has already completed.  This is what
+    lets the collected beta buffer stand in for the whole of beta's verdict set: where a beta was
+    dropped, no alpha it could have killed can still turn up.\<close>
+  have freshA: "j \<notin> compl_set \<pi> \<alpha>" if "(u, j) \<in> oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" for u j
+  proof -
+    from that merge1 have "Val (1::2) j u \<in> set is" by auto
+    from valid_inputs_Val_uncovered[OF legal this] show ?thesis
+      unfolding covered_def d1 .
+  qed
+  have spec: "oooverdicts \<pi>\<^sub>0 (AntiJoin \<alpha> \<beta>)
+            = {(v, i) \<in> ANTIJOIN proj (oooverdicts \<pi>\<^sub>0 \<alpha>) (oooverdicts \<pi>\<^sub>0 \<beta>).
+                 i \<in> compl_set \<pi>\<^sub>0 \<beta>}" for \<pi>\<^sub>0
+    unfolding proj_eq by (rule oooverdicts_AntiJoin[OF fv])
+  have lb1: "length v = length (attrs 1) \<and> i \<notin> set_of (dn 2)" if "(v, i) \<in> buf_set bufs 1"
+    for v i
+  proof -
+    from that b1 have inv: "(v, i) \<in> oooverdicts \<pi> \<alpha>" and nc: "i \<notin> compl_set \<pi> \<beta>"
+      unfolding ANTIJOIN_alt by auto
+    from inv have "length v = length (fv_tra \<alpha>)" by (rule oooverdicts_length)
+    thus ?thesis using a1 nc d2 by simp
+  qed
+  have ajlegal: "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1)) out"
+    by (rule antijoin_op_legal_steps[OF legal _ steps]) (use lb1 in blast)
+  show ?thesis unfolding step_ok_def
+  proof (intro conjI)
+    show "{(v, i). oVal i v \<in> set out}
+        = oooverdicts \<pi>' (AntiJoin \<alpha> \<beta>) - oooverdicts \<pi> (AntiJoin \<alpha> \<beta>)"
+      unfolding raw spec[of \<pi>'] spec[of \<pi>] b1 b2 merge1 merge2 covered_def fin2 ANTIJOIN_alt
+      using mono1 mono2 freshA by auto
+    show "announced out = compl_set \<pi>' (AntiJoin \<alpha> \<beta>) - compl_set \<pi> (AntiJoin \<alpha> \<beta>)"
+    proof -
+      have tele: "announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+                = set_of (final_dn dn is 1) \<inter> set_of (final_dn dn is 2)"
+        by (rule antijoin_op_announced_steps[OF steps])
+      have disj: "announced out \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
+        using announced_fresh[OF ajlegal] by blast
+      from tele disj show ?thesis unfolding d1 d2 fin1 fin2 by auto
+    qed
+    show "valid_outputs (compl_set \<pi> (AntiJoin \<alpha> \<beta>))
+            (length (fv_tra (AntiJoin \<alpha> \<beta>))) out"
+      using ajlegal unfolding d1 d2 fvA a1 by simp
+  qed
 qed
 
 end

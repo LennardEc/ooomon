@@ -1,93 +1,23 @@
 theory ExtendEq
-  imports
-    Base
+  imports OpsCommon
 begin
+
+section \<open>The abstract EXTEND set and its injectivity\<close>
+
+text \<open>The widening transform, the side condition that makes it total, and the recovery chain
+  \<open>ext_tuple_recover\<close> \<open>\<rightarrow>\<close> \<open>ext_tuple_inj\<close>
+  \<open>\<rightarrow>\<close> \<open>EXTEND_Diff\<close> that turns injectivity into the difference law
+  the batch theorem needs.\<close>
+
 definition "ext_tuple attrs out_attrs x t w =
   map (the \<circ> ((Map.empty(attrs [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(attrs [\<mapsto>] w)) t))) out_attrs"
 
 definition "ext_ok attrs x t w =
   (x \<notin> set attrs \<or> (Map.empty(attrs [\<mapsto>] w)) x = Some (eval_trm (Map.empty(attrs [\<mapsto>] w)) t))"
 
-primcorec extendeq_op :: "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> event_data unary_operator" where
-  "extendeq_op attrs out_attrs x t = Op (\<lambda>i. case i of
-      input.Val k i w \<Rightarrow>
-        (if ext_ok attrs x t w
-         then ([output.Val i (ext_tuple attrs out_attrs x t w)], extendeq_op attrs out_attrs x t)
-         else ([], extendeq_op attrs out_attrs x t))
-    | input.Adv k i \<Rightarrow> ([output.Adv i], extendeq_op attrs out_attrs x t)
-    | input.TS i s \<Rightarrow> ([], extendeq_op attrs out_attrs x t))"
-
-
 definition "EXTEND out_attrs attrs x t A =
   (\<lambda>(w, i). (ext_tuple attrs out_attrs x t w, i)) ` {(w, i) \<in> A. ext_ok attrs x t w}"
 
-lemma EXTEND_Un: "EXTEND out_attrs attrs x t (A \<union> B) = EXTEND out_attrs attrs x t A \<union> EXTEND out_attrs attrs x t B"
-  unfolding EXTEND_def by auto
-
-lemma extendeq_op_steps:
-  "valid_outputs wmi (length attrs) outs \<Longrightarrow>
-   steps (extendeq_op attrs out_attrs x t) (map (oi k\<^sub>0) outs) = (out, M) \<Longrightarrow>
-   valid_outputs wmi (length out_attrs) out \<and>
-   M = extendeq_op attrs out_attrs x t \<and>
-   {(v, i). output.Val i v \<in> set out} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs} \<and>
-   valid_Adv {i. output.Adv i \<in> set out} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
-proof (induct outs arbitrary: wmi out M)
-  case Nil
-  then show ?case by (auto simp: EXTEND_def)
-next
-  case (Cons y outs)
-  have fin: "finite {i. output.Adv i \<in> set outs}"
-    by (rule finite_subset[of _ "tp_of ` set outs"]) (force simp: image_iff)+
-  show ?case
-  proof (cases y)
-    case (Val j w)
-    from Cons.prems(1) Val have wmj: "wmi \<le> j" and lw: "length w = length attrs"
-      and vo: "valid_outputs wmi (length attrs) outs" by auto
-    obtain o1 M1 where s1: "step (extendeq_op attrs out_attrs x t) (input.Val k\<^sub>0 j w) = (o1, M1)" by fastforce
-    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
-    from Cons.prems(2) Val s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
-    have o1: "o1 = (if ext_ok attrs x t w then [output.Val j (ext_tuple attrs out_attrs x t w)] else [])"
-      and M1: "M1 = extendeq_op attrs out_attrs x t"
-      using s1 by (auto simp: Let_def split: if_splits)
-    from Cons.hyps[OF vo s2[unfolded M1]] obtain
-      vo2: "valid_outputs wmi (length out_attrs) o2"
-      and M2: "M2 = extendeq_op attrs out_attrs x t"
-      and val2: "{(v, i). output.Val i v \<in> set o2} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs}"
-      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} wmi (Max (insert wmi {i. output.Adv i \<in> set outs}))"
-      by blast
-    have EX: "EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set (y # outs)}
-            = (if ext_ok attrs x t w then insert (ext_tuple attrs out_attrs x t w, j) else id)
-                (EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs})"
-      by (auto simp: Val EXTEND_def)
-    have AD: "{i. output.Adv i \<in> set (y # outs)} = {i. output.Adv i \<in> set outs}" by (auto simp: Val)
-    show ?thesis unfolding outM EX AD
-      by (intro conjI)
-         (use vo2 wmj M2 val2 adv2 in \<open>auto simp: o1 ext_tuple_def\<close>)
-  next
-    case (Adv j)
-    from Cons.prems(1) Adv have wmj: "wmi < j" and vo: "valid_outputs j (length attrs) outs" by auto
-    obtain o1 M1 where s1: "step (extendeq_op attrs out_attrs x t) (input.Adv k\<^sub>0 j) = (o1, M1)" by fastforce
-    obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
-    from Cons.prems(2) Adv s1 s2 have outM: "out = o1 @ o2" "M = M2"
-      by (metis (no_types, lifting) fst_conv list.simps(9) oi.simps(2) snd_conv split_beta steps_Cons)
-       (metis (no_types, lifting) Adv Cons.prems(2) list.simps(9) oi.simps(2) s1 s2 snd_conv split_beta steps_Cons)
-    have o1: "o1 = [output.Adv j]" and M1: "M1 = extendeq_op attrs out_attrs x t" using s1 by simp_all
-    from Cons.hyps[OF vo s2[unfolded M1]] obtain
-      vo2: "valid_outputs j (length out_attrs) o2"
-      and M2: "M2 = extendeq_op attrs out_attrs x t"
-      and val2: "{(v, i). output.Val i v \<in> set o2} = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs}"
-      and adv2: "valid_Adv {i. output.Adv i \<in> set o2} j (Max (insert j {i. output.Adv i \<in> set outs}))"
-      by blast
-    have EX: "EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set (y # outs)}
-            = EXTEND out_attrs attrs x t {(v, i). output.Val i v \<in> set outs}" by (auto simp: Adv EXTEND_def)
-    have AD: "{i. output.Adv i \<in> set (y # outs)} = insert j {i. output.Adv i \<in> set outs}" by (auto simp: Adv)
-    have MX: "Max (insert wmi (insert j {i. output.Adv i \<in> set outs})) = Max (insert j {i. output.Adv i \<in> set outs})"
-      using wmj fin by (subst Max.insert) (auto simp: max_def, meson Max_ge finite_insert insertCI less_imp_le_nat order_trans)
-    show ?thesis unfolding outM EX AD MX
-      by (intro conjI)
-         (use vo2 wmj M2 val2 adv2 fin in \<open>auto simp: o1 valid_Adv_def subset_iff\<close>)
-  qed
-qed
 
 lemma ext_tuple_recover:
   assumes ok: "ext_ok attrs x t w" and lw: "length w = length attrs"
@@ -165,6 +95,104 @@ proof -
 qed
 
 
+section \<open>The operator\<close>
+
+text \<open>A relay that widens each child tuple with one derived column.  Like FilterEq it relays
+  completion claims verbatim and holds no state, so there is no GC question.\<close>
+
+primcorec extendeq_op ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> event_data unary_op" where
+  "extendeq_op attrs out_attrs x t = Op (\<lambda>ev. case ev of
+       Val k i v \<Rightarrow>
+         ((if ext_ok attrs x t v then [oVal i (ext_tuple attrs out_attrs x t v)] else []),
+          extendeq_op attrs out_attrs x t)
+     | TS i t' \<Rightarrow> ([], extendeq_op attrs out_attrs x t)
+     | Cmp k lo hi \<Rightarrow> ([oCmp lo hi], extendeq_op attrs out_attrs x t))"
+
+lemma extendeq_op_Cmp:
+  "step (extendeq_op attrs out_attrs x t) (Cmp k lo hi) = ([oCmp lo hi], extendeq_op attrs out_attrs x t)"
+  by simp
+
+section \<open>Completion: the child's delta is the composite's delta\<close>
+
+lemma extendeq_op_completion:
+  assumes "{lo ..< hi} = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
+  shows "completion_ok \<pi> \<pi>' (fst (step (extendeq_op attrs out_attrs x t) (Cmp k lo hi)))
+           (ExtendEq \<alpha> x t)"
+  unfolding completion_ok_def using assms by simp
+
+section \<open>The per-token verdict transform\<close>
+
+lemma extendeq_op_verdict_step:
+  "{(w, j). oVal j w \<in> set (fst (step (extendeq_op attrs out_attrs x t) (Val k i v)))}
+   = EXTEND out_attrs attrs x t {(v, i)}"
+  by (auto simp: EXTEND_def)
+
+lemma extendeq_op_announces_Val:
+  "announced (fst (step (extendeq_op attrs out_attrs x t) (Val k i v))) = {}"
+  by simp
+
+section \<open>The batch verdict\<close>
+
+lemma extendeq_op_steps:
+  "valid_outputs D (length attrs) outs \<Longrightarrow>
+   steps (extendeq_op attrs out_attrs x t) (map (oi k\<^sub>0) outs) = (out, M) \<Longrightarrow>
+   valid_outputs D (length out_attrs) out \<and>
+   M = extendeq_op attrs out_attrs x t \<and>
+   {(v, i). oVal i v \<in> set out} = EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs} \<and>
+   announced out = announced outs"
+proof (induct outs arbitrary: D out M)
+  case Nil
+  thus ?case by (auto simp: EXTEND_def)
+next
+  case (Cons y outs)
+  obtain o1 M1 where s1: "step (extendeq_op attrs out_attrs x t) (oi k\<^sub>0 y) = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 (map (oi k\<^sub>0) outs) = (o2, M2)" by fastforce
+  from Cons.prems(2) s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
+  have M1: "M1 = extendeq_op attrs out_attrs x t" using s1 by (cases y) (auto split: if_splits)
+  show ?case
+  proof (cases y)
+    case (oVal j w)
+    from Cons.prems(1) oVal have vo: "valid_outputs D (length attrs) outs"
+      and fr: "j \<notin> D" by simp_all
+    have o1: "o1 = (if ext_ok attrs x t w then [oVal j (ext_tuple attrs out_attrs x t w)] else [])"
+      using s1 oVal by (auto split: if_splits)
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+        vo2: "valid_outputs D (length out_attrs) o2"
+      and M2: "M2 = extendeq_op attrs out_attrs x t"
+      and val2: "{(v, i). oVal i v \<in> set o2} = EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs}"
+      and ann2: "announced o2 = announced outs" by blast
+    have EX: "EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set (y # outs)}
+            = (if ext_ok attrs x t w then insert (ext_tuple attrs out_attrs x t w, j) else id)
+                (EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs})"
+      by (auto simp: oVal EXTEND_def)
+    show ?thesis unfolding outM EX
+      using vo2 fr M2 val2 ann2 by (auto simp: o1 oVal ext_tuple_def)
+  next
+    case (oCmp lo hi)
+    from Cons.prems(1) oCmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> D = {}"
+      and vo: "valid_outputs (D \<union> {lo ..< hi}) (length attrs) outs" by simp_all
+    have o1: "o1 = [oCmp lo hi]" using s1 oCmp by simp
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+        vo2: "valid_outputs (D \<union> {lo ..< hi}) (length out_attrs) o2"
+      and M2: "M2 = extendeq_op attrs out_attrs x t"
+      and val2: "{(v, i). oVal i v \<in> set o2} = EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs}"
+      and ann2: "announced o2 = announced outs" by blast
+    have EX: "EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set (y # outs)}
+            = EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs}" by (auto simp: oCmp EXTEND_def)
+    show ?thesis unfolding outM EX
+      using vo2 le dj M2 val2 ann2 by (auto simp: o1 oCmp)
+  qed
+qed
+
+text \<open>Exists is not a relay: it deduplicates, so its correctness statement subtracts what the
+  operator has ALREADY emitted, recorded in \<^const>\<open>emitted\<close>.  Over a batch the emitted set
+  is the child's image under EXISTS minus that history, and the buffer grows to absorb it.  The
+  key set identity is \<open>X \<union> (Y - rb - X) = X \<union> (Y - rb)\<close>, i.e. re-adding the freshly
+  emitted tuples to the tail's complement changes nothing.\<close>
+
+section \<open>Spec-level verdict law\<close>
+
 lemma oooverdicts_ExtendEq:
   assumes fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
   shows "oooverdicts \<pi> (ExtendEq \<alpha> x t)
@@ -176,12 +204,12 @@ proof -
   proof (intro set_eqI iffI)
     fix p assume "p \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)"
     then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t)), i)"
-      and mon: "ooomon \<pi> v i \<alpha>" and ext: "the (v x) = eval_trm v t"
+      and ooomon: "ooomon \<pi> v i \<alpha>" and ext: "the (v x) = eval_trm v t"
       and dom: "insert x (FV_tra \<alpha>) \<subseteq> dom v"
       unfolding oooverdicts_def using OA by auto
     have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom by auto
     define w where "w = map (the \<circ> v) (fv_tra \<alpha>)"
-    have wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" unfolding oooverdicts_def w_def using mon subv by auto
+    have wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" unfolding oooverdicts_def w_def using ooomon subv by auto
     have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v a" if "a \<in> FV_tra \<alpha>" for a
       unfolding w_def by (rule recon_valuation[OF subv that])
     have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = eval_trm v t"
@@ -225,7 +253,7 @@ proof -
     then obtain w i where p: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)"
       and wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" and ok: "ext_ok (fv_tra \<alpha>) x t w"
       unfolding EXTEND_def by auto
-    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and mon: "ooomon \<pi> v' i \<alpha>"
+    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and ooomon: "ooomon \<pi> v' i \<alpha>"
       and dom': "FV_tra \<alpha> \<subseteq> dom v'" unfolding oooverdicts_def by auto
     have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
       unfolding wv by (rule recon_valuation[OF dom' that])
@@ -256,7 +284,7 @@ proof -
           case False then show ?thesis using recon a by simp
         qed
       qed
-      with mon show ?thesis by simp
+      with ooomon show ?thesis by simp
     qed
     have extm: "the (((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x)
               = eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t"
@@ -268,15 +296,57 @@ proof -
       by (simp add: ext_tuple_def)
     have "(ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i) \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)"
       unfolding oooverdicts_def using monm extm domm' OA tuple
-      by (metis (mono_tags, lifting) mem_Collect_eq ooomon.simps(2))
+      by (metis (mono_tags, lifting) mem_Collect_eq ooomon.simps(3))
     then show "p \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)" using p by simp
   qed
 qed
-lemma step_comp_op_1_extendeq:
-  "step (comp_op (\<lambda>k::1. N) (extendeq_op attrs out_attrs x t)) input =
-   (fst (steps (extendeq_op attrs out_attrs x t) (map (oi 0) (fst (step N input)))),
-    comp_op (\<lambda>k. snd (step N input))
-            (snd (steps (extendeq_op attrs out_attrs x t) (map (oi 0) (fst (step N input))))))"
-  by (cases input) (simp_all add: fun_upd_1 enum_1 steps_Cons Let_def split_beta)
+
+section \<open>Assembly: the composite obligation from the child's\<close>
+
+text \<open>Same shape as the FilterEq assembly, with one extra step: \<open>EXTEND_Diff\<close> is
+  conditional, because widening a tuple is only injective once the tuples all have the child's
+  width and the child's attributes are a sub-list of the output's.  Both conditions come for
+  free here: \<open>oooverdicts_length\<close> gives the widths, and the ExtendEq free-variable set is
+  the child's plus the bound variable.  This is where the ExtendEq assembly genuinely differs
+  from the FilterEq one, and the difference is a property of the transform, not of progress.\<close>
+
+theorem extendeq_op_step_ok:
+  assumes child: "step_ok \<pi> \<pi>' outs \<alpha>"
+      and attrs: "attrs = fv_tra \<alpha>"
+      and outa: "out_attrs = fv_tra (ExtendEq \<alpha> x t)"
+      and fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
+      and steps: "steps (extendeq_op attrs out_attrs x t) (map (oi k\<^sub>0) outs) = (out, M)"
+  shows "step_ok \<pi> \<pi>' out (ExtendEq \<alpha> x t)"
+proof -
+  from child have cv: "{(v, i). oVal i v \<in> set outs} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
+    and cc: "announced outs = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
+    and cl: "valid_outputs (compl_set \<pi> \<alpha>) (length (fv_tra \<alpha>)) outs"
+    unfolding step_ok_def by auto
+  have cl': "valid_outputs (compl_set \<pi> \<alpha>) (length attrs) outs" using cl attrs by simp
+  note ES = extendeq_op_steps[OF cl' steps]
+  have out_legal: "valid_outputs (compl_set \<pi> \<alpha>) (length out_attrs) out" using ES by blast
+  have out_val: "{(v, i). oVal i v \<in> set out}
+               = EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs}" using ES by blast
+  have out_ann: "announced out = announced outs" using ES by blast
+  have len': "\<And>w j. (w, j) \<in> oooverdicts \<pi>' \<alpha> \<Longrightarrow> length w = length attrs"
+    using oooverdicts_length attrs by simp
+  have len: "\<And>w j. (w, j) \<in> oooverdicts \<pi> \<alpha> \<Longrightarrow> length w = length attrs"
+    using oooverdicts_length attrs by simp
+  have dattrs: "distinct attrs" using attrs by simp
+  have sub: "set attrs \<subseteq> set out_attrs"
+    using attrs outa fvt by (auto simp: fv_tra_ExtendEq_set)
+  show ?thesis unfolding step_ok_def
+  proof (intro conjI)
+    show "{(v, i). oVal i v \<in> set out}
+        = oooverdicts \<pi>' (ExtendEq \<alpha> x t) - oooverdicts \<pi> (ExtendEq \<alpha> x t)"
+      unfolding out_val cv oooverdicts_ExtendEq[OF fvt]
+      using EXTEND_Diff[OF len' len dattrs sub] attrs outa by simp
+    show "announced out = compl_set \<pi>' (ExtendEq \<alpha> x t) - compl_set \<pi> (ExtendEq \<alpha> x t)"
+      unfolding out_ann cc by simp
+    show "valid_outputs (compl_set \<pi> (ExtendEq \<alpha> x t))
+            (length (fv_tra (ExtendEq \<alpha> x t))) out"
+      using out_legal unfolding outa by simp
+  qed
+qed
 
 end

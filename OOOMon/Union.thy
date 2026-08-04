@@ -1,527 +1,241 @@
 theory Union
-  imports
-    Base
+  imports OpsCommon
 begin
-primcorec union_op :: "(2 \<Rightarrow> tp) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a binary_operator" where
-  "union_op f attrs X = Op (\<lambda>i. case i of
-     input.Val k i v \<Rightarrow>
-      let v' = if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v in
-      (if v' \<in> (case X i of Some X \<Rightarrow> X | None \<Rightarrow> {})
-       then [] else [output.Val i v'],
-       union_op f attrs (X(i \<mapsto> (case X i of Some X \<Rightarrow> Set.insert v' X | None \<Rightarrow> {v'}))))
-   | input.Adv k i \<Rightarrow> let f' = f(k := i); m = min (f' 1) (f' 2)
-       in (if min (f 1) (f 2) < m then [output.Adv m] else [], union_op f' attrs (clean_up_buffer X m))
-   | input.TS i t \<Rightarrow> ([], union_op f attrs X))"
 
-definition "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<longleftrightarrow>
-  f (1 :: 2) = wm_\<alpha> \<and>
-  f (2 :: 2) = wm_\<beta> \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> = FV_tra \<beta> \<and>
-  length (attrs 1) = length (attrs 2) \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  (\<forall>v u. (v,u) \<in> ooov \<longrightarrow> length v = length (attrs 1)) \<and>
-  {(v, tp). v \<in> case_option {} id (X tp)} = {(v, tp) \<in> ooov. tp \<ge> min wm_\<alpha> wm_\<beta>}"
+section \<open>The abstract UNION set\<close>
 
-lemma wf_unioni_clean:
-   "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs bufs \<Longrightarrow>
-    wm_\<alpha>' = wm_\<alpha> \<Longrightarrow>
-    wm_\<beta>' = wm_\<beta> \<Longrightarrow>
-    (length o fst) ` ooov' \<subseteq> {length (fv_tra \<alpha>)} \<Longrightarrow>
-    \<forall>tp. tp \<ge> min wm_\<alpha> wm_\<beta> \<longrightarrow> (\<forall>v. (v, tp) \<in> ooov \<longleftrightarrow> (v, tp) \<in> ooov') \<Longrightarrow>
-   wf_unioni wm_\<alpha>' wm_\<beta>' ooov' \<alpha> \<beta> f attrs bufs"
-  by (auto simp add: wf_unioni_def)
+text \<open>The set the operator's batch theorem speaks in, with the four congruences that let a
+  step be read off one incoming tuple at a time.  All four are \<open>[simp]\<close>.\<close>
 
 definition "UNION attrs A B = A \<union> map_prod (perm_tuple (attrs 2) (attrs 1)) id ` B"
 
-definition "wf_union \<pi> \<alpha> \<beta> f attrs X \<longleftrightarrow>
-  f (1 :: 2) = wm \<pi> \<alpha> \<and>
-  f (2 :: 2) = wm \<pi> \<beta> \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> = FV_tra \<beta> \<and>
-  length (attrs 1) = length (attrs 2) \<and> 
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  {(v, tp). v \<in> case_option {} id (X tp)} = 
-    {(v, tp) \<in> UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). 
-    tp \<ge> min (wm \<pi> \<alpha>) (wm \<pi> \<beta>)}"
 
-
-lemma wf_unioni_init: "wf_union \<pi> \<alpha> \<beta> f attrs X \<Longrightarrow>
-  wf_unioni (wm \<pi> \<alpha>) (wm \<pi> \<beta>) (UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)) \<alpha> \<beta> f attrs X"
-  unfolding wf_unioni_def wf_union_def oooverdicts_def UNION_def perm_tuple_def
-  by auto
-      
-lemma union_op_step_Val:
-  assumes wf: "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X"
-    and le: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
-    and len: "length v = length (fv_tra \<alpha>)"
-    and v': "v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)"
-    and step: "step (union_op f attrs X) (input.Val k i v) = (out, M)"
-  shows "\<exists>X'. M = union_op f attrs X' \<and>
-     wf_unioni wm_\<alpha> wm_\<beta> (insert (v', i) ooov) \<alpha> \<beta> f attrs X' \<and>
-     set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})"
-proof -
-  let ?S = "case X i of Some x \<Rightarrow> x | None \<Rightarrow> {}"
-  let ?X' = "X(i \<mapsto> (case X i of Some x \<Rightarrow> Set.insert v' x | None \<Rightarrow> {v'}))"
-  have eq: "(out, M) = (if v' \<in> ?S then [] else [output.Val i v'], union_op f attrs ?X')"
-  proof -
-    have "(out, M) = step (union_op f attrs X) (input.Val k i v)" using step by (rule sym)
-    also have "\<dots> = (if v' \<in> ?S then [] else [output.Val i v'], union_op f attrs ?X')"
-      by (simp only: union_op.simps input.case Let_def v'[symmetric])
-    finally show ?thesis .
-  qed
-  from eq have out: "out = (if v' \<in> ?S then [] else [output.Val i v'])" and M: "M = union_op f attrs ?X'" by simp_all
-  from wf[unfolded wf_unioni_def]
-  have base: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>"
-      "FV_tra \<alpha> = FV_tra \<beta>" "length (attrs 1) = length (attrs 2)"
-      "distinct (attrs 1)" "distinct (attrs 2)"
-    and ooov_len: "\<forall>u w. (u, w) \<in> ooov \<longrightarrow> length u = length (attrs 1)"
-    and buf: "{(u, tp). u \<in> case_option {} id (X tp)} = {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp}"
-    by simp_all
-  have imin: "min wm_\<alpha> wm_\<beta> \<le> i" using le by (auto simp: min_le_iff_disj split: if_splits)
-  have lenv': "length v' = length (attrs 1)"
-  proof (cases "k = 1") case True with v' len base(3) show ?thesis by simp
-  next case False with v' show ?thesis by simp
-  qed
-  have mem: "(v' \<in> ?S) = ((v', i) \<in> ooov)"
-  proof -
-    have "(v' \<in> ?S) = ((v', i) \<in> {(u, tp). u \<in> case_option {} id (X tp)})" by (simp split: option.splits)
-    also have "\<dots> = ((v', i) \<in> {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp})" unfolding buf ..
-    also have "\<dots> = ((v', i) \<in> ooov)" using imin by simp
-    finally show ?thesis .
-  qed
-  have wf': "wf_unioni wm_\<alpha> wm_\<beta> (insert (v', i) ooov) \<alpha> \<beta> f attrs ?X'"
-    unfolding wf_unioni_def
-  proof (intro conjI)
-    show "f 1 = wm_\<alpha>" by (fact base)
-    show "f 2 = wm_\<beta>" by (fact base)
-    show "attrs 1 = fv_tra \<alpha>" by (fact base)
-    show "attrs 2 = fv_tra \<beta>" by (fact base)
-    show "FV_tra \<alpha> = FV_tra \<beta>" by (fact base)
-    show "length (attrs 1) = length (attrs 2)" by (fact base)
-    show "distinct (attrs 1)" by (fact base)
-    show "distinct (attrs 2)" by (fact base)
-    show "\<forall>u w. (u, w) \<in> insert (v', i) ooov \<longrightarrow> length u = length (attrs 1)" using ooov_len lenv' by auto
-    show "{(u, tp). u \<in> case_option {} id (?X' tp)}
-        = {(u, tp) \<in> insert (v', i) ooov. min wm_\<alpha> wm_\<beta> \<le> tp}"
-    proof -
-      have "{(u, tp). u \<in> case_option {} id (?X' tp)} = insert (v', i) {(u, tp). u \<in> case_option {} id (X tp)}"
-        by (auto split: if_splits option.splits)
-      then show ?thesis unfolding buf using imin by auto
-    qed
-  qed
-  have out_eq: "set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})" using out mem by simp
-  show ?thesis
-  proof (intro exI conjI)
-    show "M = union_op f attrs ?X'" by (rule M)
-    show "wf_unioni wm_\<alpha> wm_\<beta> (insert (v', i) ooov) \<alpha> \<beta> f attrs ?X'" by (rule wf')
-    show "set out = (if (v', i) \<in> ooov then {} else {output.Val i v'})" by (rule out_eq)
-  qed
-qed
-
-lemma UNION_insert_left[simp]: "UNION attrs (insert x A) B = insert x (UNION attrs A B)"
-  by (auto simp: UNION_def)
-lemma UNION_insert_right[simp]: "UNION attrs A (insert x B) = insert (map_prod (perm_tuple (attrs 2) (attrs 1)) id x) (UNION attrs A B)"
-  by (auto simp: UNION_def)
-
-lemma union_op_step_Adv:
-  assumes wf: "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X"
-    and le: "if k = 1 then wm_\<alpha> < i else wm_\<beta> < i"
-    and step: "step (union_op f attrs X) (input.Adv k i) = (out, M)"
-  shows "\<exists>f' X'.
-     M = union_op f' attrs X' \<and>
-     (let wm_\<alpha>' = (if k = 1 then i else wm_\<alpha>); wm_\<beta>' = (if k = 2 then i else wm_\<beta>) in
-     wf_unioni wm_\<alpha>' wm_\<beta>' {(v, j) \<in> ooov. j \<ge> min (f' 1) (f' 2)} \<alpha> \<beta> f' attrs X' \<and>
-     out = (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])) \<and>
-     f' = f(k := i) \<and> X' = clean_up_buffer X (min (f' 1) (f' 2))"
-proof -
-  let ?f' = "f(k := i)"
-  let ?m = "min (?f' 1) (?f' 2)"
-  let ?X' = "clean_up_buffer X ?m"
-  let ?wa = "if k = 1 then i else wm_\<alpha>"
-  let ?wb = "if k = 2 then i else wm_\<beta>"
-  have eq: "(out, M) = (if min (f 1) (f 2) < ?m then [output.Adv ?m] else [], union_op ?f' attrs ?X')"
-  proof -
-    have "(out, M) = step (union_op f attrs X) (input.Adv k i)" using step by (rule sym)
-    also have "\<dots> = (if min (f 1) (f 2) < ?m then [output.Adv ?m] else [], union_op ?f' attrs ?X')"
-      by (simp only: union_op.simps input.case Let_def)
-    finally show ?thesis .
-  qed
-  from eq have out: "out = (if min (f 1) (f 2) < ?m then [output.Adv ?m] else [])" and M: "M = union_op ?f' attrs ?X'" by simp_all
-  from wf[unfolded wf_unioni_def]
-  have base: "f 1 = wm_\<alpha>" "f 2 = wm_\<beta>" "attrs 1 = fv_tra \<alpha>" "attrs 2 = fv_tra \<beta>"
-      "FV_tra \<alpha> = FV_tra \<beta>" "length (attrs 1) = length (attrs 2)"
-      "distinct (attrs 1)" "distinct (attrs 2)"
-    and ooov_len: "\<forall>u w. (u, w) \<in> ooov \<longrightarrow> length u = length (attrs 1)"
-    and buf: "{(u, tp). u \<in> case_option {} id (X tp)} = {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp}" by simp_all
-  have bufp: "\<And>u tp. (u \<in> case_option {} id (X tp)) = ((u, tp) \<in> ooov \<and> min wm_\<alpha> wm_\<beta> \<le> tp)"
-  proof -
-    fix u tp
-    have "((u, tp) \<in> {(u, tp). u \<in> case_option {} id (X tp)}) = ((u, tp) \<in> {(u, tp) \<in> ooov. min wm_\<alpha> wm_\<beta> \<le> tp})" unfolding buf ..
-    then show "(u \<in> case_option {} id (X tp)) = ((u, tp) \<in> ooov \<and> min wm_\<alpha> wm_\<beta> \<le> tp)" by simp
-  qed
-  have fa: "?f' 1 = ?wa" using base(1) by (cases "k = 1") auto
-  have fb: "?f' 2 = ?wb" using base(2) by (cases "k = 2") auto
-  have mmeq: "min ?wa ?wb = ?m" by (simp only: fa fb)
-  have mle: "min wm_\<alpha> wm_\<beta> \<le> ?m" unfolding mmeq[symmetric] using le by (cases "k = 1") (auto simp: min_def dest!: not1_2_eq_2)
-  have mtrans: "\<And>tp. ?m \<le> tp \<Longrightarrow> min wm_\<alpha> wm_\<beta> \<le> tp" by (meson mle order_trans)
-  have clv: "\<And>tp. ?X' tp = (if ?m \<le> tp then X tp else None)"
-  proof -
-    fix tp show "?X' tp = (if ?m \<le> tp then X tp else None)"
-    proof (cases "?m \<le> tp")
-      case True then show ?thesis by (cases "X tp") (simp_all)
-    next
-      case False then have "tp < ?m" by (simp add: not_le) then show ?thesis by auto
-    qed
-  qed
-  show ?thesis
-  proof (intro exI[of _ ?f'] exI[of _ ?X'] conjI)
-    show "M = union_op ?f' attrs ?X'" by (rule M)
-    show "let wm_\<alpha>' = ?wa; wm_\<beta>' = ?wb in
-          wf_unioni wm_\<alpha>' wm_\<beta>' {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)} \<alpha> \<beta> ?f' attrs ?X' \<and>
-          out = (if min wm_\<alpha>' wm_\<beta>' > min wm_\<alpha> wm_\<beta> then [output.Adv (min wm_\<alpha>' wm_\<beta>')] else [])" unfolding Let_def
-    proof (intro conjI)
-      show "wf_unioni ?wa ?wb {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)} \<alpha> \<beta> ?f' attrs ?X'"
-        unfolding wf_unioni_def
-      proof (intro conjI)
-        show "?f' 1 = ?wa" by (rule fa)
-        show "?f' 2 = ?wb" by (rule fb)
-        show "attrs 1 = fv_tra \<alpha>" by (fact base)
-        show "attrs 2 = fv_tra \<beta>" by (fact base)
-        show "FV_tra \<alpha> = FV_tra \<beta>" by (fact base)
-        show "length (attrs 1) = length (attrs 2)" by (fact base)
-        show "distinct (attrs 1)" by (fact base)
-        show "distinct (attrs 2)" by (fact base)
-        show "\<forall>u w. (u, w) \<in> {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)} \<longrightarrow> length u = length (attrs 1)"
-          using ooov_len by auto
-        show "{(u, tp). u \<in> case_option {} id (?X' tp)}
-            = {(u, tp) \<in> {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)}. min ?wa ?wb \<le> tp}"
-        proof -
-          have "{(u, tp). u \<in> case_option {} id (?X' tp)} = {(u, tp). min (?f' 1) (?f' 2) \<le> tp \<and> (u, tp) \<in> ooov}"
-            using bufp mtrans by (auto simp: clv split: if_splits simp del: fun_upd_apply)
-          also have "\<dots> = {(u, tp) \<in> {(v, j) \<in> ooov. j \<ge> min (?f' 1) (?f' 2)}. min ?wa ?wb \<le> tp}" by (auto simp: mmeq)
-          finally show ?thesis .
-        qed
-      qed
-      show "out = (if min ?wa ?wb > min wm_\<alpha> wm_\<beta> then [output.Adv (min ?wa ?wb)] else [])" using out base(1) base(2) mmeq[symmetric] by simp
-    qed
-    show "?f' = f(k := i)" by (rule refl)
-    show "?X' = clean_up_buffer X (min (?f' 1) (?f' 2))" by (rule refl)
-  qed
-qed
-
-lemma union_op_step_TS:
-  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow>
-   step (union_op f attrs X) (input.TS i ts) = (out, M) \<Longrightarrow>
-   M = union_op f attrs X \<and> wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<and> out = []"
-  unfolding union_op.simps input.case by blast
 
 lemma UNION_empty[simp]: "UNION attrs A {} = A" "UNION attrs {} B = map_prod (perm_tuple (attrs 2) (attrs 1)) id ` B"
   by (auto simp: UNION_def)
+
 lemma UNION_union[simp]:
   "UNION attrs (A \<union> B) C = UNION attrs A C \<union> UNION attrs B C"
   "UNION attrs A (B \<union> C) = UNION attrs A B \<union> UNION attrs A C"
   by (auto simp: UNION_def)
 
-lemma union_op_steps:
-  "wf_unioni wm_\<alpha> wm_\<beta> ooov \<alpha> \<beta> f attrs X \<Longrightarrow> valid_inputs f attrs is \<Longrightarrow>
-   steps (union_op f attrs X) is = (out, M) \<Longrightarrow>
-   valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out \<and>
-   (\<exists>f' X'. M = union_op f' attrs X' \<and>
-     wf_unioni
-     (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
-     (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) 
-     (ooov \<union> (UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is})) \<alpha> \<beta> f' attrs X') \<and>
-   {(v, i). output.Val i v \<in> set out} = UNION attrs {(v,i). input.Val 1 i v \<in> set is} {(v,i). input.Val 2 i v \<in> set is} - ooov \<and>
-   valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
-     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})) )"
-proof (induct f attrs "is" arbitrary: X out M wm_\<alpha> wm_\<beta> ooov rule: valid_inputs.induct)
-  case (1 f attrs)
-  then show ?case 
-    unfolding UNION_def by auto
-next
-  case (2 f attrs k i v "is" X out M wm_\<alpha> wm_\<beta> ooov)
-  let ?v = "if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v"
-  from 2 have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
-    by (metis wf_unioni_def)+
-  moreover have wm_lt: "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
-    using "2.prems"(2) exhaust_2' wm_alt(1,2) by auto
-  moreover have lengths:"length v = length (fv_tra \<alpha>)"
-    by (smt (verit) "2.prems"(1,2) exhaust_2' valid_inputs.simps(2) wf_unioni_def)
-  then obtain out' M' where out'_M': "step (union_op f attrs X) (input.Val k i v) = (out', M')"
-    by fastforce
-  then obtain X' where step1: "M' = union_op f attrs X'"
-     "wf_unioni wm_\<alpha> wm_\<beta> (insert (?v, i) ooov) \<alpha> \<beta> f attrs X'"
-     "set out' = (if (?v, i) \<in> ooov then {} else {output.Val i ?v})"
-    using wm_lt lengths 2(3) union_op_step_Val[where k=k and i=i and v=v and out=out' and M=M', OF 2(2)]
-    by (auto simp: wm_alt dest!: not1_2_eq_2 split: if_splits)
-  from 2(3) 2(1)[OF step1(2) _ prod.collapse[symmetric]] obtain f'' X'' where steps:
-    "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) (fst (steps (union_op f attrs X') is))"
-    "snd (steps (union_op f attrs X') is) = union_op f'' attrs X''"
-    "wf_unioni (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is}))
-       ((insert (?v, i) ooov) \<union>
-        UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is})
-       \<alpha> \<beta> f'' attrs X''"
-    "{(v, i). output.Val i v \<in> set (fst (steps (union_op f attrs X') is))} =
-      UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is} -
-      insert (?v, i) ooov"
-    "valid_Adv
-     {i. output.Adv i \<in> set (fst (steps (union_op f attrs X') is))}
-     (min wm_\<alpha> wm_\<beta>)
-     (min (Max (insert wm_\<alpha> {i. input.Adv 1 i \<in> set is}))
-       (Max (insert wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
-    by auto
-  have *: "ooov \<union> {(v, i). input.Val k i v \<in> set is} =
-    ooov \<union> {(v, i). input.Val k i v \<in> set is}" for ooov k
-    by auto
-  have **: "{(v',i'). input.Val k' i' v' \<in> set (input.Val k i v # is)} = 
-    (if k = k' then insert (v, i) {(v, i). input.Val k' i v \<in> set is} else {(v, i). input.Val k' i v \<in> set is})" for k' :: 2
-    by auto
-  from 2(3,4) out'_M' step1(1,3) steps show ?case
-    unfolding **
-    by (cases "k = 1")
-      (auto simp: * steps_Cons wm_alt set_eq_iff image_iff split_beta
-          if_distrib[where f = "\<lambda>X. output.Val _ _ \<in> X"] verit_ite_simplify(11)
-        dest!: not1_2_eq_2 intro!: valid_outputs_Vals exI[where x=f''] exI[where x=X'']
-        simp del: fv_tra_simps cong: if_cong)
-next
-  case (3 f attrs k i "is" X out M wm_\<alpha> wm_\<beta> ooov)
-  let ?wm_\<alpha> = "if k = 1 then i else wm_\<alpha>"
-  let ?wm_\<beta> = "if k = 2 then i else wm_\<beta>"
-  let ?m = "min (if k = 1 then i else wm_\<alpha>) (if k = 2 then i else wm_\<beta>)"
-  from 3 have wm_alt: "wm_\<alpha> = f 1" "wm_\<beta> = f 2"
-    by (metis wf_unioni_def)+
-  then obtain out' M' where out'_M': 
-    "step (union_op f attrs X) (input.Adv k i) = (out', M')"
-    by simp
-  then obtain f' X' where step1:
-    "M' = union_op f' attrs X'"
-    "wf_unioni ?wm_\<alpha> ?wm_\<beta> {(v,j) \<in> ooov. min (f' 1) (f' 2) \<le> j} \<alpha> \<beta> f' attrs X'"
-    "out' = (if ?m > min wm_\<alpha> wm_\<beta> then [output.Adv ?m] else [])"
-    and f'_f: "f' = f(k := i)"
-    and X'_buf: "X' = clean_up_buffer X (min (f' 1) (f' 2))"
-    using 3(3) union_op_step_Adv[OF 3(2) _ out'_M']
-    by (auto simp: wm_alt clean_up_buffer2_def Let_def dest!: not1_2_eq_2 split: if_splits)
-  have set_out: "set out = (if ?m > min wm_\<alpha> wm_\<beta> then {output.Adv ?m} else {}) \<union> set (fst (steps (union_op f' attrs X') is))"
-    using 3(4) out'_M' step1(3)
-    unfolding steps_Cons
-    by (auto simp add: Let_def split_beta f'_f X'_buf)
-  from 3(3) 3(1)[OF step1(2)[unfolded f'_f] _ prod.collapse[symmetric]] obtain f'' X'' where steps:
-     "valid_outputs ?m (length (attrs 1)) (fst (steps (union_op f' attrs X') is))"
-     "snd (steps (union_op f' attrs X') is) = union_op f'' attrs X''"
-     "wf_unioni
-            (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-            (Max (insert ?wm_\<beta> {ia.  input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-            ({(v,j) \<in> ooov. min (f' 1) (f' 2) \<le> j} \<union> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is})
-            \<alpha> \<beta> f'' attrs X''"
-    "{(v, i). output.Val i v \<in> set (fst (steps (union_op f' attrs X') is))} =
-        UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is} -
-      {(v, j). (v, j) \<in> ooov \<and> min (f' 1) (f' 2) \<le> j}"
-    "valid_Adv {ia. output.Adv ia \<in> set (fst (steps (union_op f' attrs X') is))}
-     (min ?wm_\<alpha> ?wm_\<beta>)
-     (min (Max (insert ?wm_\<alpha> {i. input.Adv 1 i \<in> set is})) (Max (insert ?wm_\<beta> {i. input.Adv 2 i \<in> set is})))"
-    by (auto simp del: fun_upd_apply simp add: f'_f Collect_disj_eq split: if_splits)
-  have vout: "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out"
-    using steps(1) step1(3) 3(3)
-      3(4)[symmetric, THEN arg_cong[where f=fst]]
-      out'_M'[symmetric, THEN arg_cong[where f=fst]]
-    by (auto simp: steps_Cons split_beta f'_f X'_buf wm_alt split: if_splits)
-  have Meq: "M = union_op f'' attrs X''"
-    using 3(4) out'_M' step1(1) steps(2) by (simp add: steps_Cons split_beta)
-  have finS1: "finite {ia. input.Adv 1 ia \<in> set is}"
-    and finS2: "finite {ia. input.Adv 2 ia \<in> set is}"
-    by (rule finite_adv)+
-  have finA: "finite {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}"
-    and finB: "finite {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}"
-    by (rule finite_adv)+
-  have attrs1: "attrs 1 = fv_tra \<alpha>" and attrs_len: "length (attrs 1) = length (attrs 2)"
-    and ooov_len: "\<And>w u. (w, u) \<in> ooov \<Longrightarrow> length w = length (attrs 1)"
-    using 3(2) by (auto simp: wf_unioni_def)
-  have f'1: "f' 1 = ?wm_\<alpha>" and f'2: "f' 2 = ?wm_\<beta>"
-    using wm_alt by (auto simp: f'_f)
-  have wle_a: "wm_\<alpha> \<le> ?wm_\<alpha>" using 3(3) wm_alt(1) by (cases "k = 1") auto
-  have wle_b: "wm_\<beta> \<le> ?wm_\<beta>" using 3(3) wm_alt(2) by (cases "k = 2") auto
-  have MaxA: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
-            = Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})"
-  proof (cases "k = 1")
-    case True
-    then have se: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 1 ia \<in> set is}"
-      by auto
-    have "wm_\<alpha> < i" using True 3(3) wm_alt(1) by simp
-    hence le: "wm_\<alpha> \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})"
-      using finS1 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
-    show ?thesis unfolding se using True le finS1 by simp
-  next
-    case False then show ?thesis by (auto dest!: not1_2_eq_2)
-  qed
-  have MaxB: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
-            = Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})"
-  proof (cases "k = 2")
-    case True
-    then have se: "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 2 ia \<in> set is}"
-      by auto
-    have "wm_\<beta> < i" using True 3(3) wm_alt(2) by simp
-    hence le: "wm_\<beta> \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})"
-      using finS2 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
-    show ?thesis unfolding se using True le finS2 by simp
-  next
-    case False then show ?thesis by (auto dest!: not2_2_eq_1)
-  qed
-  have ml: "min (f' 1) (f' 2)
-          \<le> min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                 (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))"
-    unfolding f'1 f'2 using finA finB by (meson Max_ge finite_insert insertCI min.mono)
-  show ?case
-  proof (intro conjI)
-    show "valid_outputs (min wm_\<alpha> wm_\<beta>) (length (attrs 1)) out" by (rule vout)
-  next
-    show "\<exists>f' X'. M = union_op f' attrs X' \<and>
-      wf_unioni (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-                (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
-                                    {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)})) \<alpha> \<beta> f' attrs X'"
-    proof (intro exI[where x = f''] exI[where x = X''] conjI)
-      show "M = union_op f'' attrs X''" by (rule Meq)
-    next
-      show "wf_unioni (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                      (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}))
-                      (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
-                                          {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)})) \<alpha> \<beta> f'' attrs X''"
-      proof (rule wf_unioni_clean[OF steps(3)])
-        show "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
-            = Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})" by (rule MaxA)
-      next
-        show "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
-            = Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})" by (rule MaxB)
-      next
-        show "(length \<circ> fst) `
-               (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
-                                    {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}))
-              \<subseteq> {length (fv_tra \<alpha>)}"
-          using ooov_len attrs1 attrs_len valid_inputs_Val_length[OF 3(3)]
-          by (auto simp: UNION_def)
-      next
-        show "\<forall>tp. min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                       (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})) \<le> tp \<longrightarrow>
-              (\<forall>v. ((v, tp) \<in> ({(v, j) \<in> ooov. min (f' 1) (f' 2) \<le> j}
-                       \<union> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}))
-                 = ((v, tp) \<in> (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
-                                                   {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)}))))"
-        proof (intro allI impI)
-          fix tp v
-          assume a: "min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-                      (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})) \<le> tp"
-          have "min (f' 1) (f' 2) \<le> tp" by (rule order_trans[OF ml a])
-          then show "((v, tp) \<in> ({(v, j) \<in> ooov. min (f' 1) (f' 2) \<le> j}
-                       \<union> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}))
-                 = ((v, tp) \<in> (ooov \<union> (UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
-                                                   {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)})))"
-            by (auto simp: UNION_def)
-        qed
-      qed
-    qed
-  next
-    show "{(v, i). output.Val i v \<in> set out} =
-          UNION attrs {(v, ia). input.Val 1 ia v \<in> set (input.Adv k i # is)}
-                      {(v, ia). input.Val 2 ia v \<in> set (input.Adv k i # is)} - ooov"
-    proof -
-      have A: "{(v, i). output.Val i v \<in> set out}
-             = UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is}
-               - {(v, j). (v, j) \<in> ooov \<and> min (f' 1) (f' 2) \<le> j}"
-        using steps(4) unfolding set_out by (auto simp: f'_f)
-      have above: "\<And>w j. (w, j) \<in> UNION attrs {(v, i). input.Val 1 i v \<in> set is} {(v, i). input.Val 2 i v \<in> set is} \<Longrightarrow> min (f' 1) (f' 2) \<le> j"
-        using 3(3) valid_inputs_Val_above[of f' attrs "is"]
-        by (fastforce simp: UNION_def f'_f)
-      show ?thesis unfolding A using above by (auto simp: UNION_def)
-    qed
-  next
-    show "valid_Adv {i. output.Adv i \<in> set out} (min wm_\<alpha> wm_\<beta>)
-          (min (Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)}))
-               (Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})))"
-    proof (cases "?m > min wm_\<alpha> wm_\<beta>")
-      case True
-      then have out_set: "{i. output.Adv i \<in> set out} = insert ?m {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
-        unfolding set_out by auto
-      have n'A: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
-               = Max (insert wm_\<alpha> (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is}))"
-        by (cases "k = 1") (auto simp: insert_Collect_compr dest!: not1_2_eq_2)
-      have n'B: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)})
-               = Max (insert wm_\<beta> (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is}))"
-        by (cases "k = 2") (auto simp: insert_Collect_compr dest!: not2_2_eq_1)
-      show ?thesis
-        unfolding out_set n'A n'B
-      proof (rule valid_Adv_mono[OF steps(5)[unfolded f'1 f'2]])
-        show "min ?wm_\<alpha> ?wm_\<beta> = min ?wm_\<alpha> ?wm_\<beta>" ..
-        show "min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is}))
-                  (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is}))
-            = min (Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is}))
-                  (Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is}))" ..
-        show "finite {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
-        proof -
-          have "inj output.Adv" by (simp add: inj_def)
-          from finite_vimageI[OF finite_set this] show ?thesis by (simp add: vimage_def)
-        qed
-        show "finite {ia. input.Adv 1 ia \<in> set is}" by (rule finS1)
-        show "finite {ia. input.Adv 2 ia \<in> set is}" by (rule finS2)
-        show "min wm_\<alpha> wm_\<beta> < min ?wm_\<alpha> ?wm_\<beta>" using True f'1 f'2 by simp
-        show "wm_\<alpha> \<le> ?wm_\<alpha>" by (rule wle_a)
-        show "wm_\<beta> \<le> ?wm_\<beta>" by (rule wle_b)
-        show "insert ?m {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}
-            = insert (min ?wm_\<alpha> ?wm_\<beta>) {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
-          using f'1 f'2 by simp
-        show "min wm_\<alpha> wm_\<beta> = min wm_\<alpha> wm_\<beta>" ..
-        show "min (Max (insert wm_\<alpha> (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is})))
-                  (Max (insert wm_\<beta> (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is})))
-            = min (Max (insert wm_\<alpha> (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is})))
-                  (Max (insert wm_\<beta> (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is})))" ..
-      qed
-    next
-      case False
-      then have out_set: "{i. output.Adv i \<in> set out} = {i. output.Adv i \<in> set (fst (steps (union_op f' attrs X') is))}"
-        unfolding set_out by auto
-      have eqw: "min ?wm_\<alpha> ?wm_\<beta> = min wm_\<alpha> wm_\<beta>"
-      proof -
-        have "min ?wm_\<alpha> ?wm_\<beta> \<le> min wm_\<alpha> wm_\<beta>" using False f'1 f'2 by auto
-        moreover have "min wm_\<alpha> wm_\<beta> \<le> min ?wm_\<alpha> ?wm_\<beta>" by (rule min.mono[OF wle_a wle_b])
-        ultimately show ?thesis by auto
-      qed
-      have mAx: "Max (insert wm_\<alpha> {ia. input.Adv 1 ia \<in> set (input.Adv k i # is)})
-               = Max (insert ?wm_\<alpha> {ia. input.Adv 1 ia \<in> set is})"
-      proof (cases "k = 1")
-        case True
-        then have se: "{ia. input.Adv 1 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 1 ia \<in> set is}"
-          by auto
-        have "wm_\<alpha> < i" using True 3(3) wm_alt(1) by simp
-        hence le: "wm_\<alpha> \<le> Max (insert i {ia. input.Adv 1 ia \<in> set is})"
-          using finS1 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
-        show ?thesis unfolding se using True le finS1 by simp
-      next
-        case False then show ?thesis by (auto dest!: not1_2_eq_2)
-      qed
-      have mBx: "Max (insert wm_\<beta> {ia. input.Adv 2 ia \<in> set (input.Adv k i # is)}) = Max (insert ?wm_\<beta> {ia. input.Adv 2 ia \<in> set is})"
-      proof (cases "k = 2")
-        case True
-        then have se: "{ia. input.Adv 2 ia \<in> set (input.Adv k i # is)} = insert i {ia. input.Adv 2 ia \<in> set is}" by auto
-        have "wm_\<beta> < i" using True 3(3) wm_alt(2) by simp
-        hence le: "wm_\<beta> \<le> Max (insert i {ia. input.Adv 2 ia \<in> set is})"
-          using finS2 by (meson Max_ge finite.insertI insertI1 order_less_imp_le order_trans)
-        show ?thesis unfolding se using True le finS2 by simp
-      next
-        case False then show ?thesis by (auto dest!: not2_2_eq_1)
-      qed
-      show ?thesis unfolding out_set mAx mBx using steps(5)[unfolded f'1 f'2] eqw by simp
-    qed
-  qed
-next 
-  case (4 f attrs tp ts "is")
-  obtain o1 M1 where s1: "step (union_op f attrs X) (input.TS tp ts) = (o1, M1)" by fastforce
-  from union_op_step_TS[OF "4.prems"(1) s1] have e: "M1 = union_op f attrs X" "o1 = []" by auto
-  from e s1 "4.prems"(3) have sis: "steps (union_op f attrs X) is = (out, M)" by (auto simp: steps_Cons)
-  have vis: "valid_inputs f attrs is" using "4.prems"(2) by simp
-  from 4(1)[OF "4.prems"(1) vis sis] show ?case by simp
+
+section \<open>The operator, with prefix-floor GC\<close>
+
+text \<open>Union relays every child verdict (permuting channel 2 into channel 1's layout) and
+  suppresses duplicates with the per-time-point buffer \<open>X\<close>.  On a completion the buffer is
+  GC'd below the joint prefix floor \<open>min (hull_of (dn 1)) (hull_of (dn 2))\<close> via the prefix
+  operator's own \<^const>\<open>clean_up_buffer\<close>: below that floor both channels are complete, so no
+  further input lands there and the dedup entry is dead.  The trigger is \<open>Cmp\<close> rather than
+  a watermark, and \<open>hull_of dn\<close> plays the role the watermark played.\<close>
+
+primcorec union_op ::
+  "(2 \<Rightarrow> tpset) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> event_data binary_op" where
+  "union_op dn attrs X = Op (\<lambda>ev. case ev of
+       Val k i v \<Rightarrow>
+         (let v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)
+          in (if v' \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {})
+              then ([], union_op dn attrs X)
+              else ([oVal i v'],
+                    union_op dn attrs (X(i \<mapsto> (case X i of Some s \<Rightarrow> insert v' s | None \<Rightarrow> {v'}))))))
+     | TS i t \<Rightarrow> ([], union_op dn attrs X)
+     | Cmp k lo hi \<Rightarrow>
+         (let dn' = dn(k := tps_insert_range lo hi (dn k))
+          in (joint_claim (newly_joint_dn k lo hi dn) lo hi,
+              union_op dn' attrs (clean_up_buffer X (min (hull_of (dn' 1)) (hull_of (dn' 2)))))))"
+
+lemma announced_union_op_Cmp:
+  "announced (fst (step (union_op dn attrs X) (Cmp k lo hi))) = newly_joint_dn k lo hi dn"
+  by (simp add: announced_joint_claim newly_joint_dn_finite Let_def)
+
+section \<open>Completion: the intersection delta\<close>
+
+
+lemma union_op_completion:
+  assumes dn\<alpha>: "set_of (dn 1) = compl_set \<pi> \<alpha>"
+      and grow: "compl_set \<pi>' \<beta> = compl_set \<pi> \<beta> \<union> {lo ..< hi}"
+      and same: "compl_set \<pi>' \<alpha> = compl_set \<pi> \<alpha>"
+      and fresh: "{lo ..< hi} \<inter> compl_set \<pi> \<beta> = {}"
+  shows "completion_ok \<pi> \<pi>' (fst (step (union_op dn attrs X) (Cmp 2 lo hi))) (tra.Union \<alpha> \<beta>)"
+proof -
+  have a: "announced (fst (step (union_op dn attrs X) (Cmp 2 lo hi))) = newly_joint_dn 2 lo hi dn"
+    by (rule announced_union_op_Cmp)
+  have b: "newly_joint_dn 2 lo hi dn =
+           (compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>) - (compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>)"
+    unfolding newly_joint_dn_def other_def covered_def using dn\<alpha> grow same fresh by auto
+  show ?thesis unfolding completion_ok_def a b by simp
 qed
+
+section \<open>The dedup step and the two-channel combinatorics\<close>
+
+definition union_next_X ::
+  "(2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> 2 \<Rightarrow> tp \<Rightarrow> event_data list \<Rightarrow> (tp \<rightharpoonup> event_data list set)"
+  where
+  "union_next_X attrs X k i v =
+     (let v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)
+      in if v' \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {}) then X
+         else X(i \<mapsto> (case X i of Some s \<Rightarrow> insert v' s | None \<Rightarrow> {v'})))"
+
+lemma union_op_val_next:
+  "snd (step (union_op dn attrs X) (Val k i v)) = union_op dn attrs (union_next_X attrs X k i v)"
+  by (simp add: union_next_X_def Let_def)
+
+lemma union_op_val_verdict:
+  "{(u, j). oVal j u \<in> set (fst (step (union_op dn attrs X) (Val k i v)))}
+     = {((if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v), i)} - emitted X"
+  by (auto simp: Let_def emitted_def split: option.splits if_splits)
+
+lemma union_op_val_emitted:
+  "emitted (union_next_X attrs X k i v)
+     = emitted X \<union> {(u, j). oVal j u \<in> set (fst (step (union_op dn attrs X) (Val k i v)))}"
+    by (auto simp: union_next_X_def emitted_def Let_def split: option.splits if_splits)
+
+lemma UNION_insert_val:
+  "UNION attrs {(u, j). Val (1::2) j u \<in> set (Val k i v # is)}
+               {(u, j). Val 2 j u \<in> set (Val k i v # is)}
+   = insert ((if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v), i)
+       (UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is})"
+  using exhaust_2'[of k] by (auto simp: UNION_def map_prod_def)
+
+lemma UNION_no_val:
+  assumes "\<forall>j u. Val (1::2) j u \<noteq> a \<and> Val 2 j u \<noteq> a"
+  shows "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+       = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
+  using assms by (auto simp: UNION_def map_prod_def)
+
+section \<open>Union's inputs sit at or above the floor\<close>
+
+lemma union_above_floor:
+  assumes vo: "valid_inputs dn attrs is"
+      and "(u, j) \<in> UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
+  shows "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
+proof -
+  from assms(2) consider (a) w where "Val 1 j w \<in> set is" | (b) w where "Val 2 j w \<in> set is"
+    by (auto simp: UNION_def map_prod_def)
+  thus ?thesis
+  proof cases
+    case a
+    from not_covered_ge_hull[OF valid_inputs_Val_uncovered[OF vo a]] show ?thesis by simp
+  next
+    case b
+    from not_covered_ge_hull[OF valid_inputs_Val_uncovered[OF vo b]] show ?thesis by simp
+  qed
+qed
+
+section \<open>The batch verdict, with GC\<close>
+
+text \<open>The GC forces \<^const>\<open>valid_inputs\<close> into the statement: it is what says an incoming
+  tuple sits at a time-point its channel has not yet completed, hence at or above the floor the
+  GC clears below.  Without it the operator would be free to receive a tuple at a completed
+  time-point whose dedup entry had already been collected, and the verdict could be re-emitted.\<close>
+
+lemma union_op_verdict_steps:
+  "valid_inputs dn attrs is \<Longrightarrow>
+   steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
+   (\<exists>dn' X'. M = union_op dn' attrs X') \<and>
+   {(v, i). oVal i v \<in> set out}
+     = UNION attrs {(v, i). Val (1::2) i v \<in> set is} {(v, i). Val 2 i v \<in> set is} - emitted X"
+proof (induct "is" arbitrary: dn X out M)
+  case Nil
+  thus ?case by (auto simp: UNION_def)
+next
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (union_op dn attrs X) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems(2) s1 s2 have outM: "out = o1 @ o2" "M = M2" by (simp_all add: steps_Cons)
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    let ?vk = "(if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)"
+    from Cons.prems(1) Val have voV: "valid_inputs dn attrs is" by simp
+    have M1: "M1 = union_op dn attrs (union_next_X attrs X k i v)"
+      using s1 Val union_op_val_next[of dn attrs X k i v] by simp
+    have o1set: "{(u, j). oVal j u \<in> set o1} = {(?vk, i)} - emitted X"
+      using s1 Val union_op_val_verdict[of dn attrs X k i v] by simp
+    have rem: "emitted (union_next_X attrs X k i v) = emitted X \<union> {(u, j). oVal j u \<in> set o1}"
+      using s1 Val union_op_val_emitted[of attrs X k i v dn] by simp
+    from Cons.hyps[OF voV s2[unfolded M1]] obtain
+        Mform: "\<exists>dn' X'. M2 = union_op dn' attrs X'"
+      and val2: "{(u, j). oVal j u \<in> set o2}
+               = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}
+                   - emitted (union_next_X attrs X k i v)" by blast
+    have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+            = insert (?vk, i) (UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is})"
+      unfolding Val by (rule UNION_insert_val)
+    show ?thesis
+    proof (intro conjI)
+      show "\<exists>dn' X'. M = union_op dn' attrs X'" unfolding outM(2) using Mform by blast
+      have split: "{(v, i). oVal i v \<in> set out}
+                 = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
+        unfolding outM(1) by auto
+      have step2: "{(u, j). oVal j u \<in> set o2}
+                 = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}
+                     - (emitted X \<union> ({(?vk, i)} - emitted X))"
+        using val2 rem o1set by simp
+      show "{(v, i). oVal i v \<in> set out}
+          = UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)} {(v, i). Val 2 i v \<in> set (a # is)}
+            - emitted X"
+        unfolding UN split step2 o1set by blast
+    qed
+  next
+    case (TS i t)
+    have M1: "M1 = union_op dn attrs X" and o1: "o1 = []" using s1 TS by simp_all
+    from Cons.prems(1) TS have voT: "valid_inputs dn attrs is" by simp
+    from Cons.hyps[OF voT s2[unfolded M1]] obtain
+        Mform: "\<exists>dn' X'. M2 = union_op dn' attrs X'"
+      and val2: "{(u, j). oVal j u \<in> set o2}
+               = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is} - emitted X" by blast
+    have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+            = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
+      unfolding TS by (rule UNION_no_val) simp
+    show ?thesis
+    proof (intro conjI)
+      show "\<exists>dn' X'. M = union_op dn' attrs X'" unfolding outM(2) using Mform by blast
+      have split: "{(v, i). oVal i v \<in> set out}
+                 = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
+        unfolding outM(1) by auto
+      have o1v: "{(u, j). oVal j u \<in> set o1} = {}" using o1 by simp
+      show "{(v, i). oVal i v \<in> set out}
+          = UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)} {(v, i). Val 2 i v \<in> set (a # is)}
+            - emitted X"
+        unfolding UN split o1v val2 by simp
+    qed
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
+    have M1: "M1 = union_op dn' attrs (clean_up_buffer X m)"
+      and o1: "o1 = joint_claim (newly_joint_dn k lo hi dn) lo hi"
+      using s1 Cmp by (simp_all add: dn'_def m_def Let_def)
+    from Cons.prems(1) Cmp have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
+    from Cons.hyps[OF vo s2[unfolded M1]] obtain
+        Mform: "\<exists>dn' X'. M2 = union_op dn' attrs X'"
+      and val2: "{(u, j). oVal j u \<in> set o2}
+               = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}
+                   - emitted (clean_up_buffer X m)" by blast
+    have gc: "UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}
+                - emitted (clean_up_buffer X m)
+            = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is} - emitted X"
+      using union_above_floor[OF vo] unfolding m_def by (auto simp: emitted_clean_up_buffer)
+    have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+            = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
+      unfolding Cmp by (rule UNION_no_val) simp
+    have o1v: "{(u, j). oVal j u \<in> set o1} = {}" unfolding o1 by (rule no_oVal_joint_claim)
+    show ?thesis
+    proof (intro conjI)
+      show "\<exists>dn' X'. M = union_op dn' attrs X'" unfolding outM(2) using Mform by blast
+      have split: "{(v, i). oVal i v \<in> set out}
+                 = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
+        unfolding outM(1) by auto
+      show "{(v, i). oVal i v \<in> set out}
+          = UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)} {(v, i). Val 2 i v \<in> set (a # is)}
+            - emitted X"
+        unfolding UN split o1v val2 gc by simp
+    qed
+  qed
+qed
+
+section \<open>Spec-level verdict law\<close>
 
 lemma oooverdicts_Union:
   assumes "FV_tra \<alpha> = FV_tra \<beta>"
@@ -533,6 +247,389 @@ proof -
   show ?thesis
     unfolding oooverdicts_def UNION_def fvU
     using assms by (auto simp: map_prod_def split_beta image_iff perm_tuple_map) (metis assms perm_tuple_map)
+qed
+
+section \<open>Completion over a whole batch: the announcements telescope\<close>
+
+text \<open>Per token the operator announces the newly jointly decided set; over a batch those sum to
+  the delta of the intersection.  Stated additively, so it needs no freshness hypothesis, and the
+  subtractive form of the obligation follows at the assembly site.\<close>
+
+lemma union_op_announced_steps:
+  "steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
+   announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+     = set_of (final_dn dn is 1) \<inter> set_of (final_dn dn is 2)"
+proof (induct "is" arbitrary: dn X out M)
+  case Nil thus ?case by simp
+next
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (union_op dn attrs X) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems s1 s2 have outM: "out = o1 @ o2" by (simp add: steps_Cons)
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    have o1: "announced o1 = {}" using s1 Val by (auto simp: Let_def split: if_splits)
+    have M1: "M1 = union_op dn attrs (union_next_X attrs X k i v)"
+      using s1 Val union_op_val_next[of dn attrs X k i v] by simp
+    from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 Val by simp
+  next
+    case (TS i t)
+    have o1: "announced o1 = {}" and M1: "M1 = union_op dn attrs X" using s1 TS by simp_all
+    from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 TS by simp
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
+    have o1e: "o1 = joint_claim (newly_joint_dn k lo hi dn) lo hi"
+      using s1 Cmp by (simp add: Let_def)
+    have o1: "announced o1 = newly_joint_dn k lo hi dn"
+      unfolding o1e by (rule announced_joint_claim[OF newly_joint_dn_finite])
+    have M1: "M1 = union_op dn' attrs (clean_up_buffer X m)"
+      using s1 Cmp by (simp add: dn'_def m_def Let_def)
+    from Cons.hyps[OF s2[unfolded M1]]
+    have ih: "announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))
+            = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" .
+    have step: "newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+              = set_of (dn' 1) \<inter> set_of (dn' 2)"
+      unfolding dn'_def by (rule newly_joint_dn_step)
+    have "announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+        = announced o2 \<union> (newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2)))"
+      unfolding outM using o1 by auto
+    also have "\<dots> = announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))" unfolding step ..
+    also have "\<dots> = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" by (rule ih)
+    finally show ?thesis using Cmp by (simp add: dn'_def)
+  qed
+qed
+
+section \<open>Legality over a whole batch\<close>
+
+text \<open>The emitted tuples have channel 1's width (channel 2's are permuted into that layout) and
+  they sit at time-points their channel has not completed, so both halves of output legality come
+  from \<^const>\<open>valid_inputs\<close>.  The completed set the claims are fresh against is the joint one,
+  which is what \<^const>\<open>step_ok\<close> asks for.\<close>
+
+lemma union_op_legal_steps:
+  "valid_inputs dn attrs is \<Longrightarrow>
+   length (attrs 1) = length (attrs 2) \<Longrightarrow>
+   steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
+   valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1)) out"
+proof (induct "is" arbitrary: dn X out M)
+  case Nil thus ?case by simp
+next
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (union_op dn attrs X) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems(3) s1 s2 have outM: "out = o1 @ o2" by (simp add: steps_Cons)
+  have leq: "length (attrs 1) = length (attrs 2)" using Cons.prems(2) .
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    from Cons.prems(1) Val have nc: "\<not> covered (dn k) i"
+      and lv: "length v = length (attrs k)" and vo: "valid_inputs dn attrs is" by simp_all
+    have M1: "M1 = union_op dn attrs (union_next_X attrs X k i v)"
+      using s1 Val union_op_val_next[of dn attrs X k i v] by simp
+    have o1: "o1 = [] \<or> o1 = [oVal i (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)]"
+      using s1 Val by (auto simp: Let_def split: if_splits)
+    have lw: "length (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) = length (attrs 1)"
+      using lv leq by (cases "k = 1") auto
+    have fresh: "i \<notin> set_of (dn 1) \<inter> set_of (dn 2)"
+      using nc exhaust_2'[of k] unfolding covered_def by auto
+    from Cons.hyps[OF vo leq s2[unfolded M1]]
+    have "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1)) o2" .
+    thus ?thesis unfolding outM using o1 lw fresh by auto
+  next
+    case (TS i t)
+    have o1: "o1 = []" and M1: "M1 = union_op dn attrs X" using s1 TS by simp_all
+    from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
+    from Cons.hyps[OF vo leq s2[unfolded M1]] show ?thesis unfolding outM by (simp add: o1)
+  next
+    case (Cmp k lo hi)
+    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
+    from Cons.prems(1) Cmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> set_of (dn k) = {}"
+      and vo: "valid_inputs dn' attrs is" by (simp_all add: dn'_def)
+    have o1: "o1 = joint_claim (newly_joint_dn k lo hi dn) lo hi"
+      and M1: "M1 = union_op dn' attrs (clean_up_buffer X m)"
+      using s1 Cmp by (simp_all add: dn'_def m_def Let_def)
+    from Cons.hyps[OF vo leq s2[unfolded M1]]
+    have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2)) (length (attrs 1)) o2" .
+    text \<open>The claims this token emits are exactly the newly joint points, which are fresh against
+      the old intersection and grow it to the new one; that is the \<^const>\<open>joint_claim\<close>
+      legality obligation, and it is where the point-split form earns its keep.\<close>
+    have jfresh: "newly_joint_dn k lo hi dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
+      using dj exhaust_2'[of k] unfolding newly_joint_dn_def other_def covered_def by auto
+    have jgrow: "set_of (dn' 1) \<inter> set_of (dn' 2)
+               = (set_of (dn 1) \<inter> set_of (dn 2)) \<union> newly_joint_dn k lo hi dn"
+      unfolding dn'_def using newly_joint_dn_step by blast
+    have "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1)) (o1 @ o2)"
+      unfolding o1 using joint_claim_legal[OF newly_joint_dn_finite jfresh le
+        ih[unfolded jgrow]] by simp
+    thus ?thesis unfolding outM .
+  qed
+qed
+
+section \<open>The invariant a binary operator carries, and the assembly\<close>
+
+text \<open>A binary operator's state has to relate to BOTH children, so its invariant names three
+  things: the per-channel completed sets, and the dedup history cut at the floor.  This is the
+  \<open>wf_state\<close> content for Union, in the smallest form the obligations actually need.\<close>
+
+text \<open>Well-formedness in the prefix development's shape (\<open>wf_union\<close>): ONE predicate holding
+  the per-channel completed sets, the attribute agreements, the shared-free-variable condition, and
+  the dedup history cut at the joint floor.\<close>
+
+definition wf_union ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
+   (2 \<Rightarrow> tpset) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> bool" where
+  "wf_union \<pi> \<alpha> \<beta> dn attrs X \<longleftrightarrow>
+     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta> \<and>
+     attrs 1 = fv_tra \<alpha> \<and> attrs 2 = fv_tra \<beta> \<and>
+     FV_tra \<alpha> = FV_tra \<beta> \<and>
+     length (attrs 1) = length (attrs 2) \<and>
+     emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
+                     min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
+
+text \<open>The assembly.  The merged input stream is described by what it carries per channel: the
+  channel-\<open>k\<close> verdicts are that child's delta, and the channel-\<open>k\<close> claims move that
+  child's completed set to its new value.  Those are exactly the two halves of each child's
+  \<^const>\<open>step_ok\<close>, re-expressed on the merged stream, and nothing else about the interleaving
+  matters: the operator is insensitive to the ORDER in which the two channels' tokens arrive,
+  which is the property that makes it usable in an out-of-order dataflow.\<close>
+
+theorem union_op_step_ok:
+  assumes wf: "wf_union \<pi> \<alpha> \<beta> dn attrs X"
+      and steps: "steps (union_op dn attrs X) is = (out, M)"
+      and legal: "valid_inputs dn attrs is"
+      and fvU: "length (fv_tra (tra.Union \<alpha> \<beta>)) = length (attrs 1)"
+      and merge1: "{(v, i). Val (1::2) i v \<in> set is} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
+      and merge2: "{(v, i). Val (2::2) i v \<in> set is} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
+      and fin1: "set_of (final_dn dn is 1) = compl_set \<pi>' \<alpha>"
+      and fin2: "set_of (final_dn dn is 2) = compl_set \<pi>' \<beta>"
+  shows "step_ok \<pi> \<pi>' out (tra.Union \<alpha> \<beta>)"
+proof -
+  from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
+    and attrs1: "attrs 1 = fv_tra \<alpha>" and attrs2: "attrs 2 = fv_tra \<beta>"
+    and fvab: "FV_tra \<alpha> = FV_tra \<beta>" and widths: "length (attrs 1) = length (attrs 2)"
+    and hist: "emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
+                              min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
+    unfolding wf_union_def by auto
+  text \<open>The two specification instances used below are NOT hypotheses: they are
+    \<open>oooverdicts_Union\<close>, proven in this file.  Taking them as assumptions was an artefact of
+    building this proof before the top-level statement existed.\<close>
+  have attrsE: "(\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
+  proof (rule ext)
+    fix k :: 2
+    show "(if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs k"
+      using attrs1 attrs2 exhaust_2'[of k] by auto
+  qed
+  have spec: "oooverdicts \<pi>' (tra.Union \<alpha> \<beta>)
+            = UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)"
+    using oooverdicts_Union[OF fvab, of \<pi>'] unfolding attrsE .
+  have spec': "oooverdicts \<pi> (tra.Union \<alpha> \<beta>)
+             = UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+    using oooverdicts_Union[OF fvab, of \<pi>] unfolding attrsE .
+  note VS = union_op_verdict_steps[OF legal steps]
+  have out_val: "{(v, i). oVal i v \<in> set out}
+               = UNION attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)
+                   - emitted X"
+    using VS unfolding merge1 merge2 by blast
+  show ?thesis unfolding step_ok_def
+  proof (intro conjI)
+    text \<open>Verdicts.  UNION distributes over the two deltas into the delta of the two unions,
+      minus what was already emitted; the history is that earlier union cut at the floor, and by
+      freshness the delta lies entirely at or above the floor, so the cut is invisible.\<close>
+    show "{(v, i). oVal i v \<in> set out}
+        = oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
+    proof (intro equalityI subsetI)
+      fix p assume "p \<in> {(v, i). oVal i v \<in> set out}"
+      then have pin: "p \<in> UNION attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>)
+                             (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)"
+        and pout: "p \<notin> emitted X" unfolding out_val by auto
+      from pin have "p \<in> UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)"
+        by (auto simp: UNION_def map_prod_def)
+      hence inN: "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>)" unfolding spec .
+      text \<open>Why the emitted tuple cannot be an OLD verdict: the history is the old verdict set cut
+        at the floor, so an old verdict outside the history must sit BELOW the floor; but this
+        tuple came from a fresh child verdict, and \<open>union_above_floor\<close> puts those at or
+        above it.  The GC is what makes this argument necessary, and freshness of the inputs is
+        what makes it work.\<close>
+      have "p \<notin> oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
+      proof
+        assume pO: "p \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
+        obtain w j where pj: "p = (w, j)" by (cases p)
+        have "\<not> min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
+          using pO pout hist unfolding pj by auto
+        moreover have "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
+          using union_above_floor[OF legal] pin unfolding pj merge1[symmetric] merge2[symmetric] .
+        ultimately show False by simp
+      qed
+      with inN show "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)" by simp
+    next
+      fix p assume p: "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
+      hence "p \<in> UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
+               - UNION attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
+        unfolding spec[symmetric] spec'[symmetric] by simp
+      hence "p \<in> UNION attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)"
+        by (auto simp: UNION_def map_prod_def)
+      moreover have "p \<notin> emitted X" using p hist by auto
+      ultimately show "p \<in> {(v, i). oVal i v \<in> set out}" unfolding out_val by simp
+    qed
+    text \<open>Completion.  The telescoping lemma gives the additive form; the children's own
+      completed sets at \<open>\<pi>'\<close> turn it into the intersection delta, which IS
+      \<^const>\<open>compl_set\<close> at Union.\<close>
+    show "announced out = compl_set \<pi>' (tra.Union \<alpha> \<beta>) - compl_set \<pi> (tra.Union \<alpha> \<beta>)"
+    proof -
+      have tele: "announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+                = set_of (final_dn dn is 1) \<inter> set_of (final_dn dn is 2)"
+        by (rule union_op_announced_steps[OF steps])
+      have disj: "announced out \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
+        using announced_fresh[OF union_op_legal_steps[OF legal widths steps]] by blast
+      from tele disj show ?thesis unfolding d1 d2 fin1 fin2 by auto
+    qed
+    show "valid_outputs (compl_set \<pi> (tra.Union \<alpha> \<beta>))
+            (length (fv_tra (tra.Union \<alpha> \<beta>))) out"
+      using union_op_legal_steps[OF legal widths steps] unfolding d1 d2 fvU by simp
+  qed
+qed
+
+section \<open>The state a batch leaves behind\<close>
+
+text \<open>The companion to the verdict lemma, in the shape \<open>exists_op_state_steps\<close> established:
+  the verdict lemma only says the final state IS a \<^const>\<open>union_op\<close>, which is useless for
+  preservation.  The completed sets evolve exactly as \<^const>\<open>final_dn\<close> describes, and the dedup
+  history gains the batch's tuples, cut at the FINAL joint floor.  As there, the incoming history
+  must already be cut -- otherwise the empty-batch case is false.\<close>
+
+lemma union_op_state_steps:
+  "valid_inputs dn attrs is \<Longrightarrow>
+   emitted X \<subseteq> {(w, j). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j} \<Longrightarrow>
+   steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
+   (\<exists>X'. M = union_op (final_dn dn is) attrs X' \<and>
+      emitted X' = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set is}
+                                                {(v, i). Val 2 i v \<in> set is}.
+                       min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j})"
+proof (induct "is" arbitrary: dn X out M)
+  case Nil
+  have Meq: "M = union_op dn attrs X" using Nil.prems(3) by simp
+  have emptyU: "UNION attrs {(v, i). Val (1::2) i v \<in> set []} {(v, i). Val 2 i v \<in> set []} = {}"
+    by (simp add: UNION_def)
+  show ?case
+  proof (intro exI conjI)
+    show "M = union_op (final_dn dn []) attrs X" unfolding Meq by simp
+    show "emitted X = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set []}
+                                                 {(v, i). Val 2 i v \<in> set []}.
+                          min (hull_of (final_dn dn [] 1)) (hull_of (final_dn dn [] 2)) \<le> j}"
+      unfolding emptyU using Nil.prems(2) by auto
+  qed
+next
+  case (Cons a "is")
+  obtain o1 M1 where s1: "step (union_op dn attrs X) a = (o1, M1)" by fastforce
+  obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
+  from Cons.prems(3) s1 s2 have Meq: "M = M2" by (simp add: steps_Cons)
+  show ?case
+  proof (cases a)
+    case (Val k i v)
+    let ?vk = "(if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v)"
+    from Cons.prems(1) Val have nc: "\<not> covered (dn k) i" and vo: "valid_inputs dn attrs is"
+      by simp_all
+    have M1eq: "M1 = union_op dn attrs (union_next_X attrs X k i v)"
+      using s1 Val union_op_val_next[of dn attrs X k i v] by simp
+    text \<open>Freshness puts the newly recorded tuple at or above the floor, so the pre-cut hypothesis
+      survives the update.\<close>
+    have ifloor: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
+      using not_covered_ge_hull[OF nc] exhaust_2'[of k] by auto
+    have remnext: "emitted (union_next_X attrs X k i v) = emitted X \<union> {(?vk, i)}"
+    proof -
+      have "emitted (union_next_X attrs X k i v)
+          = emitted X \<union> {(u, j). oVal j u \<in> set (fst (step (union_op dn attrs X) (Val k i v)))}"
+        by (rule union_op_val_emitted)
+      also have "\<dots> = emitted X \<union> ({(?vk, i)} - emitted X)"
+        using union_op_val_verdict[of dn attrs X k i v] by simp
+      finally show ?thesis by blast
+    qed
+    have cutnext: "emitted (union_next_X attrs X k i v)
+                 \<subseteq> {(w, j). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
+      unfolding remnext using Cons.prems(2) ifloor by auto
+    from Cons.hyps[OF vo cutnext s2[unfolded M1eq]]
+    obtain X' where ih: "M2 = union_op (final_dn dn is) attrs X'"
+      and ihb: "emitted X'
+              = {(w, j) \<in> emitted (union_next_X attrs X k i v)
+                            \<union> UNION attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}.
+                   min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j}" by blast
+    have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+            = insert (?vk, i) (UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is})"
+      unfolding Val by (rule UNION_insert_val)
+    show ?thesis
+    proof (intro exI conjI)
+      show "M = union_op (final_dn dn (a # is)) attrs X'" unfolding Meq ih using Val by simp
+      show "emitted X'
+          = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
+                                       {(v, i). Val 2 i v \<in> set (a # is)}.
+               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
+        unfolding ihb remnext UN using Val by auto
+    qed
+  next
+    case (TS i t)
+    have M1eq: "M1 = union_op dn attrs X" using s1 TS by simp
+    from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
+    from Cons.hyps[OF vo Cons.prems(2) s2[unfolded M1eq]]
+    obtain X' where ih: "M2 = union_op (final_dn dn is) attrs X'"
+      and ihb: "emitted X'
+              = {(w, j) \<in> emitted X
+                            \<union> UNION attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}.
+                   min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j}" by blast
+    have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+            = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
+      unfolding TS by (rule UNION_no_val) simp
+    show ?thesis
+    proof (intro exI conjI)
+      show "M = union_op (final_dn dn (a # is)) attrs X'" unfolding Meq ih using TS by simp
+      show "emitted X'
+          = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
+                                       {(v, i). Val 2 i v \<in> set (a # is)}.
+               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
+        unfolding ihb UN using TS by simp
+    qed
+  next
+    case (Cmp k lo hi)
+    define dn1 where "dn1 = dn(k := tps_insert_range lo hi (dn k))"
+    define m where "m = min (hull_of (dn1 1)) (hull_of (dn1 2))"
+    have M1eq: "M1 = union_op dn1 attrs (clean_up_buffer X m)"
+      using s1 Cmp by (simp add: dn1_def m_def Let_def)
+    from Cons.prems(1) Cmp have vo: "valid_inputs dn1 attrs is" by (simp add: dn1_def)
+    have cutgc: "emitted (clean_up_buffer X m)
+               \<subseteq> {(w, j). min (hull_of (dn1 1)) (hull_of (dn1 2)) \<le> j}"
+      unfolding m_def by (auto simp: emitted_clean_up_buffer)
+    from Cons.hyps[OF vo cutgc s2[unfolded M1eq]]
+    obtain X' where ih: "M2 = union_op (final_dn dn1 is) attrs X'"
+      and ihb: "emitted X'
+              = {(w, j) \<in> emitted (clean_up_buffer X m)
+                            \<union> UNION attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}.
+                   min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2)) \<le> j}" by blast
+    text \<open>The intermediate GC cut is subsumed by the final one: the completed sets only grow and
+      \<open>hull_of\<close> is monotone in them, so the final floor is at least this one.\<close>
+    have h1: "hull_of (dn1 1) \<le> hull_of (final_dn dn1 is 1)"
+      by (rule hull_of_mono[OF final_dn_mono])
+    have h2: "hull_of (dn1 2) \<le> hull_of (final_dn dn1 is 2)"
+      by (rule hull_of_mono[OF final_dn_mono])
+    have mle: "m \<le> min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2))"
+      unfolding m_def using h1 h2 by (simp add: min_le_iff_disj)
+    have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
+            = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
+      unfolding Cmp by (rule UNION_no_val) simp
+    have fin: "final_dn dn (a # is) = final_dn dn1 is"
+      unfolding dn1_def using Cmp by simp
+    show ?thesis
+    proof (intro exI conjI)
+      show "M = union_op (final_dn dn (a # is)) attrs X'" unfolding Meq ih fin by rule
+      show "emitted X'
+          = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
+                                       {(v, i). Val 2 i v \<in> set (a # is)}.
+               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
+        unfolding ihb UN fin emitted_clean_up_buffer using mle by auto
+    qed
+  qed
 qed
 
 end

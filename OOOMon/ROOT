@@ -2,6 +2,23 @@ session OOOMonitor = MFODL_Monitor_Optimized +
   sessions
     "List-Index"
   theories
+    Spec
+    OpsCommon
+    PrevNext
+    TemporalCommon
+    Since
+    Until
+    NegTemporal
+    NegSince
+    NegUntil
+    Pred
+    Equality
+    FilterEq
+    ExtendEq
+    Exists
+    Union
+    Join
+    AntiJoin
     Correct
-    RefinedProgress
-        
+    EndToEnd
+    Payoff
