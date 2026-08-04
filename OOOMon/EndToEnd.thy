@@ -1,0 +1,610 @@
+(*  The monitor network as a concrete function of the formula, and its invariant at start-up.
+
+    step_correct is conditional on wf_state, so on its own it says nothing about any PARTICULAR
+    monitor.  This file supplies the missing half: a build function, and a proof that what it
+    builds satisfies the invariant at the empty trace.  Only then does the step theorem apply to
+    something one can actually run.
+
+    Range analogue of wf_rstate_build_r in Progress/EndToEndRefined.thy.
+*)
+
+theory EndToEnd
+  imports Correct
+begin
+
+section \<open>Everything is empty at the empty trace\<close>
+
+text \<open>At \<^const>\<open>rempty\<close> nothing is known: no fact, no timestamp, no completed time-point.  So
+  every completed set is empty and every verdict set is empty, and each operator's invariant
+  reduces to "the buffers are empty" -- which is how the build function initialises them.\<close>
+
+lemma compl_set_rempty [simp]: "compl_set rempty \<alpha> = {}"
+  by (induct \<alpha>) auto
+
+text \<open>The index has to be generalised as well as the environment: \<^const>\<open>Prev\<close> recurses at
+  \<open>i - 1\<close> and \<^const>\<open>Next\<close> at \<open>Suc i\<close>.\<close>
+
+lemma ooomon_rempty [simp]: "\<not> ooomon rempty m i \<alpha>"
+  by (induct \<alpha> arbitrary: m i) (auto split: nat.splits)
+
+lemma oooverdicts_rempty [simp]: "oooverdicts rempty \<alpha> = {}"
+  unfolding oooverdicts_def by simp
+
+lemma emitted_empty [simp]: "emitted Map.empty = {}"
+  unfolding emitted_def by simp
+
+lemma buf_set_empty [simp]: "buf_set (\<lambda>_. Map.empty) k = {}"
+  unfolding buf_set_def buf_at_def by simp
+
+section \<open>The build function\<close>
+
+text \<open>One clause per covered constructor, each matching the corresponding
+  \<^const>\<open>wf_state\<close> constructor exactly: the same operator, the same attribute lists, and
+  empty completed sets and buffers.  \<^const>\<open>Since\<close> carries three empty stores rather than
+  one -- the completed sets, the back-index and the satisfaction mapping -- plus the same start-up
+  observation sequence \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> use, and its projection is the
+  one \<open>wf_sincei'\<close> pins, from \<open>\<beta>\<close>-tuples down to \<open>\<alpha>\<close>-keys.
+  \<^const>\<open>Until\<close> is initialised identically -- the two operators differ in their mode
+  argument and their collector, not in what they start with.  The two remaining constructors are
+  given the stateless \<^const>\<open>pred_op\<close> on an impossible predicate as a placeholder; nothing
+  is claimed about them and \<open>wf_state\<close> has no constructor to claim it with.\<close>
+
+fun build :: "tra \<Rightarrow> event_data poperator" where
+  "build (Pred p ts) = pred_op p ts"
+| "build (Equality t1 t2) = equality_op t1 t2"
+| "build (FilterEq \<alpha> neg t1 t2) =
+     comp_op (\<lambda>_ :: 1. build \<alpha>) (filtereq_op (fv_tra \<alpha>) neg t1 t2)"
+| "build (ExtendEq \<alpha> x t) =
+     comp_op (\<lambda>_ :: 1. build \<alpha>) (extendeq_op (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
+| "build (Exists \<alpha>) =
+     comp_op (\<lambda>_ :: 1. build \<alpha>) (exists_op (fv_tra \<alpha>) tps_empty Map.empty)"
+| "build (tra.Union \<alpha> \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (union_op (\<lambda>_. tps_empty) (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
+| "build (Join \<alpha> \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (join_op (\<lambda>_. tps_empty) (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>)
+          (\<lambda>_. Map.empty))"
+| "build (AntiJoin \<alpha> \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (antijoin_op (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>))
+          (\<lambda>_. Map.empty))"
+| "build (Prev I \<beta>) =
+     comp_op (\<lambda>_ :: 1. build \<beta>)
+       (special_op True I tps_empty [InfInterval 0 0] [])"
+| "build (Next I \<beta>) =
+     comp_op (\<lambda>_ :: 1. build \<beta>)
+       (special_op False I tps_empty [InfInterval 0 0] [])"
+| "build (Since \<alpha> I \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (since_op (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+          [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>)
+          [] Map.empty)"
+| "build (Until \<alpha> I \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (until_op (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+          [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>)
+          [] Map.empty)"
+| "build (NegSince \<alpha> I \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (neg_since_op (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+          [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>)
+          [] Map.empty)"
+| "build (NegUntil \<alpha> I \<beta>) =
+     comp_op (\<lambda>k. if k = (1 :: 2) then build \<alpha> else build \<beta>)
+       (neg_until_op (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+          [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>)
+          [] Map.empty)"
+
+text \<open>The two start-up facts about the initial observation sequence, which nothing needed
+  before: \<^const>\<open>special_op\<close> is the first operator to carry one.  A single unbounded
+  interval starting at time-point 0 says exactly "nothing is known", which is what
+  \<^const>\<open>rempty\<close> records: every bound is trivial and no \<^const>\<open>Literal\<close> is
+  present, so both \<^const>\<open>Literal\<close> clauses of \<^const>\<open>obs_reflects\<close> are
+  vacuous.\<close>
+
+lemma wf_obs_seq_start: "wf_obs_seq [InfInterval 0 0]"
+  unfolding wf_obs_seq_def by simp
+
+text \<open>Extract the shared step rather than leaving \<open>simp\<close> to rediscover it inside each
+  bound: no time-point carries a timestamp, so every collection the bounds are taken over is
+  empty, and both bounds fall back on the trivial element they are seeded with.\<close>
+
+text \<open>Stated on the CONSTANT function rather than on \<open>r\<tau> rempty\<close>: \<open>simp\<close>
+  rewrites the latter to the former on its way in, so a rule phrased the other way never matches.\<close>
+
+lemma these_const_None [simp]: "Option.these ((\<lambda>_. None) ` S) = {}"
+  unfolding Option.these_def by (auto simp: image_iff)
+
+lemma lower_rempty [simp]: "lower rempty k = 0"
+  unfolding lower_def by simp
+
+lemma upper_rempty [simp]: "upper rempty k = \<infinity>"
+  unfolding upper_def by simp
+
+lemma obs_reflects_start: "obs_reflects rempty [InfInterval 0 0]"
+  unfolding obs_reflects_def approximate_ts_def by simp
+
+section \<open>The temporal invariant at the empty state\<close>
+
+text \<open>\<^const>\<open>Since\<close> is the first constructor whose bundled invariant is not a one-line
+  set equation, so its start-up case is extracted.  Everything the big conjunct of
+  \<open>wf_sincei'\<close> demands of the stored sequences is vacuous when nothing is stored: the
+  back-index is empty, the satisfaction mapping is \<^const>\<open>Map.empty\<close>, so only the
+  \<open>None\<close> branch is ever taken, and both verdict sets are empty so the sets it must equal are
+  empty too.  What is NOT vacuous is the pair of shape conditions, and they come from
+  \<open>wf_tra\<close>: the free variables of \<open>\<alpha>\<close> are among those of \<open>\<beta>\<close>,
+  hence its attribute list is no longer -- a \<^const>\<open>Since\<close> verdict is stored at
+  \<open>\<beta>\<close> arity and read back at \<open>\<alpha>\<close> arity.\<close>
+
+lemma wf_sincei'_empty:
+  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and f1:  "f (1 :: 2) = wm\<^sub>\<alpha>" and f2: "f (2 :: 2) = wm\<^sub>\<beta>"
+      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  shows "wf_sincei' fr wm\<^sub>\<alpha> wm\<^sub>\<beta> {} {} \<alpha> \<beta> f (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] [InfInterval 0 0] attrs [] Map.empty"
+proof -
+  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
+  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
+    by (rule card_mono[OF finite_set setsub])
+  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
+    by (simp add: distinct_card[OF distinct_fv_tra])
+  text \<open>The two shape facts are handed over as PREMISES rather than as simp rules: the
+    simplifier normalises \<^const>\<open>FV_tra\<close> and \<open>length (fv_tra _)\<close> away on its way
+    into the goal, so a rule phrased on either never fires, while a premise is normalised with
+    the goal and still matches.\<close>
+  show ?thesis
+    unfolding wf_sincei'_def
+    using fv lenle f1 f2 at1 at2
+    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+qed
+
+text \<open>And the bundled invariant itself.  The two channel couplings are the empty-set equations,
+  the observation-sequence pair is the start-up fact above, and the maximality conjunct is vacuous
+  for the same reason the big \<open>wf_sincei'\<close> conjunct is: nothing is stored.\<close>
+
+lemma wf_since_start:
+  assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "wf_since rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+proof -
+  have core: "wf_sincei' (min (hull_of tps_empty) (hull_of tps_empty) - 1)
+                (hull_of tps_empty) (hull_of tps_empty) {} {} \<alpha> \<beta>
+                (\<lambda>k :: 2. hull_of tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+                [InfInterval 0 0] [InfInterval 0 0]
+                (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_sincei'_empty[OF fv]) simp_all
+  show ?thesis
+    unfolding wf_since_def
+    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
+qed
+
+text \<open>The twin of \<open>wf_sincei'_empty\<close>/\<open>wf_since_start\<close>  (BuildRange.thy),163).
+  Everything the big conjunct demands of the stored sequences is vacuous when nothing is stored, and
+  the maximality conjunct is vacuous for the same reason.  The completed sets start EMPTY, which is
+  \<open>compl_set rempty\<close> on both channels, so the two couplings that make this operator read
+  its carrier are the empty-set equations at start-up and cost nothing.\<close>
+
+lemma rwf_negi_gc_empty:
+  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  shows "rwf_negi_gc Temporal.Past m dn {} {} \<alpha> \<beta>
+           (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] attrs [] Map.empty"
+proof -
+  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
+  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
+    by (rule card_mono[OF finite_set setsub])
+  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
+    by (simp add: distinct_card[OF distinct_fv_tra])
+  show ?thesis
+    unfolding rwf_negi_gc_def
+    using fv lenle at1 at2
+    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+qed
+
+lemma wf_NegSince_start:
+  assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "wf_NegSince rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+proof -
+  have core: "rwf_negi_gc Temporal.Past
+                (min (hull_of tps_empty) (hull_of tps_empty) - 1) (\<lambda>_ :: 2. tps_empty) {} {}
+                \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0]
+                (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule rwf_negi_gc_empty[OF fv]) simp_all
+  show ?thesis
+    unfolding wf_NegSince_def
+    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
+qed
+
+text \<open>The Future twin, and it is the SAME argument: the mode branch of
+  \<^const>\<open>rwf_negi_gc\<close> chooses a different description of the stored break list, but both
+  descriptions are a comprehension over an EMPTY verdict set and so are both empty.  The one
+  conjunct that reads the frontier -- the coverage of live beta verdicts -- is vacuous for the same
+  reason.  So the derived frontier costs nothing at start-up either.\<close>
+
+lemma rwf_negi_gc_empty_fut:
+  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  shows "rwf_negi_gc Temporal.Future m dn {} {} \<alpha> \<beta>
+           (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] attrs [] Map.empty"
+proof -
+  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
+  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
+    by (rule card_mono[OF finite_set setsub])
+  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
+    by (simp add: distinct_card[OF distinct_fv_tra])
+  show ?thesis
+    unfolding rwf_negi_gc_def
+    using fv lenle at1 at2
+    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+qed
+
+lemma wf_NegUntil_start:
+  assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "wf_NegUntil rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+proof -
+  have core: "rwf_negi_gc Temporal.Future
+                (wm_until_op I [InfInterval 0 0]
+                   (min (hull_of tps_empty) (hull_of tps_empty)) - 1) (\<lambda>_ :: 2. tps_empty) {} {}
+                \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0]
+                (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule rwf_negi_gc_empty_fut[OF fv]) simp_all
+  show ?thesis
+    unfolding wf_NegUntil_def
+    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
+qed
+
+text \<open>\<^const>\<open>Until\<close>'s start-up case is the same argument on the Future invariant, and it is
+  no harder despite the frontier being derived: \<open>wf_untili_gc\<close> is parametric in the
+  frontier and nothing it demands of the stored sequences mentions it once nothing is stored.  The
+  two conjuncts \<^const>\<open>wf_since\<close> does not have are both trivial here -- no verdict has
+  arrived, so the \<open>\<alpha>\<close>-set is empty and hence finite.\<close>
+
+lemma wf_untili_gc_empty:
+  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and f1:  "f (1 :: 2) = wm\<^sub>\<alpha>" and f2: "f (2 :: 2) = wm\<^sub>\<beta>"
+      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  shows "wf_untili_gc m wm\<^sub>\<alpha> wm\<^sub>\<beta> {} {} \<alpha> \<beta> f (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] attrs [] Map.empty"
+proof -
+  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
+  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
+    by (rule card_mono[OF finite_set setsub])
+  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
+    by (simp add: distinct_card[OF distinct_fv_tra])
+  show ?thesis
+    unfolding wf_untili_gc_def
+    using fv lenle f1 f2 at1 at2
+    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+qed
+
+lemma wf_until_start:
+  assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "wf_until rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+proof -
+  have core: "wf_untili_gc (wm_until_op I [InfInterval 0 0]
+                  (min (hull_of tps_empty) (hull_of tps_empty)) - 1)
+                (hull_of tps_empty) (hull_of tps_empty) {} {} \<alpha> \<beta>
+                (\<lambda>k :: 2. hull_of tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+                [InfInterval 0 0]
+                (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_untili_gc_empty[OF fv]) simp_all
+  show ?thesis
+    unfolding wf_until_def
+    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
+qed
+
+section \<open>The fragment the range layer covers\<close>
+
+text \<open>The fragment covered, STRUCTURALLY: a formula is in it when it and every subformula is.
+  Historically the predicate carried \<open>False\<close> clauses for the operators that had no
+  \<^const>\<open>wf_state\<close> constructor yet; the window-completion campaign gave every
+  constructor one, so today every clause is \<open>True\<close> or a conjunction of recursive
+  calls, and the predicate is provably vacuous (\<open>fragment_True\<close> below).  It is
+  deliberately retained: the function is defined by exhaustive pattern matching over the
+  formula datatype, so a future 15th constructor raises a pattern-completeness warning
+  HERE, at exactly the place where its coverage by the build theorem must be decided.\<close>
+
+fun fragment :: "tra \<Rightarrow> bool" where
+  "fragment (Pred _ _) = True"
+| "fragment (Equality _ _) = True"
+| "fragment (FilterEq \<alpha> _ _ _) = fragment \<alpha>"
+| "fragment (ExtendEq \<alpha> _ _) = fragment \<alpha>"
+| "fragment (Exists \<alpha>) = fragment \<alpha>"
+| "fragment (tra.Union \<alpha> \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+| "fragment (Join \<alpha> \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+| "fragment (AntiJoin \<alpha> \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+| "fragment (Prev _ \<beta>) = fragment \<beta>"
+| "fragment (Next _ \<beta>) = fragment \<beta>"
+| "fragment (Since \<alpha> _ \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+| "fragment (Until \<alpha> _ \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+| "fragment (NegSince \<alpha> _ \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+| "fragment (NegUntil \<alpha> _ \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
+
+text \<open>The vacuity, made a theorem.  Because \<^const>\<open>fragment\<close> holds of every formula,
+  the build theorem and the three capstones below carry no structural hypothesis at all.\<close>
+
+lemma fragment_True: "fragment \<phi>"
+  by (induct \<phi>) auto
+
+section \<open>What is built satisfies the invariant\<close>
+
+text \<open>Induction over the formula.  Each case picks the matching \<^const>\<open>wf_state\<close> constructor
+  and discharges its bundled invariant, which at \<^const>\<open>rempty\<close> is entirely a matter of the
+  simp lemmas above: the completed sets are empty on both sides, and so are the buffers.  The
+  \<open>wf_tra\<close> hypothesis supplies exactly the side conditions the constructors carry --
+  the term restrictions at the leaves, the free-variable agreement at Union, and the containment
+  at AntiJoin.\<close>
+
+theorem wf_state_build:
+  "wf_tra \<phi> \<Longrightarrow> wf_state rempty (build \<phi>) \<phi>"
+proof (induct \<phi>)
+  case (Pred p ts)
+  thus ?case by (auto intro!: wf_state.rwf_Pred)
+next
+  case (Equality t1 t2)
+  thus ?case by (auto intro!: wf_state.rwf_Equality)
+next
+  case (FilterEq \<alpha> neg t1 t2)
+  thus ?case by (auto intro!: wf_state.rwf_FilterEq)
+next
+  case (ExtendEq \<alpha> x t)
+  thus ?case by (auto intro!: wf_state.rwf_ExtendEq)
+next
+  case (Exists \<alpha>)
+  hence "wf_state rempty (build \<alpha>) \<alpha>" by simp
+  moreover have "wf_exists rempty \<alpha> (fv_tra \<alpha>) tps_empty Map.empty"
+    unfolding wf_exists_def by simp
+  ultimately show ?case by (auto intro!: wf_state.rwf_Exists)
+next
+  case (Union \<alpha> \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>" by simp_all
+  have "wf_union rempty \<alpha> \<beta> (\<lambda>_. tps_empty)
+          (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) Map.empty"
+    unfolding wf_union_def using Union.prems by (simp add: distinct_card[OF distinct_fv_tra])
+  with a b show ?case by (auto intro!: wf_state.rwf_Union)
+next
+  case (Join \<alpha> \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>" by simp_all
+  have "wf_join rempty \<alpha> \<beta> (\<lambda>_. tps_empty)
+          (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty)"
+    unfolding wf_join_def by simp
+  with a b show ?case by (auto intro!: wf_state.rwf_Join)
+next
+  case (AntiJoin \<alpha> \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>" by simp_all
+  have "wf_antijoin rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>))
+          (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty)"
+    unfolding wf_antijoin_def using AntiJoin.prems by (simp add: ANTIJOIN_def)
+  with a b show ?case by (auto intro!: wf_state.rwf_AntiJoin)
+next
+  case (Prev I \<beta>)
+  hence "wf_state rempty (build \<beta>) \<beta>" by simp
+  moreover have "wf_special rempty True I \<beta> tps_empty [InfInterval 0 0] []"
+    unfolding wf_special_def using obs_reflects_start wf_obs_seq_start by simp
+  ultimately show ?case by (auto intro!: wf_state.rwf_Prev)
+next
+  case (Next I \<beta>)
+  hence "wf_state rempty (build \<beta>) \<beta>" by simp
+  moreover have "wf_special rempty False I \<beta> tps_empty [InfInterval 0 0] []"
+    unfolding wf_special_def using obs_reflects_start wf_obs_seq_start by simp
+  ultimately show ?case by (auto intro!: wf_state.rwf_Next)
+next
+  case (Since \<alpha> I \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>"
+    and fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by simp_all
+  have w: "wf_since rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+             [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_since_start[OF fvsub])
+  from a b w show ?case by (auto intro!: wf_state.rwf_Since)
+next
+  case (Until \<alpha> I \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>"
+    and fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by simp_all
+  have w: "wf_until rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+             [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_until_start[OF fvsub])
+  from a b w show ?case by (auto intro!: wf_state.rwf_Until)
+next
+  case (NegSince \<alpha> I \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>"
+    and fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by simp_all
+  have w: "wf_NegSince rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+             [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_NegSince_start[OF fvsub])
+  from a b w show ?case by (auto intro!: wf_state.wf_NegSince)
+next
+  case (NegUntil \<alpha> I \<beta>)
+  hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>"
+    and fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by simp_all
+  have w: "wf_NegUntil rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+             [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
+    by (rule wf_NegUntil_start[OF fvsub])
+  from a b w show ?case by (auto intro!: wf_state.wf_NegUntil)
+qed
+
+(*  The range development, end to end: from a formula to a claim about satisfaction.
+
+    Three layers meet here and none of them mentions the others' internals:
+      RangeCorrectStep   what a run of the network emits, in terms of verdicts
+      Sound         what verdicts means, in terms of ooosat
+      BuildRange         that the network one actually builds satisfies the invariant
+
+    Range analogue of the monitor_*_build_r corollaries in Progress/EndToEndRefined.thy.
+*)
+
+section \<open>The end-to-end theorem: from a formula to a correct run\<close>
+
+section \<open>What a run emits\<close>
+
+text \<open>The batch theorem with the verdict half projected out.  Starting from \<^const>\<open>rempty\<close> the
+  subtracted set is empty, so the emitted tuples are exactly the verdict set of the trace the run
+  has observed.\<close>
+
+theorem monitor_correct_range:
+  assumes wf: "wf_state \<pi> M \<phi>"
+      and leg: "extends_list evs \<pi> \<pi>'"
+      and run: "steps M evs = (out, M')"
+  shows "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>"
+  using steps_correct[OF wf leg run] unfolding step_ok_def by blast
+
+corollary monitor_correct_range_rempty:
+  assumes wf: "wf_state rempty M \<phi>"
+      and leg: "extends_list evs rempty \<pi>"
+      and run: "steps M evs = (out, M')"
+  shows "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi> \<phi>"
+  using monitor_correct_range[OF wf leg run] by simp
+
+section \<open>Sound and complete against satisfaction\<close>
+
+text \<open>The two statements the development exists to make.  Soundness is unconditional: anything the
+  monitor reports is true of any trace the observation embeds in.  Completeness is conditional on
+  the time-point being COMPLETE for the formula, which is the honest statement -- an out-of-order
+  monitor cannot report what it has not yet been told, and \<^const>\<open>compl_set\<close> is exactly the
+  record of what it has been told.\<close>
+
+theorem monitor_sound_wrt_trace_range:
+  assumes wf: "wf_state rempty M \<phi>"
+      and leg: "extends_list evs rempty \<pi>"
+      and run: "steps M evs = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and o: "oVal i t \<in> set out"
+      and v: "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"
+  shows "ooosat \<sigma> v i \<phi>"
+proof -
+  have "(t, i) \<in> oooverdicts \<pi> \<phi>"
+    using monitor_correct_range_rempty[OF wf leg run] o by blast
+  thus ?thesis by (rule oooverdicts_sound[OF emb _ v])
+qed
+
+theorem monitor_complete_wrt_trace_range:
+  assumes wf: "wf_state rempty M \<phi>"
+      and leg: "extends_list evs rempty \<pi>"
+      and run: "steps M evs = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and cov: "i \<in> compl_set \<pi> \<phi>"
+      and sat: "ooosat \<sigma> v i \<phi>"
+  shows "oVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
+proof -
+  have "(map (\<lambda>x. v ! x) (fv_tra \<phi>), i) \<in> oooverdicts \<pi> \<phi>"
+    by (rule oooverdicts_complete[OF emb cov sat])
+  thus ?thesis using monitor_correct_range_rempty[OF wf leg run] by blast
+qed
+
+section \<open>For the network the build function produces\<close>
+
+text \<open>The same three statements with the invariant discharged, so the only hypotheses left are
+  about the formula and the input: it is well formed, and the token sequence is a legal
+  observation.  No structural hypothesis remains: the range track is total, so the fragment
+  predicate is vacuous and appears in no statement.  This is the form in which the development
+  can be read as a claim about a monitor one can run.\<close>
+
+corollary monitor_correct_build:
+  assumes wf: "wf_tra \<phi>"
+      and leg: "extends_list evs rempty \<pi>"
+      and run: "steps (build \<phi>) evs = (out, M')"
+  shows "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi> \<phi>"
+  by (rule monitor_correct_range_rempty[OF wf_state_build[OF wf] leg run])
+
+corollary monitor_sound_wrt_trace_build:
+  assumes wf: "wf_tra \<phi>"
+      and leg: "extends_list evs rempty \<pi>"
+      and run: "steps (build \<phi>) evs = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and o: "oVal i t \<in> set out"
+      and v: "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"
+  shows "ooosat \<sigma> v i \<phi>"
+  by (rule monitor_sound_wrt_trace_range[OF wf_state_build[OF wf] leg run emb o v])
+
+corollary monitor_complete_wrt_trace_build:
+  assumes wf: "wf_tra \<phi>"
+      and leg: "extends_list evs rempty \<pi>"
+      and run: "steps (build \<phi>) evs = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and cov: "i \<in> compl_set \<pi> \<phi>"
+      and sat: "ooosat \<sigma> v i \<phi>"
+  shows "oVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
+  by (rule monitor_complete_wrt_trace_range[OF wf_state_build[OF wf] leg run emb cov sat])
+
+
+section \<open>Streaming consequences of the capstone\<close>
+
+text \<open>A helper the development does not have: legality composes along concatenation.
+  Needed because \<^const>\<open>extends_list\<close> is a RELATION, not the option-returning function the
+  earlier design used, so the trace reached by a longer run cannot simply be computed from the
+  shorter one; it has to be threaded.\<close>
+
+lemma extends_list_append:
+  "extends_list xs \<pi> \<pi>' \<Longrightarrow> extends_list ys \<pi>' \<pi>'' \<Longrightarrow>
+   extends_list (xs @ ys) \<pi> \<pi>''"
+proof (induct xs arbitrary: \<pi>)
+  case Nil thus ?case by simp
+next
+  case (Cons ev xs)
+  from Cons.prems(1) obtain \<pi>\<^sub>1 where
+    e: "extends ev \<pi> \<pi>\<^sub>1" and r: "extends_list xs \<pi>\<^sub>1 \<pi>'" by auto
+  from Cons.hyps[OF r Cons.prems(2)] e show ?case by auto
+qed
+
+text \<open>(1) The output is append-only.  Note what this does NOT say: it is a property of
+  \<^const>\<open>steps\<close> alone and holds of ANY operator, correct or not.  It is the plumbing
+  half of "no verdict is retracted"; the semantic half is \<open>monitor_verdicts_stable\<close> below,
+  and that is the one that carries the meaning.\<close>
+
+corollary monitor_never_retracts:
+  assumes run:  "steps (build \<phi>) xs = (out, M)"
+      and run': "steps (build \<phi>) (xs @ ys) = (out', M')"
+  shows "\<exists>w. out' = out @ w"
+proof -
+  obtain w M'' where s: "steps M ys = (w, M'')" by (cases "steps M ys") auto
+  have "steps (build \<phi>) (xs @ ys) = (out @ w, M'')"
+    using run s by (simp add: steps_append)
+  thus ?thesis using run' by auto
+qed
+
+text \<open>(2) The statement the phrase "no verdict is ever retracted" actually needs: a verdict
+  emitted on a shorter run is still a verdict of the longer run's trace.  This does NOT follow
+  from append-only output; it needs the verdict set to grow under trace extension
+  (\<^const>\<open>oooverdicts\<close> monotonicity) together with the capstone pinning the emitted set
+  exactly.  Together: at every point the output is exactly what the prefix determines, and what
+  the prefix determines only ever grows.\<close>
+
+corollary monitor_verdicts_stable:
+  assumes wf:   "wf_tra \<phi>"
+      and leg:  "extends_list xs rempty \<pi>"
+      and ext:  "extends_list ys \<pi> \<pi>'"
+      and run:  "steps (build \<phi>) xs = (out, M)"
+      and run': "steps (build \<phi>) (xs @ ys) = (out', M')"
+  shows "{(v, i). oVal i v \<in> set out} \<subseteq> {(v, i). oVal i v \<in> set out'}"
+proof -
+  have leg': "extends_list (xs @ ys) rempty \<pi>'"
+    by (rule extends_list_append[OF leg ext])
+  have a: "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi> \<phi>"
+    by (rule monitor_correct_build[OF wf leg run])
+  have b: "{(v, i). oVal i v \<in> set out'} = oooverdicts \<pi>' \<phi>"
+    by (rule monitor_correct_build[OF wf leg' run'])
+  have "oooverdicts \<pi> \<phi> \<subseteq> oooverdicts \<pi>' \<phi>"
+    by (rule oooverdicts_mono_list[OF ext])
+  thus ?thesis unfolding a b .
+qed
+
+text \<open>(3) Arrival order is immaterial.  Two legal inputs that reach the SAME trace emit the same
+  verdicts, however they were ordered or interleaved.  Immediate from the capstone, which pins the
+  emitted set to an expression naming only the trace and the formula.  Note the hypothesis is not
+  that \<open>xs\<close> and \<open>ys\<close> are permutations of one another, which is both stronger than
+  needed and not sufficient (a permutation of a legal sequence need not be legal), but only that
+  they reach the same trace.\<close>
+
+corollary monitor_order_insensitive:
+  assumes wf:   "wf_tra \<phi>"
+      and leg:  "extends_list xs rempty \<pi>"
+      and leg': "extends_list ys rempty \<pi>"
+      and run:  "steps (build \<phi>) xs = (out, M)"
+      and run': "steps (build \<phi>) ys = (out', M')"
+  shows "{(v, i). oVal i v \<in> set out} = {(v, i). oVal i v \<in> set out'}"
+  using monitor_correct_build[OF wf leg run] monitor_correct_build[OF wf leg' run'] by simp
+
+end

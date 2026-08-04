@@ -1,0 +1,503 @@
+(*  The polarity-free window-completion toolkit shared by the binary temporal range
+    operators.  Everything in this theory is generic over the binary temporal wire:
+    a channel map \<open>dn :: 2 \<Rightarrow> tpset\<close>, an observation sequence, the range
+    token types and an interval.  Nothing here mentions either operator's semantics.
+    Hoisted verbatim out of \<open>Since.thy\<close> so that \<open>Since\<close> and
+    \<open>Until\<close> import it as siblings, matching the ancestor design in which
+    \<open>Until\<close> did not depend on \<open>Since\<close>.
+*)
+
+theory TemporalCommon
+  imports PrevNext
+begin
+
+section \<open>The shared completion toolkit of the binary temporal operators\<close>
+
+text \<open>Each item below is stated on two arbitrary time-points of the wire and is read by
+  \<open>Since\<close> and \<open>Until\<close> at their own positions.  The statements and proofs
+  are verbatim relocations; only the home changed.\<close>
+
+lemma approximate_ts_lo_le_hi_loc:
+  assumes wf: "wf_obs_seq obs"
+  shows "enat (fst (approximate_ts i obs)) \<le> snd (approximate_ts i obs)"
+proof -
+  have m: "obs_cover i obs \<in> set obs" by (rule obs_cover_mem_inside(1)[OF wf])
+  have ins: "inside_tp i (obs_cover i obs)" by (rule obs_cover_mem_inside(2)[OF wf])
+  have eq: "approximate_ts i obs = to_ts_range (obs_cover i obs)" by (rule approximate_ts_cover[OF wf ins m])
+  have wfe: "wf_obs (obs_cover i obs)" using wf m by (auto simp: wf_obs_seq_def list_all_iff)
+  show ?thesis unfolding eq by (rule wf_obs_ts_le[OF wfe])
+qed
+
+definition tp_fails :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
+  "tp_fails I obs j i \<longleftrightarrow>
+     (\<forall>t t'. fst (approximate_ts i obs) \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts i obs) \<longrightarrow>
+             fst (approximate_ts j obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs) \<longrightarrow>
+             \<not> mem (t - t') I)"
+
+section \<open>Announcing a set that is not tied to one claim's range\<close>
+
+text \<open>\<^const>\<open>joint_claim\<close> (StepOk) tests the delta against the range the CALLER passes,
+  not against any incoming claim, so it collapses a contiguous delta to a single
+  \<^const>\<open>oCmp\<close> whenever the caller offers the delta's own convex hull.  That is exactly
+  what a temporal operator wants: the prefix tier -- everything below the joint floor, which the old
+  watermark design announced as one advance -- is contiguous and costs ONE token, and the sparse
+  tier above degrades to points only where progress really is gapped.\<close>
+
+definition range_claim :: "nat set \<Rightarrow> 'a output list" where
+  "range_claim J = (if J = {} then [] else joint_claim J (Min J) (Suc (Max J)))"
+
+lemma announced_range_claim:
+  assumes fin: "finite J"
+  shows "announced (range_claim J) = J"
+proof (cases "J = {}")
+  case True thus ?thesis by (simp add: range_claim_def)
+next
+  case False
+  thus ?thesis unfolding range_claim_def using announced_joint_claim[OF fin] by simp
+qed
+
+lemma no_oVal_range_claim: "oVal j u \<notin> set (range_claim J)"
+  unfolding range_claim_def joint_claim_def by (auto split: if_splits)
+
+lemma range_claim_legal:
+  assumes fin: "finite J" and fresh: "J \<inter> D = {}"
+      and rest: "valid_outputs (D \<union> J) n os"
+  shows "valid_outputs D n (range_claim J @ os)"
+proof (cases "J = {}")
+  case True thus ?thesis using rest by (simp add: range_claim_def)
+next
+  case False
+  have mi: "Min J \<in> J" using fin False by (rule Min_in)
+  have le: "Min J \<le> Suc (Max J)" using Max_ge[OF fin mi] by simp
+  show ?thesis unfolding range_claim_def
+    using False joint_claim_legal[OF fin fresh le rest] by simp
+qed
+
+text \<open>A timestamp narrows the admissible boxes, so \<^const>\<open>tp_fails\<close> -- a universal
+  statement over those boxes -- only ever becomes MORE true, the live-candidate set shrinks, and the
+  completed set grows again.  This is the \<open>compl_set_pTS\<close> casualty realised in the
+  operator: a timestamp is a completion event here, not a neutral one.\<close>
+
+lemma tp_fails_mono_obs:
+  assumes narrow: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs')
+                      \<and> snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and f: "tp_fails I obs j i"
+  shows "tp_fails I obs' j i"
+  unfolding tp_fails_def
+proof (intro allI impI)
+  fix t t'
+  assume a1: "fst (approximate_ts i obs') \<le> t" and a2: "enat t \<le> snd (approximate_ts i obs')"
+     and a3: "fst (approximate_ts j obs') \<le> t'" and a4: "enat t' \<le> snd (approximate_ts j obs')"
+  have n1: "fst (approximate_ts i obs) \<le> fst (approximate_ts i obs')" using narrow[of i] by blast
+  have n2: "snd (approximate_ts i obs') \<le> snd (approximate_ts i obs)" using narrow[of i] by blast
+  have n3: "fst (approximate_ts j obs) \<le> fst (approximate_ts j obs')" using narrow[of j] by blast
+  have n4: "snd (approximate_ts j obs') \<le> snd (approximate_ts j obs)" using narrow[of j] by blast
+  have b1: "fst (approximate_ts i obs) \<le> t" using n1 a1 by (rule order_trans)
+  have b2: "enat t \<le> snd (approximate_ts i obs)" using a2 n2 by (rule order_trans)
+  have b3: "fst (approximate_ts j obs) \<le> t'" using n3 a3 by (rule order_trans)
+  have b4: "enat t' \<le> snd (approximate_ts j obs)" using a4 n4 by (rule order_trans)
+  show "\<not> mem (t - t') I" using f b1 b2 b3 b4 unfolding tp_fails_def by blast
+qed
+
+lemma set_of_fun_upd_mono:
+  "set_of (dn k') \<subseteq> set_of ((dn(k := tps_insert_range lo hi (dn k))) k')"
+  by (cases "k' = k") auto
+
+section \<open>When the interval test is settled\<close>
+
+text \<open>The two tests are exclusive: the box is never empty, so a pair that is determined to HOLD
+  cannot also be determined to FAIL.  This is the operator twin of \<open>itest_ifail_False\<close>
+  (Spec), and it is what freezes a completed time-point against the verdicts of a FACT.\<close>
+
+lemma tp_qualifies_not_fails:
+  assumes wfobs: "wf_obs_seq obs" and q: "tp_qualifies I obs j i"
+  shows "\<not> tp_fails I obs j i"
+proof -
+  have bi: "enat (fst (approximate_ts i obs)) \<le> snd (approximate_ts i obs)"
+    by (rule approximate_ts_lo_le_hi_loc[OF wfobs])
+  have bj: "enat (fst (approximate_ts j obs)) \<le> snd (approximate_ts j obs)"
+    by (rule approximate_ts_lo_le_hi_loc[OF wfobs])
+  from q have L: "left I = 0 \<or> snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
+    and R: "snd (approximate_ts i obs) \<le> enat (fst (approximate_ts j obs)) + right I"
+    unfolding tp_qualifies_def by blast+
+  have up: "enat (fst (approximate_ts i obs) - fst (approximate_ts j obs)) \<le> right I"
+  proof -
+    have "enat (fst (approximate_ts i obs)) \<le> enat (fst (approximate_ts j obs)) + right I"
+      using bi R by simp
+    thus ?thesis by (cases "right I") auto
+  qed
+  have lo: "left I \<le> fst (approximate_ts i obs) - fst (approximate_ts j obs)"
+  proof (cases "left I = 0")
+    case True thus ?thesis by simp
+  next
+    case False
+    have L2: "snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
+    proof (rule disjE[OF L])
+      assume "left I = 0"
+      thus ?thesis using False by simp
+    next
+      assume "snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
+      thus ?thesis .
+    qed
+    have step: "enat (fst (approximate_ts j obs)) + enat (left I) \<le> snd (approximate_ts j obs) + enat (left I)"
+      using bj by (rule add_right_mono)
+    have "enat (fst (approximate_ts j obs)) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
+      using step L2 by (rule order_trans)
+    hence "enat (fst (approximate_ts j obs) + left I) \<le> enat (fst (approximate_ts i obs))" by simp
+    thus ?thesis by simp
+  qed
+  have memq: "mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I" using up lo by simp
+  show ?thesis unfolding tp_fails_def using memq bi bj by blast
+qed
+
+text \<open>\<^bold>\<open>A pinned time-point is one whose timestamp is known\<close>, stated on the bounds
+  rather than on the \<^const>\<open>Literal\<close> entry, because that is the form both directions need:
+  it SURVIVES narrowing (a singleton box cannot shrink further), and it makes the interval test
+  DECIDED -- exactly one of the two tests holds.  The completed sets are pinned in the real system,
+  since a completed time-point is dated, and that is what freezes a completed time-point against
+  the verdicts a TIMESTAMP releases.\<close>
+
+definition pinned :: "obs_seq \<Rightarrow> tp \<Rightarrow> bool" where
+  "pinned obs p \<longleftrightarrow> snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
+
+
+lemma tp_pinned_decided:
+  assumes pj: "pinned obs j" and pi: "pinned obs i" and nf: "\<not> tp_fails I obs j i"
+  shows "tp_qualifies I obs j i"
+proof -
+  have memq: "mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
+  proof (rule ccontr)
+    assume nm: "\<not> mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
+    have "tp_fails I obs j i"
+      unfolding tp_fails_def
+    proof (intro allI impI)
+      fix t t'
+      assume a1: "fst (approximate_ts i obs) \<le> t" and a2: "enat t \<le> snd (approximate_ts i obs)"
+         and a3: "fst (approximate_ts j obs) \<le> t'" and a4: "enat t' \<le> snd (approximate_ts j obs)"
+      have "enat t \<le> enat (fst (approximate_ts i obs))" using a2 pi unfolding pinned_def by simp
+      hence ti: "t = fst (approximate_ts i obs)" using a1 by simp
+      have "enat t' \<le> enat (fst (approximate_ts j obs))" using a4 pj unfolding pinned_def by simp
+      hence tj: "t' = fst (approximate_ts j obs)" using a3 by simp
+      show "\<not> mem (t - t') I" unfolding ti tj by (rule nm)
+    qed
+    thus False using nf by simp
+  qed
+  have lo: "left I \<le> fst (approximate_ts i obs) - fst (approximate_ts j obs)"
+    and up: "enat (fst (approximate_ts i obs) - fst (approximate_ts j obs)) \<le> right I"
+    using memq by simp_all
+  have R: "snd (approximate_ts i obs) \<le> enat (fst (approximate_ts j obs)) + right I"
+  proof -
+    have "enat (fst (approximate_ts i obs)) \<le> enat (fst (approximate_ts j obs)) + right I"
+      using up by (cases "right I") auto
+    thus ?thesis using pi unfolding pinned_def by simp
+  qed
+  have L: "left I = 0 \<or> snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
+  proof (cases "left I = 0")
+    case True thus ?thesis by simp
+  next
+    case False
+    hence "fst (approximate_ts j obs) + left I \<le> fst (approximate_ts i obs)" using lo by simp
+    thus ?thesis using pj unfolding pinned_def by simp
+  qed
+  show ?thesis unfolding tp_qualifies_def using L R by blast
+qed
+
+section \<open>Pinnedness along a batch\<close>
+
+text \<open>The one thing the completion channel needs that the wire does not already carry: the
+  time-points a channel has DECIDED are dated.  It is true in the real system for the same reason
+  \<open>wf_since_compl\<close> is -- a completed time-point lies in \<^const>\<open>dset\<close>, hence
+  carries a timestamp, hence is a \<^const>\<open>Literal\<close> in an observation sequence that
+  reflects the trace -- but neither \<^const>\<open>valid_inputs\<close> nor
+  \<open>valid_ts\<close> says it, because a claim may land above a gap and
+  \<open>valid_ts\<close> only demands literals below the floor the claim produces.  So it
+  travels as its own hypothesis, threaded through the batch exactly as
+  \<open>valid_ts\<close> is, and is discharged from the invariant at the call site.\<close>
+
+definition pinned_dn :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> bool" where
+  "pinned_dn dn obs \<longleftrightarrow> (\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). pinned obs p)"
+
+fun pinned_ins :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" where
+  "pinned_ins dn obs [] = pinned_dn dn obs"
+| "pinned_ins dn obs (Val k i v # is) = (pinned_dn dn obs \<and> pinned_ins dn obs is)"
+| "pinned_ins dn obs (TS tp ts # is) =
+     (pinned_dn dn obs \<and> pinned_ins dn (insert_into_obsseq tp ts obs) is)"
+| "pinned_ins dn obs (Cmp k lo hi # is) =
+     (pinned_dn dn obs \<and> pinned_ins (dn(k := tps_insert_range lo hi (dn k))) obs is)"
+
+lemma pinned_dn_dset:
+  assumes refl: "obs_reflects \<pi> obs"
+      and sub: "\<And>k. set_of (dn k) \<subseteq> dset \<pi>"
+  shows "pinned_dn dn obs"
+  unfolding pinned_dn_def
+proof (intro ballI)
+  fix p assume "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
+  hence "p \<in> dset \<pi>" using sub[of 1] sub[of 2] by blast
+  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
+  have ats: "approximate_ts p obs = (lower \<pi> p, upper \<pi> p)"
+    using refl unfolding obs_reflects_def by simp
+  have l: "lower \<pi> p = t" by (rule lower_eq_known[OF t])
+  have u: "upper \<pi> p = enat t" by (rule upper_eq_known[OF t])
+  show "pinned obs p" unfolding pinned_def ats using l u by simp
+qed
+
+text \<open>The relayed-batch discharge, with EXACTLY the hypotheses \<open>valid_ts_no_TS\<close> takes:
+  everything a relayed claim can add is a decided time-point of the trace, and a decided time-point
+  is dated.\<close>
+
+lemma pinned_ins_no_TS:
+  assumes obsref: "obs_reflects \<pi> obs"
+      and dnsub:  "\<And>k. set_of (dn k) \<subseteq> dset \<pi>"
+      and cmpsub: "\<And>k lo hi. Cmp k lo hi \<in> set ins \<Longrightarrow> {lo ..< hi} \<subseteq> dset \<pi>"
+      and nts:    "\<forall>y \<in> set ins. \<not> is_TS y"
+  shows "pinned_ins dn obs ins"
+  using dnsub cmpsub nts
+proof (induct ins arbitrary: dn)
+  case Nil
+  show ?case using pinned_dn_dset[OF obsref Nil.prems(1)] by simp
+next
+  case (Cons x xs)
+  have base: "pinned_dn dn obs" by (rule pinned_dn_dset[OF obsref Cons.prems(1)])
+  have ntsx: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems(3) by simp
+  have cmpx: "{lo' ..< hi'} \<subseteq> dset \<pi>" if "Cmp k' lo' hi' \<in> set xs" for k' lo' hi'
+    using Cons.prems(2)[of k' lo' hi'] that by simp
+  show ?case
+  proof (cases x)
+    case (Val k i v)
+    have "pinned_ins dn obs xs" by (rule Cons.hyps[OF Cons.prems(1) cmpx ntsx])
+    thus ?thesis unfolding Val using base by simp
+  next
+    case (TS j u)
+    have "is_TS x" unfolding TS by simp
+    thus ?thesis using Cons.prems(3) by simp
+  next
+    case (Cmp k lo hi)
+    have rng: "{lo ..< hi} \<subseteq> dset \<pi>"
+      using Cons.prems(2)[of k lo hi] unfolding Cmp by simp
+    have sub': "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') \<subseteq> dset \<pi>" for k'
+    proof (cases "k' = k")
+      case True
+      have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k) \<union> {lo ..< hi}"
+        using True by simp
+      thus ?thesis using Cons.prems(1)[of k] rng by blast
+    next
+      case False
+      have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k')"
+        using False by simp
+      thus ?thesis using Cons.prems(1)[of k'] by blast
+    qed
+    have "pinned_ins (dn(k := tps_insert_range lo hi (dn k))) obs xs"
+      by (rule Cons.hyps[OF sub' cmpx ntsx])
+    thus ?thesis unfolding Cmp using base by simp
+  qed
+qed
+
+section \<open>Range-wire scaffolding for the batch statement\<close>
+
+text \<open>The two facts about the \<open>output\<close> token algebra that the batch statement needs,
+  and the only ones it needs about the token type: the emission is a \<open>List.maps\<close> of
+  \<^const>\<open>oVal\<close>s, so its SET is the image of the flattened pair set, and that image
+  determines the pair set because the constructor is injective.\<close>
+
+lemma maps_oVal_set:
+  "set (List.maps (\<lambda>(v, is). map (\<lambda>i. oVal i (g v)) is) xs)
+   = (\<lambda>(v, i). oVal i (g v)) ` {(v, i). \<exists>is. (v, is) \<in> set xs \<and> i \<in> set is}"
+  by force
+
+lemma oVal_image_eq_iff:
+  "((\<lambda>(v, i). oVal i v) ` A = (\<lambda>(v, i). oVal i v) ` B) \<longleftrightarrow> A = B"
+proof -
+  have "inj_on (\<lambda>(v, i). oVal i v) (A \<union> B)"
+    by (auto intro!: inj_onI split: prod.splits)
+  thus ?thesis by (rule inj_on_Un_image_eq_iff)
+qed
+
+text \<open>A batch that consists of \<^const>\<open>oVal\<close> tokens only is legal against the EMPTY
+  announced set, and announces nothing.  Neither is enough for this operator any more -- it emits
+  claims, and its completed set is not empty -- but both remain exactly right for the operators
+  whose completed set still is (\<open>Until\<close>, \<open>NegSince\<close>, \<open>NegUntil\<close>), which
+  is why they stay here.\<close>
+
+
+lemma announced_oVal_shape:
+  assumes "\<forall>x \<in> set os. \<exists>j w. x = oVal j (g w)"
+  shows "announced os = {}"
+  using assms
+proof (induct os)
+  case Nil thus ?case by simp
+next
+  case (Cons x xs)
+  obtain j w where xeq: "x = oVal j (g w)" using Cons.prems by auto
+  have "announced xs = {}" using Cons by simp
+  thus ?case unfolding xeq by simp
+qed
+
+text \<open>The observation sequence a batch leaves behind.  Same fold as \<open>obs_after\<close>
+  (Temporal.thy) on the range token type: only an \<^const>\<open>TS\<close> contributes, and a claim
+  never does -- a completion carries no timestamp, which is exactly why a temporal operator has
+  to route "there is a Literal below the floor" through its completed set AND
+  \<^const>\<open>obs_reflects\<close> rather than off the token stream.\<close>
+
+definition obs_after :: "obs_seq \<Rightarrow> ('k, 'a) input list \<Rightarrow> obs_seq" where
+  "obs_after obs ins =
+     foldl (\<lambda>ob ip. case ip of TS tp ts \<Rightarrow> insert_into_obsseq tp ts ob | _ \<Rightarrow> ob) obs ins"
+
+lemma obs_after_Nil [simp]: "obs_after obs [] = obs"
+  by (simp add: obs_after_def)
+
+lemma obs_after_Cons [simp]:
+  "obs_after obs (Val k i v # ins) = obs_after obs ins"
+  "obs_after obs (TS tp ts # ins) = obs_after (insert_into_obsseq tp ts obs) ins"
+  "obs_after obs (Cmp k lo hi # ins) = obs_after obs ins"
+  by (simp_all add: obs_after_def)
+
+text \<open>\<^bold>\<open>Timestamp legality on the range wire.\<close>  The twin of \<open>valid_ts\<close>
+  (Temporal.thy), with the two frontier reads replaced by the completed sets' prefix floor.  The
+  \<^const>\<open>TS\<close> clause is unchanged apart from that: a timestamp may only land at a
+  time-point at or above the floor, may not overwrite a \<^const>\<open>Literal\<close>, and must lie
+  inside the bounds already known for that point.
+
+  The \<^const>\<open>Cmp\<close> clause is where the two wires differ.  \<open>valid_ts\<close> demands
+  literals below the point an \<open>Adv\<close> moves to; here the claim may land ABOVE a gap and
+  move the floor by an unbounded amount or not at all, so the demand is stated on the floor the
+  claim actually produces, \<open>hull_of\<close> of the widened set.  This is the hypothesis the
+  garbage collector consumes, and it is exactly the "two enforcement points" obligation: a caller
+  discharges it from \<open>set_of (dn k) = compl_set \<pi> child\<close> together with
+  \<^const>\<open>obs_reflects\<close>, never from the token stream alone.\<close>
+
+fun valid_ts :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" where
+  "valid_ts dn obs [] = True"
+| "valid_ts dn obs (Val k i v # is) = valid_ts dn obs is"
+| "valid_ts dn obs (TS tp ts # is) =
+     (min (hull_of (dn 1)) (hull_of (dn 2)) \<le> tp \<and>
+      (\<forall>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t) \<and>
+      fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts \<and>
+      enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<and>
+      valid_ts dn (insert_into_obsseq tp ts obs) is)"
+| "valid_ts dn obs (Cmp k lo hi # is) =
+     ((\<forall>p < hull_of (tps_insert_range lo hi (dn k)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<and>
+      valid_ts (dn(k := tps_insert_range lo hi (dn k))) obs is)"
+
+text \<open>\<^bold>\<open>Discharging the two obligations for a RELAYED batch.\<close>  The wire hands this
+  operator its own broadcast first and the children's batches after, and a relayed batch never
+  carries an \<^const>\<open>TS\<close> -- \<^const>\<open>oi\<close> tags verdicts and claims only.  So the whole
+  of \<^const>\<open>valid_ts\<close> on that segment reduces to the \<^const>\<open>Cmp\<close> clause, and the
+  two lemmas below say what a caller must supply for it.
+
+  The first is bookkeeping: a batch with no timestamp leaves the observation sequence where it
+  was.  The second is the real content, and it is the "two enforcement points" argument in its
+  reusable form.  Every time-point a claim in the batch can push below the floor is one of the
+  trace's DECIDED time-points, either because it was already in a completed set or because the
+  claim announces it; a decided time-point carries a timestamp, and
+  \<^const>\<open>obs_reflects\<close> turns that timestamp into the \<^const>\<open>Literal\<close> the
+  collector's precondition asks for.  Neither hypothesis gives it alone, which is why both the
+  completed-set containments and the reflection appear.\<close>
+
+lemma obs_after_no_TS:
+  "\<forall>y \<in> set ins. \<not> is_TS y \<Longrightarrow> obs_after obs ins = obs"
+proof (induct ins arbitrary: obs)
+  case Nil
+  show ?case by simp
+next
+  case (Cons x xs)
+  have nts: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems by simp
+  have ih: "obs_after obs xs = obs" by (rule Cons.hyps[OF nts])
+  have nx: "\<not> is_TS x" using Cons.prems by simp
+  show ?case using nx ih by (cases x) simp_all
+qed
+
+lemma valid_ts_no_TS:
+  assumes obsref: "obs_reflects \<pi> obs"
+      and dnsub:  "\<And>k. set_of (dn k) \<subseteq> dset \<pi>"
+      and cmpsub: "\<And>k lo hi. Cmp k lo hi \<in> set ins \<Longrightarrow> {lo ..< hi} \<subseteq> dset \<pi>"
+      and nts:    "\<forall>y \<in> set ins. \<not> is_TS y"
+  shows "valid_ts dn obs ins"
+proof -
+  have lit: "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" if p: "p \<in> dset \<pi>" for p
+  proof -
+    obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts[OF p] by auto
+    have "find (inside_tp p) obs = Some (Literal p t)"
+      using t obsref unfolding obs_reflects_def by blast
+    thus ?thesis by blast
+  qed
+  show ?thesis using dnsub cmpsub nts
+  proof (induct ins arbitrary: dn)
+    case Nil
+    show ?case by simp
+  next
+    case (Cons x xs)
+    have ntsx: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems(3) by simp
+    have cmpx: "{lo' ..< hi'} \<subseteq> dset \<pi>" if "Cmp k' lo' hi' \<in> set xs" for k' lo' hi'
+    proof (rule Cons.prems(2)[of k' lo' hi'])
+      show "Cmp k' lo' hi' \<in> set (x # xs)" using that by simp
+    qed
+    show ?case
+    proof (cases x)
+      case (Val k i v)
+      have "valid_ts dn obs xs" by (rule Cons.hyps[OF Cons.prems(1) cmpx ntsx])
+      thus ?thesis unfolding Val by simp
+    next
+      case (TS j u)
+      have "is_TS x" unfolding TS by simp
+      thus ?thesis using Cons.prems(3) by simp
+    next
+      case (Cmp k lo hi)
+      have rng: "{lo ..< hi} \<subseteq> dset \<pi>"
+      proof (rule Cons.prems(2)[of k lo hi])
+        show "Cmp k lo hi \<in> set (x # xs)" unfolding Cmp by simp
+      qed
+      have sub': "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') \<subseteq> dset \<pi>" for k'
+      proof (cases "k' = k")
+        case True
+        have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k) \<union> {lo ..< hi}"
+          using True by simp
+        thus ?thesis using Cons.prems(1)[of k] rng by blast
+      next
+        case False
+        have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k')"
+          using False by simp
+        thus ?thesis using Cons.prems(1)[of k'] by blast
+      qed
+      have hcov: "\<forall>p < hull_of (tps_insert_range lo hi (dn k)).
+                    \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+      proof (intro allI impI)
+        fix p assume "p < hull_of (tps_insert_range lo hi (dn k))"
+        hence "covered (tps_insert_range lo hi (dn k)) p" by (rule covered_hull)
+        hence pin: "p \<in> set_of (tps_insert_range lo hi (dn k))" unfolding covered_def .
+        have "p \<in> dset \<pi>" using pin sub'[of k] by auto
+        thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by (rule lit)
+      qed
+      have tail: "valid_ts (dn(k := tps_insert_range lo hi (dn k))) obs xs"
+        by (rule Cons.hyps[OF sub' cmpx ntsx])
+      show ?thesis unfolding Cmp using hcov tail by simp
+    qed
+  qed
+qed
+
+lemma inj_on_perm_pair:
+  assumes d2:  "distinct (attrs (2 :: 2))"
+      and sub: "set (attrs 2) \<subseteq> set (sane_union (attrs 1) (attrs 2))"
+      and len: "\<And>w m. (w, m) \<in> S \<Longrightarrow> length w = length (attrs 2)"
+  shows "inj_on (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) S"
+proof (rule inj_onI)
+  fix x y assume xS: "x \<in> S" and yS: "y \<in> S"
+    and eq: "(\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) x
+           = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) y"
+  obtain v i where x: "x = (v, i)" by (cases x)
+  obtain w j where y: "y = (w, j)" by (cases y)
+  from eq x y have pe: "perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v
+                      = perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w"
+    and ij: "i = j" by auto
+  have lv: "length v = length (attrs 2)" using len xS x by simp
+  have lw: "length w = length (attrs 2)" using len yS y by simp
+  have "v = perm_tuple (sane_union (attrs 1) (attrs 2)) (attrs 2)
+              (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)"
+    by (rule perm_tuple_cancel[OF d2 sub lv, symmetric])
+  also have "\<dots> = perm_tuple (sane_union (attrs 1) (attrs 2)) (attrs 2)
+              (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)"
+    unfolding pe ..
+  also have "\<dots> = w" by (rule perm_tuple_cancel[OF d2 sub lw])
+  finally show "x = y" using x y ij by simp
+qed
+
+end
