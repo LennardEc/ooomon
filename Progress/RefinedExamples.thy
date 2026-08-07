@@ -158,6 +158,28 @@ next
   thus "tp_shaped S" unfolding tp_shaped_def by blast
 qed
 
+text \<open>A family is PREFIX SHAPED when each formula's settled set is a full lower set of
+  time-points: every valuation, every time-point below some bound.  This is the shape the
+  watermark of the prefix development induces, and it is blind twice over: to the valuation,
+  like any time-point shaped family, and to gaps.  Every prefix-shaped family is time-point
+  shaped, so the watermark is an instance of the notion this chapter refines, and nothing
+  it could express is lost.\<close>
+
+definition prefix_shaped :: "event_data settled \<Rightarrow> bool" where
+  "prefix_shaped S \<longleftrightarrow> (\<forall>\<alpha>. \<exists>n. S \<alpha> = {(v, i). i < n})"
+
+lemma prefix_shaped_tp_shaped:
+  assumes "prefix_shaped S"
+  shows "tp_shaped S"
+  unfolding tp_shaped_iff
+proof (intro allI impI)
+  fix \<alpha> v v' i assume vi: "(v, i) \<in> S \<alpha>"
+  from assms obtain n where n: "S \<alpha> = {(v, i). i < n}"
+    unfolding prefix_shaped_def by blast
+  from vi have "i < n" unfolding n by simp
+  thus "(v', i) \<in> S \<alpha>" unfolding n by simp
+qed
+
 
 section \<open>Example: complete time-points, with a gap\<close>
 
@@ -240,6 +262,44 @@ text \<open>And the sense in which this is ahead of a watermark, stated as a the
 
 theorem gap_tp_shaped: "tp_shaped (tp_settled D_gap)"
   unfolding tp_shaped_def by blast
+
+text \<open>The containment of shapes is strict: the gap family is time-point shaped and not
+  prefix shaped, because a prefix that reaches the certified time-point \<open>3\<close> would have to
+  cover the uncertified time-point \<open>2\<close> on the way.\<close>
+
+theorem gap_not_prefix_shaped: "\<not> prefix_shaped (tp_settled D_gap)"
+proof
+  assume "prefix_shaped (tp_settled D_gap)"
+  then obtain n where n: "tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0]) = {(v, i). i < n}"
+    unfolding prefix_shaped_def by blast
+  have "(Map.empty, 3) \<in> tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0])"
+    by (simp add: tp_settled_def)
+  hence "3 < n" unfolding n by simp
+  hence "(Map.empty, 2) \<in> tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0])"
+    unfolding n by simp
+  thus False by (simp add: tp_settled_def)
+qed
+
+text \<open>And the strictness is not an artefact of the shape predicate: no prefix-shaped family
+  whatsoever, coherent for this trace, settles ANY predicate verdict at the certified
+  time-point \<open>3\<close>.  Downward closure would force a claim at time-point \<open>2\<close>, and the trace has
+  not certified \<open>2\<close>.  The verdict of @{thm [source] gap_antijoin_verdict} is therefore
+  unavailable to every watermark, not merely to the one this trace induces.\<close>
+
+theorem prefix_blocked_at_gap:
+  assumes coh: "coherent_rt gap_trace S"
+      and pre: "prefix_shaped S"
+  shows "(v, 3) \<notin> S (Pred r ts)"
+proof
+  assume el: "(v, 3) \<in> S (Pred r ts)"
+  from pre obtain n where n: "S (Pred r ts) = {(v, i). i < n}"
+    unfolding prefix_shaped_def by blast
+  from el have "3 < n" unfolding n by simp
+  hence m2: "(v, 2) \<in> S (Pred r ts)" unfolding n by simp
+  have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
+    using coh m2 by (rule coh_Pred)
+  thus False by (simp add: rsettled_gap_trace)
+qed
 
 theorem gap_since_blocked:
   assumes coh: "coherent_rt gap_trace S"
@@ -472,5 +532,663 @@ text \<open>Completeness is conditional on @{term "(m, i) \<in> S \<alpha>"}, an
   monitor is silent exactly where progress has not been claimed, and its silence there is
   correct: for all the trace knows, @{text "server(1)"} is still coming.\<close>
 
+
+
+section \<open>Example: the prefix rung, inhabited\<close>
+
+text \<open>The coarsest corner of the lattice, exhibited as an instance rather than recalled as
+  history: a trace whose single time-point is COMPLETE, and a prefix-shaped coherent family
+  earning a verdict on it.  The family's bound is per formula, as
+  @{const prefix_shaped} permits: one at the atoms, zero everywhere else, which is also the
+  only choice available, since a right-unbounded @{const Until} admits no settled verdicts
+  under any coherent family.\<close>
+
+lift_definition prefix_trace :: "(Formula.name \<times> event_data list) rtrace" is
+  "([({(STR ''user'', [EInt 0])}, Some 0)], {q. snd q = 0})"
+  by auto
+
+lemma rsettled_prefix_trace: "rsettled prefix_trace = {q. snd q = 0}"
+  by transfer simp
+
+lemma r\<Gamma>_prefix_trace_0: "r\<Gamma> prefix_trace 0 = {(STR ''user'', [EInt 0])}"
+  by transfer simp
+
+lemma r\<Gamma>_prefix_trace_ge: "1 \<le> i \<Longrightarrow> r\<Gamma> prefix_trace i = {}"
+  by transfer simp
+
+lemma r\<tau>_prefix_trace_0: "r\<tau> prefix_trace 0 = Some 0"
+  by transfer simp
+
+lemma r\<tau>_prefix_trace_ge: "1 \<le> i \<Longrightarrow> r\<tau> prefix_trace i = None"
+  by transfer simp
+
+text \<open>Every event at the one time-point is settled, so the time-point is complete in the sense
+  of Chapter 2, which is exactly the situation the prefix notion describes.\<close>
+
+lemma tp_complete_prefix_trace: "tp_complete prefix_trace 0"
+  unfolding tp_complete_def by (simp add: rsettled_prefix_trace)
+
+primrec prefix_S :: "tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+  "prefix_S (Pred r ts) = {(v, i). i < 1}"
+| "prefix_S (ExtendEq \<alpha> x t) = {}"
+| "prefix_S (FilterEq \<alpha> n t1 t2) = {}"
+| "prefix_S (Equality t1 t2) = {}"
+| "prefix_S (tra.Union \<alpha> \<beta>) = {}"
+| "prefix_S (Join \<alpha> \<beta>) = {}"
+| "prefix_S (AntiJoin \<alpha> \<beta>) = {}"
+| "prefix_S (Exists \<alpha>) = {}"
+| "prefix_S (Next I \<beta>) = {}"
+| "prefix_S (Prev I \<beta>) = {}"
+| "prefix_S (Since \<alpha> I \<beta>) = {}"
+| "prefix_S (Until \<alpha> I \<beta>) = {}"
+| "prefix_S (NegSince \<alpha> I \<beta>) = {}"
+| "prefix_S (NegUntil \<alpha> I \<beta>) = {}"
+
+theorem prefix_S_prefix_shaped: "prefix_shaped prefix_S"
+  unfolding prefix_shaped_def
+proof (rule allI)
+  fix \<alpha> show "\<exists>n. prefix_S \<alpha> = {(v, i). i < n}"
+  proof (cases \<alpha>)
+    case (Pred r ts) thus ?thesis by (intro exI[of _ 1]) simp
+  qed (auto intro!: exI[of _ 0])
+qed
+
+theorem coherent_rt_prefixS: "coherent_rt prefix_trace prefix_S"
+  unfolding coherent_rt_def rsettled_prefix_trace by auto
+
+text \<open>The verdict the corner earns: at the complete time-point the anti-join fires, exactly as
+  the traditional model promises below its bound.\<close>
+
+theorem prefix_verdict:
+  assumes key: "the (m 0) = EInt 0"
+  shows "ooomon_rt prefix_S prefix_trace m 0 wit_fml"
+proof (rule antijoin_verdict_pointwise)
+  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> prefix_trace 0"
+    using key by (simp add: r\<Gamma>_prefix_trace_0)
+  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> prefix_trace 0"
+    using key by (simp add: r\<Gamma>_prefix_trace_0)
+  show "(m, 0) \<in> prefix_S (Pred (STR ''server'') [Formula.Var 0])" by simp
+qed
+
+text \<open>And the corner is realisable: the completion of the per-key witness completes this trace
+  too, so the verdict is true in a constructed completion and nothing here is vacuous.\<close>
+
+theorem rembed_prefix_sigma: "rembed prefix_trace wit_sigma"
+  unfolding rembed_def
+proof (rule allI)
+  fix i :: nat
+  have "i = 0 \<or> 1 \<le> i" by arith
+  thus "(case r\<tau> prefix_trace i of None \<Rightarrow> True | Some t \<Rightarrow> t = \<tau> wit_sigma i) \<and>
+        r\<Gamma> prefix_trace i \<subseteq> \<Gamma> wit_sigma i \<and>
+        (\<forall>x. (x, i) \<in> rsettled prefix_trace \<longrightarrow> x \<in> \<Gamma> wit_sigma i \<longrightarrow> x \<in> r\<Gamma> prefix_trace i)"
+    by (elim disjE)
+       (auto simp: r\<tau>_prefix_trace_0 r\<tau>_prefix_trace_ge r\<Gamma>_prefix_trace_0 r\<Gamma>_prefix_trace_ge
+                   rsettled_prefix_trace \<Gamma>_wit_sigma \<tau>_wit_sigma_0
+             simp del: One_nat_def)
+qed
+
+corollary prefix_verdict_true:
+  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  shows "ooosat wit_sigma v 0 wit_fml"
+proof -
+  have "ooomon_rt prefix_S prefix_trace m 0 wit_fml"
+    using key by (rule prefix_verdict)
+  thus ?thesis using rembed_prefix_sigma coherent_rt_prefixS ag by (rule ooomon_rt_sound)
+qed
+
+
+section \<open>Example: the per-predicate rung\<close>
+
+text \<open>Between the time-point granule and the per-key witness sits a granule that splits the
+  alphabet: a family may settle one predicate at a time-point while leaving another open there,
+  without yet distinguishing keys.  A family is ATOM UNIFORM when it cannot do this, settling
+  every atom of the alphabet at a time-point together or none, and the example of this section
+  is a trace whose progress lives exactly one step below that corner.\<close>
+
+definition atom_uniform :: "event_data settled \<Rightarrow> bool" where
+  "atom_uniform S \<longleftrightarrow>
+     (\<forall>p ts q us v w i. ((v, i) \<in> S (Pred p ts)) = ((w, i) \<in> S (Pred q us)))"
+
+text \<open>A single time-point holding @{text "user(0)"}, whose settled set is the FULL server
+  cylinder at that point: every instance of @{text server} is decided outright, while the
+  @{text user} atom, present but never settled, remains open, so the trace separates
+  predicates rather than time-points or keys.\<close>
+
+lift_definition pred_trace :: "(Formula.name \<times> event_data list) rtrace" is
+  "([({(STR ''user'', [EInt 0])}, Some 0)],
+    {q. \<exists>vs. q = ((STR ''server'', vs), 0)})"
+  by auto
+
+text \<open>The accessors, read off the representation one index at a time.\<close>
+
+lemma rsettled_pred_trace:
+  "rsettled pred_trace = {q. \<exists>vs. q = ((STR ''server'', vs), 0)}"
+  by transfer simp
+
+lemma r\<Gamma>_pred_trace_0: "r\<Gamma> pred_trace 0 = {(STR ''user'', [EInt 0])}"
+  by transfer simp
+
+lemma r\<Gamma>_pred_trace_ge: "1 \<le> i \<Longrightarrow> r\<Gamma> pred_trace i = {}"
+  by transfer simp
+
+lemma r\<tau>_pred_trace_0: "r\<tau> pred_trace 0 = Some 0"
+  by transfer simp
+
+lemma r\<tau>_pred_trace_ge: "1 \<le> i \<Longrightarrow> r\<tau> pred_trace i = None"
+  by transfer simp
+
+text \<open>Settledness is per-predicate here, and that is the whole point: every instance of
+  @{text server} at the one time-point is decided, and the one @{text user} instance that
+  actually occurred is not.\<close>
+
+lemma pred_trace_settles_the_atom:
+  "(\<forall>vs. ((STR ''server'', vs), 0) \<in> rsettled pred_trace) \<and>
+   ((STR ''user'', [EInt 0]), 0) \<notin> rsettled pred_trace"
+  by (simp add: rsettled_pred_trace)
+
+text \<open>The per-predicate progress notion: the @{text server} atom is settled at time-point
+  @{term 0} whatever its arguments, and no other constructor claims anything.  Coherence must
+  be established directly, because the bridging route through @{const tp_coherent} is NOT
+  available here: its @{const Pred} clause asks for a complete time-point, and the
+  @{text user} atom is deliberately left unsettled; the direct @{const Pred} obligation holds
+  because the full server cylinder is settled in the trace.\<close>
+
+primrec D_pred :: "tra \<Rightarrow> nat set" where
+  "D_pred (Pred r ts) = (if r = STR ''server'' then {0} else {})"
+| "D_pred (ExtendEq \<alpha> x t) = {}"
+| "D_pred (FilterEq \<alpha> n t1 t2) = {}"
+| "D_pred (Equality t1 t2) = {}"
+| "D_pred (tra.Union \<alpha> \<beta>) = {}"
+| "D_pred (Join \<alpha> \<beta>) = {}"
+| "D_pred (AntiJoin \<alpha> \<beta>) = {}"
+| "D_pred (Exists \<alpha>) = {}"
+| "D_pred (Next I \<beta>) = {}"
+| "D_pred (Prev I \<beta>) = {}"
+| "D_pred (Since \<alpha> I \<beta>) = {}"
+| "D_pred (Until \<alpha> I \<beta>) = {}"
+| "D_pred (NegSince \<alpha> I \<beta>) = {}"
+| "D_pred (NegUntil \<alpha> I \<beta>) = {}"
+
+theorem coherent_rt_pred: "coherent_rt pred_trace (tp_settled D_pred)"
+  unfolding coherent_rt_def tp_settled_def rsettled_pred_trace
+  by (auto split: if_splits)
+
+text \<open>The verdict at the alphabet-split time-point: the positive conjunct holds because
+  @{text "user(0)"} is present, the negative one because @{text "server(0)"} is absent, and
+  the guard because the whole @{text server} atom is settled, so no watermark and no complete
+  time-point was ever needed.\<close>
+
+theorem pred_verdict:
+  assumes key: "the (m 0) = EInt 0"
+  shows "ooomon_rt (tp_settled D_pred) pred_trace m 0 wit_fml"
+proof (rule antijoin_verdict_pointwise)
+  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> pred_trace 0"
+    using key by (simp add: r\<Gamma>_pred_trace_0)
+  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> pred_trace 0"
+    using key by (simp add: r\<Gamma>_pred_trace_0)
+  show "(m, 0) \<in> tp_settled D_pred (Pred (STR ''server'') [Formula.Var 0])"
+    by (simp add: tp_settled_def)
+qed
+
+text \<open>The family is time-point shaped, since it is induced by @{const D_pred} and mentions no
+  valuation.\<close>
+
+theorem pred_tp_shaped: "tp_shaped (tp_settled D_pred)"
+  unfolding tp_shaped_def by blast
+
+text \<open>But it is not atom uniform: the @{text server} atom is settled at time-point @{term 0}
+  and the @{text user} atom is not, so the per-predicate granule sits strictly below the
+  alphabet-uniform corner.\<close>
+
+theorem pred_not_atom_uniform: "\<not> atom_uniform (tp_settled D_pred)"
+proof
+  assume "atom_uniform (tp_settled D_pred)"
+  hence "((Map.empty :: nat \<rightharpoonup> event_data, 0)
+            \<in> tp_settled D_pred (Pred (STR ''server'') [Formula.Var 0]))
+       = ((Map.empty :: nat \<rightharpoonup> event_data, 0)
+            \<in> tp_settled D_pred (Pred (STR ''user'') [Formula.Var 0]))"
+    unfolding atom_uniform_def by blast
+  thus False by (simp add: tp_settled_def)
+qed
+
+text \<open>The general form of the block, for an arbitrary trace and family: a single unsettled
+  instance ANYWHERE in the alphabet at a time-point empties every atom there for an
+  atom-uniform coherent family, because uniformity carries any claim across to the atom with
+  the gap and @{thm [source] coh_Pred} cashes it against the trace.\<close>
+
+lemma atom_uniform_one_gap_blocks:
+  assumes coh: "coherent_rt \<pi> S"
+      and uni: "atom_uniform S"
+      and gap: "((q, map (eval_trm w) us), i) \<notin> rsettled \<pi>"
+  shows "(v, i) \<notin> S (Pred r ts)"
+proof
+  assume "(v, i) \<in> S (Pred r ts)"
+  hence "(w, i) \<in> S (Pred q us)" using uni unfolding atom_uniform_def by blast
+  hence "((q, map (eval_trm w) us), i) \<in> rsettled \<pi>" by (rule coh_Pred[OF coh])
+  with gap show False by simp
+qed
+
+text \<open>So the strictness is not an artefact of one family: on this trace no coherent
+  atom-uniform family settles ANYTHING at the @{text server} atom, since the trace has settled
+  no @{text user} instance at all.\<close>
+
+theorem atom_uniform_blocked:
+  assumes coh: "coherent_rt pred_trace S"
+      and uni: "atom_uniform S"
+  shows "(v, 0) \<notin> S (Pred (STR ''server'') [Formula.Var 0])"
+  by (rule atom_uniform_one_gap_blocks[OF coh uni,
+        where q = "STR ''user''" and us = "[Formula.Var 0]" and w = v])
+     (simp add: rsettled_pred_trace)
+
+text \<open>Hence the verdict above is unreachable for every coherent atom-uniform family: the
+  @{const AntiJoin} clause of @{const ooomon_rt} demands the settledness of its negative
+  argument as its gate conjunct, and that is exactly the membership just refuted.\<close>
+
+corollary atom_uniform_no_verdict:
+  assumes coh: "coherent_rt pred_trace S"
+      and uni: "atom_uniform S"
+  shows "\<not> ooomon_rt S pred_trace m 0 wit_fml"
+proof
+  assume "ooomon_rt S pred_trace m 0 wit_fml"
+  hence "(m, 0) \<in> S (Pred (STR ''server'') [Formula.Var 0])" by simp
+  thus False using atom_uniform_blocked[OF coh uni] by blast
+qed
+
+text \<open>The completion of the per-key witness also completes this trace: presence asks only for
+  the @{text user} fact, which every time-point of @{const wit_sigma} holds, and the
+  settledness conjunct is vacuous because no @{text server} fact ever occurs in
+  @{const wit_sigma}, so the per-predicate verdict is about a non-empty set of completions.\<close>
+
+theorem rembed_pred_sigma: "rembed pred_trace wit_sigma"
+  unfolding rembed_def
+proof (rule allI)
+  fix i :: nat
+  have "i = 0 \<or> 1 \<le> i" by arith
+  thus "(case r\<tau> pred_trace i of None \<Rightarrow> True | Some t \<Rightarrow> t = \<tau> wit_sigma i) \<and>
+        r\<Gamma> pred_trace i \<subseteq> \<Gamma> wit_sigma i \<and>
+        (\<forall>x. (x, i) \<in> rsettled pred_trace \<longrightarrow> x \<in> \<Gamma> wit_sigma i \<longrightarrow> x \<in> r\<Gamma> pred_trace i)"
+    by (elim disjE)
+       (auto simp: r\<tau>_pred_trace_0 r\<tau>_pred_trace_ge r\<Gamma>_pred_trace_0 r\<Gamma>_pred_trace_ge
+                   rsettled_pred_trace \<Gamma>_wit_sigma \<tau>_wit_sigma_0
+             simp del: One_nat_def)
+qed
+
+text \<open>The payoff, as before: soundness applies to the per-predicate family, so the verdict
+  licensed by settling one atom of the alphabet is true in the exhibited completion.\<close>
+
+corollary pred_verdict_true:
+  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  shows "ooosat wit_sigma v 0 wit_fml"
+proof -
+  have "ooomon_rt (tp_settled D_pred) pred_trace m 0 wit_fml"
+    using key by (rule pred_verdict)
+  thus ?thesis using rembed_pred_sigma coherent_rt_pred ag by (rule ooomon_rt_sound)
+qed
+
+section \<open>Why the witness range cannot be relativised\<close>
+
+text \<open>@{const Until} and @{const Since} were relativised: their coherence conditions quantify not
+  over every candidate witness but over the ones the trace cannot rule out, @{const rreach} and
+  @{const rreach_past}, each justified by a witness lemma.  @{const Exists} was not, and it is
+  worth being precise about why, because the obvious reason is wrong.
+
+  The obvious reason would be that a trace cannot exclude a value at all, since presence in
+  @{const rembed} is only an inclusion and a completion may carry facts the trace has never heard
+  of.  That is false, and the whole preceding section depends on its being false: settledness is
+  two-directional by @{thm [source] rsettled_iff}, so a fact that is settled and absent from the
+  trace is absent from EVERY completion, which is exactly what licenses
+  @{thm [source] wit_antijoin_verdict}.  A trace can rule out values, and the relativised set
+  @{term "{z. ((P, [z]), i) \<notin> rsettled \<pi>} \<union> {z. (P, [z]) \<in> r\<Gamma> \<pi> i}"} really is smaller than
+  everything.
+
+  The real reason is that any such set collapses.  Whatever candidate family is chosen, if it has
+  the witness property that makes it sound, then relativising to it demands exactly what
+  quantifying over all values demanded.  The mechanism is that the two requirements pull in
+  opposite directions: soundness forces the candidate set to contain every value the trace has
+  NOT settled, while the coherence condition demands settledness at every value in it.  The only
+  values a sound candidate set may omit are the ones already settled, at which the obligation was
+  free.  Relativisation removes exactly the obligations that cost nothing.\<close>
+
+text \<open>The collapse.  @{term Z} is an arbitrary candidate set; @{term wit} is the witness property
+  that any sound relativisation must have, in the shape of @{thm [source] rreach_witness}; and
+  @{term rel} is the relativised coherence condition at one point.  The conclusion is the
+  unrelativised demand.  Note that no property of @{term Z} beyond soundness is used, so this
+  applies in particular to the semantically optimal choice.\<close>
+
+theorem exists_relativisation_collapses:
+  fixes Z :: "event_data set" and vs :: "event_data list"
+  assumes coh: "coherent_rt \<pi> S"
+      and emb: "rembed \<pi> \<sigma>"
+      and wit: "\<And>\<sigma>' z. rembed \<pi> \<sigma>' \<Longrightarrow> ooosat \<sigma>' (z # vs) i (Pred P [Formula.Var 0]) \<Longrightarrow> z \<in> Z"
+      and rel: "\<And>z. z \<in> Z \<Longrightarrow> (case_nat (Some z) m, i) \<in> S (Pred P [Formula.Var 0])"
+  shows "((P, [z]), i) \<in> rsettled \<pi>"
+proof (rule ccontr)
+  assume ns: "((P, [z]), i) \<notin> rsettled \<pi>"
+  have emb': "rembed \<pi> (add_fact (P, [z]) i \<sigma>)" using emb ns by (rule rembed_add_fact)
+  have sat: "ooosat (add_fact (P, [z]) i \<sigma>) (z # vs) i (Pred P [Formula.Var 0])"
+    unfolding ooosat_def by (simp add: \<Gamma>_add_fact)
+  have "z \<in> Z" using emb' sat by (rule wit)
+  hence mem2: "(case_nat (Some z) m, i) \<in> S (Pred P [Formula.Var 0])" by (rule rel)
+  have "((P, map (eval_trm (case_nat (Some z) m)) [Formula.Var 0]), i) \<in> rsettled \<pi>"
+    using coh mem2 by (rule coh_Pred)
+  hence "((P, [z]), i) \<in> rsettled \<pi>" by simp
+  with ns show False by simp
+qed
+
+section \<open>What a quantifier demands, in general\<close>
+
+text \<open>The witnesses below and above are existence claims, and a witness is the right form for
+  those: to show that a granularity is attainable one exhibits a trace attaining it.  The claims
+  ABOUT quantification are not existence claims, and they are stated here for an arbitrary trace,
+  an arbitrary coherent family, an arbitrary predicate and an arbitrary argument list, so that
+  nothing in the argument depends on the particular example.
+
+  The first says what settling an existential costs.  It is not the relation, and it is not the
+  time-point: it is the IMAGE of the argument list under the quantified variable.  For a unary
+  atom whose argument is the bound variable that image is the whole relation, which is the worst
+  case; for a binary atom with one free argument it is a slice; and if the bound variable does not
+  reach the argument list at all it is a single fact.\<close>
+
+lemma exists_demands_image:
+  assumes coh: "coherent_rt \<pi> S" and mem: "(v, i) \<in> S (Exists (Pred r ts))"
+  shows "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
+proof -
+  have m2: "(case_nat (Some z) v, i) \<in> S (Pred r ts)" using coh mem by (rule coh_Exists)
+  show ?thesis using coh m2 by (rule coh_Pred)
+qed
+
+text \<open>Contrapositively, one gap in that image is enough to block the existential outright.  This
+  is the general form of the observation that a per-key family settles an open formula and
+  nothing under its closure: a family that has decided one instantiation and not the others
+  cannot settle the quantified formula, whatever else it settles.\<close>
+
+theorem exists_needs_full_range:
+  assumes coh: "coherent_rt \<pi> S"
+      and miss: "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<notin> rsettled \<pi>"
+  shows "(v, i) \<notin> S (Exists (Pred r ts))"
+proof
+  assume m: "(v, i) \<in> S (Exists (Pred r ts))"
+  have "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
+    using coh m by (rule exists_demands_image)
+  with miss show False by simp
+qed
+
+text \<open>And the general form of the necessity result.  Earlier this was shown by exhibiting a second
+  completion of one particular trace; with @{const add_fact} available it holds of every trace at
+  once.  If a fact is neither held nor settled, then some completion satisfies the corresponding
+  atom there while the monitor does not report it, so no strengthening of the family alone could
+  make the monitor complete at that point.  Note the third conclusion holds for EVERY family,
+  since the atom case of @{const ooomon_rt} does not consult one.\<close>
+
+theorem unsettled_absent_blocks_completeness:
+  assumes emb: "rembed \<pi> \<sigma>"
+      and ns: "((r, [z]), i) \<notin> rsettled \<pi>"
+      and ab: "(r, [z]) \<notin> r\<Gamma> \<pi> i"
+  shows "rembed \<pi> (add_fact (r, [z]) i \<sigma>)"
+    and "ooosat (add_fact (r, [z]) i \<sigma>) (z # vs) i (Pred r [Formula.Var 0])"
+    and "\<not> ooomon_rt S \<pi> (case_nat (Some z) m) i (Pred r [Formula.Var 0])"
+proof -
+  show "rembed \<pi> (add_fact (r, [z]) i \<sigma>)" using emb ns by (rule rembed_add_fact)
+  show "ooosat (add_fact (r, [z]) i \<sigma>) (z # vs) i (Pred r [Formula.Var 0])"
+    unfolding ooosat_def by (simp add: \<Gamma>_add_fact)
+  show "\<not> ooomon_rt S \<pi> (case_nat (Some z) m) i (Pred r [Formula.Var 0])"
+    using ab by simp
+qed
+
+text \<open>The same, one constructor further out, which is the shape the motivating example takes.
+  Settling an existentially closed anti-join requires the guard relation settled across the whole
+  range of the quantified variable; a family that has decided one instantiation cannot settle it.\<close>
+
+theorem exists_antijoin_needs_full_range:
+  assumes coh: "coherent_rt \<pi> S"
+      and miss: "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<notin> rsettled \<pi>"
+  shows "(v, i) \<notin> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
+proof
+  assume m: "(v, i) \<in> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
+  have m1: "(case_nat (Some z) v, i) \<in> S (AntiJoin (Pred r ts) (Pred r' ts'))"
+    using coh m by (rule coh_Exists)
+  have m2: "(case_nat (Some z) v, i) \<in> S (Pred r' ts')"
+  proof -
+    have "(case_nat (Some z) v, i) \<in> S (Pred r ts) \<and>
+          (case_nat (Some z) v, i) \<in> S (Pred r' ts')"
+      using coh m1 by (rule coh_AntiJoin)
+    thus ?thesis by simp
+  qed
+  have "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<in> rsettled \<pi>"
+    using coh m2 by (rule coh_Pred)
+  with miss show False by simp
+qed
+
+section \<open>Example: a witness under a quantifier\<close>
+text \<open>The per-key witness of the earlier section settles a single fact, and
+  thm [source] wit_exists_closure_unsettled shows that this is not enough to settle anything
+  under a quantifier.  What is enough is a SLICE: all the facts a quantified variable can range
+  over, at one time-point, for one value of the free variable.  That is strictly more than one
+  key and strictly less than one relation, and it is what the coherence condition for
+  @{const Exists} actually asks for.
+
+  The formula is the motivating example with the second argument existentially closed: a user
+  with no server, where the server relation is binary and the port, or session, or whatever the
+  second field holds, is quantified away.\<close>
+
+abbreviation slice_present :: tra where
+  "slice_present \<equiv> Pred (STR ''user'') [Formula.Var 0]"
+
+abbreviation slice_absent :: tra where
+  "slice_absent \<equiv> Exists (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
+
+abbreviation slice_fml :: tra where
+  "slice_fml \<equiv> AntiJoin slice_present slice_absent"
+
+text \<open>The trace holds @{text "user(0)"} and settles two things: that fact, and the whole slice
+  @{text "server(0, _)"}.  It settles nothing about @{text "server(1, _)"}, so it has not settled
+  the server relation, and nothing about any other predicate, so it has not settled the
+  time-point.\<close>
+
+lift_definition slice_trace :: "(Formula.name \<times> event_data list) rtrace" is
+  "([({(STR ''user'', [EInt 0])}, Some 0)],
+    {((STR ''user'', [EInt 0]), 0)} \<union>
+    {q. snd q = 0 \<and> (\<exists>z. fst q = (STR ''server'', [EInt 0, z]))})"
+  by auto
+
+lemma rsettled_slice_trace:
+  "rsettled slice_trace =
+     {((STR ''user'', [EInt 0]), 0)} \<union>
+     {q. snd q = 0 \<and> (\<exists>z. fst q = (STR ''server'', [EInt 0, z]))}"
+  by transfer simp
+
+lemma r\<Gamma>_slice_trace:
+  "r\<Gamma> slice_trace i = (if i = 0 then {(STR ''user'', [EInt 0])} else {})"
+  by transfer auto
+
+text \<open>The slice really is a slice.  One value of the free variable is decided across the whole
+  range of the quantified one; the next value of the free variable is not decided at all.\<close>
+
+lemma slice_trace_settles_a_slice:
+  "((STR ''server'', [EInt 0, EInt 7]), 0) \<in> rsettled slice_trace \<and>
+   ((STR ''server'', [EInt 1, EInt 7]), 0) \<notin> rsettled slice_trace"
+  by (simp add: rsettled_slice_trace)
+
+text \<open>The family.  Only three cases carry anything: an atom is settled where the trace has
+  decided it, an @{const Exists} where the body is settled at every witness, and an
+  @{const AntiJoin} where both sides are.  The last two are the coherence conditions read as
+  definitions, so those conjuncts hold by construction.\<close>
+
+primrec slice_S :: "tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+  "slice_S (Pred r ts) =
+     {(v, i). i = 0 \<and> ((r = STR ''user'' \<and> map (eval_trm v) ts = [EInt 0]) \<or>
+                       (r = STR ''server'' \<and> (\<exists>z. map (eval_trm v) ts = [EInt 0, z])))}"
+| "slice_S (ExtendEq \<alpha> x t) = {}"
+| "slice_S (FilterEq \<alpha> n t1 t2) = {}"
+| "slice_S (Equality t1 t2) = {}"
+| "slice_S (tra.Union \<alpha> \<beta>) = {}"
+| "slice_S (Join \<alpha> \<beta>) = {}"
+| "slice_S (AntiJoin \<alpha> \<beta>) = slice_S \<alpha> \<inter> slice_S \<beta>"
+| "slice_S (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> slice_S \<alpha>}"
+| "slice_S (Next I \<beta>) = {}"
+| "slice_S (Prev I \<beta>) = {}"
+| "slice_S (Since \<alpha> I \<beta>) = {}"
+| "slice_S (Until \<alpha> I \<beta>) = {}"
+| "slice_S (NegSince \<alpha> I \<beta>) = {}"
+| "slice_S (NegUntil \<alpha> I \<beta>) = {}"
+
+lemma coherent_rt_slice: "coherent_rt slice_trace slice_S"
+  unfolding coherent_rt_def rsettled_slice_trace by auto
+
+text \<open>The verdict, and this time the settled slice is what buys it.  The positive conjunct holds
+  because @{text "user(0)"} is present; the negative one because no @{text "server(0, _)"} is;
+  and the guard because the whole slice is settled, which is exactly the quantified claim
+  @{const Exists} needs and a single settled key could not supply.\<close>
+
+theorem slice_verdict:
+  assumes key: "the (m 0) = EInt 0"
+  shows "ooomon_rt slice_S slice_trace m 0 slice_fml"
+proof -
+  have pos: "ooomon_rt slice_S slice_trace m 0 slice_present"
+    using key by (simp add: r\<Gamma>_slice_trace)
+  have neg: "\<not> ooomon_rt slice_S slice_trace m 0 slice_absent"
+    using key by (simp add: r\<Gamma>_slice_trace)
+  have gua: "(m, 0) \<in> slice_S slice_absent" using key by simp
+  show ?thesis using pos neg gua by simp
+qed
+
+text \<open>And the separation.  The family holds one valuation at time-point @{term 0} and rejects
+  another, so by @{thm [source] tp_shaped_iff} it is not induced by any set of complete
+  time-points, and by @{thm [source] prefix_shaped_tp_shaped} not by any watermark either.  A
+  quantifier therefore does NOT force progress up to the coarser granularities: it forces a
+  slice, and a slice is still valuation-sensitive.\<close>
+
+theorem slice_S_not_tp_shaped: "\<not> tp_shaped slice_S"
+proof
+  assume "tp_shaped slice_S"
+  hence ind: "\<forall>\<alpha> v v' i. (v, i) \<in> slice_S \<alpha> \<longrightarrow> (v', i) \<in> slice_S \<alpha>"
+    by (simp add: tp_shaped_iff)
+  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> slice_S slice_fml" by simp
+  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0) \<in> slice_S slice_fml"
+    using ind by blast
+  thus False by simp
+qed
+
+corollary slice_S_not_prefix_shaped: "\<not> prefix_shaped slice_S"
+  using slice_S_not_tp_shaped prefix_shaped_tp_shaped by blast
+
+text \<open>The class the slice sits strictly below.  A family is PREDICATE UNIFORM when it cannot
+  distinguish valuations within an atom: whatever it settles of a predicate at a time-point, it
+  settles for every argument.  Uniformity across the alphabet implies uniformity within each
+  atom, and a time-point induced family is uniform within each atom by construction, so the
+  class sits between the two coarser rungs and the slice.\<close>
+
+definition pred_uniform :: "event_data settled \<Rightarrow> bool" where
+  "pred_uniform S \<longleftrightarrow>
+     (\<forall>r ts v w i. ((v, i) \<in> S (Pred r ts)) = ((w, i) \<in> S (Pred r ts)))"
+
+lemma atom_uniform_pred_uniform: "atom_uniform S \<Longrightarrow> pred_uniform S"
+  unfolding atom_uniform_def pred_uniform_def by blast
+
+lemma tp_shaped_pred_uniform: "tp_shaped S \<Longrightarrow> pred_uniform S"
+  unfolding tp_shaped_def tp_settled_def pred_uniform_def by auto
+
+text \<open>The slice family distinguishes the settled key from the open one at the server atom
+  itself, so it lies strictly below the predicate granule.\<close>
+
+theorem slice_S_not_pred_uniform: "\<not> pred_uniform slice_S"
+proof
+  assume "pred_uniform slice_S"
+  hence "(((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+            \<in> slice_S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]))
+       = (((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0)
+            \<in> slice_S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]))"
+    unfolding pred_uniform_def by blast
+  thus False by simp
+qed
+
+text \<open>The general form one rung down: for a predicate-uniform coherent family, one unsettled
+  point in the atom's own image at a time-point empties that atom there, since uniformity
+  within the atom reaches the valuation exhibiting the gap.\<close>
+
+lemma pred_uniform_one_gap_blocks:
+  assumes coh: "coherent_rt \<pi> S"
+      and uni: "pred_uniform S"
+      and gap: "((r, map (eval_trm w) ts), i) \<notin> rsettled \<pi>"
+  shows "(v, i) \<notin> S (Pred r ts)"
+proof
+  assume "(v, i) \<in> S (Pred r ts)"
+  hence "(w, i) \<in> S (Pred r ts)" using uni unfolding pred_uniform_def by blast
+  hence "((r, map (eval_trm w) ts), i) \<in> rsettled \<pi>" by (rule coh_Pred[OF coh])
+  with gap show False by simp
+qed
+
+text \<open>And the strictness is again not an artefact of one family: on this trace a coherent
+  predicate-uniform family settles nothing at the server atom, because uniformity would extend
+  the claim to the open key, whose facts the trace has not settled.\<close>
+
+theorem pred_uniform_blocked:
+  assumes coh: "coherent_rt slice_trace S"
+      and uni: "pred_uniform S"
+  shows "(v, 0) \<notin> S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
+  by (rule pred_uniform_one_gap_blocks[OF coh uni,
+        where w = "(\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data"])
+     (simp add: rsettled_slice_trace)
+
+corollary pred_uniform_no_slice_verdict:
+  assumes coh: "coherent_rt slice_trace S"
+      and uni: "pred_uniform S"
+  shows "\<not> ooomon_rt S slice_trace m 0 slice_fml"
+proof
+  assume "ooomon_rt S slice_trace m 0 slice_fml"
+  hence "(m, 0) \<in> S slice_absent" by simp
+  hence "(case_nat (Some (EInt 0)) m, 0)
+           \<in> S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
+    by (rule coh_Exists[OF coh])
+  thus False using pred_uniform_blocked[OF coh uni] by blast
+qed
+
+text \<open>Taken with thm [source] wit_exists_closure_unsettled, this fixes the position of the
+  quantifier precisely.  Settling one key settles the open formula and nothing under the
+  quantifier; settling the slice the quantifier ranges over settles the closed formula; and
+  neither requires settling the relation, the time-point, or the prefix.  The valuation axis is
+  therefore not a two-valued choice between per-key and uniform, and @{const Exists} moves a
+  family along it by exactly one step.\<close>
+
+text \<open>The price, now as an instance.  Per-key settledness buys a settled verdict for the open
+  formula and none at all for its existential closure: to settle @{term "\<exists>x. \<alpha> x"} the trace must
+  have decided @{term \<alpha>} at every value, and the witness has decided it at one.  The verdict of
+  @{thm [source] wit_antijoin_verdict} is still SOUND under the closure, since soundness asks
+  nothing of the family; what is lost is the completeness guarantee.\<close>
+
+corollary wit_exists_closure_unsettled:
+  assumes coh: "coherent_rt wit_trace S"
+  shows "S (Exists wit_fml) = {}"
+proof -
+  have "(v, i) \<notin> S (Exists wit_fml)" for v i
+  proof (rule exists_antijoin_needs_full_range[OF coh, where z = "EInt 1"])
+    show "((STR ''server'', map (eval_trm (case_nat (Some (EInt 1)) v)) [Formula.Var 0]), i)
+            \<notin> rsettled wit_trace"
+      by (simp add: rsettled_wit_trace)
+  qed
+  thus ?thesis by auto
+qed
+
+text \<open>The slice trace, too, has a completion, and it is the same one that completes the per-key
+  witness: the trace holding exactly @{text "user(0)"} at every time-point.  It contains no
+  @{text server} fact at all, so the settled slice is absent from it throughout, and the slice
+  verdict is true there.\<close>
+
+lemma r\<tau>_slice_trace: "r\<tau> slice_trace i = (if i = 0 then Some 0 else None)"
+  by transfer auto
+
+theorem rembed_slice_wit_sigma: "rembed slice_trace wit_sigma"
+  unfolding rembed_def
+  by (auto simp: r\<tau>_slice_trace r\<Gamma>_slice_trace rsettled_slice_trace \<Gamma>_wit_sigma
+                 \<tau>_wit_sigma_0
+           split: option.splits if_splits)
+
+corollary slice_verdict_true:
+  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra slice_fml) m v"
+  shows "ooosat wit_sigma v 0 slice_fml"
+proof -
+  have "ooomon_rt slice_S slice_trace m 0 slice_fml" using key by (rule slice_verdict)
+  thus ?thesis using rembed_slice_wit_sigma coherent_rt_slice ag by (rule ooomon_rt_sound)
+qed
 
 end

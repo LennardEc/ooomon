@@ -2,9 +2,9 @@ theory AdequacyRefined
   imports CorrectRefined
 begin
 
-section ‹Semantic adequacy of the rebuilt spatial layer›
+section \<open>Semantic adequacy of the rebuilt spatial layer\<close>
 
-text ‹The rebuilt monitor announces a settled set @{term SS} and a verdict set @{term VV} at
+text \<open>The rebuilt monitor announces a settled set @{term SS} and a verdict set @{term VV} at
   every node, both threaded through @{const wf_rstate}.  This theory closes the loop to the
   declarative semantics @{const ooomon_rt}: the announced verdicts are exactly the per-key
   verdict set of @{const ooomon_rt} at the rebuild's own per-key settled family, and the
@@ -12,619 +12,632 @@ text ‹The rebuilt monitor announces a settled set @{term SS} and a verdict set
 
   The settledness the rebuild threads is per-key: @{const SSA} at an anti-join keeps a pair
   once BOTH inputs have settled at that very valuation, never asking for a full time-point.
-  That is strictly below the set-valued watermark @{const Dwm}.›
+  That is strictly below any notion that settles whole time-points.\<close>
 
-subsection ‹The per-key settled family threaded by the rebuild›
+subsection \<open>The per-key settled family threaded by the rebuild\<close>
 
-text ‹@{term "RSS π α"} is the valuation-level reading of the tuple set @{term SS} the
+text \<open>@{term "RSS \<pi> \<alpha>"} is the valuation-level reading of the tuple set @{term SS} the
   operators announce: a Pred is settled where its fact is settled in the trace, a conjunctive
   node where both children are, an anti-join likewise (absence needs the negated side
   settled), an existential at a witness-uniform pre-image, and the two timestamp leaves where
-  the time-point is known.  Temporal nodes are left empty until their operators are rebuilt.›
+  the time-point is known.  A temporal node is settled where every time-point of the relevant
+  stretch is dated and both children are settled across it.\<close>
 
 primrec RSS ::
-  "(Formula.name × event_data list) rtrace ⇒ tra ⇒ ((nat ⇀ event_data) × nat) set" where
-  "RSS π (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) ∈ rsettled π}"
-| "RSS π (ExtendEq α x t) = {(v, i). (v, i) ∈ RSS π α ∧ the (v x) = eval_trm v t}"
-| "RSS π (FilterEq α n t1 t2) = RSS π α"
-| "RSS π (Equality t1 t2) = {(v, i). rτ π i ≠ None}"
-| "RSS π (Union α β) = RSS π α ∩ RSS π β"
-| "RSS π (Join α β) = RSS π α ∩ RSS π β"
-| "RSS π (AntiJoin α β) = RSS π α ∩ RSS π β"
-| "RSS π (Exists α) = {(v, i). ∀z. (case_nat (Some z) v, i) ∈ RSS π α}"
-| "RSS π (Since α I β) = {(v, i). (∀j ≤ i. rτ π j ≠ None) ∧
-     (∀j ≤ i. (v, j) ∈ RSS π β ∧ (v, j) ∈ RSS π α)}"
-| "RSS π (Until α I β) = {(v, i). ∃h≥i. (∀j ≤ h. rτ π j ≠ None) ∧
-     (∀j ≤ h. (v, j) ∈ RSS π β ∧ (v, j) ∈ RSS π α) ∧
-     enat (the (rτ π i)) + right I < enat (the (rτ π h))}"
-| "RSS π (NegSince α I β) = {(v, i). (∀j ≤ i. rτ π j ≠ None) ∧
-     (∀j ≤ i. (v, j) ∈ RSS π β ∧ (v, j) ∈ RSS π α)}"
-| "RSS π (NegUntil α I β) = {(v, i). ∃h≥i. (∀j ≤ h. rτ π j ≠ None) ∧
-     (∀j ≤ h. (v, j) ∈ RSS π β ∧ (v, j) ∈ RSS π α) ∧
-     enat (the (rτ π i)) + right I < enat (the (rτ π h))}"
-| "RSS π (Prev I β) = {(v, i). rτ π i ≠ None ∧
-     (∀j. i = Suc j ⟶ rτ π j ≠ None ∧ (v, j) ∈ RSS π β)}"
-| "RSS π (Next I β) = {(v, i). rτ π i ≠ None ∧ rτ π (Suc i) ≠ None ∧ (v, Suc i) ∈ RSS π β}"
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+  "RSS \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+| "RSS \<pi> (ExtendEq \<alpha> x t) = {(v, i). (v, i) \<in> RSS \<pi> \<alpha> \<and> the (v x) = eval_trm v t}"
+| "RSS \<pi> (FilterEq \<alpha> n t1 t2) = RSS \<pi> \<alpha>"
+| "RSS \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
+| "RSS \<pi> (Union \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
+| "RSS \<pi> (Join \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
+| "RSS \<pi> (AntiJoin \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
+| "RSS \<pi> (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> RSS \<pi> \<alpha>}"
+| "RSS \<pi> (Since \<alpha> I \<beta>) = {(v, i). (\<forall>j \<le> i. r\<tau> \<pi> j \<noteq> None) \<and>
+     (\<forall>j \<le> i. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>)}"
+| "RSS \<pi> (Until \<alpha> I \<beta>) = {(v, i). \<exists>h\<ge>i. (\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None) \<and>
+     (\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>) \<and>
+     enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))}"
+| "RSS \<pi> (NegSince \<alpha> I \<beta>) = {(v, i). (\<forall>j \<le> i. r\<tau> \<pi> j \<noteq> None) \<and>
+     (\<forall>j \<le> i. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>)}"
+| "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {(v, i). \<exists>h\<ge>i. (\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None) \<and>
+     (\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>) \<and>
+     enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))}"
+| "RSS \<pi> (Prev I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta>)}"
+| "RSS \<pi> (Next I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> RSS \<pi> \<beta>}"
 
-subsection ‹Verdict set and settled set at the per-key family›
+subsection \<open>Verdict set and settled set at the per-key family\<close>
 
 definition rverdicts ::
-  "event_data settled ⇒ (Formula.name × event_data list) rtrace ⇒ tra ⇒ (event_data list × nat) set" where
-  "rverdicts S π α = {(map (the o v) (fv_tra α), i) | v i. ooomon_rt S π v i α ∧ FV_tra α ⊆ dom v}"
+  "event_data settled \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> (event_data list \<times> nat) set" where
+  "rverdicts S \<pi> \<alpha> = {(map (the o v) (fv_tra \<alpha>), i) | v i. ooomon_rt S \<pi> v i \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
 
 definition rsettled_tuples ::
-  "event_data settled ⇒ tra ⇒ (event_data list × nat) set" where
-  "rsettled_tuples S α =     {(map (the o v) (fv_tra α), i) | v i. (v, i) ∈ S α ∧ FV_tra α ⊆ dom v}"
+  "event_data settled \<Rightarrow> tra \<Rightarrow> (event_data list \<times> nat) set" where
+  "rsettled_tuples S \<alpha> =     {(map (the o v) (fv_tra \<alpha>), i) | v i. (v, i) \<in> S \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
 
-subsection ‹The family is free-variable saturated›
+subsection \<open>The family is free-variable saturated\<close>
 
-text ‹Membership in @{const RSS} at a node depends only on the valuation's free variables, so
-  the semantics @{const ooomon_rt} at this family is a congruence for free-variable agreement,
-  exactly as @{thm [source] ooomon_cong} is for the frozen semantics.›
+text \<open>Membership in @{const RSS} at a node depends only on the valuation's free variables, so
+  the semantics @{const ooomon_rt} at this family is a congruence for free-variable
+  agreement.\<close>
 
-definition fv_settled :: "event_data settled ⇒ bool" where
-  "fv_settled S ⟷ (∀α v v' i. (∀x ∈ FV_tra α. v x = v' x) ⟶ (v, i) ∈ S α ⟶ (v', i) ∈ S α)"
+definition fv_settled :: "event_data settled \<Rightarrow> bool" where
+  "fv_settled S \<longleftrightarrow> (\<forall>\<alpha> v v' i. (\<forall>x \<in> FV_tra \<alpha>. v x = v' x) \<longrightarrow> (v, i) \<in> S \<alpha> \<longrightarrow> (v', i) \<in> S \<alpha>)"
 
 lemma RSS_mono:
-  "(∀x ∈ FV_tra α. v x = v' x) ⟹ (v, i) ∈ RSS π α ⟹ (v', i) ∈ RSS π α"
-proof (induct α arbitrary: v v' i)
+  "(\<forall>x \<in> FV_tra \<alpha>. v x = v' x) \<Longrightarrow> (v, i) \<in> RSS \<pi> \<alpha> \<Longrightarrow> (v', i) \<in> RSS \<pi> \<alpha>"
+proof (induct \<alpha> arbitrary: v v' i)
   case (Pred r ts)
-  then show ?case by simp (metis eval_trm_cong map_eq_conv)
+  have eq: "map (eval_trm v') ts = map (eval_trm v) ts"
+  proof (intro map_cong refl)
+    fix t assume t: "t \<in> set ts"
+    have "\<forall>x \<in> fv_trm t. v' x = v x" using Pred.prems(1) t by fastforce
+    thus "eval_trm v' t = eval_trm v t" by (rule eval_trm_cong)
+  qed
+  show ?case using Pred.prems(2) by (simp add: eq)
 next
-  case (ExtendEq α x t)
-  have a: "∀y ∈ FV_tra α. v y = v' y" using ExtendEq.prems(1) by auto
+  case (ExtendEq \<alpha> x t)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" using ExtendEq.prems(1) by auto
   have vx: "v x = v' x" using ExtendEq.prems(1) by auto
   have et: "eval_trm v t = eval_trm v' t" using ExtendEq.prems(1) by (auto intro: eval_trm_cong)
-  from ExtendEq.prems(2) have "(v, i) ∈ RSS π α" "the (v x) = eval_trm v t" by auto
+  from ExtendEq.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" "the (v x) = eval_trm v t" by auto
   then show ?case using ExtendEq.hyps(1)[OF a] vx et by simp
 next
-  case (FilterEq α n t1 t2)
-  have a: "∀y ∈ FV_tra α. v y = v' y" using FilterEq.prems(1) by auto
-  from FilterEq.prems(2) have "(v, i) ∈ RSS π α" by simp
+  case (FilterEq \<alpha> n t1 t2)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" using FilterEq.prems(1) by auto
+  from FilterEq.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" by simp
   then show ?case using FilterEq.hyps(1)[OF a] by simp
 next
-  case (Union α β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y" using Union.prems(1) by auto
-  from Union.prems(2) have "(v, i) ∈ RSS π α" "(v, i) ∈ RSS π β" by auto
+  case (Union \<alpha> \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using Union.prems(1) by auto
+  from Union.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" "(v, i) \<in> RSS \<pi> \<beta>" by auto
   then show ?case using Union.hyps(1)[OF a] Union.hyps(2)[OF b] by simp
 next
-  case (Join α β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y" using Join.prems(1) by auto
-  from Join.prems(2) have "(v, i) ∈ RSS π α" "(v, i) ∈ RSS π β" by auto
+  case (Join \<alpha> \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using Join.prems(1) by auto
+  from Join.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" "(v, i) \<in> RSS \<pi> \<beta>" by auto
   then show ?case using Join.hyps(1)[OF a] Join.hyps(2)[OF b] by simp
 next
-  case (AntiJoin α β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y" using AntiJoin.prems(1) by auto
-  from AntiJoin.prems(2) have "(v, i) ∈ RSS π α" "(v, i) ∈ RSS π β" by auto
+  case (AntiJoin \<alpha> \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using AntiJoin.prems(1) by auto
+  from AntiJoin.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" "(v, i) \<in> RSS \<pi> \<beta>" by auto
   then show ?case using AntiJoin.hyps(1)[OF a] AntiJoin.hyps(2)[OF b] by simp
 next
-  case (Exists α)
-  have "(case_nat (Some z) v', i) ∈ RSS π α" for z
+  case (Exists \<alpha>)
+  have "(case_nat (Some z) v', i) \<in> RSS \<pi> \<alpha>" for z
   proof -
-    have ag: "∀y ∈ FV_tra α. case_nat (Some z) v y = case_nat (Some z) v' y"
+    have ag: "\<forall>y \<in> FV_tra \<alpha>. case_nat (Some z) v y = case_nat (Some z) v' y"
       using Exists.prems(1) by (auto simp: Ball_def fvi_Suc split: nat.splits)
-    from Exists.prems(2) have "(case_nat (Some z) v, i) ∈ RSS π α" by simp
+    from Exists.prems(2) have "(case_nat (Some z) v, i) \<in> RSS \<pi> \<alpha>" by simp
     then show ?thesis using Exists.hyps(1)[OF ag] by simp
   qed
   then show ?case by simp
 next
-  case (Prev I β)
-  have b: "∀y ∈ FV_tra β. v y = v' y" using Prev.prems(1) by auto
+  case (Prev I \<beta>)
+  have b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using Prev.prems(1) by auto
   show ?case using Prev.prems(2) Prev.hyps(1)[OF b] by auto
 next
-  case (Next I β)
-  have b: "∀y ∈ FV_tra β. v y = v' y" using Next.prems(1) by auto
+  case (Next I \<beta>)
+  have b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using Next.prems(1) by auto
   show ?case using Next.prems(2) Next.hyps(1)[OF b] by auto
 next
-  case (Since α I β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y"
+  case (Since \<alpha> I \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
     using Since.prems(1) by auto
   show ?case using Since.prems(2) Since.hyps(1)[OF a] Since.hyps(2)[OF b] by auto
 next
-  case (Until α I β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y"
+  case (Until \<alpha> I \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
     using Until.prems(1) by auto
   show ?case using Until.prems(2) Until.hyps(1)[OF a] Until.hyps(2)[OF b] by auto
 next
-  case (NegSince α I β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y"
+  case (NegSince \<alpha> I \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
     using NegSince.prems(1) by auto
   show ?case using NegSince.prems(2) NegSince.hyps(1)[OF a] NegSince.hyps(2)[OF b] by auto
 next
-  case (NegUntil α I β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y"
+  case (NegUntil \<alpha> I \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
     using NegUntil.prems(1) by auto
   show ?case using NegUntil.prems(2) NegUntil.hyps(1)[OF a] NegUntil.hyps(2)[OF b] by auto
 qed simp_all
 
 lemma RSS_cong:
-  "(∀x ∈ FV_tra α. v x = v' x) ⟹ ((v, i) ∈ RSS π α) = ((v', i) ∈ RSS π α)"
+  "(\<forall>x \<in> FV_tra \<alpha>. v x = v' x) \<Longrightarrow> ((v, i) \<in> RSS \<pi> \<alpha>) = ((v', i) \<in> RSS \<pi> \<alpha>)"
   by (metis RSS_mono)
 
-lemma RSS_fv_settled: "fv_settled (RSS π)"
+lemma RSS_fv_settled: "fv_settled (RSS \<pi>)"
   unfolding fv_settled_def using RSS_mono by blast
 
 lemma ooomon_rt_cong:
   assumes "fv_settled S"
-  shows "(∀x ∈ FV_tra α. v x = v' x) ⟹ ooomon_rt S π v i α = ooomon_rt S π v' i α"
-proof (induct α arbitrary: v v' i)
+  shows "(\<forall>x \<in> FV_tra \<alpha>. v x = v' x) \<Longrightarrow> ooomon_rt S \<pi> v i \<alpha> = ooomon_rt S \<pi> v' i \<alpha>"
+proof (induct \<alpha> arbitrary: v v' i)
   case (Pred r ts)
-  then show ?case by simp (metis eval_trm_cong map_eq_conv)
+  have eq: "map (eval_trm v) ts = map (eval_trm v') ts"
+  proof (intro map_cong refl)
+    fix t assume t: "t \<in> set ts"
+    have "\<forall>x \<in> fv_trm t. v x = v' x" using Pred.prems t by fastforce
+    thus "eval_trm v t = eval_trm v' t" by (rule eval_trm_cong)
+  qed
+  show ?case by (simp add: eq)
 next
   case (Equality t1 t2)
   then show ?case by (auto, (metis eval_trm_cong Un_iff)+)
 next
-  case (ExtendEq α x t)
+  case (ExtendEq \<alpha> x t)
   then show ?case by (auto, (metis eval_trm_cong Un_iff)+)
 next
-  case (FilterEq α n t1 t2)
+  case (FilterEq \<alpha> n t1 t2)
   then show ?case by (auto, (metis eval_trm_cong Un_iff)+)
 next
-  case (AntiJoin α β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y" using AntiJoin.prems by auto
-  have b': "∀y ∈ FV_tra β. v' y = v y" using b by auto
-  have sβ: "((v, i) ∈ S β) = ((v', i) ∈ S β)"
+  case (AntiJoin \<alpha> \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using AntiJoin.prems by auto
+  have b': "\<forall>y \<in> FV_tra \<beta>. v' y = v y" using b by auto
+  have s\<beta>: "((v, i) \<in> S \<beta>) = ((v', i) \<in> S \<beta>)"
     using assms b b' unfolding fv_settled_def by blast
-  show ?case using AntiJoin.hyps(1)[OF a] AntiJoin.hyps(2)[OF b] sβ by simp
+  show ?case using AntiJoin.hyps(1)[OF a] AntiJoin.hyps(2)[OF b] s\<beta> by simp
 next
-  case (NegSince α I β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y" using NegSince.prems by auto
-  have a': "∀y ∈ FV_tra α. v' y = v y" using a by auto
-  have sα: "((v, k) ∈ S α) = ((v', k) ∈ S α)" for k
+  case (NegSince \<alpha> I \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using NegSince.prems by auto
+  have a': "\<forall>y \<in> FV_tra \<alpha>. v' y = v y" using a by auto
+  have s\<alpha>: "((v, k) \<in> S \<alpha>) = ((v', k) \<in> S \<alpha>)" for k
     using assms a a' unfolding fv_settled_def by blast
-  show ?case using NegSince.hyps(1)[OF a] NegSince.hyps(2)[OF b] sα by simp
+  show ?case using NegSince.hyps(1)[OF a] NegSince.hyps(2)[OF b] s\<alpha> by simp
 next
-  case (NegUntil α I β)
-  have a: "∀y ∈ FV_tra α. v y = v' y" and b: "∀y ∈ FV_tra β. v y = v' y" using NegUntil.prems by auto
-  have a': "∀y ∈ FV_tra α. v' y = v y" using a by auto
-  have sα: "((v, k) ∈ S α) = ((v', k) ∈ S α)" for k
+  case (NegUntil \<alpha> I \<beta>)
+  have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using NegUntil.prems by auto
+  have a': "\<forall>y \<in> FV_tra \<alpha>. v' y = v y" using a by auto
+  have s\<alpha>: "((v, k) \<in> S \<alpha>) = ((v', k) \<in> S \<alpha>)" for k
     using assms a a' unfolding fv_settled_def by blast
-  show ?case using NegUntil.hyps(1)[OF a] NegUntil.hyps(2)[OF b] sα by simp
+  show ?case using NegUntil.hyps(1)[OF a] NegUntil.hyps(2)[OF b] s\<alpha> by simp
 next
-  case (Exists α)
+  case (Exists \<alpha>)
   then show ?case
     by (auto simp: Ball_def fvi_Suc, smt (verit, best) nat.case_eq_if nat.collapse,
         smt (verit, best) nat.case_eq_if nat.collapse)
 qed (auto 19 0 split: nat.splits)
 
-subsection ‹The valuation-to-tuple bridge›
+subsection \<open>The valuation-to-tuple bridge\<close>
 
-text ‹A tuple in the announced set comes from a valuation, and any valuation of the right free
+text \<open>A tuple in the announced set comes from a valuation, and any valuation of the right free
   variables realises exactly one tuple.  Free-variable saturation makes the two readings agree,
   so tuple membership in @{const rsettled_tuples} and valuation membership in @{const RSS}
-  coincide.›
+  coincide.\<close>
 
 lemma agree_of_map_the:
-  assumes "map (the o v) xs = map (the o w) xs" "set xs ⊆ dom v" "set xs ⊆ dom w"
-  shows "∀x ∈ set xs. v x = w x"
+  assumes "map (the o v) xs = map (the o w) xs" "set xs \<subseteq> dom v" "set xs \<subseteq> dom w"
+  shows "\<forall>x \<in> set xs. v x = w x"
 proof
-  fix x assume x: "x ∈ set xs"
+  fix x assume x: "x \<in> set xs"
   then obtain n where "n < length xs" "xs ! n = x" by (auto simp: in_set_conv_nth)
   then have "the (v x) = the (w x)" using assms(1) by (metis nth_map comp_apply)
-  moreover have "v x ≠ None" "w x ≠ None" using x assms(2,3) by auto
+  moreover have "v x \<noteq> None" "w x \<noteq> None" using x assms(2,3) by auto
   ultimately show "v x = w x" by (metis domIff option.expand)
 qed
 
 lemma realize_tuple:
-  assumes "length u = length (fv_tra α)"
-  shows "∃v. map (the o v) (fv_tra α) = u ∧ FV_tra α ⊆ dom v"
-proof (intro exI[of _ "[fv_tra α [↦] u]"] conjI)
-  show "map (the o [fv_tra α [↦] u]) (fv_tra α) = u"
+  assumes "length u = length (fv_tra \<alpha>)"
+  shows "\<exists>v. map (the o v) (fv_tra \<alpha>) = u \<and> FV_tra \<alpha> \<subseteq> dom v"
+proof (intro exI[of _ "[fv_tra \<alpha> [\<mapsto>] u]"] conjI)
+  show "map (the o [fv_tra \<alpha> [\<mapsto>] u]) (fv_tra \<alpha>) = u"
     using assms by (simp add: map_upds_map_same)
-  show "FV_tra α ⊆ dom [fv_tra α [↦] u]" using assms by (simp del: length_fv_tra)
+  show "FV_tra \<alpha> \<subseteq> dom [fv_tra \<alpha> [\<mapsto>] u]" using assms by (simp del: length_fv_tra)
 qed
 
 lemma rsettled_tuples_RSS_iff:
-  assumes "FV_tra α ⊆ dom v"
-  shows "((map (the o v) (fv_tra α), i) ∈ rsettled_tuples (RSS π) α) = ((v, i) ∈ RSS π α)"
+  assumes "FV_tra \<alpha> \<subseteq> dom v"
+  shows "((map (the o v) (fv_tra \<alpha>), i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>) = ((v, i) \<in> RSS \<pi> \<alpha>)"
 proof
-  assume "(map (the o v) (fv_tra α), i) ∈ rsettled_tuples (RSS π) α"
-  then obtain w where w: "map (the o v) (fv_tra α) = map (the o w) (fv_tra α)"
-    "(w, i) ∈ RSS π α" "FV_tra α ⊆ dom w"
+  assume "(map (the o v) (fv_tra \<alpha>), i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+  then obtain w where w: "map (the o v) (fv_tra \<alpha>) = map (the o w) (fv_tra \<alpha>)"
+    "(w, i) \<in> RSS \<pi> \<alpha>" "FV_tra \<alpha> \<subseteq> dom w"
     unfolding rsettled_tuples_def by (auto simp del: set_fv_tra)
-  have "∀x ∈ FV_tra α. w x = v x"
+  have "\<forall>x \<in> FV_tra \<alpha>. w x = v x"
     using agree_of_map_the[OF w(1)[symmetric] w(3) assms] by blast
-  then show "(v, i) ∈ RSS π α" using w(2) RSS_mono by blast
+  then show "(v, i) \<in> RSS \<pi> \<alpha>" using w(2) RSS_mono by blast
 next
-  assume "(v, i) ∈ RSS π α"
-  then show "(map (the o v) (fv_tra α), i) ∈ rsettled_tuples (RSS π) α"
+  assume "(v, i) \<in> RSS \<pi> \<alpha>"
+  then show "(map (the o v) (fv_tra \<alpha>), i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
     using assms unfolding rsettled_tuples_def by blast
 qed
 
 lemma rverdicts_RSS_iff:
-  assumes "FV_tra α ⊆ dom v"
-  shows "((map (the o v) (fv_tra α), i) ∈ rverdicts (RSS π) π α) = ooomon_rt (RSS π) π v i α"
+  assumes "FV_tra \<alpha> \<subseteq> dom v"
+  shows "((map (the o v) (fv_tra \<alpha>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>) = ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>"
 proof
-  assume "(map (the o v) (fv_tra α), i) ∈ rverdicts (RSS π) π α"
-  then obtain w where w: "map (the o v) (fv_tra α) = map (the o w) (fv_tra α)"
-    "ooomon_rt (RSS π) π w i α" "FV_tra α ⊆ dom w"
+  assume "(map (the o v) (fv_tra \<alpha>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
+  then obtain w where w: "map (the o v) (fv_tra \<alpha>) = map (the o w) (fv_tra \<alpha>)"
+    "ooomon_rt (RSS \<pi>) \<pi> w i \<alpha>" "FV_tra \<alpha> \<subseteq> dom w"
     unfolding rverdicts_def by (auto simp del: set_fv_tra)
-  have "∀x ∈ FV_tra α. w x = v x"
+  have "\<forall>x \<in> FV_tra \<alpha>. w x = v x"
     using agree_of_map_the[OF w(1)[symmetric] w(3) assms] by blast
-  then show "ooomon_rt (RSS π) π v i α"
+  then show "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>"
     using w(2) ooomon_rt_cong[OF RSS_fv_settled] by (metis (mono_tags))
 next
-  assume "ooomon_rt (RSS π) π v i α"
-  then show "(map (the o v) (fv_tra α), i) ∈ rverdicts (RSS π) π α"
+  assume "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>"
+  then show "(map (the o v) (fv_tra \<alpha>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
     using assms unfolding rverdicts_def by blast
 qed
 
-text ‹The two readings coincide at every valuation of the free variables; the compositional
-  adequacy induction over @{const wf_rstate} consumes them at each node.›
+text \<open>The two readings coincide at every valuation of the free variables; the compositional
+  adequacy induction over @{const wf_rstate} consumes them at each node.\<close>
 
-subsection ‹Per-operator compositionality of the verdict and settled sets›
+subsection \<open>Per-operator compositionality of the verdict and settled sets\<close>
 
-lemma rverdicts_Pred: "rverdicts (RSS π) π (Pred p ts) = pred_verdicts p ts π"
+lemma rverdicts_Pred: "rverdicts (RSS \<pi>) \<pi> (Pred p ts) = pred_verdicts p ts \<pi>"
   unfolding rverdicts_def pred_verdicts_def by simp
 
-lemma rverdicts_Equality: "rverdicts (RSS π) π (Equality t1 t2) = equality_verdicts t1 t2 π"
+lemma rverdicts_Equality: "rverdicts (RSS \<pi>) \<pi> (Equality t1 t2) = equality_verdicts t1 t2 \<pi>"
   unfolding rverdicts_def equality_verdicts_def by simp
 
 lemma rsettled_tuples_Equality:
-  "rsettled_tuples (RSS π) (Equality t1 t2) = equality_settled t1 t2 π"
+  "rsettled_tuples (RSS \<pi>) (Equality t1 t2) = equality_settled t1 t2 \<pi>"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (Equality t1 t2)"
-  then show "p ∈ equality_settled t1 t2 π"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (Equality t1 t2)"
+  then show "p \<in> equality_settled t1 t2 \<pi>"
     unfolding rsettled_tuples_def equality_settled_def by auto
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ equality_settled t1 t2 π"
-  then obtain u i where p: "p = (u, i)" and ts: "rτ π i ≠ None"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> equality_settled t1 t2 \<pi>"
+  then obtain u i where p: "p = (u, i)" and ts: "r\<tau> \<pi> i \<noteq> None"
     and len: "length u = length (fv_tra (Equality t1 t2))"
     unfolding equality_settled_def by auto
   obtain v where "map (the o v) (fv_tra (Equality t1 t2)) = u"
-    and "FV_tra (Equality t1 t2) ⊆ dom v" using realize_tuple[OF len] by blast
-  then show "p ∈ rsettled_tuples (RSS π) (Equality t1 t2)"
+    and "FV_tra (Equality t1 t2) \<subseteq> dom v" using realize_tuple[OF len] by blast
+  then show "p \<in> rsettled_tuples (RSS \<pi>) (Equality t1 t2)"
     using ts p unfolding rsettled_tuples_def by auto
 qed
 
 lemma rsettled_tuples_FilterEq:
-  assumes "Formula.fv_trm t1 ⊆ FV_tra α" "Formula.fv_trm t2 ⊆ FV_tra α"
-  shows "rsettled_tuples (RSS π) (FilterEq α neg t1 t2) = rsettled_tuples (RSS π) α"
+  assumes "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+  shows "rsettled_tuples (RSS \<pi>) (FilterEq \<alpha> neg t1 t2) = rsettled_tuples (RSS \<pi>) \<alpha>"
   unfolding rsettled_tuples_def
   using fv_tra_FilterEq[OF assms] FV_tra_FilterEq[OF assms] by simp
 
 lemma rverdicts_FilterEq:
-  assumes t1: "Formula.fv_trm t1 ⊆ FV_tra α" and t2: "Formula.fv_trm t2 ⊆ FV_tra α"
-  shows "rverdicts (RSS π) π (FilterEq α neg t1 t2) = FILTER neg t1 t2 (fv_tra α) (rverdicts (RSS π) π α)"
+  assumes t1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and t2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+  shows "rverdicts (RSS \<pi>) \<pi> (FilterEq \<alpha> neg t1 t2) = FILTER neg t1 t2 (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
 proof (intro set_eqI iffI)
-  fix x assume "x ∈ rverdicts (RSS π) π (FilterEq α neg t1 t2)"
-  then obtain v i where x: "x = (map (the ∘ v) (fv_tra α), i)"
-    and mon: "ooomon_rt (RSS π) π v i α"
+  fix x assume "x \<in> rverdicts (RSS \<pi>) \<pi> (FilterEq \<alpha> neg t1 t2)"
+  then obtain v i where x: "x = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+    and mon: "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>"
     and pred: "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
-    and dom: "FV_tra α ⊆ dom v"
+    and dom: "FV_tra \<alpha> \<subseteq> dom v"
     unfolding rverdicts_def using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
-  have "(map (the ∘ v) (fv_tra α), i) ∈ rverdicts (RSS π) π α"
+  have "(map (the \<circ> v) (fv_tra \<alpha>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
     unfolding rverdicts_def using mon dom by blast
   moreover have "(if neg then Not else id)
-      (eval_trm (Map.empty(fv_tra α [↦] map (the ∘ v) (fv_tra α))) t1
-       = eval_trm (Map.empty(fv_tra α [↦] map (the ∘ v) (fv_tra α))) t2)"
+      (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t1
+       = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t2)"
     using pred dom t1 t2 by (simp add: eval_trm_tuple)
-  ultimately show "x ∈ FILTER neg t1 t2 (fv_tra α) (rverdicts (RSS π) π α)"
+  ultimately show "x \<in> FILTER neg t1 t2 (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
     unfolding FILTER_def cond_eq_def x by simp
 next
-  fix x assume "x ∈ FILTER neg t1 t2 (fv_tra α) (rverdicts (RSS π) π α)"
-  then obtain u i where x: "x = (u, i)" and mem: "(u, i) ∈ rverdicts (RSS π) π α"
+  fix x assume "x \<in> FILTER neg t1 t2 (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
+  then obtain u i where x: "x = (u, i)" and mem: "(u, i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
     and pred: "(if neg then Not else id)
-       (eval_trm (Map.empty(fv_tra α [↦] u)) t1 = eval_trm (Map.empty(fv_tra α [↦] u)) t2)"
+       (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] u)) t1 = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] u)) t2)"
     unfolding FILTER_def cond_eq_def by auto
-  from mem obtain v where u: "u = map (the ∘ v) (fv_tra α)" and mon: "ooomon_rt (RSS π) π v i α"
-    and dom: "FV_tra α ⊆ dom v" unfolding rverdicts_def by auto
+  from mem obtain v where u: "u = map (the \<circ> v) (fv_tra \<alpha>)" and mon: "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>"
+    and dom: "FV_tra \<alpha> \<subseteq> dom v" unfolding rverdicts_def by auto
   have "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
     using pred dom t1 t2 unfolding u by (simp add: eval_trm_tuple)
-  with mon dom show "x ∈ rverdicts (RSS π) π (FilterEq α neg t1 t2)"
+  with mon dom show "x \<in> rverdicts (RSS \<pi>) \<pi> (FilterEq \<alpha> neg t1 t2)"
     unfolding rverdicts_def x u using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
 qed
 
 lemma rverdicts_Join:
-  assumes a1: "attrs (1::2) = fv_tra α" and a2: "attrs (2::2) = fv_tra β"
-  shows "rverdicts (RSS π) π (Join α β) = JOIN attrs (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  assumes a1: "attrs (1::2) = fv_tra \<alpha>" and a2: "attrs (2::2) = fv_tra \<beta>"
+  shows "rverdicts (RSS \<pi>) \<pi> (Join \<alpha> \<beta>) = JOIN attrs (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
 proof -
-  have att: "attrs = (λk. if k = (1::2) then fv_tra α else fv_tra β)"
+  have att: "attrs = (\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>)"
     by (rule ext) (metis a1 a2 not1_2_eq_2)
   show ?thesis unfolding att
   proof (rule set_eqI, rule iffI)
-    fix p assume "p ∈ rverdicts (RSS π) π (Join α β)"
-    then show "p ∈ JOIN (λk. if k = 1 then fv_tra α else fv_tra β) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+    fix p assume "p \<in> rverdicts (RSS \<pi>) \<pi> (Join \<alpha> \<beta>)"
+    then show "p \<in> JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
       unfolding rverdicts_def JOIN_def by (auto 0 3 simp: map_upds_map_conv)
   next
-    fix p assume "p ∈ JOIN (λk. if k = 1 then fv_tra α else fv_tra β) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+    fix p assume "p \<in> JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
     then obtain u i va wb where p: "p = (u, i)"
-      and len: "length u = length (fv_tra (Join α β))"
-      and va: "(va, i) ∈ rverdicts (RSS π) π α" and wb: "(wb, i) ∈ rverdicts (RSS π) π β"
-      and Pa: "[fv_tra α [↦] va] = [fv_tra (Join α β) [↦] u] |` set (fv_tra α)"
-      and Pb: "[fv_tra β [↦] wb] = [fv_tra (Join α β) [↦] u] |` set (fv_tra β)"
+      and len: "length u = length (fv_tra (Join \<alpha> \<beta>))"
+      and va: "(va, i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>" and wb: "(wb, i) \<in> rverdicts (RSS \<pi>) \<pi> \<beta>"
+      and Pa: "[fv_tra \<alpha> [\<mapsto>] va] = [fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u] |` set (fv_tra \<alpha>)"
+      and Pb: "[fv_tra \<beta> [\<mapsto>] wb] = [fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u] |` set (fv_tra \<beta>)"
       unfolding JOIN_def by auto
-    from va obtain va' where va_eq: "va = map (the ∘ va') (fv_tra α)"
-      and mona': "ooomon_rt (RSS π) π va' i α" and doma': "FV_tra α ⊆ dom va'"
+    from va obtain va' where va_eq: "va = map (the \<circ> va') (fv_tra \<alpha>)"
+      and mona': "ooomon_rt (RSS \<pi>) \<pi> va' i \<alpha>" and doma': "FV_tra \<alpha> \<subseteq> dom va'"
       unfolding rverdicts_def by auto
-    from wb obtain wb' where wb_eq: "wb = map (the ∘ wb') (fv_tra β)"
-      and monb': "ooomon_rt (RSS π) π wb' i β" and domb': "FV_tra β ⊆ dom wb'"
+    from wb obtain wb' where wb_eq: "wb = map (the \<circ> wb') (fv_tra \<beta>)"
+      and monb': "ooomon_rt (RSS \<pi>) \<pi> wb' i \<beta>" and domb': "FV_tra \<beta> \<subseteq> dom wb'"
       unfolding rverdicts_def by auto
-    let ?v = "[fv_tra (Join α β) [↦] u]"
-    have u_eq: "map (the ∘ ?v) (fv_tra (Join α β)) = u" using len by (simp add: map_upds_map_same)
-    have dom: "FV_tra (Join α β) ⊆ dom ?v" using len by auto
-    have mona: "ooomon_rt (RSS π) π ?v i α"
+    let ?v = "[fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u]"
+    have u_eq: "map (the \<circ> ?v) (fv_tra (Join \<alpha> \<beta>)) = u" using len by (simp add: map_upds_map_same)
+    have dom: "FV_tra (Join \<alpha> \<beta>) \<subseteq> dom ?v" using len by auto
+    have mona: "ooomon_rt (RSS \<pi>) \<pi> ?v i \<alpha>"
       using mona' Pa va_eq doma'
       by (smt (verit, ccfv_SIG) comp_apply domD ooomon_rt_cong[OF RSS_fv_settled] option.sel
           restrict_in set_fv_tra subsetD map_upds_map_conv)
-    have monb: "ooomon_rt (RSS π) π ?v i β"
+    have monb: "ooomon_rt (RSS \<pi>) \<pi> ?v i \<beta>"
       using monb' Pb wb_eq domb'
       by (smt (verit, ccfv_SIG) comp_apply domD ooomon_rt_cong[OF RSS_fv_settled] option.sel
           restrict_in set_fv_tra subsetD map_upds_map_conv)
-    show "p ∈ rverdicts (RSS π) π (Join α β)"
+    show "p \<in> rverdicts (RSS \<pi>) \<pi> (Join \<alpha> \<beta>)"
       unfolding rverdicts_def p using u_eq mona monb dom
       by (metis (mono_tags, lifting) mem_Collect_eq ooomon_rt.simps(6))
   qed
 qed
 
 lemma rsettled_tuples_Join:
-  assumes a1: "attrs (1::2) = fv_tra α" and a2: "attrs (2::2) = fv_tra β"
-  shows "rsettled_tuples (RSS π) (Join α β) = JOIN attrs (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  assumes a1: "attrs (1::2) = fv_tra \<alpha>" and a2: "attrs (2::2) = fv_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (Join \<alpha> \<beta>) = JOIN attrs (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof -
-  have att: "attrs = (λk. if k = (1::2) then fv_tra α else fv_tra β)"
+  have att: "attrs = (\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>)"
     by (rule ext) (metis a1 a2 not1_2_eq_2)
   show ?thesis unfolding att
   proof (rule set_eqI, rule iffI)
-    fix p assume "p ∈ rsettled_tuples (RSS π) (Join α β)"
-    then show "p ∈ JOIN (λk. if k = 1 then fv_tra α else fv_tra β) (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+    fix p assume "p \<in> rsettled_tuples (RSS \<pi>) (Join \<alpha> \<beta>)"
+    then show "p \<in> JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
       unfolding rsettled_tuples_def JOIN_def by (auto 0 3 simp: map_upds_map_conv)
   next
-    fix p assume "p ∈ JOIN (λk. if k = 1 then fv_tra α else fv_tra β) (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+    fix p assume "p \<in> JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
     then obtain u i va wb where p: "p = (u, i)"
-      and len: "length u = length (fv_tra (Join α β))"
-      and va: "(va, i) ∈ rsettled_tuples (RSS π) α" and wb: "(wb, i) ∈ rsettled_tuples (RSS π) β"
-      and Pa: "[fv_tra α [↦] va] = [fv_tra (Join α β) [↦] u] |` set (fv_tra α)"
-      and Pb: "[fv_tra β [↦] wb] = [fv_tra (Join α β) [↦] u] |` set (fv_tra β)"
+      and len: "length u = length (fv_tra (Join \<alpha> \<beta>))"
+      and va: "(va, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>" and wb: "(wb, i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+      and Pa: "[fv_tra \<alpha> [\<mapsto>] va] = [fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u] |` set (fv_tra \<alpha>)"
+      and Pb: "[fv_tra \<beta> [\<mapsto>] wb] = [fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u] |` set (fv_tra \<beta>)"
       unfolding JOIN_def by auto
-    from va obtain va' where va_eq: "va = map (the ∘ va') (fv_tra α)"
-      and mona': "(va', i) ∈ RSS π α" and doma': "FV_tra α ⊆ dom va'"
+    from va obtain va' where va_eq: "va = map (the \<circ> va') (fv_tra \<alpha>)"
+      and mona': "(va', i) \<in> RSS \<pi> \<alpha>" and doma': "FV_tra \<alpha> \<subseteq> dom va'"
       unfolding rsettled_tuples_def by auto
-    from wb obtain wb' where wb_eq: "wb = map (the ∘ wb') (fv_tra β)"
-      and monb': "(wb', i) ∈ RSS π β" and domb': "FV_tra β ⊆ dom wb'"
+    from wb obtain wb' where wb_eq: "wb = map (the \<circ> wb') (fv_tra \<beta>)"
+      and monb': "(wb', i) \<in> RSS \<pi> \<beta>" and domb': "FV_tra \<beta> \<subseteq> dom wb'"
       unfolding rsettled_tuples_def by auto
-    let ?v = "[fv_tra (Join α β) [↦] u]"
-    have u_eq: "map (the ∘ ?v) (fv_tra (Join α β)) = u" using len by (simp add: map_upds_map_same)
-    have dom: "FV_tra (Join α β) ⊆ dom ?v" using len by auto
-    have mona: "(?v, i) ∈ RSS π α"
+    let ?v = "[fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u]"
+    have u_eq: "map (the \<circ> ?v) (fv_tra (Join \<alpha> \<beta>)) = u" using len by (simp add: map_upds_map_same)
+    have dom: "FV_tra (Join \<alpha> \<beta>) \<subseteq> dom ?v" using len by auto
+    have mona: "(?v, i) \<in> RSS \<pi> \<alpha>"
       using mona' Pa va_eq doma'
       by (smt (verit, ccfv_SIG) comp_apply domD RSS_cong option.sel
           restrict_in set_fv_tra subsetD map_upds_map_conv)
-    have monb: "(?v, i) ∈ RSS π β"
+    have monb: "(?v, i) \<in> RSS \<pi> \<beta>"
       using monb' Pb wb_eq domb'
       by (smt (verit, ccfv_SIG) comp_apply domD RSS_cong option.sel
           restrict_in set_fv_tra subsetD map_upds_map_conv)
-    show "p ∈ rsettled_tuples (RSS π) (Join α β)"
+    show "p \<in> rsettled_tuples (RSS \<pi>) (Join \<alpha> \<beta>)"
       unfolding rsettled_tuples_def p using u_eq mona monb dom
       by (metis (mono_tags, lifting) mem_Collect_eq RSS.simps(6) IntI)
   qed
 qed
 
 lemma rverdicts_AntiJoin:
-  assumes fv: "FV_tra β ⊆ FV_tra α" and proj: "proj = perm_tuple (fv_tra α) (fv_tra β)"
-  shows "rverdicts (RSS π) π (AntiJoin α β) =
-    VVA (rverdicts (RSS π) π α) (rverdicts (RSS π) π β) (rsettled_tuples (RSS π) β) proj"
+  assumes fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>" and proj: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
+  shows "rverdicts (RSS \<pi>) \<pi> (AntiJoin \<alpha> \<beta>) =
+    VVA (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
 proof -
-  have fva: "fv_tra (AntiJoin α β) = fv_tra α"
+  have fva: "fv_tra (AntiJoin \<alpha> \<beta>) = fv_tra \<alpha>"
     using sane_union_absorb[OF fv distinct_fv_tra] by simp
-  have fvsub: "set (fv_tra β) ⊆ set (fv_tra α)" using fv by simp
+  have fvsub: "set (fv_tra \<beta>) \<subseteq> set (fv_tra \<alpha>)" using fv by simp
   show ?thesis
   proof (intro set_eqI iffI)
-    fix p assume "p ∈ rverdicts (RSS π) π (AntiJoin α β)"
-    then obtain v i where p: "p = (map (the ∘ v) (fv_tra α), i)"
-      and monα: "ooomon_rt (RSS π) π v i α" and nmonβ: "¬ ooomon_rt (RSS π) π v i β"
-      and sβ: "(v, i) ∈ RSS π β" and dom: "FV_tra α ⊆ dom v"
+    fix p assume "p \<in> rverdicts (RSS \<pi>) \<pi> (AntiJoin \<alpha> \<beta>)"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+      and mon\<alpha>: "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>" and nmon\<beta>: "\<not> ooomon_rt (RSS \<pi>) \<pi> v i \<beta>"
+      and s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
       unfolding rverdicts_def using fva by (auto simp del: set_fv_tra)
-    have domβ: "FV_tra β ⊆ dom v" using dom fv by blast
-    have projeq: "proj (map (the ∘ v) (fv_tra α)) = map (the ∘ v) (fv_tra β)"
+    have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fv by blast
+    have projeq: "proj (map (the \<circ> v) (fv_tra \<alpha>)) = map (the \<circ> v) (fv_tra \<beta>)"
       unfolding proj by (rule perm_tuple_restrict[OF fvsub])
-    have mα: "(map (the ∘ v) (fv_tra α), i) ∈ rverdicts (RSS π) π α"
-      using monα by (simp add: rverdicts_RSS_iff[OF dom])
-    have mβ: "(map (the ∘ v) (fv_tra β), i) ∉ rverdicts (RSS π) π β"
-      using nmonβ by (simp add: rverdicts_RSS_iff[OF domβ])
-    have sβ': "(map (the ∘ v) (fv_tra β), i) ∈ rsettled_tuples (RSS π) β"
-      using sβ by (simp add: rsettled_tuples_RSS_iff[OF domβ])
-    show "p ∈ VVA (rverdicts (RSS π) π α) (rverdicts (RSS π) π β) (rsettled_tuples (RSS π) β) proj"
-      unfolding VVA_def ANTIJOIN_alt p using mα mβ sβ' projeq by auto
+    have m\<alpha>: "(map (the \<circ> v) (fv_tra \<alpha>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
+      using mon\<alpha> by (simp add: rverdicts_RSS_iff[OF dom])
+    have m\<beta>: "(map (the \<circ> v) (fv_tra \<beta>), i) \<notin> rverdicts (RSS \<pi>) \<pi> \<beta>"
+      using nmon\<beta> by (simp add: rverdicts_RSS_iff[OF dom\<beta>])
+    have s\<beta>': "(map (the \<circ> v) (fv_tra \<beta>), i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+      using s\<beta> by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
+    show "p \<in> VVA (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
+      unfolding VVA_def ANTIJOIN_alt p using m\<alpha> m\<beta> s\<beta>' projeq by auto
   next
-    fix p assume "p ∈ VVA (rverdicts (RSS π) π α) (rverdicts (RSS π) π β) (rsettled_tuples (RSS π) β) proj"
-    then obtain t i where p: "p = (t, i)" and tα: "(t, i) ∈ rverdicts (RSS π) π α"
-      and tβ: "(proj t, i) ∉ rverdicts (RSS π) π β"
-      and tsβ: "(proj t, i) ∈ rsettled_tuples (RSS π) β"
+    fix p assume "p \<in> VVA (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
+    then obtain t i where p: "p = (t, i)" and t\<alpha>: "(t, i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
+      and t\<beta>: "(proj t, i) \<notin> rverdicts (RSS \<pi>) \<pi> \<beta>"
+      and ts\<beta>: "(proj t, i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
       unfolding VVA_def ANTIJOIN_alt by auto
-    from tα obtain v where tv: "t = map (the ∘ v) (fv_tra α)"
-      and monα: "ooomon_rt (RSS π) π v i α" and dom: "FV_tra α ⊆ dom v"
+    from t\<alpha> obtain v where tv: "t = map (the \<circ> v) (fv_tra \<alpha>)"
+      and mon\<alpha>: "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
       unfolding rverdicts_def by auto
-    have domβ: "FV_tra β ⊆ dom v" using dom fv by blast
-    have projeq: "proj t = map (the ∘ v) (fv_tra β)"
+    have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fv by blast
+    have projeq: "proj t = map (the \<circ> v) (fv_tra \<beta>)"
       unfolding proj tv by (rule perm_tuple_restrict[OF fvsub])
-    have nmonβ: "¬ ooomon_rt (RSS π) π v i β"
-      using tβ projeq by (simp add: rverdicts_RSS_iff[OF domβ])
-    have sβ: "(v, i) ∈ RSS π β"
-      using tsβ projeq by (simp add: rsettled_tuples_RSS_iff[OF domβ])
-    show "p ∈ rverdicts (RSS π) π (AntiJoin α β)"
-      unfolding rverdicts_def p tv using fva monα nmonβ sβ dom by (auto simp del: set_fv_tra)
+    have nmon\<beta>: "\<not> ooomon_rt (RSS \<pi>) \<pi> v i \<beta>"
+      using t\<beta> projeq by (simp add: rverdicts_RSS_iff[OF dom\<beta>])
+    have s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>"
+      using ts\<beta> projeq by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
+    show "p \<in> rverdicts (RSS \<pi>) \<pi> (AntiJoin \<alpha> \<beta>)"
+      unfolding rverdicts_def p tv using fva mon\<alpha> nmon\<beta> s\<beta> dom by (auto simp del: set_fv_tra)
   qed
 qed
 
 lemma rsettled_tuples_AntiJoin:
-  assumes fv: "FV_tra β ⊆ FV_tra α" and proj: "proj = perm_tuple (fv_tra α) (fv_tra β)"
-  shows "rsettled_tuples (RSS π) (AntiJoin α β) =
-    SSA (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β) proj"
+  assumes fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>" and proj: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
+  shows "rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>) =
+    SSA (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
 proof -
-  have fva: "fv_tra (AntiJoin α β) = fv_tra α"
+  have fva: "fv_tra (AntiJoin \<alpha> \<beta>) = fv_tra \<alpha>"
     using sane_union_absorb[OF fv distinct_fv_tra] by simp
-  have fvsub: "set (fv_tra β) ⊆ set (fv_tra α)" using fv by simp
+  have fvsub: "set (fv_tra \<beta>) \<subseteq> set (fv_tra \<alpha>)" using fv by simp
   show ?thesis
   proof (intro set_eqI iffI)
-    fix p assume "p ∈ rsettled_tuples (RSS π) (AntiJoin α β)"
-    then obtain v i where p: "p = (map (the ∘ v) (fv_tra α), i)"
-      and sα: "(v, i) ∈ RSS π α" and sβ: "(v, i) ∈ RSS π β" and dom: "FV_tra α ⊆ dom v"
+    fix p assume "p \<in> rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>)"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+      and s\<alpha>: "(v, i) \<in> RSS \<pi> \<alpha>" and s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
       unfolding rsettled_tuples_def using fva by (auto simp del: set_fv_tra)
-    have domβ: "FV_tra β ⊆ dom v" using dom fv by blast
-    have projeq: "proj (map (the ∘ v) (fv_tra α)) = map (the ∘ v) (fv_tra β)"
+    have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fv by blast
+    have projeq: "proj (map (the \<circ> v) (fv_tra \<alpha>)) = map (the \<circ> v) (fv_tra \<beta>)"
       unfolding proj by (rule perm_tuple_restrict[OF fvsub])
-    have mα: "(map (the ∘ v) (fv_tra α), i) ∈ rsettled_tuples (RSS π) α"
-      using sα by (simp add: rsettled_tuples_RSS_iff[OF dom])
-    have mβ: "(map (the ∘ v) (fv_tra β), i) ∈ rsettled_tuples (RSS π) β"
-      using sβ by (simp add: rsettled_tuples_RSS_iff[OF domβ])
-    show "p ∈ SSA (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β) proj"
-      unfolding SSA_def p using mα mβ projeq by auto
+    have m\<alpha>: "(map (the \<circ> v) (fv_tra \<alpha>), i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      using s\<alpha> by (simp add: rsettled_tuples_RSS_iff[OF dom])
+    have m\<beta>: "(map (the \<circ> v) (fv_tra \<beta>), i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+      using s\<beta> by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
+    show "p \<in> SSA (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
+      unfolding SSA_def p using m\<alpha> m\<beta> projeq by auto
   next
-    fix p assume "p ∈ SSA (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β) proj"
-    then obtain t i where p: "p = (t, i)" and tα: "(t, i) ∈ rsettled_tuples (RSS π) α"
-      and tsβ: "(proj t, i) ∈ rsettled_tuples (RSS π) β"
+    fix p assume "p \<in> SSA (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
+    then obtain t i where p: "p = (t, i)" and t\<alpha>: "(t, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      and ts\<beta>: "(proj t, i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
       unfolding SSA_def by auto
-    from tα obtain v where tv: "t = map (the ∘ v) (fv_tra α)" and sα: "(v, i) ∈ RSS π α"
-      and dom: "FV_tra α ⊆ dom v" unfolding rsettled_tuples_def by auto
-    have domβ: "FV_tra β ⊆ dom v" using dom fv by blast
-    have projeq: "proj t = map (the ∘ v) (fv_tra β)"
+    from t\<alpha> obtain v where tv: "t = map (the \<circ> v) (fv_tra \<alpha>)" and s\<alpha>: "(v, i) \<in> RSS \<pi> \<alpha>"
+      and dom: "FV_tra \<alpha> \<subseteq> dom v" unfolding rsettled_tuples_def by auto
+    have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fv by blast
+    have projeq: "proj t = map (the \<circ> v) (fv_tra \<beta>)"
       unfolding proj tv by (rule perm_tuple_restrict[OF fvsub])
-    have sβ: "(v, i) ∈ RSS π β"
-      using tsβ projeq by (simp add: rsettled_tuples_RSS_iff[OF domβ])
-    show "p ∈ rsettled_tuples (RSS π) (AntiJoin α β)"
-      unfolding rsettled_tuples_def p tv using fva sα sβ dom by (auto simp del: set_fv_tra)
+    have s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>"
+      using ts\<beta> projeq by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
+    show "p \<in> rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>)"
+      unfolding rsettled_tuples_def p tv using fva s\<alpha> s\<beta> dom by (auto simp del: set_fv_tra)
   qed
 qed
 
 lemma rverdicts_Union:
-  assumes fveq: "FV_tra α = FV_tra β"
-    and a1: "attrs (1::2) = fv_tra α" and a2: "attrs (2::2) = fv_tra β"
-  shows "rverdicts (RSS π) π (Union α β) = UNION attrs (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  assumes fveq: "FV_tra \<alpha> = FV_tra \<beta>"
+    and a1: "attrs (1::2) = fv_tra \<alpha>" and a2: "attrs (2::2) = fv_tra \<beta>"
+  shows "rverdicts (RSS \<pi>) \<pi> (Union \<alpha> \<beta>) = UNION attrs (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
 proof -
-  have att: "attrs = (λk. if k = (1::2) then fv_tra α else fv_tra β)"
+  have att: "attrs = (\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>)"
     by (rule ext) (metis a1 a2 not1_2_eq_2)
-  have fvU: "fv_tra (Union α β) = fv_tra α"
+  have fvU: "fv_tra (Union \<alpha> \<beta>) = fv_tra \<alpha>"
     using fveq by (simp add: sane_union_absorb)
   show ?thesis unfolding att rverdicts_def UNION_def fvU
     using fveq by (auto simp: map_prod_def split_beta image_iff perm_tuple_map) (metis fveq perm_tuple_map)
 qed
 
 lemma rsettled_tuples_Union:
-  assumes fveq: "FV_tra α = FV_tra β"
-    and a1: "attrs (1::2) = fv_tra α" and a2: "attrs (2::2) = fv_tra β"
-  shows "rsettled_tuples (RSS π) (Union α β) =
-    SSU (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β) attrs"
+  assumes fveq: "FV_tra \<alpha> = FV_tra \<beta>"
+    and a1: "attrs (1::2) = fv_tra \<alpha>" and a2: "attrs (2::2) = fv_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (Union \<alpha> \<beta>) =
+    SSU (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) attrs"
 proof -
-  have fvU: "fv_tra (Union α β) = fv_tra α"
+  have fvU: "fv_tra (Union \<alpha> \<beta>) = fv_tra \<alpha>"
     using fveq by (simp add: sane_union_absorb)
-  have fvsub: "set (fv_tra β) ⊆ set (fv_tra α)" using fveq by simp
-  have projeq: "⋀v. perm_tuple (attrs 1) (attrs 2) (map (the ∘ v) (fv_tra α)) = map (the ∘ v) (fv_tra β)"
+  have fvsub: "set (fv_tra \<beta>) \<subseteq> set (fv_tra \<alpha>)" using fveq by simp
+  have projeq: "\<And>v. perm_tuple (attrs 1) (attrs 2) (map (the \<circ> v) (fv_tra \<alpha>)) = map (the \<circ> v) (fv_tra \<beta>)"
     unfolding a1 a2 by (rule perm_tuple_restrict[OF fvsub])
   show ?thesis
   proof (intro set_eqI iffI)
-    fix p assume "p ∈ rsettled_tuples (RSS π) (Union α β)"
-    then obtain v i where p: "p = (map (the ∘ v) (fv_tra α), i)"
-      and sα: "(v, i) ∈ RSS π α" and sβ: "(v, i) ∈ RSS π β" and dom: "FV_tra α ⊆ dom v"
+    fix p assume "p \<in> rsettled_tuples (RSS \<pi>) (Union \<alpha> \<beta>)"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+      and s\<alpha>: "(v, i) \<in> RSS \<pi> \<alpha>" and s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
       unfolding rsettled_tuples_def using fvU by (auto simp del: set_fv_tra)
-    have domβ: "FV_tra β ⊆ dom v" using dom fveq by blast
-    have mα: "(map (the ∘ v) (fv_tra α), i) ∈ rsettled_tuples (RSS π) α"
-      using sα by (simp add: rsettled_tuples_RSS_iff[OF dom])
-    have mβ: "(map (the ∘ v) (fv_tra β), i) ∈ rsettled_tuples (RSS π) β"
-      using sβ by (simp add: rsettled_tuples_RSS_iff[OF domβ])
-    show "p ∈ SSU (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β) attrs"
-      unfolding SSU_def p using mα mβ projeq[of v] by auto
+    have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fveq by blast
+    have m\<alpha>: "(map (the \<circ> v) (fv_tra \<alpha>), i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      using s\<alpha> by (simp add: rsettled_tuples_RSS_iff[OF dom])
+    have m\<beta>: "(map (the \<circ> v) (fv_tra \<beta>), i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+      using s\<beta> by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
+    show "p \<in> SSU (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) attrs"
+      unfolding SSU_def p using m\<alpha> m\<beta> projeq[of v] by auto
   next
-    fix p assume "p ∈ SSU (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β) attrs"
-    then obtain t i where p: "p = (t, i)" and tα: "(t, i) ∈ rsettled_tuples (RSS π) α"
-      and tsβ: "(perm_tuple (attrs 1) (attrs 2) t, i) ∈ rsettled_tuples (RSS π) β"
+    fix p assume "p \<in> SSU (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) attrs"
+    then obtain t i where p: "p = (t, i)" and t\<alpha>: "(t, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      and ts\<beta>: "(perm_tuple (attrs 1) (attrs 2) t, i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
       unfolding SSU_def by auto
-    from tα obtain v where tv: "t = map (the ∘ v) (fv_tra α)" and sα: "(v, i) ∈ RSS π α"
-      and dom: "FV_tra α ⊆ dom v" unfolding rsettled_tuples_def by auto
-    have domβ: "FV_tra β ⊆ dom v" using dom fveq by blast
-    have sβ: "(v, i) ∈ RSS π β"
-      using tsβ projeq[of v] tv by (simp add: rsettled_tuples_RSS_iff[OF domβ])
-    show "p ∈ rsettled_tuples (RSS π) (Union α β)"
-      unfolding rsettled_tuples_def p tv using fvU sα sβ dom by (auto simp del: set_fv_tra)
+    from t\<alpha> obtain v where tv: "t = map (the \<circ> v) (fv_tra \<alpha>)" and s\<alpha>: "(v, i) \<in> RSS \<pi> \<alpha>"
+      and dom: "FV_tra \<alpha> \<subseteq> dom v" unfolding rsettled_tuples_def by auto
+    have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fveq by blast
+    have s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>"
+      using ts\<beta> projeq[of v] tv by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
+    show "p \<in> rsettled_tuples (RSS \<pi>) (Union \<alpha> \<beta>)"
+      unfolding rsettled_tuples_def p tv using fvU s\<alpha> s\<beta> dom by (auto simp del: set_fv_tra)
   qed
 qed
 
 lemma rverdicts_ExtendEq:
-  assumes fvt: "Formula.fv_trm t ⊆ FV_tra α"
-  shows "rverdicts (RSS π) π (ExtendEq α x t)
-       = EXTEND (fv_tra (ExtendEq α x t)) (fv_tra α) x t (rverdicts (RSS π) π α)"
+  assumes fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
+  shows "rverdicts (RSS \<pi>) \<pi> (ExtendEq \<alpha> x t)
+       = EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
 proof -
-  have OA: "set (fv_tra (ExtendEq α x t)) = insert x (FV_tra α)"
+  have OA: "set (fv_tra (ExtendEq \<alpha> x t)) = insert x (FV_tra \<alpha>)"
     by (rule fv_tra_ExtendEq_set[OF fvt])
   show ?thesis
   proof (intro set_eqI iffI)
-    fix p assume "p ∈ rverdicts (RSS π) π (ExtendEq α x t)"
-    then obtain v i where p: "p = (map (the ∘ v) (fv_tra (ExtendEq α x t)), i)"
-      and mon: "ooomon_rt (RSS π) π v i α" and ext: "the (v x) = eval_trm v t"
-      and dom: "insert x (FV_tra α) ⊆ dom v"
+    fix p assume "p \<in> rverdicts (RSS \<pi>) \<pi> (ExtendEq \<alpha> x t)"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t)), i)"
+      and mon: "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>" and ext: "the (v x) = eval_trm v t"
+      and dom: "insert x (FV_tra \<alpha>) \<subseteq> dom v"
       unfolding rverdicts_def using OA by auto
-    have subv: "FV_tra α ⊆ dom v" using dom by auto
-    define w where "w = map (the ∘ v) (fv_tra α)"
-    have wmem: "(w, i) ∈ rverdicts (RSS π) π α" unfolding rverdicts_def w_def using mon subv by auto
-    have recon: "(Map.empty(fv_tra α [↦] w)) a = v a" if "a ∈ FV_tra α" for a
+    have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom by auto
+    define w where "w = map (the \<circ> v) (fv_tra \<alpha>)"
+    have wmem: "(w, i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>" unfolding rverdicts_def w_def using mon subv by auto
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v a" if "a \<in> FV_tra \<alpha>" for a
       unfolding w_def by (rule recon_valuation[OF subv that])
-    have evalm: "eval_trm (Map.empty(fv_tra α [↦] w)) t = eval_trm v t"
+    have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = eval_trm v t"
       unfolding w_def by (rule eval_trm_tuple[OF fvt subv])
-    have ok: "ext_ok (fv_tra α) x t w"
-    proof (cases "x ∈ FV_tra α")
+    have ok: "ext_ok (fv_tra \<alpha>) x t w"
+    proof (cases "x \<in> FV_tra \<alpha>")
       case True
-      have "(Map.empty(fv_tra α [↦] w)) x = v x" using recon True by simp
-      also have "… = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
-      also have "… = Some (eval_trm (Map.empty(fv_tra α [↦] w)) t)" using ext evalm by simp
+      have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = v x" using recon True by simp
+      also have "\<dots> = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
+      also have "\<dots> = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" using ext evalm by simp
       finally show ?thesis unfolding ext_ok_def by simp
     next
       case False then show ?thesis unfolding ext_ok_def by simp
     qed
-    have m'v: "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) a = v a"
-      if a: "a ∈ insert x (FV_tra α)" for a
+    have m'v: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v a"
+      if a: "a \<in> insert x (FV_tra \<alpha>)" for a
     proof (cases "a = x")
       case True
-      have "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) x
-          = Some (eval_trm (Map.empty(fv_tra α [↦] w)) t)" by simp
-      also have "… = Some (the (v x))" using evalm ext by simp
-      also have "… = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
+      have "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x
+          = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" by simp
+      also have "\<dots> = Some (the (v x))" using evalm ext by simp
+      also have "\<dots> = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
       finally show ?thesis using True by simp
     next
-      case False with a have "a ∈ FV_tra α" by simp
+      case False with a have "a \<in> FV_tra \<alpha>" by simp
       then show ?thesis using recon False by simp
     qed
-    have tupF: "ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w = map (the ∘ v) (fv_tra (ExtendEq α x t))"
+    have tupF: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t))"
       unfolding ext_tuple_def
     proof (intro list.map_cong0)
-      fix a assume "a ∈ set (fv_tra (ExtendEq α x t))"
-      then have "a ∈ insert x (FV_tra α)" using fvt by auto
-      then show "(the ∘ ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t))) a = (the ∘ v) a"
+      fix a assume "a \<in> set (fv_tra (ExtendEq \<alpha> x t))"
+      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by auto
+      then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (the \<circ> v) a"
         using m'v by (simp add: comp_def)
     qed
-    have pe: "p = (ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w, i)" using p tupF by simp
-    show "p ∈ EXTEND (fv_tra (ExtendEq α x t)) (fv_tra α) x t (rverdicts (RSS π) π α)"
+    have pe: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)" using p tupF by simp
+    show "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
       unfolding EXTEND_def using wmem ok pe by auto
   next
-    fix p assume "p ∈ EXTEND (fv_tra (ExtendEq α x t)) (fv_tra α) x t (rverdicts (RSS π) π α)"
-    then obtain w i where p: "p = (ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w, i)"
-      and wmem: "(w, i) ∈ rverdicts (RSS π) π α" and ok: "ext_ok (fv_tra α) x t w"
+    fix p assume "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
+    then obtain w i where p: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)"
+      and wmem: "(w, i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>" and ok: "ext_ok (fv_tra \<alpha>) x t w"
       unfolding EXTEND_def by auto
-    from wmem obtain v' where wv: "w = map (the ∘ v') (fv_tra α)" and mon: "ooomon_rt (RSS π) π v' i α"
-      and dom': "FV_tra α ⊆ dom v'" unfolding rverdicts_def by auto
-    have recon: "(Map.empty(fv_tra α [↦] w)) a = v' a" if "a ∈ FV_tra α" for a
+    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and mon: "ooomon_rt (RSS \<pi>) \<pi> v' i \<alpha>"
+      and dom': "FV_tra \<alpha> \<subseteq> dom v'" unfolding rverdicts_def by auto
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
       unfolding wv by (rule recon_valuation[OF dom' that])
-    have lw: "length w = length (fv_tra α)" by (simp add: wv)
-    have domm: "dom (Map.empty(fv_tra α [↦] w)) = FV_tra α" using lw by simp
-    have evalm: "eval_trm ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) t
-               = eval_trm (Map.empty(fv_tra α [↦] w)) t"
+    have lw: "length w = length (fv_tra \<alpha>)" by (simp add: wv)
+    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by simp
+    have evalm: "eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t
+               = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t"
     proof (rule eval_trm_cong, rule ballI)
-      fix y assume "y ∈ fv_trm t"
-      with fvt have "y ∈ FV_tra α" by auto
-      then show "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) y
-               = (Map.empty(fv_tra α [↦] w)) y"
+      fix y assume "y \<in> fv_trm t"
+      with fvt have "y \<in> FV_tra \<alpha>" by auto
+      then show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) y
+               = (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) y"
         using ok unfolding ext_ok_def by auto
     qed
-    have monm: "ooomon_rt (RSS π) π ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) i α"
+    have monm: "ooomon_rt (RSS \<pi>) \<pi> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) i \<alpha>"
     proof -
-      have "ooomon_rt (RSS π) π ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) i α
-          = ooomon_rt (RSS π) π v' i α"
+      have "ooomon_rt (RSS \<pi>) \<pi> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) i \<alpha>
+          = ooomon_rt (RSS \<pi>) \<pi> v' i \<alpha>"
       proof (rule ooomon_rt_cong[OF RSS_fv_settled], rule ballI)
-        fix a assume a: "a ∈ FV_tra α"
-        show "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) a = v' a"
+        fix a assume a: "a \<in> FV_tra \<alpha>"
+        show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v' a"
         proof (cases "a = x")
           case True
-          have "(Map.empty(fv_tra α [↦] w)) x = Some (eval_trm (Map.empty(fv_tra α [↦] w)) t)"
+          have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
             using ok a True unfolding ext_ok_def by auto
           then show ?thesis using recon a True by simp
         next
@@ -633,106 +646,106 @@ proof -
       qed
       with mon show ?thesis by simp
     qed
-    have extm: "the (((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) x)
-              = eval_trm ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) t"
+    have extm: "the (((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x)
+              = eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t"
       using evalm by simp
-    have domm': "insert x (FV_tra α) ⊆ dom ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t))"
+    have domm': "insert x (FV_tra \<alpha>) \<subseteq> dom ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))"
       using domm by auto
-    have tuple: "map (the ∘ ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t))) (fv_tra (ExtendEq α x t))
-               = ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w"
+    have tuple: "map (the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) (fv_tra (ExtendEq \<alpha> x t))
+               = ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w"
       by (simp add: ext_tuple_def)
-    have "(ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w, i) ∈ rverdicts (RSS π) π (ExtendEq α x t)"
+    have "(ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i) \<in> rverdicts (RSS \<pi>) \<pi> (ExtendEq \<alpha> x t)"
       unfolding rverdicts_def using monm extm domm' OA tuple
       by (metis (mono_tags, lifting) mem_Collect_eq ooomon_rt.simps(2))
-    then show "p ∈ rverdicts (RSS π) π (ExtendEq α x t)" using p by simp
+    then show "p \<in> rverdicts (RSS \<pi>) \<pi> (ExtendEq \<alpha> x t)" using p by simp
   qed
 qed
 
 lemma rsettled_tuples_ExtendEq:
-  assumes fvt: "Formula.fv_trm t ⊆ FV_tra α"
-  shows "rsettled_tuples (RSS π) (ExtendEq α x t)
-       = EXTEND (fv_tra (ExtendEq α x t)) (fv_tra α) x t (rsettled_tuples (RSS π) α)"
+  assumes fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
+  shows "rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)
+       = EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rsettled_tuples (RSS \<pi>) \<alpha>)"
 proof -
-  have OA: "set (fv_tra (ExtendEq α x t)) = insert x (FV_tra α)"
+  have OA: "set (fv_tra (ExtendEq \<alpha> x t)) = insert x (FV_tra \<alpha>)"
     by (rule fv_tra_ExtendEq_set[OF fvt])
   show ?thesis
   proof (intro set_eqI iffI)
-    fix p assume "p ∈ rsettled_tuples (RSS π) (ExtendEq α x t)"
-    then obtain v i where p: "p = (map (the ∘ v) (fv_tra (ExtendEq α x t)), i)"
-      and mon: "(v, i) ∈ RSS π α" and ext: "the (v x) = eval_trm v t"
-      and dom: "insert x (FV_tra α) ⊆ dom v"
+    fix p assume "p \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t)), i)"
+      and mon: "(v, i) \<in> RSS \<pi> \<alpha>" and ext: "the (v x) = eval_trm v t"
+      and dom: "insert x (FV_tra \<alpha>) \<subseteq> dom v"
       unfolding rsettled_tuples_def using OA by auto
-    have subv: "FV_tra α ⊆ dom v" using dom by auto
-    define w where "w = map (the ∘ v) (fv_tra α)"
-    have wmem: "(w, i) ∈ rsettled_tuples (RSS π) α" unfolding rsettled_tuples_def w_def using mon subv by auto
-    have recon: "(Map.empty(fv_tra α [↦] w)) a = v a" if "a ∈ FV_tra α" for a
+    have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom by auto
+    define w where "w = map (the \<circ> v) (fv_tra \<alpha>)"
+    have wmem: "(w, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>" unfolding rsettled_tuples_def w_def using mon subv by auto
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v a" if "a \<in> FV_tra \<alpha>" for a
       unfolding w_def by (rule recon_valuation[OF subv that])
-    have evalm: "eval_trm (Map.empty(fv_tra α [↦] w)) t = eval_trm v t"
+    have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = eval_trm v t"
       unfolding w_def by (rule eval_trm_tuple[OF fvt subv])
-    have ok: "ext_ok (fv_tra α) x t w"
-    proof (cases "x ∈ FV_tra α")
+    have ok: "ext_ok (fv_tra \<alpha>) x t w"
+    proof (cases "x \<in> FV_tra \<alpha>")
       case True
-      have "(Map.empty(fv_tra α [↦] w)) x = v x" using recon True by simp
-      also have "… = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
-      also have "… = Some (eval_trm (Map.empty(fv_tra α [↦] w)) t)" using ext evalm by simp
+      have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = v x" using recon True by simp
+      also have "\<dots> = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
+      also have "\<dots> = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" using ext evalm by simp
       finally show ?thesis unfolding ext_ok_def by simp
     next
       case False then show ?thesis unfolding ext_ok_def by simp
     qed
-    have m'v: "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) a = v a"
-      if a: "a ∈ insert x (FV_tra α)" for a
+    have m'v: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v a"
+      if a: "a \<in> insert x (FV_tra \<alpha>)" for a
     proof (cases "a = x")
       case True
-      have "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) x
-          = Some (eval_trm (Map.empty(fv_tra α [↦] w)) t)" by simp
-      also have "… = Some (the (v x))" using evalm ext by simp
-      also have "… = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
+      have "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x
+          = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" by simp
+      also have "\<dots> = Some (the (v x))" using evalm ext by simp
+      also have "\<dots> = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
       finally show ?thesis using True by simp
     next
-      case False with a have "a ∈ FV_tra α" by simp
+      case False with a have "a \<in> FV_tra \<alpha>" by simp
       then show ?thesis using recon False by simp
     qed
-    have tupF: "ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w = map (the ∘ v) (fv_tra (ExtendEq α x t))"
+    have tupF: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t))"
       unfolding ext_tuple_def
     proof (intro list.map_cong0)
-      fix a assume "a ∈ set (fv_tra (ExtendEq α x t))"
-      then have "a ∈ insert x (FV_tra α)" using fvt by auto
-      then show "(the ∘ ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t))) a = (the ∘ v) a"
+      fix a assume "a \<in> set (fv_tra (ExtendEq \<alpha> x t))"
+      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by auto
+      then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (the \<circ> v) a"
         using m'v by (simp add: comp_def)
     qed
-    have pe: "p = (ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w, i)" using p tupF by simp
-    show "p ∈ EXTEND (fv_tra (ExtendEq α x t)) (fv_tra α) x t (rsettled_tuples (RSS π) α)"
+    have pe: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)" using p tupF by simp
+    show "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rsettled_tuples (RSS \<pi>) \<alpha>)"
       unfolding EXTEND_def using wmem ok pe by auto
   next
-    fix p assume "p ∈ EXTEND (fv_tra (ExtendEq α x t)) (fv_tra α) x t (rsettled_tuples (RSS π) α)"
-    then obtain w i where p: "p = (ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w, i)"
-      and wmem: "(w, i) ∈ rsettled_tuples (RSS π) α" and ok: "ext_ok (fv_tra α) x t w"
+    fix p assume "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rsettled_tuples (RSS \<pi>) \<alpha>)"
+    then obtain w i where p: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)"
+      and wmem: "(w, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>" and ok: "ext_ok (fv_tra \<alpha>) x t w"
       unfolding EXTEND_def by auto
-    from wmem obtain v' where wv: "w = map (the ∘ v') (fv_tra α)" and mon: "(v', i) ∈ RSS π α"
-      and dom': "FV_tra α ⊆ dom v'" unfolding rsettled_tuples_def by auto
-    have recon: "(Map.empty(fv_tra α [↦] w)) a = v' a" if "a ∈ FV_tra α" for a
+    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and mon: "(v', i) \<in> RSS \<pi> \<alpha>"
+      and dom': "FV_tra \<alpha> \<subseteq> dom v'" unfolding rsettled_tuples_def by auto
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
       unfolding wv by (rule recon_valuation[OF dom' that])
-    have lw: "length w = length (fv_tra α)" by (simp add: wv)
-    have domm: "dom (Map.empty(fv_tra α [↦] w)) = FV_tra α" using lw by simp
-    have evalm: "eval_trm ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) t
-               = eval_trm (Map.empty(fv_tra α [↦] w)) t"
+    have lw: "length w = length (fv_tra \<alpha>)" by (simp add: wv)
+    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by simp
+    have evalm: "eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t
+               = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t"
     proof (rule eval_trm_cong, rule ballI)
-      fix y assume "y ∈ fv_trm t"
-      with fvt have "y ∈ FV_tra α" by auto
-      then show "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) y
-               = (Map.empty(fv_tra α [↦] w)) y"
+      fix y assume "y \<in> fv_trm t"
+      with fvt have "y \<in> FV_tra \<alpha>" by auto
+      then show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) y
+               = (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) y"
         using ok unfolding ext_ok_def by auto
     qed
-    have monm: "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t), i) ∈ RSS π α"
+    have monm: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t), i) \<in> RSS \<pi> \<alpha>"
     proof -
-      have "(((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t), i) ∈ RSS π α)
-          = ((v', i) ∈ RSS π α)"
+      have "(((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t), i) \<in> RSS \<pi> \<alpha>)
+          = ((v', i) \<in> RSS \<pi> \<alpha>)"
       proof (rule RSS_cong, rule ballI)
-        fix a assume a: "a ∈ FV_tra α"
-        show "((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) a = v' a"
+        fix a assume a: "a \<in> FV_tra \<alpha>"
+        show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v' a"
         proof (cases "a = x")
           case True
-          have "(Map.empty(fv_tra α [↦] w)) x = Some (eval_trm (Map.empty(fv_tra α [↦] w)) t)"
+          have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
             using ok a True unfolding ext_ok_def by auto
           then show ?thesis using recon a True by simp
         next
@@ -741,1054 +754,1054 @@ proof -
       qed
       with mon show ?thesis by simp
     qed
-    have extm: "the (((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) x)
-              = eval_trm ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)) t"
+    have extm: "the (((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x)
+              = eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t"
       using evalm by simp
-    have domm': "insert x (FV_tra α) ⊆ dom ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t))"
+    have domm': "insert x (FV_tra \<alpha>) \<subseteq> dom ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))"
       using domm by auto
-    have tuple: "map (the ∘ ((Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t))) (fv_tra (ExtendEq α x t))
-               = ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w"
+    have tuple: "map (the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) (fv_tra (ExtendEq \<alpha> x t))
+               = ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w"
       by (simp add: ext_tuple_def)
-    let ?M = "(Map.empty(fv_tra α [↦] w))(x ↦ eval_trm (Map.empty(fv_tra α [↦] w)) t)"
-    have mM: "(?M, i) ∈ RSS π (ExtendEq α x t)" using monm extm by simp
-    have domM: "FV_tra (ExtendEq α x t) ⊆ dom ?M" using domm' OA by (simp del: set_fv_tra)
-    have tupM: "ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w = map (the ∘ ?M) (fv_tra (ExtendEq α x t))"
+    let ?M = "(Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
+    have mM: "(?M, i) \<in> RSS \<pi> (ExtendEq \<alpha> x t)" using monm extm by simp
+    have domM: "FV_tra (ExtendEq \<alpha> x t) \<subseteq> dom ?M" using domm' OA by (simp del: set_fv_tra)
+    have tupM: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> ?M) (fv_tra (ExtendEq \<alpha> x t))"
       using tuple by simp
-    have "(ext_tuple (fv_tra α) (fv_tra (ExtendEq α x t)) x t w, i) ∈ rsettled_tuples (RSS π) (ExtendEq α x t)"
+    have "(ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i) \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)"
       unfolding rsettled_tuples_def using mM domM tupM by blast
-    then show "p ∈ rsettled_tuples (RSS π) (ExtendEq α x t)" using p by simp
+    then show "p \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)" using p by simp
   qed
 qed
 
 lemma rverdicts_Exists:
-  "rverdicts (RSS π) π (Exists α) = EXISTS (fv_tra α) (rverdicts (RSS π) π α)"
+  "rverdicts (RSS \<pi>) \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
 proof (rule set_eqI, rule iffI)
   fix p
-  assume "p ∈ rverdicts (RSS π) π (Exists α)"
-  then obtain v i where p: "p = (map (the ∘ v) (fv_tra (Exists α)), i)"
-    and mon0: "ooomon_rt (RSS π) π v i (Exists α)"
-    and dom: "FV_tra (Exists α) ⊆ dom v"
+  assume "p \<in> rverdicts (RSS \<pi>) \<pi> (Exists \<alpha>)"
+  then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (Exists \<alpha>)), i)"
+    and mon0: "ooomon_rt (RSS \<pi>) \<pi> v i (Exists \<alpha>)"
+    and dom: "FV_tra (Exists \<alpha>) \<subseteq> dom v"
     unfolding rverdicts_def by auto
-  from mon0 obtain z where mon: "ooomon_rt (RSS π) π (case_nat (Some z) v) i α" by auto
+  from mon0 obtain z where mon: "ooomon_rt (RSS \<pi>) \<pi> (case_nat (Some z) v) i \<alpha>" by auto
   let ?w = "case_nat (Some z) v"
-  have dom_w: "FV_tra α ⊆ dom ?w"
+  have dom_w: "FV_tra \<alpha> \<subseteq> dom ?w"
     using dom by (auto simp: fvi_Suc subset_eq domIff split: nat.splits)
-  have pre: "(map (the ∘ ?w) (fv_tra α), i) ∈ rverdicts (RSS π) π α"
+  have pre: "(map (the \<circ> ?w) (fv_tra \<alpha>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
     unfolding rverdicts_def using mon dom_w by blast
-  have tuple: "perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) (map (the ∘ ?w) (fv_tra α))
-             = map (the ∘ v) (fv_tra (Exists α))"
-    using exists_tuple[of α ?w] by (simp add: comp_def)
-  show "p ∈ EXISTS (fv_tra α) (rverdicts (RSS π) π α)" unfolding EXISTS_def
+  have tuple: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> ?w) (fv_tra \<alpha>))
+             = map (the \<circ> v) (fv_tra (Exists \<alpha>))"
+    using exists_tuple[of \<alpha> ?w] by (simp add: comp_def)
+  show "p \<in> EXISTS (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)" unfolding EXISTS_def
   proof (rule image_eqI[OF _ pre])
-    show "p = map_prod (perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α))) id (map (the ∘ ?w) (fv_tra α), i)"
+    show "p = map_prod (perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))) id (map (the \<circ> ?w) (fv_tra \<alpha>), i)"
       using p tuple by auto
   qed
 next
   fix p
-  assume "p ∈ EXISTS (fv_tra α) (rverdicts (RSS π) π α)"
-  then obtain q where q: "q ∈ rverdicts (RSS π) π α"
-    and pq: "p = map_prod (perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α))) id q"
+  assume "p \<in> EXISTS (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
+  then obtain q where q: "q \<in> rverdicts (RSS \<pi>) \<pi> \<alpha>"
+    and pq: "p = map_prod (perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))) id q"
     unfolding EXISTS_def by auto
-  from q obtain v i where q_eq: "q = (map (the ∘ v) (fv_tra α), i)"
-    and mon: "ooomon_rt (RSS π) π v i α" and dom: "FV_tra α ⊆ dom v"
+  from q obtain v i where q_eq: "q = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+    and mon: "ooomon_rt (RSS \<pi>) \<pi> v i \<alpha>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
     unfolding rverdicts_def by auto
-  let ?v' = "λn. v (Suc n)"
-  have tuple: "perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) (map (the ∘ v) (fv_tra α))
-             = map (the ∘ ?v') (fv_tra (Exists α))"
-    using exists_tuple[of α v] by (simp add: comp_def)
-  have p: "p = (map (the ∘ ?v') (fv_tra (Exists α)), i)"
+  let ?v' = "\<lambda>n. v (Suc n)"
+  have tuple: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> v) (fv_tra \<alpha>))
+             = map (the \<circ> ?v') (fv_tra (Exists \<alpha>))"
+    using exists_tuple[of \<alpha> v] by (simp add: comp_def)
+  have p: "p = (map (the \<circ> ?v') (fv_tra (Exists \<alpha>)), i)"
     using pq q_eq by (metis q_eq pq tuple map_prod_simp id_def)
-  have dom': "FV_tra (Exists α) ⊆ dom ?v'"
+  have dom': "FV_tra (Exists \<alpha>) \<subseteq> dom ?v'"
     using dom by (auto simp: fvi_Suc subset_eq domIff)
-  have mon': "ooomon_rt (RSS π) π (case_nat (Some (the (v 0))) ?v') i α"
+  have mon': "ooomon_rt (RSS \<pi>) \<pi> (case_nat (Some (the (v 0))) ?v') i \<alpha>"
     using mon dom by (smt (verit) domIff nat.case_eq_if nat.collapse ooomon_rt_cong[OF RSS_fv_settled]
         option.collapse set_fv_tra subset_eq)
-  have monE: "ooomon_rt (RSS π) π ?v' i (Exists α)"
+  have monE: "ooomon_rt (RSS \<pi>) \<pi> ?v' i (Exists \<alpha>)"
     using mon' by auto
-  show "p ∈ rverdicts (RSS π) π (Exists α)"
+  show "p \<in> rverdicts (RSS \<pi>) \<pi> (Exists \<alpha>)"
     unfolding rverdicts_def using monE dom' p by blast
 qed
 
 lemma rsettled_tuples_Pred:
-  assumes vc: "∀t ∈ set ts. Formula.is_Const t ∨ Formula.is_Var t"
-  shows "rsettled_tuples (RSS π) (Pred p ts) = pred_settled p ts π"
+  assumes vc: "\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t"
+  shows "rsettled_tuples (RSS \<pi>) (Pred p ts) = pred_settled p ts \<pi>"
 proof (intro set_eqI iffI)
-  have vc': "∀t ∈ set ts. trm.is_Var t ∨ trm.is_Const t" using vc by blast
+  have vc': "\<forall>t \<in> set ts. trm.is_Var t \<or> trm.is_Const t" using vc by blast
   have fvname: "FV_tra (Pred STR '''' ts) = FV_tra (Pred p ts)" by simp
-  fix q assume "q ∈ rsettled_tuples (RSS π) (Pred p ts)"
-  then obtain v i where q: "q = (map (the ∘ v) (fv_tra (Pred p ts)), i)"
-    and mem: "((p, map (eval_trm v) ts), i) ∈ rsettled π"
-    and dom: "FV_tra (Pred p ts) ⊆ dom v"
+  fix q assume "q \<in> rsettled_tuples (RSS \<pi>) (Pred p ts)"
+  then obtain v i where q: "q = (map (the \<circ> v) (fv_tra (Pred p ts)), i)"
+    and mem: "((p, map (eval_trm v) ts), i) \<in> rsettled \<pi>"
+    and dom: "FV_tra (Pred p ts) \<subseteq> dom v"
     unfolding rsettled_tuples_def by auto
-  have "Monitor.match ts (map (eval_trm v) ts) ≠ None"
+  have "Monitor.match ts (map (eval_trm v) ts) \<noteq> None"
   proof
     assume n: "Monitor.match ts (map (eval_trm v) ts) = None"
-    have "∀f. FV_tra (Pred STR '''' ts) ⊆ dom f ⟶ map (eval_trm f) ts ≠ map (eval_trm v) ts"
+    have "\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> map (eval_trm v) ts"
       using match_NoneD[OF n vc'] by simp
     then show False using dom fvname by auto
   qed
   then obtain f where mf: "Monitor.match ts (map (eval_trm v) ts) = Some f" by auto
   have sd: "dom f = FV_tra (Pred p ts)" "map (eval_trm f) ts = map (eval_trm v) ts"
     using match_SomeD[OF mf vc'] fvname by auto
-  have tvar: "trm.Var x ∈ set ts" if "x ∈ FV_tra (Pred p ts)" for x
+  have tvar: "trm.Var x \<in> set ts" if "x \<in> FV_tra (Pred p ts)" for x
   proof -
-    from that obtain t where "t ∈ set ts" "x ∈ fv_trm t" by (auto simp: fv_tra_def)
+    from that obtain t where "t \<in> set ts" "x \<in> fv_trm t" by (auto simp: fv_tra_def)
     with vc' show ?thesis by (cases t) auto
   qed
-  have fvfeq: "map (the ∘ f) (fv_tra (Pred p ts)) = map (the ∘ v) (fv_tra (Pred p ts))"
+  have fvfeq: "map (the \<circ> f) (fv_tra (Pred p ts)) = map (the \<circ> v) (fv_tra (Pred p ts))"
   proof (intro map_cong refl)
-    fix x assume "x ∈ set (fv_tra (Pred p ts))"
-    then have xf: "x ∈ FV_tra (Pred p ts)" by simp
-    have "trm.Var x ∈ set ts" by (rule tvar[OF xf])
+    fix x assume "x \<in> set (fv_tra (Pred p ts))"
+    then have xf: "x \<in> FV_tra (Pred p ts)" by simp
+    have "trm.Var x \<in> set ts" by (rule tvar[OF xf])
     then have "eval_trm f (trm.Var x) = eval_trm v (trm.Var x)" using sd(2) by (metis map_eq_conv)
-    then show "(the ∘ f) x = (the ∘ v) x" by (simp add: comp_def)
+    then show "(the \<circ> f) x = (the \<circ> v) x" by (simp add: comp_def)
   qed
-  show "q ∈ pred_settled p ts π"
+  show "q \<in> pred_settled p ts \<pi>"
     unfolding pred_settled_def q using mem mf fvfeq by auto
 next
-  have vc': "∀t ∈ set ts. trm.is_Var t ∨ trm.is_Const t" using vc by blast
+  have vc': "\<forall>t \<in> set ts. trm.is_Var t \<or> trm.is_Const t" using vc by blast
   have fvname: "FV_tra (Pred STR '''' ts) = FV_tra (Pred p ts)" by simp
-  fix q assume "q ∈ pred_settled p ts π"
-  then obtain u i w f where q: "q = (u, i)" and mem: "((p, w), i) ∈ rsettled π"
-    and mf: "Monitor.match ts w = Some f" and u: "u = map (the ∘ f) (fv_tra (Pred p ts))"
+  fix q assume "q \<in> pred_settled p ts \<pi>"
+  then obtain u i w f where q: "q = (u, i)" and mem: "((p, w), i) \<in> rsettled \<pi>"
+    and mf: "Monitor.match ts w = Some f" and u: "u = map (the \<circ> f) (fv_tra (Pred p ts))"
     unfolding pred_settled_def by auto
   have sd: "dom f = FV_tra (Pred p ts)" "map (eval_trm f) ts = w"
     using match_SomeD[OF mf vc'] fvname by auto
-  have "((p, map (eval_trm f) ts), i) ∈ rsettled π" using mem sd(2) by simp
-  moreover have "FV_tra (Pred p ts) ⊆ dom f" using sd(1) by simp
-  ultimately show "q ∈ rsettled_tuples (RSS π) (Pred p ts)"
+  have "((p, map (eval_trm f) ts), i) \<in> rsettled \<pi>" using mem sd(2) by simp
+  moreover have "FV_tra (Pred p ts) \<subseteq> dom f" using sd(1) by simp
+  ultimately show "q \<in> rsettled_tuples (RSS \<pi>) (Pred p ts)"
     unfolding rsettled_tuples_def q u by auto
 qed
 
 lemma rsettled_tuples_Exists:
-  "rsettled_tuples (RSS π) (Exists α) = SSE (fv_tra α) (rsettled_tuples (RSS π) α)"
+  "rsettled_tuples (RSS \<pi>) (Exists \<alpha>) = SSE (fv_tra \<alpha>) (rsettled_tuples (RSS \<pi>) \<alpha>)"
 proof -
-  have feq: "filter (λx. x ≠ 0) (fv_tra α) = filter (λx. 0 < x) (fv_tra α)"
+  have feq: "filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>) = filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)"
     by (rule filter_cong) auto
-  have FEeq: "fv_tra (Exists α) = map (λx. x - 1) (filter (λx. x ≠ 0) (fv_tra α))"
+  have FEeq: "fv_tra (Exists \<alpha>) = map (\<lambda>x. x - 1) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
     unfolding feq by (rule fv_tra_Exists_shift)
-  have lenFE: "length (fv_tra (Exists α)) = length (filter (λx. x ≠ 0) (fv_tra α))"
+  have lenFE: "length (fv_tra (Exists \<alpha>)) = length (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
     by (simp add: FEeq)
-  have etuple: "⋀ww. perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) (map (the ∘ ww) (fv_tra α))
-             = map (the ∘ (λn. ww (Suc n))) (fv_tra (Exists α))"
+  have etuple: "\<And>ww. perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> ww) (fv_tra \<alpha>))
+             = map (the \<circ> (\<lambda>n. ww (Suc n))) (fv_tra (Exists \<alpha>))"
     unfolding feq by (rule exists_tuple)
   show ?thesis
   proof (intro set_eqI iffI)
-    fix q assume "q ∈ rsettled_tuples (RSS π) (Exists α)"
-    then obtain w i where q: "q = (map (the ∘ w) (fv_tra (Exists α)), i)"
-      and mem: "(w, i) ∈ RSS π (Exists α)" and dom: "FV_tra (Exists α) ⊆ dom w"
+    fix q assume "q \<in> rsettled_tuples (RSS \<pi>) (Exists \<alpha>)"
+    then obtain w i where q: "q = (map (the \<circ> w) (fv_tra (Exists \<alpha>)), i)"
+      and mem: "(w, i) \<in> RSS \<pi> (Exists \<alpha>)" and dom: "FV_tra (Exists \<alpha>) \<subseteq> dom w"
       unfolding rsettled_tuples_def by auto
-    have allz: "⋀z. (case_nat (Some z) w, i) ∈ RSS π α" using mem by simp
-    have domw: "set (fv_tra (Exists α)) ⊆ dom w" using dom by simp
-    have lenu: "length (map (the ∘ w) (fv_tra (Exists α))) = length (filter (λx. x ≠ 0) (fv_tra α))"
+    have allz: "\<And>z. (case_nat (Some z) w, i) \<in> RSS \<pi> \<alpha>" using mem by simp
+    have domw: "set (fv_tra (Exists \<alpha>)) \<subseteq> dom w" using dom by simp
+    have lenu: "length (map (the \<circ> w) (fv_tra (Exists \<alpha>))) = length (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
       by (simp add: lenFE del: length_fv_tra)
-    have allvcond: "∀v'. length v' = length (fv_tra α) ∧
-        perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) v' = map (the ∘ w) (fv_tra (Exists α))
-        ⟶ (v', i) ∈ rsettled_tuples (RSS π) α"
+    have allvcond: "\<forall>v'. length v' = length (fv_tra \<alpha>) \<and>
+        perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) v' = map (the \<circ> w) (fv_tra (Exists \<alpha>))
+        \<longrightarrow> (v', i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
     proof (intro allI impI, elim conjE)
-      fix v' assume lv': "length v' = length (fv_tra α)"
-        and pv': "perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) v' = map (the ∘ w) (fv_tra (Exists α))"
-      define z0 where "z0 = v' ! index (fv_tra α) 0"
-      have pweq: "map (λy. v' ! index (fv_tra α) y) (filter (λx. x ≠ 0) (fv_tra α))
-                = map (λy. the (w (y - 1))) (filter (λx. x ≠ 0) (fv_tra α))"
+      fix v' assume lv': "length v' = length (fv_tra \<alpha>)"
+        and pv': "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) v' = map (the \<circ> w) (fv_tra (Exists \<alpha>))"
+      define z0 where "z0 = v' ! index (fv_tra \<alpha>) 0"
+      have pweq: "map (\<lambda>y. v' ! index (fv_tra \<alpha>) y) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))
+                = map (\<lambda>y. the (w (y - 1))) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
       proof -
-        have "perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) v'
-            = map (λy. v' ! index (fv_tra α) y) (filter (λx. x ≠ 0) (fv_tra α))"
+        have "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) v'
+            = map (\<lambda>y. v' ! index (fv_tra \<alpha>) y) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
           by (simp add: perm_tuple_def)
-        moreover have "map (the ∘ w) (fv_tra (Exists α)) = map (λy. the (w (y - 1))) (filter (λx. x ≠ 0) (fv_tra α))"
+        moreover have "map (the \<circ> w) (fv_tra (Exists \<alpha>)) = map (\<lambda>y. the (w (y - 1))) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
           unfolding FEeq by (simp add: comp_def)
         ultimately show ?thesis using pv' by simp
       qed
-      have pw: "∀y ∈ set (filter (λx. x ≠ 0) (fv_tra α)). v' ! index (fv_tra α) y = the (w (y - 1))"
+      have pw: "\<forall>y \<in> set (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)). v' ! index (fv_tra \<alpha>) y = the (w (y - 1))"
         using pweq[unfolded map_eq_conv] by simp
-      have mapW: "map (the ∘ case_nat (Some z0) w) (fv_tra α) = v'"
+      have mapW: "map (the \<circ> case_nat (Some z0) w) (fv_tra \<alpha>) = v'"
       proof (rule nth_equalityI)
-        show "length (map (the ∘ case_nat (Some z0) w) (fv_tra α)) = length v'" using lv' by simp
-        fix k assume k: "k < length (map (the ∘ case_nat (Some z0) w) (fv_tra α))"
-        then have kFα: "k < length (fv_tra α)" by simp
-        show "map (the ∘ case_nat (Some z0) w) (fv_tra α) ! k = v' ! k"
-        proof (cases "fv_tra α ! k")
+        show "length (map (the \<circ> case_nat (Some z0) w) (fv_tra \<alpha>)) = length v'" using lv' by simp
+        fix k assume k: "k < length (map (the \<circ> case_nat (Some z0) w) (fv_tra \<alpha>))"
+        then have kF\<alpha>: "k < length (fv_tra \<alpha>)" by simp
+        show "map (the \<circ> case_nat (Some z0) w) (fv_tra \<alpha>) ! k = v' ! k"
+        proof (cases "fv_tra \<alpha> ! k")
           case 0
-          have idx0: "index (fv_tra α) 0 = k" using 0 kFα by (metis distinct_fv_tra index_nth_id)
-          show ?thesis using kFα 0 by (simp add: z0_def idx0)
+          have idx0: "index (fv_tra \<alpha>) 0 = k" using 0 kF\<alpha> by (metis distinct_fv_tra index_nth_id)
+          show ?thesis using kF\<alpha> 0 by (simp add: z0_def idx0)
         next
           case (Suc n)
-          have yin: "fv_tra α ! k ∈ set (filter (λx. x ≠ 0) (fv_tra α))"
-            using nth_mem[OF kFα] Suc by simp
-          have idxk: "index (fv_tra α) (fv_tra α ! k) = k" using kFα by (metis distinct_fv_tra index_nth_id)
-          have nFE: "n ∈ set (fv_tra (Exists α))"
+          have yin: "fv_tra \<alpha> ! k \<in> set (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
+            using nth_mem[OF kF\<alpha>] Suc by simp
+          have idxk: "index (fv_tra \<alpha>) (fv_tra \<alpha> ! k) = k" using kF\<alpha> by (metis distinct_fv_tra index_nth_id)
+          have nFE: "n \<in> set (fv_tra (Exists \<alpha>))"
             unfolding FEeq set_map using yin Suc by (auto intro!: image_eqI[where x = "Suc n"])
-          have wn: "w n ≠ None" using nFE domw by (auto simp: subset_eq domIff)
-          have "map (the ∘ case_nat (Some z0) w) (fv_tra α) ! k = the (w n)"
-            using kFα Suc by simp
-          also have "… = v' ! index (fv_tra α) (fv_tra α ! k)" using pw yin Suc by simp
-          also have "… = v' ! k" using idxk by simp
+          have wn: "w n \<noteq> None" using nFE domw by (auto simp: subset_eq domIff)
+          have "map (the \<circ> case_nat (Some z0) w) (fv_tra \<alpha>) ! k = the (w n)"
+            using kF\<alpha> Suc by simp
+          also have "\<dots> = v' ! index (fv_tra \<alpha>) (fv_tra \<alpha> ! k)" using pw yin Suc by simp
+          also have "\<dots> = v' ! k" using idxk by simp
           finally show ?thesis .
         qed
       qed
-      have domW: "FV_tra α ⊆ dom (case_nat (Some z0) w)"
+      have domW: "FV_tra \<alpha> \<subseteq> dom (case_nat (Some z0) w)"
       proof
-        fix y assume y: "y ∈ FV_tra α"
-        show "y ∈ dom (case_nat (Some z0) w)"
+        fix y assume y: "y \<in> FV_tra \<alpha>"
+        show "y \<in> dom (case_nat (Some z0) w)"
         proof (cases y)
           case 0 then show ?thesis by (simp add: domIff)
         next
           case (Suc m)
-          have "y ∈ set (filter (λx. x ≠ 0) (fv_tra α))" using y Suc by simp
-          then have "y - 1 ∈ set (fv_tra (Exists α))" unfolding FEeq by auto
-          then have "m ∈ set (fv_tra (Exists α))" using Suc by simp
-          then have "w m ≠ None" using domw by (auto simp: subset_eq domIff)
+          have "y \<in> set (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))" using y Suc by simp
+          then have "y - 1 \<in> set (fv_tra (Exists \<alpha>))" unfolding FEeq by auto
+          then have "m \<in> set (fv_tra (Exists \<alpha>))" using Suc by simp
+          then have "w m \<noteq> None" using domw by (auto simp: subset_eq domIff)
           then show ?thesis using Suc by (simp add: domIff)
         qed
       qed
-      have "(case_nat (Some z0) w, i) ∈ RSS π α" by (rule allz)
-      then show "(v', i) ∈ rsettled_tuples (RSS π) α"
+      have "(case_nat (Some z0) w, i) \<in> RSS \<pi> \<alpha>" by (rule allz)
+      then show "(v', i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
         unfolding rsettled_tuples_def using mapW domW by blast
     qed
-    show "q ∈ SSE (fv_tra α) (rsettled_tuples (RSS π) α)"
+    show "q \<in> SSE (fv_tra \<alpha>) (rsettled_tuples (RSS \<pi>) \<alpha>)"
       unfolding SSE_def q using lenu allvcond by simp
   next
-    fix q assume "q ∈ SSE (fv_tra α) (rsettled_tuples (RSS π) α)"
+    fix q assume "q \<in> SSE (fv_tra \<alpha>) (rsettled_tuples (RSS \<pi>) \<alpha>)"
     then obtain u i where q: "q = (u, i)"
-      and lenu: "length u = length (filter (λx. x ≠ 0) (fv_tra α))"
-      and allv: "∀v'. length v' = length (fv_tra α) ∧
-          perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) v' = u ⟶ (v', i) ∈ rsettled_tuples (RSS π) α"
+      and lenu: "length u = length (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
+      and allv: "\<forall>v'. length v' = length (fv_tra \<alpha>) \<and>
+          perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) v' = u \<longrightarrow> (v', i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
       unfolding SSE_def by auto
-    define w where "w = Map.empty(fv_tra (Exists α) [↦] u)"
-    have mapw: "map (the ∘ w) (fv_tra (Exists α)) = u"
+    define w where "w = Map.empty(fv_tra (Exists \<alpha>) [\<mapsto>] u)"
+    have mapw: "map (the \<circ> w) (fv_tra (Exists \<alpha>)) = u"
       unfolding w_def using lenu lenFE by (simp add: map_upds_map_same)
-    have domw: "FV_tra (Exists α) ⊆ dom w"
+    have domw: "FV_tra (Exists \<alpha>) \<subseteq> dom w"
       unfolding w_def using lenu lenFE by (simp del: length_fv_tra)
-    have allz: "⋀z. (case_nat (Some z) w, i) ∈ RSS π α"
+    have allz: "\<And>z. (case_nat (Some z) w, i) \<in> RSS \<pi> \<alpha>"
     proof -
       fix z
-      have lenv: "length (map (the ∘ case_nat (Some z) w) (fv_tra α)) = length (fv_tra α)" by simp
-      have pv: "perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) (map (the ∘ case_nat (Some z) w) (fv_tra α)) = u"
+      have lenv: "length (map (the \<circ> case_nat (Some z) w) (fv_tra \<alpha>)) = length (fv_tra \<alpha>)" by simp
+      have pv: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> case_nat (Some z) w) (fv_tra \<alpha>)) = u"
       proof -
-        have "perm_tuple (fv_tra α) (filter (λx. x ≠ 0) (fv_tra α)) (map (the ∘ case_nat (Some z) w) (fv_tra α))
-            = map (the ∘ (λn. case_nat (Some z) w (Suc n))) (fv_tra (Exists α))" by (rule etuple)
-        also have "… = map (the ∘ w) (fv_tra (Exists α))" by (simp add: comp_def)
-        also have "… = u" by (rule mapw)
+        have "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> case_nat (Some z) w) (fv_tra \<alpha>))
+            = map (the \<circ> (\<lambda>n. case_nat (Some z) w (Suc n))) (fv_tra (Exists \<alpha>))" by (rule etuple)
+        also have "\<dots> = map (the \<circ> w) (fv_tra (Exists \<alpha>))" by (simp add: comp_def)
+        also have "\<dots> = u" by (rule mapw)
         finally show ?thesis .
       qed
-      have "(map (the ∘ case_nat (Some z) w) (fv_tra α), i) ∈ rsettled_tuples (RSS π) α"
+      have "(map (the \<circ> case_nat (Some z) w) (fv_tra \<alpha>), i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
         using allv lenv pv by blast
-      then obtain w'' where w'': "map (the ∘ case_nat (Some z) w) (fv_tra α) = map (the ∘ w'') (fv_tra α)"
-        and mw'': "(w'', i) ∈ RSS π α" and dw'': "FV_tra α ⊆ dom w''"
+      then obtain w'' where w'': "map (the \<circ> case_nat (Some z) w) (fv_tra \<alpha>) = map (the \<circ> w'') (fv_tra \<alpha>)"
+        and mw'': "(w'', i) \<in> RSS \<pi> \<alpha>" and dw'': "FV_tra \<alpha> \<subseteq> dom w''"
         unfolding rsettled_tuples_def by (auto simp del: set_fv_tra)
-      have domWz: "FV_tra α ⊆ dom (case_nat (Some z) w)"
+      have domWz: "FV_tra \<alpha> \<subseteq> dom (case_nat (Some z) w)"
       proof
-        fix y assume y: "y ∈ FV_tra α"
-        show "y ∈ dom (case_nat (Some z) w)"
+        fix y assume y: "y \<in> FV_tra \<alpha>"
+        show "y \<in> dom (case_nat (Some z) w)"
         proof (cases y)
           case 0 then show ?thesis by (simp add: domIff)
         next
           case (Suc m)
-          have "y ∈ set (filter (λx. x ≠ 0) (fv_tra α))" using y Suc by simp
-          then have "y - 1 ∈ set (fv_tra (Exists α))" unfolding FEeq by auto
-          then have "m ∈ set (fv_tra (Exists α))" using Suc by simp
-          then have "w m ≠ None" using domw by (auto simp: subset_eq domIff)
+          have "y \<in> set (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))" using y Suc by simp
+          then have "y - 1 \<in> set (fv_tra (Exists \<alpha>))" unfolding FEeq by auto
+          then have "m \<in> set (fv_tra (Exists \<alpha>))" using Suc by simp
+          then have "w m \<noteq> None" using domw by (auto simp: subset_eq domIff)
           then show ?thesis using Suc by (simp add: domIff)
         qed
       qed
-      have "∀y ∈ FV_tra α. w'' y = case_nat (Some z) w y"
+      have "\<forall>y \<in> FV_tra \<alpha>. w'' y = case_nat (Some z) w y"
         using agree_of_map_the[OF w''[symmetric] dw'' domWz] by blast
-      then show "(case_nat (Some z) w, i) ∈ RSS π α" using mw'' RSS_mono by blast
+      then show "(case_nat (Some z) w, i) \<in> RSS \<pi> \<alpha>" using mw'' RSS_mono by blast
     qed
-    have allzf: "(w, i) ∈ RSS π (Exists α)" using allz by simp
-    show "q ∈ rsettled_tuples (RSS π) (Exists α)"
+    have allzf: "(w, i) \<in> RSS \<pi> (Exists \<alpha>)" using allz by simp
+    show "q \<in> rsettled_tuples (RSS \<pi>) (Exists \<alpha>)"
       unfolding rsettled_tuples_def q using mapw domw allzf by blast
   qed
 qed
 
-subsection ‹The capstone: the announced sets are the per-key semantic sets›
+subsection \<open>The capstone: the announced sets are the per-key semantic sets\<close>
 
-text ‹By induction over @{const wf_rstate}, at every node the announced verdict set @{term VV}
+text \<open>By induction over @{const wf_rstate}, at every node the announced verdict set @{term VV}
   equals the per-key @{const ooomon_rt}-verdict set and the announced settled set @{term SS}
   equals the per-key settled set.  Each case rewrites @{term VV}/@{term SS} through the
   operator's combinator and closes by the matching compositionality lemma and the children's
-  induction hypotheses.›
+  induction hypotheses.\<close>
 
-subsection ‹Compositionality at the two temporal special operators›
+subsection \<open>Compositionality at the two temporal special operators\<close>
 
-lemma fv_tra_Prev[simp]: "fv_tra (Prev I β) = fv_tra β"
+lemma fv_tra_Prev[simp]: "fv_tra (Prev I \<beta>) = fv_tra \<beta>"
   by (simp add: fv_tra_def)
 
-lemma fv_tra_Next[simp]: "fv_tra (Next I β) = fv_tra β"
+lemma fv_tra_Next[simp]: "fv_tra (Next I \<beta>) = fv_tra \<beta>"
   by (simp add: fv_tra_def)
 
 lemma rverdicts_Prev:
-  "rverdicts S π (Prev I β) = prev_emitted I (rτ π) (rverdicts S π β)"
+  "rverdicts S \<pi> (Prev I \<beta>) = prev_emitted I (r\<tau> \<pi>) (rverdicts S \<pi> \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rverdicts S π (Prev I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Prev I β)), i)"
-    and sem: "ooomon_rt S π v i (Prev I β)" and dm: "FV_tra (Prev I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rverdicts S \<pi> (Prev I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Prev I \<beta>)), i)"
+    and sem: "ooomon_rt S \<pi> v i (Prev I \<beta>)" and dm: "FV_tra (Prev I \<beta>) \<subseteq> dom v"
     unfolding rverdicts_def by blast
   obtain j where ij: "i = Suc j" using sem by (cases i) auto
-  have q: "prev_qual I (rτ π) (Suc j)" and cb: "ooomon_rt S π v j β"
+  have q: "prev_qual I (r\<tau> \<pi>) (Suc j)" and cb: "ooomon_rt S \<pi> v j \<beta>"
     using sem unfolding ij ooomon_rt_Prev_qual by auto
-  have "(map (the o v) (fv_tra β), j) ∈ rverdicts S π β"
+  have "(map (the o v) (fv_tra \<beta>), j) \<in> rverdicts S \<pi> \<beta>"
     using cb dm unfolding rverdicts_def by auto
-  then show "p ∈ prev_emitted I (rτ π) (rverdicts S π β)"
+  then show "p \<in> prev_emitted I (r\<tau> \<pi>) (rverdicts S \<pi> \<beta>)"
     unfolding prev_emitted_def using ij q p by auto
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ prev_emitted I (rτ π) (rverdicts S π β)"
-  then obtain w j where p: "p = (w, Suc j)" and wj: "(w, j) ∈ rverdicts S π β"
-    and q: "prev_qual I (rτ π) (Suc j)" unfolding prev_emitted_def by blast
-  from wj obtain v where w: "w = map (the o v) (fv_tra β)" and cb: "ooomon_rt S π v j β"
-    and dm: "FV_tra β ⊆ dom v" unfolding rverdicts_def by blast
-  have sem: "ooomon_rt S π v (Suc j) (Prev I β)" unfolding ooomon_rt_Prev_qual using q cb by simp
-  show "p ∈ rverdicts S π (Prev I β)"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> prev_emitted I (r\<tau> \<pi>) (rverdicts S \<pi> \<beta>)"
+  then obtain w j where p: "p = (w, Suc j)" and wj: "(w, j) \<in> rverdicts S \<pi> \<beta>"
+    and q: "prev_qual I (r\<tau> \<pi>) (Suc j)" unfolding prev_emitted_def by blast
+  from wj obtain v where w: "w = map (the o v) (fv_tra \<beta>)" and cb: "ooomon_rt S \<pi> v j \<beta>"
+    and dm: "FV_tra \<beta> \<subseteq> dom v" unfolding rverdicts_def by blast
+  have sem: "ooomon_rt S \<pi> v (Suc j) (Prev I \<beta>)" unfolding ooomon_rt_Prev_qual using q cb by simp
+  show "p \<in> rverdicts S \<pi> (Prev I \<beta>)"
     unfolding rverdicts_def using p w sem dm by fastforce
 qed
 
 lemma rsettled_tuples_Prev:
-  "rsettled_tuples (RSS π) (Prev I β)
-   = prev_settled (rτ π) (card (FV_tra β)) (rsettled_tuples (RSS π) β)"
+  "rsettled_tuples (RSS \<pi>) (Prev I \<beta>)
+   = prev_settled (r\<tau> \<pi>) (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (Prev I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Prev I β)), i)"
-    and mem: "(v, i) ∈ RSS π (Prev I β)" and dm: "FV_tra (Prev I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (Prev I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Prev I \<beta>)), i)"
+    and mem: "(v, i) \<in> RSS \<pi> (Prev I \<beta>)" and dm: "FV_tra (Prev I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have cardl: "card (FV_tra β) = length (fv_tra β)"
+  have cardl: "card (FV_tra \<beta>) = length (fv_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra)
-  have kn: "rτ π i ≠ None" using mem by simp
-  have ch: "rτ π j ≠ None ∧ (v, j) ∈ RSS π β" if "i = Suc j" for j using mem that by simp
-  have tup: "(map (the o v) (fv_tra β), j) ∈ rsettled_tuples (RSS π) β" if "i = Suc j" for j
+  have kn: "r\<tau> \<pi> i \<noteq> None" using mem by simp
+  have ch: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta>" if "i = Suc j" for j using mem that by simp
+  have tup: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "i = Suc j" for j
     using ch[OF that] dm unfolding rsettled_tuples_def by auto
-  show "p ∈ prev_settled (rτ π) (card (FV_tra β)) (rsettled_tuples (RSS π) β)"
+  show "p \<in> prev_settled (r\<tau> \<pi>) (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<beta>)"
     unfolding prev_settled_def using p kn ch tup cardl by auto
 next
-  fix p :: "event_data list × nat"
-  assume A: "p ∈ prev_settled (rτ π) (card (FV_tra β)) (rsettled_tuples (RSS π) β)"
+  fix p :: "event_data list \<times> nat"
+  assume A: "p \<in> prev_settled (r\<tau> \<pi>) (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<beta>)"
   obtain w i where p: "p = (w, i)" by fastforce
-  have len: "length w = card (FV_tra β)" and kn: "rτ π i ≠ None"
-    and ch: "∀j. i = Suc j ⟶ rτ π j ≠ None ∧ (w, j) ∈ rsettled_tuples (RSS π) β"
+  have len: "length w = card (FV_tra \<beta>)" and kn: "r\<tau> \<pi> i \<noteq> None"
+    and ch: "\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
     using A unfolding p prev_settled_def by auto
-  show "p ∈ rsettled_tuples (RSS π) (Prev I β)"
+  show "p \<in> rsettled_tuples (RSS \<pi>) (Prev I \<beta>)"
   proof (cases i)
     case 0
-    have lenl: "length w = length (fv_tra (Prev I β))"
-      using len distinct_card[OF distinct_fv_tra, of β] by simp
-    obtain v where wv: "map (the o v) (fv_tra (Prev I β)) = w" and dm: "FV_tra (Prev I β) ⊆ dom v"
+    have lenl: "length w = length (fv_tra (Prev I \<beta>))"
+      using len distinct_card[OF distinct_fv_tra, of \<beta>] by simp
+    obtain v where wv: "map (the o v) (fv_tra (Prev I \<beta>)) = w" and dm: "FV_tra (Prev I \<beta>) \<subseteq> dom v"
       using realize_tuple[OF lenl] by blast
-    have "(v, i) ∈ RSS π (Prev I β)" using kn 0 by simp
+    have "(v, i) \<in> RSS \<pi> (Prev I \<beta>)" using kn 0 by simp
     then show ?thesis unfolding rsettled_tuples_def p using wv dm by force
   next
     case (Suc j)
-    have knj: "rτ π j ≠ None" and tupj: "(w, j) ∈ rsettled_tuples (RSS π) β"
+    have knj: "r\<tau> \<pi> j \<noteq> None" and tupj: "(w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
       using ch Suc by auto
-    from tupj obtain v where wv: "w = map (the o v) (fv_tra β)"
-      and memj: "(v, j) ∈ RSS π β" and dm: "FV_tra β ⊆ dom v"
+    from tupj obtain v where wv: "w = map (the o v) (fv_tra \<beta>)"
+      and memj: "(v, j) \<in> RSS \<pi> \<beta>" and dm: "FV_tra \<beta> \<subseteq> dom v"
       unfolding rsettled_tuples_def by blast
-    have "(v, i) ∈ RSS π (Prev I β)" using kn knj memj Suc by simp
+    have "(v, i) \<in> RSS \<pi> (Prev I \<beta>)" using kn knj memj Suc by simp
     then show ?thesis unfolding rsettled_tuples_def p using wv dm by auto
   qed
 qed
 
 lemma rverdicts_Next:
-  "rverdicts S π (Next I β) = next_emitted I (rτ π) (rverdicts S π β)"
+  "rverdicts S \<pi> (Next I \<beta>) = next_emitted I (r\<tau> \<pi>) (rverdicts S \<pi> \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rverdicts S π (Next I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Next I β)), i)"
-    and sem: "ooomon_rt S π v i (Next I β)" and dm: "FV_tra (Next I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rverdicts S \<pi> (Next I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Next I \<beta>)), i)"
+    and sem: "ooomon_rt S \<pi> v i (Next I \<beta>)" and dm: "FV_tra (Next I \<beta>) \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have q: "next_qual I (rτ π) i" and cb: "ooomon_rt S π v (Suc i) β"
+  have q: "next_qual I (r\<tau> \<pi>) i" and cb: "ooomon_rt S \<pi> v (Suc i) \<beta>"
     using sem unfolding ooomon_rt_Next_qual by auto
-  have "(map (the o v) (fv_tra β), Suc i) ∈ rverdicts S π β"
+  have "(map (the o v) (fv_tra \<beta>), Suc i) \<in> rverdicts S \<pi> \<beta>"
     using cb dm unfolding rverdicts_def by auto
-  then show "p ∈ next_emitted I (rτ π) (rverdicts S π β)"
+  then show "p \<in> next_emitted I (r\<tau> \<pi>) (rverdicts S \<pi> \<beta>)"
     unfolding next_emitted_def using p q by auto
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ next_emitted I (rτ π) (rverdicts S π β)"
-  then obtain w i where p: "p = (w, i)" and wj: "(w, Suc i) ∈ rverdicts S π β"
-    and q: "next_qual I (rτ π) i" unfolding next_emitted_def by blast
-  from wj obtain v where w: "w = map (the o v) (fv_tra β)" and cb: "ooomon_rt S π v (Suc i) β"
-    and dm: "FV_tra β ⊆ dom v" unfolding rverdicts_def by blast
-  have sem: "ooomon_rt S π v i (Next I β)" unfolding ooomon_rt_Next_qual using q cb by simp
-  show "p ∈ rverdicts S π (Next I β)"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> next_emitted I (r\<tau> \<pi>) (rverdicts S \<pi> \<beta>)"
+  then obtain w i where p: "p = (w, i)" and wj: "(w, Suc i) \<in> rverdicts S \<pi> \<beta>"
+    and q: "next_qual I (r\<tau> \<pi>) i" unfolding next_emitted_def by blast
+  from wj obtain v where w: "w = map (the o v) (fv_tra \<beta>)" and cb: "ooomon_rt S \<pi> v (Suc i) \<beta>"
+    and dm: "FV_tra \<beta> \<subseteq> dom v" unfolding rverdicts_def by blast
+  have sem: "ooomon_rt S \<pi> v i (Next I \<beta>)" unfolding ooomon_rt_Next_qual using q cb by simp
+  show "p \<in> rverdicts S \<pi> (Next I \<beta>)"
     unfolding rverdicts_def using p w sem dm by fastforce
 qed
 
 lemma rsettled_tuples_Next:
-  "rsettled_tuples (RSS π) (Next I β)
-   = next_settled (rτ π) (card (FV_tra β)) (rsettled_tuples (RSS π) β)"
+  "rsettled_tuples (RSS \<pi>) (Next I \<beta>)
+   = next_settled (r\<tau> \<pi>) (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (Next I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Next I β)), i)"
-    and mem: "(v, i) ∈ RSS π (Next I β)" and dm: "FV_tra (Next I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (Next I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Next I \<beta>)), i)"
+    and mem: "(v, i) \<in> RSS \<pi> (Next I \<beta>)" and dm: "FV_tra (Next I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have cardl: "card (FV_tra β) = length (fv_tra β)"
+  have cardl: "card (FV_tra \<beta>) = length (fv_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra)
-  have kn: "rτ π i ≠ None" and kns: "rτ π (Suc i) ≠ None" and memS: "(v, Suc i) ∈ RSS π β"
+  have kn: "r\<tau> \<pi> i \<noteq> None" and kns: "r\<tau> \<pi> (Suc i) \<noteq> None" and memS: "(v, Suc i) \<in> RSS \<pi> \<beta>"
     using mem by simp_all
-  have tup: "(map (the o v) (fv_tra β), Suc i) ∈ rsettled_tuples (RSS π) β"
+  have tup: "(map (the o v) (fv_tra \<beta>), Suc i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
     using memS dm unfolding rsettled_tuples_def by auto
-  show "p ∈ next_settled (rτ π) (card (FV_tra β)) (rsettled_tuples (RSS π) β)"
+  show "p \<in> next_settled (r\<tau> \<pi>) (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<beta>)"
     unfolding next_settled_def using p kn kns tup cardl by auto
 next
-  fix p :: "event_data list × nat"
-  assume A: "p ∈ next_settled (rτ π) (card (FV_tra β)) (rsettled_tuples (RSS π) β)"
+  fix p :: "event_data list \<times> nat"
+  assume A: "p \<in> next_settled (r\<tau> \<pi>) (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<beta>)"
   obtain w i where p: "p = (w, i)" by fastforce
-  have len: "length w = card (FV_tra β)" and kn: "rτ π i ≠ None" and kns: "rτ π (Suc i) ≠ None"
-    and tupS: "(w, Suc i) ∈ rsettled_tuples (RSS π) β"
+  have len: "length w = card (FV_tra \<beta>)" and kn: "r\<tau> \<pi> i \<noteq> None" and kns: "r\<tau> \<pi> (Suc i) \<noteq> None"
+    and tupS: "(w, Suc i) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
     using A unfolding p next_settled_def by auto
-  from tupS obtain v where wv: "w = map (the o v) (fv_tra β)"
-    and memS: "(v, Suc i) ∈ RSS π β" and dm: "FV_tra β ⊆ dom v"
+  from tupS obtain v where wv: "w = map (the o v) (fv_tra \<beta>)"
+    and memS: "(v, Suc i) \<in> RSS \<pi> \<beta>" and dm: "FV_tra \<beta> \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have "(v, i) ∈ RSS π (Next I β)" using kn kns memS by simp
-  then show "p ∈ rsettled_tuples (RSS π) (Next I β)"
+  have "(v, i) \<in> RSS \<pi> (Next I \<beta>)" using kn kns memS by simp
+  then show "p \<in> rsettled_tuples (RSS \<pi>) (Next I \<beta>)"
     unfolding rsettled_tuples_def p using wv dm by force
 qed
 
-subsection ‹Compositionality at the Since node›
+subsection \<open>Compositionality at the Since node\<close>
 
 lemma rverdicts_Since:
-  assumes fvs: "FV_tra α ⊆ FV_tra β" and fvS: "fv_settled S"
-  shows "rverdicts S π (Since α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (Since α I β))) `
-       since_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rverdicts S π α) (rverdicts S π β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and fvS: "fv_settled S"
+  shows "rverdicts S \<pi> (Since \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))) `
+       since_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rverdicts S π (Since α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Since α I β)), i)"
-    and sem: "ooomon_rt S π v i (Since α I β)" and dm: "FV_tra (Since α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rverdicts S \<pi> (Since \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Since \<alpha> I \<beta>)), i)"
+    and sem: "ooomon_rt S \<pi> v i (Since \<alpha> I \<beta>)" and dm: "FV_tra (Since \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  from sem obtain j where ji: "j ≤ i" and q: "since_qual I (rτ π) j i"
-    and cb: "ooomon_rt S π v j β" and ch: "⋀k. k ∈ {j<..i} ⟹ ooomon_rt S π v k α"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  from sem obtain j where ji: "j \<le> i" and q: "since_qual I (r\<tau> \<pi>) j i"
+    and cb: "ooomon_rt S \<pi> v j \<beta>" and ch: "\<And>k. k \<in> {j<..i} \<Longrightarrow> ooomon_rt S \<pi> v k \<alpha>"
     unfolding ooomon_rt_Since_qual by blast
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Since α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (Since α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (Since \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have wit: "(map (the o v) (fv_tra β), j) ∈ rverdicts S π β"
-    unfolding rverdicts_def using cb dmβ by blast
-  have cha: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), k) ∈ rverdicts S π α"
-    if k: "k ∈ {j<..i}" for k
-    unfolding pβ rverdicts_def using ch[OF k] dmα by blast
-  have mem: "(map (the o v) (fv_tra β), i)
-      ∈ since_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-          (rverdicts S π α) (rverdicts S π β)"
+  have wit: "(map (the o v) (fv_tra \<beta>), j) \<in> rverdicts S \<pi> \<beta>"
+    unfolding rverdicts_def using cb dm\<beta> by blast
+  have cha: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k) \<in> rverdicts S \<pi> \<alpha>"
+    if k: "k \<in> {j<..i}" for k
+    unfolding p\<beta> rverdicts_def using ch[OF k] dm\<alpha> by blast
+  have mem: "(map (the o v) (fv_tra \<beta>), i)
+      \<in> since_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+          (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
     unfolding since_emitted_def using ji q wit cha by blast
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Since α I β))) `
-       since_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rverdicts S π α) (rverdicts S π β)"
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))) `
+       since_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
     using mem unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Since α I β))) `
-       since_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rverdicts S π α) (rverdicts S π β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (Since α I β)) w, i)"
-    and mem: "(w, i) ∈ since_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-        (rverdicts S π α) (rverdicts S π β)" by auto
-  from mem obtain j where ji: "j ≤ i" and q: "since_qual I (rτ π) j i"
-    and wit: "(w, j) ∈ rverdicts S π β"
-    and ch: "⋀k. k ∈ {j<..i} ⟹ (perm_tuple (fv_tra β) (fv_tra α) w, k) ∈ rverdicts S π α"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))) `
+       since_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> since_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+        (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)" by auto
+  from mem obtain j where ji: "j \<le> i" and q: "since_qual I (r\<tau> \<pi>) j i"
+    and wit: "(w, j) \<in> rverdicts S \<pi> \<beta>"
+    and ch: "\<And>k. k \<in> {j<..i} \<Longrightarrow> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rverdicts S \<pi> \<alpha>"
     unfolding since_emitted_def by blast
-  from wit obtain v where w: "w = map (the o v) (fv_tra β)"
-    and cb: "ooomon_rt S π v j β" and dmβ: "FV_tra β ⊆ dom v"
+  from wit obtain v where w: "w = map (the o v) (fv_tra \<beta>)"
+    and cb: "ooomon_rt S \<pi> v j \<beta>" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w by (rule perm_tuple_restrict) (use fvs in simp)
-  have cha: "ooomon_rt S π v k α" if k: "k ∈ {j<..i}" for k
+  have cha: "ooomon_rt S \<pi> v k \<alpha>" if k: "k \<in> {j<..i}" for k
   proof -
-    from ch[OF k] obtain u where ueq: "map (the o u) (fv_tra α) = map (the o v) (fv_tra α)"
-      and semu: "ooomon_rt S π u k α" and dmu: "FV_tra α ⊆ dom u"
-      unfolding pβ rverdicts_def by force
-    have ag: "∀x ∈ FV_tra α. u x = v x"
-      using agree_of_map_the[OF ueq dmu dmα] by blast
+    from ch[OF k] obtain u where ueq: "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)"
+      and semu: "ooomon_rt S \<pi> u k \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
+      unfolding p\<beta> rverdicts_def by force
+    have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
+      using agree_of_map_the[OF ueq dmu dm\<alpha>] by blast
     show ?thesis using ooomon_rt_cong[OF fvS ag] semu by blast
   qed
-  have sem: "ooomon_rt S π v i (Since α I β)"
+  have sem: "ooomon_rt S \<pi> v i (Since \<alpha> I \<beta>)"
     unfolding ooomon_rt_Since_qual using ji q cb cha by blast
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Since α I β)) w
-          = map (the o v) (fv_tra (Since α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (Since \<alpha> I \<beta>))"
     unfolding w by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (Since α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rverdicts S π (Since α I β)"
+  have dmS: "FV_tra (Since \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rverdicts S \<pi> (Since \<alpha> I \<beta>)"
     unfolding rverdicts_def p pS using sem dmS by blast
 qed
 
 lemma rsettled_tuples_Since:
-  assumes fvs: "FV_tra α ⊆ FV_tra β"
-  shows "rsettled_tuples (RSS π) (Since α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (Since α I β))) `
-       since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (Since \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))) `
+       since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (Since α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Since α I β)), i)"
-    and mem: "(v, i) ∈ RSS π (Since α I β)" and dm: "FV_tra (Since α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (Since \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Since \<alpha> I \<beta>)), i)"
+    and mem: "(v, i) \<in> RSS \<pi> (Since \<alpha> I \<beta>)" and dm: "FV_tra (Since \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  have kn: "⋀j. j ≤ i ⟹ rτ π j ≠ None"
-    and chβ: "⋀j. j ≤ i ⟹ (v, j) ∈ RSS π β"
-    and chα: "⋀j. j ≤ i ⟹ (v, j) ∈ RSS π α" using mem by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  have kn: "\<And>j. j \<le> i \<Longrightarrow> r\<tau> \<pi> j \<noteq> None"
+    and ch\<beta>: "\<And>j. j \<le> i \<Longrightarrow> (v, j) \<in> RSS \<pi> \<beta>"
+    and ch\<alpha>: "\<And>j. j \<le> i \<Longrightarrow> (v, j) \<in> RSS \<pi> \<alpha>" using mem by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Since α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (Since α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (Since \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have lw: "length (map (the o v) (fv_tra β)) = card (FV_tra β)"
+  have lw: "length (map (the o v) (fv_tra \<beta>)) = card (FV_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra length_map)
-  have tβ: "(map (the o v) (fv_tra β), j) ∈ rsettled_tuples (RSS π) β" if "j ≤ i" for j
-    unfolding rsettled_tuples_def using chβ[OF that] dmβ by blast
-  have tα: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), j)
-          ∈ rsettled_tuples (RSS π) α" if "j ≤ i" for j
-    unfolding pβ rsettled_tuples_def using chα[OF that] dmα by blast
-  have mem': "(map (the o v) (fv_tra β), i)
-      ∈ since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-          (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-    unfolding since_settled_def using lw kn tβ tα by auto
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Since α I β))) `
-       since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  have t\<beta>: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "j \<le> i" for j
+    unfolding rsettled_tuples_def using ch\<beta>[OF that] dm\<beta> by blast
+  have t\<alpha>: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), j)
+          \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "j \<le> i" for j
+    unfolding p\<beta> rsettled_tuples_def using ch\<alpha>[OF that] dm\<alpha> by blast
+  have mem': "(map (the o v) (fv_tra \<beta>), i)
+      \<in> since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+    unfolding since_settled_def using lw kn t\<beta> t\<alpha> by auto
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))) `
+       since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
     using mem' unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Since α I β))) `
-       since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (Since α I β)) w, i)"
-    and mem: "(w, i) ∈ since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-        (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)" by auto
-  have lw: "length w = card (FV_tra β)"
-    and kn: "⋀j. j ≤ i ⟹ rτ π j ≠ None"
-    and tβ: "⋀j. j ≤ i ⟹ (w, j) ∈ rsettled_tuples (RSS π) β"
-    and tα: "⋀j. j ≤ i ⟹ (perm_tuple (fv_tra β) (fv_tra α) w, j) ∈ rsettled_tuples (RSS π) α"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))) `
+       since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+        (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
+  have lw: "length w = card (FV_tra \<beta>)"
+    and kn: "\<And>j. j \<le> i \<Longrightarrow> r\<tau> \<pi> j \<noteq> None"
+    and t\<beta>: "\<And>j. j \<le> i \<Longrightarrow> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+    and t\<alpha>: "\<And>j. j \<le> i \<Longrightarrow> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, j) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
     using mem unfolding since_settled_def by auto
-  have lwl: "length w = length (fv_tra β)"
+  have lwl: "length w = length (fv_tra \<beta>)"
     using lw by (metis distinct_card distinct_fv_tra)
-  obtain v where w: "map (the o v) (fv_tra β) = w" and dmβ: "FV_tra β ⊆ dom v"
+  obtain v where w: "map (the o v) (fv_tra \<beta>) = w" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     using realize_tuple[OF lwl] by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
-  have chβ: "(v, j) ∈ RSS π β" if j: "j ≤ i" for j
+  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if j: "j \<le> i" for j
   proof -
-    from tβ[OF j] obtain u where ueq: "map (the o u) (fv_tra β) = w"
-      and memu: "(u, j) ∈ RSS π β" and dmu: "FV_tra β ⊆ dom u"
+    from t\<beta>[OF j] obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
+      and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
       unfolding rsettled_tuples_def by blast
-    have ueq': "map (the o u) (fv_tra β) = map (the o v) (fv_tra β)" using ueq w by simp
-    have ag: "∀x ∈ FV_tra β. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmβ] by blast
+    have ueq': "map (the o u) (fv_tra \<beta>) = map (the o v) (fv_tra \<beta>)" using ueq w by simp
+    have ag: "\<forall>x \<in> FV_tra \<beta>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have chα: "(v, j) ∈ RSS π α" if j: "j ≤ i" for j
+  have ch\<alpha>: "(v, j) \<in> RSS \<pi> \<alpha>" if j: "j \<le> i" for j
   proof -
-    from tα[OF j] obtain u where ueq: "map (the o u) (fv_tra α)
-        = perm_tuple (fv_tra β) (fv_tra α) w"
-      and memu: "(u, j) ∈ RSS π α" and dmu: "FV_tra α ⊆ dom u"
+    from t\<alpha>[OF j] obtain u where ueq: "map (the o u) (fv_tra \<alpha>)
+        = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
+      and memu: "(u, j) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
-    have ueq': "map (the o u) (fv_tra α) = map (the o v) (fv_tra α)" using ueq pβ by simp
-    have ag: "∀x ∈ FV_tra α. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmα] by blast
+    have ueq': "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)" using ueq p\<beta> by simp
+    have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<alpha>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have memS: "(v, i) ∈ RSS π (Since α I β)" using kn chβ chα by auto
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Since α I β)) w
-          = map (the o v) (fv_tra (Since α I β))"
+  have memS: "(v, i) \<in> RSS \<pi> (Since \<alpha> I \<beta>)" using kn ch\<beta> ch\<alpha> by auto
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (Since \<alpha> I \<beta>))"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (Since α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rsettled_tuples (RSS π) (Since α I β)"
+  have dmS: "FV_tra (Since \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rsettled_tuples (RSS \<pi>) (Since \<alpha> I \<beta>)"
     unfolding rsettled_tuples_def p pS using memS dmS by blast
 qed
 
-subsection ‹Compositionality at the Until node›
+subsection \<open>Compositionality at the Until node\<close>
 
 lemma rverdicts_Until:
-  assumes fvs: "FV_tra α ⊆ FV_tra β" and fvS: "fv_settled S"
-  shows "rverdicts S π (Until α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (Until α I β))) `
-       until_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rverdicts S π α) (rverdicts S π β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and fvS: "fv_settled S"
+  shows "rverdicts S \<pi> (Until \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
+       until_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rverdicts S π (Until α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Until α I β)), i)"
-    and sem: "ooomon_rt S π v i (Until α I β)" and dm: "FV_tra (Until α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rverdicts S \<pi> (Until \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Until \<alpha> I \<beta>)), i)"
+    and sem: "ooomon_rt S \<pi> v i (Until \<alpha> I \<beta>)" and dm: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  from sem obtain j where ji: "i ≤ j" and q: "since_qual I (rτ π) i j"
-    and cb: "ooomon_rt S π v j β" and ch: "⋀k. k ∈ {i..<j} ⟹ ooomon_rt S π v k α"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  from sem obtain j where ji: "i \<le> j" and q: "since_qual I (r\<tau> \<pi>) i j"
+    and cb: "ooomon_rt S \<pi> v j \<beta>" and ch: "\<And>k. k \<in> {i..<j} \<Longrightarrow> ooomon_rt S \<pi> v k \<alpha>"
     unfolding ooomon_rt_Until_qual by blast
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Until α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (Until α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (Until \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have wit: "(map (the o v) (fv_tra β), j) ∈ rverdicts S π β"
-    unfolding rverdicts_def using cb dmβ by blast
-  have cha: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), k) ∈ rverdicts S π α"
-    if k: "k ∈ {i..<j}" for k
-    unfolding pβ rverdicts_def using ch[OF k] dmα by blast
-  have mem: "(map (the o v) (fv_tra β), i)
-      ∈ until_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-          (rverdicts S π α) (rverdicts S π β)"
+  have wit: "(map (the o v) (fv_tra \<beta>), j) \<in> rverdicts S \<pi> \<beta>"
+    unfolding rverdicts_def using cb dm\<beta> by blast
+  have cha: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k) \<in> rverdicts S \<pi> \<alpha>"
+    if k: "k \<in> {i..<j}" for k
+    unfolding p\<beta> rverdicts_def using ch[OF k] dm\<alpha> by blast
+  have mem: "(map (the o v) (fv_tra \<beta>), i)
+      \<in> until_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+          (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
     unfolding until_emitted_def using ji q wit cha by blast
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Until α I β))) `
-       until_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rverdicts S π α) (rverdicts S π β)"
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
+       until_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
     using mem unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Until α I β))) `
-       until_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rverdicts S π α) (rverdicts S π β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (Until α I β)) w, i)"
-    and mem: "(w, i) ∈ until_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-        (rverdicts S π α) (rverdicts S π β)" by auto
-  from mem obtain j where ji: "i ≤ j" and q: "since_qual I (rτ π) i j"
-    and wit: "(w, j) ∈ rverdicts S π β"
-    and ch: "⋀k. k ∈ {i..<j} ⟹ (perm_tuple (fv_tra β) (fv_tra α) w, k) ∈ rverdicts S π α"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
+       until_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> until_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+        (rverdicts S \<pi> \<alpha>) (rverdicts S \<pi> \<beta>)" by auto
+  from mem obtain j where ji: "i \<le> j" and q: "since_qual I (r\<tau> \<pi>) i j"
+    and wit: "(w, j) \<in> rverdicts S \<pi> \<beta>"
+    and ch: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rverdicts S \<pi> \<alpha>"
     unfolding until_emitted_def by blast
-  from wit obtain v where w: "w = map (the o v) (fv_tra β)"
-    and cb: "ooomon_rt S π v j β" and dmβ: "FV_tra β ⊆ dom v"
+  from wit obtain v where w: "w = map (the o v) (fv_tra \<beta>)"
+    and cb: "ooomon_rt S \<pi> v j \<beta>" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w by (rule perm_tuple_restrict) (use fvs in simp)
-  have cha: "ooomon_rt S π v k α" if k: "k ∈ {i..<j}" for k
+  have cha: "ooomon_rt S \<pi> v k \<alpha>" if k: "k \<in> {i..<j}" for k
   proof -
-    from ch[OF k] obtain u where ueq: "map (the o u) (fv_tra α) = map (the o v) (fv_tra α)"
-      and semu: "ooomon_rt S π u k α" and dmu: "FV_tra α ⊆ dom u"
-      unfolding pβ rverdicts_def by force
-    have ag: "∀x ∈ FV_tra α. u x = v x"
-      using agree_of_map_the[OF ueq dmu dmα] by blast
+    from ch[OF k] obtain u where ueq: "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)"
+      and semu: "ooomon_rt S \<pi> u k \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
+      unfolding p\<beta> rverdicts_def by force
+    have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
+      using agree_of_map_the[OF ueq dmu dm\<alpha>] by blast
     show ?thesis using ooomon_rt_cong[OF fvS ag] semu by blast
   qed
-  have sem: "ooomon_rt S π v i (Until α I β)"
+  have sem: "ooomon_rt S \<pi> v i (Until \<alpha> I \<beta>)"
     unfolding ooomon_rt_Until_qual using ji q cb cha by blast
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Until α I β)) w
-          = map (the o v) (fv_tra (Until α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (Until \<alpha> I \<beta>))"
     unfolding w by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (Until α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rverdicts S π (Until α I β)"
+  have dmS: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rverdicts S \<pi> (Until \<alpha> I \<beta>)"
     unfolding rverdicts_def p pS using sem dmS by blast
 qed
 
 lemma rsettled_tuples_Until:
-  assumes fvs: "FV_tra α ⊆ FV_tra β"
-  shows "rsettled_tuples (RSS π) (Until α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (Until α I β))) `
-       until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (Until \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
+       until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (Until α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (Until α I β)), i)"
-    and mem: "(v, i) ∈ RSS π (Until α I β)" and dm: "FV_tra (Until α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (Until \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (Until \<alpha> I \<beta>)), i)"
+    and mem: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)" and dm: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  from mem obtain h where hi: "i ≤ h" and kn: "∀j ≤ h. rτ π j ≠ None"
-    and chb: "∀j ≤ h. (v, j) ∈ RSS π β ∧ (v, j) ∈ RSS π α"
-    and ex: "enat (the (rτ π i)) + right I < enat (the (rτ π h))" by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  from mem obtain h where hi: "i \<le> h" and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
+    and chb: "\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>"
+    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))" by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Until α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (Until α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (Until \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have lw: "length (map (the o v) (fv_tra β)) = card (FV_tra β)"
+  have lw: "length (map (the o v) (fv_tra \<beta>)) = card (FV_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra length_map)
-  have tβ: "(map (the o v) (fv_tra β), j) ∈ rsettled_tuples (RSS π) β" if "j ≤ h" for j
-    unfolding rsettled_tuples_def using chb that dmβ by blast
-  have tα: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), j)
-          ∈ rsettled_tuples (RSS π) α" if "j ≤ h" for j
-    unfolding pβ rsettled_tuples_def using chb that dmα by blast
-  have mem': "(map (the o v) (fv_tra β), i)
-      ∈ until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-          (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-    unfolding until_settled_def using lw hi kn tβ tα ex by auto
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Until α I β))) `
-       until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  have t\<beta>: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "j \<le> h" for j
+    unfolding rsettled_tuples_def using chb that dm\<beta> by blast
+  have t\<alpha>: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), j)
+          \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "j \<le> h" for j
+    unfolding p\<beta> rsettled_tuples_def using chb that dm\<alpha> by blast
+  have mem': "(map (the o v) (fv_tra \<beta>), i)
+      \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+    unfolding until_settled_def using lw hi kn t\<beta> t\<alpha> ex by auto
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
+       until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
     using mem' unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (Until α I β))) `
-       until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (Until α I β)) w, i)"
-    and mem: "(w, i) ∈ until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-        (card (FV_tra β)) (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)" by auto
-  from mem obtain h where lw: "length w = card (FV_tra β)" and hi: "i ≤ h"
-    and kn: "∀j ≤ h. rτ π j ≠ None"
-    and tβ: "∀j ≤ h. (w, j) ∈ rsettled_tuples (RSS π) β
-             ∧ (perm_tuple (fv_tra β) (fv_tra α) w, j) ∈ rsettled_tuples (RSS π) α"
-    and ex: "enat (the (rτ π i)) + right I < enat (the (rτ π h))"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
+       until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+        (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
+  from mem obtain h where lw: "length w = card (FV_tra \<beta>)" and hi: "i \<le> h"
+    and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
+    and t\<beta>: "\<forall>j \<le> h. (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>
+             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, j) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))"
     unfolding until_settled_def by blast
-  have lwl: "length w = length (fv_tra β)"
+  have lwl: "length w = length (fv_tra \<beta>)"
     using lw by (metis distinct_card distinct_fv_tra)
-  obtain v where w: "map (the o v) (fv_tra β) = w" and dmβ: "FV_tra β ⊆ dom v"
+  obtain v where w: "map (the o v) (fv_tra \<beta>) = w" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     using realize_tuple[OF lwl] by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
-  have chβ: "(v, j) ∈ RSS π β" if j: "j ≤ h" for j
+  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if j: "j \<le> h" for j
   proof -
-    from tβ j obtain u where ueq: "map (the o u) (fv_tra β) = w"
-      and memu: "(u, j) ∈ RSS π β" and dmu: "FV_tra β ⊆ dom u"
+    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
+      and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
-    have ueq': "map (the o u) (fv_tra β) = map (the o v) (fv_tra β)" using ueq w by simp
-    have ag: "∀x ∈ FV_tra β. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmβ] by blast
+    have ueq': "map (the o u) (fv_tra \<beta>) = map (the o v) (fv_tra \<beta>)" using ueq w by simp
+    have ag: "\<forall>x \<in> FV_tra \<beta>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have chα: "(v, j) ∈ RSS π α" if j: "j ≤ h" for j
+  have ch\<alpha>: "(v, j) \<in> RSS \<pi> \<alpha>" if j: "j \<le> h" for j
   proof -
-    from tβ j obtain u where ueq: "map (the o u) (fv_tra α)
-        = perm_tuple (fv_tra β) (fv_tra α) w"
-      and memu: "(u, j) ∈ RSS π α" and dmu: "FV_tra α ⊆ dom u"
+    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<alpha>)
+        = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
+      and memu: "(u, j) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
-    have ueq': "map (the o u) (fv_tra α) = map (the o v) (fv_tra α)" using ueq pβ by simp
-    have ag: "∀x ∈ FV_tra α. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmα] by blast
+    have ueq': "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)" using ueq p\<beta> by simp
+    have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<alpha>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have memS: "(v, i) ∈ RSS π (Until α I β)" using hi kn chβ chα ex by auto
-  have pS: "perm_tuple (fv_tra β) (fv_tra (Until α I β)) w
-          = map (the o v) (fv_tra (Until α I β))"
+  have memS: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)" using hi kn ch\<beta> ch\<alpha> ex by auto
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (Until \<alpha> I \<beta>))"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (Until α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rsettled_tuples (RSS π) (Until α I β)"
+  have dmS: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rsettled_tuples (RSS \<pi>) (Until \<alpha> I \<beta>)"
     unfolding rsettled_tuples_def p pS using memS dmS by blast
 qed
 
-subsection ‹Compositionality at the NegSince node›
+subsection \<open>Compositionality at the NegSince node\<close>
 
 lemma rverdicts_NegSince:
-  assumes fvs: "FV_tra α ⊆ FV_tra β"
-  shows "rverdicts (RSS π) π (NegSince α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (NegSince α I β))) `
-       negsince_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "rverdicts (RSS \<pi>) \<pi> (NegSince \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))) `
+       negsince_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rverdicts (RSS π) π (NegSince α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (NegSince α I β)), i)"
-    and sem: "ooomon_rt (RSS π) π v i (NegSince α I β)"
-    and dm: "FV_tra (NegSince α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rverdicts (RSS \<pi>) \<pi> (NegSince \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (NegSince \<alpha> I \<beta>)), i)"
+    and sem: "ooomon_rt (RSS \<pi>) \<pi> v i (NegSince \<alpha> I \<beta>)"
+    and dm: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  from sem obtain j where ji: "j ≤ i" and q: "since_qual I (rτ π) j i"
-    and cb: "ooomon_rt (RSS π) π v j β"
-    and ch: "⋀k. k ∈ {j<..i} ⟹ (v, k) ∈ RSS π α ∧ ¬ ooomon_rt (RSS π) π v k α"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  from sem obtain j where ji: "j \<le> i" and q: "since_qual I (r\<tau> \<pi>) j i"
+    and cb: "ooomon_rt (RSS \<pi>) \<pi> v j \<beta>"
+    and ch: "\<And>k. k \<in> {j<..i} \<Longrightarrow> (v, k) \<in> RSS \<pi> \<alpha> \<and> \<not> ooomon_rt (RSS \<pi>) \<pi> v k \<alpha>"
     unfolding ooomon_rt_NegSince_qual by blast
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegSince α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (NegSince α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (NegSince \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have wit: "(map (the o v) (fv_tra β), j) ∈ rverdicts (RSS π) π β"
-    unfolding rverdicts_def using cb dmβ by blast
-  have chd: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), k)
-               ∈ rsettled_tuples (RSS π) α
-             ∧ (perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), k)
-               ∉ rverdicts (RSS π) π α"
-    if k: "k ∈ {j<..i}" for k
-    using ch[OF k] rsettled_tuples_RSS_iff[OF dmα, folded pβ]
-      rverdicts_RSS_iff[OF dmα, folded pβ] by blast
-  have mem: "(map (the o v) (fv_tra β), i)
-      ∈ negsince_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-          (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  have wit: "(map (the o v) (fv_tra \<beta>), j) \<in> rverdicts (RSS \<pi>) \<pi> \<beta>"
+    unfolding rverdicts_def using cb dm\<beta> by blast
+  have chd: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+               \<in> rsettled_tuples (RSS \<pi>) \<alpha>
+             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+               \<notin> rverdicts (RSS \<pi>) \<pi> \<alpha>"
+    if k: "k \<in> {j<..i}" for k
+    using ch[OF k] rsettled_tuples_RSS_iff[OF dm\<alpha>, folded p\<beta>]
+      rverdicts_RSS_iff[OF dm\<alpha>, folded p\<beta>] by blast
+  have mem: "(map (the o v) (fv_tra \<beta>), i)
+      \<in> negsince_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+          (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
     unfolding negsince_emitted_def using ji q wit chd by blast
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegSince α I β))) `
-       negsince_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))) `
+       negsince_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
     using mem unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegSince α I β))) `
-       negsince_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (NegSince α I β)) w, i)"
-    and mem: "(w, i) ∈ negsince_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-        (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)" by auto
-  from mem obtain j where ji: "j ≤ i" and q: "since_qual I (rτ π) j i"
-    and wit: "(w, j) ∈ rverdicts (RSS π) π β"
-    and ch: "⋀k. k ∈ {j<..i} ⟹ (perm_tuple (fv_tra β) (fv_tra α) w, k) ∈ rsettled_tuples (RSS π) α
-             ∧ (perm_tuple (fv_tra β) (fv_tra α) w, k) ∉ rverdicts (RSS π) π α"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))) `
+       negsince_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> negsince_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+        (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)" by auto
+  from mem obtain j where ji: "j \<le> i" and q: "since_qual I (r\<tau> \<pi>) j i"
+    and wit: "(w, j) \<in> rverdicts (RSS \<pi>) \<pi> \<beta>"
+    and ch: "\<And>k. k \<in> {j<..i} \<Longrightarrow> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>
+             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<notin> rverdicts (RSS \<pi>) \<pi> \<alpha>"
     unfolding negsince_emitted_def by blast
-  from wit obtain v where w: "w = map (the o v) (fv_tra β)"
-    and cb: "ooomon_rt (RSS π) π v j β" and dmβ: "FV_tra β ⊆ dom v"
+  from wit obtain v where w: "w = map (the o v) (fv_tra \<beta>)"
+    and cb: "ooomon_rt (RSS \<pi>) \<pi> v j \<beta>" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w by (rule perm_tuple_restrict) (use fvs in simp)
-  have chd: "(v, k) ∈ RSS π α ∧ ¬ ooomon_rt (RSS π) π v k α" if k: "k ∈ {j<..i}" for k
-    using ch[OF k] rsettled_tuples_RSS_iff[OF dmα, folded pβ]
-      rverdicts_RSS_iff[OF dmα, folded pβ] by blast
-  have sem: "ooomon_rt (RSS π) π v i (NegSince α I β)"
+  have chd: "(v, k) \<in> RSS \<pi> \<alpha> \<and> \<not> ooomon_rt (RSS \<pi>) \<pi> v k \<alpha>" if k: "k \<in> {j<..i}" for k
+    using ch[OF k] rsettled_tuples_RSS_iff[OF dm\<alpha>, folded p\<beta>]
+      rverdicts_RSS_iff[OF dm\<alpha>, folded p\<beta>] by blast
+  have sem: "ooomon_rt (RSS \<pi>) \<pi> v i (NegSince \<alpha> I \<beta>)"
     unfolding ooomon_rt_NegSince_qual using ji q cb chd by blast
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegSince α I β)) w
-          = map (the o v) (fv_tra (NegSince α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (NegSince \<alpha> I \<beta>))"
     unfolding w by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (NegSince α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rverdicts (RSS π) π (NegSince α I β)"
+  have dmS: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rverdicts (RSS \<pi>) \<pi> (NegSince \<alpha> I \<beta>)"
     unfolding rverdicts_def p pS using sem dmS by blast
 qed
 
 lemma rsettled_tuples_NegSince:
-  assumes fvs: "FV_tra α ⊆ FV_tra β"
-  shows "rsettled_tuples (RSS π) (NegSince α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (NegSince α I β))) `
-       since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (NegSince \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))) `
+       since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (NegSince α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (NegSince α I β)), i)"
-    and mem: "(v, i) ∈ RSS π (NegSince α I β)" and dm: "FV_tra (NegSince α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (NegSince \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (NegSince \<alpha> I \<beta>)), i)"
+    and mem: "(v, i) \<in> RSS \<pi> (NegSince \<alpha> I \<beta>)" and dm: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  have kn: "⋀j. j ≤ i ⟹ rτ π j ≠ None"
-    and chβ: "⋀j. j ≤ i ⟹ (v, j) ∈ RSS π β"
-    and chα: "⋀j. j ≤ i ⟹ (v, j) ∈ RSS π α" using mem by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  have kn: "\<And>j. j \<le> i \<Longrightarrow> r\<tau> \<pi> j \<noteq> None"
+    and ch\<beta>: "\<And>j. j \<le> i \<Longrightarrow> (v, j) \<in> RSS \<pi> \<beta>"
+    and ch\<alpha>: "\<And>j. j \<le> i \<Longrightarrow> (v, j) \<in> RSS \<pi> \<alpha>" using mem by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegSince α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (NegSince α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (NegSince \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have lw: "length (map (the o v) (fv_tra β)) = card (FV_tra β)"
+  have lw: "length (map (the o v) (fv_tra \<beta>)) = card (FV_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra length_map)
-  have tβ: "(map (the o v) (fv_tra β), j) ∈ rsettled_tuples (RSS π) β" if "j ≤ i" for j
-    unfolding rsettled_tuples_def using chβ[OF that] dmβ by blast
-  have tα: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), j)
-          ∈ rsettled_tuples (RSS π) α" if "j ≤ i" for j
-    unfolding pβ rsettled_tuples_def using chα[OF that] dmα by blast
-  have mem': "(map (the o v) (fv_tra β), i)
-      ∈ since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-          (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-    unfolding since_settled_def using lw kn tβ tα by auto
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegSince α I β))) `
-       since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  have t\<beta>: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "j \<le> i" for j
+    unfolding rsettled_tuples_def using ch\<beta>[OF that] dm\<beta> by blast
+  have t\<alpha>: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), j)
+          \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "j \<le> i" for j
+    unfolding p\<beta> rsettled_tuples_def using ch\<alpha>[OF that] dm\<alpha> by blast
+  have mem': "(map (the o v) (fv_tra \<beta>), i)
+      \<in> since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+    unfolding since_settled_def using lw kn t\<beta> t\<alpha> by auto
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))) `
+       since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
     using mem' unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegSince α I β))) `
-       since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (NegSince α I β)) w, i)"
-    and mem: "(w, i) ∈ since_settled (perm_tuple (fv_tra β) (fv_tra α)) (rτ π) (card (FV_tra β))
-        (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)" by auto
-  have lw: "length w = card (FV_tra β)"
-    and kn: "⋀j. j ≤ i ⟹ rτ π j ≠ None"
-    and tβ: "⋀j. j ≤ i ⟹ (w, j) ∈ rsettled_tuples (RSS π) β"
-    and tα: "⋀j. j ≤ i ⟹ (perm_tuple (fv_tra β) (fv_tra α) w, j) ∈ rsettled_tuples (RSS π) α"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))) `
+       since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> since_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) (r\<tau> \<pi>) (card (FV_tra \<beta>))
+        (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
+  have lw: "length w = card (FV_tra \<beta>)"
+    and kn: "\<And>j. j \<le> i \<Longrightarrow> r\<tau> \<pi> j \<noteq> None"
+    and t\<beta>: "\<And>j. j \<le> i \<Longrightarrow> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+    and t\<alpha>: "\<And>j. j \<le> i \<Longrightarrow> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, j) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
     using mem unfolding since_settled_def by auto
-  have lwl: "length w = length (fv_tra β)"
+  have lwl: "length w = length (fv_tra \<beta>)"
     using lw by (metis distinct_card distinct_fv_tra)
-  obtain v where w: "map (the o v) (fv_tra β) = w" and dmβ: "FV_tra β ⊆ dom v"
+  obtain v where w: "map (the o v) (fv_tra \<beta>) = w" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     using realize_tuple[OF lwl] by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
-  have chβ: "(v, j) ∈ RSS π β" if j: "j ≤ i" for j
+  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if j: "j \<le> i" for j
   proof -
-    from tβ[OF j] obtain u where ueq: "map (the o u) (fv_tra β) = w"
-      and memu: "(u, j) ∈ RSS π β" and dmu: "FV_tra β ⊆ dom u"
+    from t\<beta>[OF j] obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
+      and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
       unfolding rsettled_tuples_def by blast
-    have ueq': "map (the o u) (fv_tra β) = map (the o v) (fv_tra β)" using ueq w by simp
-    have ag: "∀x ∈ FV_tra β. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmβ] by blast
+    have ueq': "map (the o u) (fv_tra \<beta>) = map (the o v) (fv_tra \<beta>)" using ueq w by simp
+    have ag: "\<forall>x \<in> FV_tra \<beta>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have chα: "(v, j) ∈ RSS π α" if j: "j ≤ i" for j
+  have ch\<alpha>: "(v, j) \<in> RSS \<pi> \<alpha>" if j: "j \<le> i" for j
   proof -
-    from tα[OF j] obtain u where ueq: "map (the o u) (fv_tra α)
-        = perm_tuple (fv_tra β) (fv_tra α) w"
-      and memu: "(u, j) ∈ RSS π α" and dmu: "FV_tra α ⊆ dom u"
+    from t\<alpha>[OF j] obtain u where ueq: "map (the o u) (fv_tra \<alpha>)
+        = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
+      and memu: "(u, j) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
-    have ueq': "map (the o u) (fv_tra α) = map (the o v) (fv_tra α)" using ueq pβ by simp
-    have ag: "∀x ∈ FV_tra α. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmα] by blast
+    have ueq': "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)" using ueq p\<beta> by simp
+    have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<alpha>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have memS: "(v, i) ∈ RSS π (NegSince α I β)" using kn chβ chα by auto
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegSince α I β)) w
-          = map (the o v) (fv_tra (NegSince α I β))"
+  have memS: "(v, i) \<in> RSS \<pi> (NegSince \<alpha> I \<beta>)" using kn ch\<beta> ch\<alpha> by auto
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (NegSince \<alpha> I \<beta>))"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (NegSince α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rsettled_tuples (RSS π) (NegSince α I β)"
+  have dmS: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rsettled_tuples (RSS \<pi>) (NegSince \<alpha> I \<beta>)"
     unfolding rsettled_tuples_def p pS using memS dmS by blast
 qed
 
-subsection ‹Compositionality at the NegUntil node›
+subsection \<open>Compositionality at the NegUntil node\<close>
 
 lemma rverdicts_NegUntil:
-  assumes fvs: "FV_tra α ⊆ FV_tra β"
-  shows "rverdicts (RSS π) π (NegUntil α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β))) `
-       neguntil_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "rverdicts (RSS \<pi>) \<pi> (NegUntil \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
+       neguntil_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rverdicts (RSS π) π (NegUntil α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (NegUntil α I β)), i)"
-    and sem: "ooomon_rt (RSS π) π v i (NegUntil α I β)"
-    and dm: "FV_tra (NegUntil α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rverdicts (RSS \<pi>) \<pi> (NegUntil \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>)), i)"
+    and sem: "ooomon_rt (RSS \<pi>) \<pi> v i (NegUntil \<alpha> I \<beta>)"
+    and dm: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  from sem obtain j where ji: "i ≤ j" and q: "since_qual I (rτ π) i j"
-    and cb: "ooomon_rt (RSS π) π v j β"
-    and ch: "⋀k. k ∈ {i..<j} ⟹ (v, k) ∈ RSS π α ∧ ¬ ooomon_rt (RSS π) π v k α"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  from sem obtain j where ji: "i \<le> j" and q: "since_qual I (r\<tau> \<pi>) i j"
+    and cb: "ooomon_rt (RSS \<pi>) \<pi> v j \<beta>"
+    and ch: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> RSS \<pi> \<alpha> \<and> \<not> ooomon_rt (RSS \<pi>) \<pi> v k \<alpha>"
     unfolding ooomon_rt_NegUntil_qual by blast
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegUntil α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (NegUntil α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have wit: "(map (the o v) (fv_tra β), j) ∈ rverdicts (RSS π) π β"
-    unfolding rverdicts_def using cb dmβ by blast
-  have chd: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), k)
-               ∈ rsettled_tuples (RSS π) α
-             ∧ (perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), k)
-               ∉ rverdicts (RSS π) π α"
-    if k: "k ∈ {i..<j}" for k
-    using ch[OF k] rsettled_tuples_RSS_iff[OF dmα, folded pβ]
-      rverdicts_RSS_iff[OF dmα, folded pβ] by blast
-  have mem: "(map (the o v) (fv_tra β), i)
-      ∈ neguntil_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-          (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  have wit: "(map (the o v) (fv_tra \<beta>), j) \<in> rverdicts (RSS \<pi>) \<pi> \<beta>"
+    unfolding rverdicts_def using cb dm\<beta> by blast
+  have chd: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+               \<in> rsettled_tuples (RSS \<pi>) \<alpha>
+             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+               \<notin> rverdicts (RSS \<pi>) \<pi> \<alpha>"
+    if k: "k \<in> {i..<j}" for k
+    using ch[OF k] rsettled_tuples_RSS_iff[OF dm\<alpha>, folded p\<beta>]
+      rverdicts_RSS_iff[OF dm\<alpha>, folded p\<beta>] by blast
+  have mem: "(map (the o v) (fv_tra \<beta>), i)
+      \<in> neguntil_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+          (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
     unfolding neguntil_emitted_def using ji q wit chd by blast
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β))) `
-       neguntil_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
+       neguntil_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
     using mem unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β))) `
-       neguntil_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-         (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β)) w, i)"
-    and mem: "(w, i) ∈ neguntil_emitted (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-        (rsettled_tuples (RSS π) α) (rverdicts (RSS π) π α) (rverdicts (RSS π) π β)" by auto
-  from mem obtain j where ji: "i ≤ j" and q: "since_qual I (rτ π) i j"
-    and wit: "(w, j) ∈ rverdicts (RSS π) π β"
-    and ch: "⋀k. k ∈ {i..<j} ⟹ (perm_tuple (fv_tra β) (fv_tra α) w, k) ∈ rsettled_tuples (RSS π) α
-             ∧ (perm_tuple (fv_tra β) (fv_tra α) w, k) ∉ rverdicts (RSS π) π α"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
+       neguntil_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> neguntil_emitted (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+        (rsettled_tuples (RSS \<pi>) \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<beta>)" by auto
+  from mem obtain j where ji: "i \<le> j" and q: "since_qual I (r\<tau> \<pi>) i j"
+    and wit: "(w, j) \<in> rverdicts (RSS \<pi>) \<pi> \<beta>"
+    and ch: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>
+             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<notin> rverdicts (RSS \<pi>) \<pi> \<alpha>"
     unfolding neguntil_emitted_def by blast
-  from wit obtain v where w: "w = map (the o v) (fv_tra β)"
-    and cb: "ooomon_rt (RSS π) π v j β" and dmβ: "FV_tra β ⊆ dom v"
+  from wit obtain v where w: "w = map (the o v) (fv_tra \<beta>)"
+    and cb: "ooomon_rt (RSS \<pi>) \<pi> v j \<beta>" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     unfolding rverdicts_def by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w by (rule perm_tuple_restrict) (use fvs in simp)
-  have chd: "(v, k) ∈ RSS π α ∧ ¬ ooomon_rt (RSS π) π v k α" if k: "k ∈ {i..<j}" for k
-    using ch[OF k] rsettled_tuples_RSS_iff[OF dmα, folded pβ]
-      rverdicts_RSS_iff[OF dmα, folded pβ] by blast
-  have sem: "ooomon_rt (RSS π) π v i (NegUntil α I β)"
+  have chd: "(v, k) \<in> RSS \<pi> \<alpha> \<and> \<not> ooomon_rt (RSS \<pi>) \<pi> v k \<alpha>" if k: "k \<in> {i..<j}" for k
+    using ch[OF k] rsettled_tuples_RSS_iff[OF dm\<alpha>, folded p\<beta>]
+      rverdicts_RSS_iff[OF dm\<alpha>, folded p\<beta>] by blast
+  have sem: "ooomon_rt (RSS \<pi>) \<pi> v i (NegUntil \<alpha> I \<beta>)"
     unfolding ooomon_rt_NegUntil_qual using ji q cb chd by blast
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegUntil α I β)) w
-          = map (the o v) (fv_tra (NegUntil α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>))"
     unfolding w by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (NegUntil α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rverdicts (RSS π) π (NegUntil α I β)"
+  have dmS: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rverdicts (RSS \<pi>) \<pi> (NegUntil \<alpha> I \<beta>)"
     unfolding rverdicts_def p pS using sem dmS by blast
 qed
 
 lemma rsettled_tuples_NegUntil:
-  assumes fvs: "FV_tra α ⊆ FV_tra β"
-  shows "rsettled_tuples (RSS π) (NegUntil α I β)
-   = apfst (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β))) `
-       until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  assumes fvs: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (NegUntil \<alpha> I \<beta>)
+   = apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
+       until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
 proof (intro set_eqI iffI)
-  fix p :: "event_data list × nat"
-  assume "p ∈ rsettled_tuples (RSS π) (NegUntil α I β)"
-  then obtain v i where p: "p = (map (the o v) (fv_tra (NegUntil α I β)), i)"
-    and mem: "(v, i) ∈ RSS π (NegUntil α I β)" and dm: "FV_tra (NegUntil α I β) ⊆ dom v"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> rsettled_tuples (RSS \<pi>) (NegUntil \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>)), i)"
+    and mem: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)" and dm: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
-  have dmβ: "FV_tra β ⊆ dom v" and dmα: "FV_tra α ⊆ dom v" using dm fvs by auto
-  from mem obtain h where hi: "i ≤ h" and kn: "∀j ≤ h. rτ π j ≠ None"
-    and chb: "∀j ≤ h. (v, j) ∈ RSS π β ∧ (v, j) ∈ RSS π α"
-    and ex: "enat (the (rτ π i)) + right I < enat (the (rτ π h))" by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)) = map (the o v) (fv_tra α)"
+  have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
+  from mem obtain h where hi: "i \<le> h" and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
+    and chb: "\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>"
+    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))" by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegUntil α I β)) (map (the o v) (fv_tra β))
-          = map (the o v) (fv_tra (NegUntil α I β))"
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
+          = map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>))"
     by (rule perm_tuple_restrict) (use fvs in auto)
-  have lw: "length (map (the o v) (fv_tra β)) = card (FV_tra β)"
+  have lw: "length (map (the o v) (fv_tra \<beta>)) = card (FV_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra length_map)
-  have tβ: "(map (the o v) (fv_tra β), j) ∈ rsettled_tuples (RSS π) β" if "j ≤ h" for j
-    unfolding rsettled_tuples_def using chb that dmβ by blast
-  have tα: "(perm_tuple (fv_tra β) (fv_tra α) (map (the o v) (fv_tra β)), j)
-          ∈ rsettled_tuples (RSS π) α" if "j ≤ h" for j
-    unfolding pβ rsettled_tuples_def using chb that dmα by blast
-  have mem': "(map (the o v) (fv_tra β), i)
-      ∈ until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-          (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-    unfolding until_settled_def using lw hi kn tβ tα ex by auto
-  show "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β))) `
-       until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
+  have t\<beta>: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "j \<le> h" for j
+    unfolding rsettled_tuples_def using chb that dm\<beta> by blast
+  have t\<alpha>: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), j)
+          \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "j \<le> h" for j
+    unfolding p\<beta> rsettled_tuples_def using chb that dm\<alpha> by blast
+  have mem': "(map (the o v) (fv_tra \<beta>), i)
+      \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+    unfolding until_settled_def using lw hi kn t\<beta> t\<alpha> ex by auto
+  show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
+       until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
     using mem' unfolding p pS[symmetric] by force
 next
-  fix p :: "event_data list × nat"
-  assume "p ∈ apfst (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β))) `
-       until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π) (card (FV_tra β))
-         (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)"
-  then obtain w i where p: "p = (perm_tuple (fv_tra β) (fv_tra (NegUntil α I β)) w, i)"
-    and mem: "(w, i) ∈ until_settled (perm_tuple (fv_tra β) (fv_tra α)) I (rτ π)
-        (card (FV_tra β)) (rsettled_tuples (RSS π) α) (rsettled_tuples (RSS π) β)" by auto
-  from mem obtain h where lw: "length w = card (FV_tra β)" and hi: "i ≤ h"
-    and kn: "∀j ≤ h. rτ π j ≠ None"
-    and tβ: "∀j ≤ h. (w, j) ∈ rsettled_tuples (RSS π) β
-             ∧ (perm_tuple (fv_tra β) (fv_tra α) w, j) ∈ rsettled_tuples (RSS π) α"
-    and ex: "enat (the (rτ π i)) + right I < enat (the (rτ π h))"
+  fix p :: "event_data list \<times> nat"
+  assume "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
+       until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
+  then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) w, i)"
+    and mem: "(w, i) \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
+        (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
+  from mem obtain h where lw: "length w = card (FV_tra \<beta>)" and hi: "i \<le> h"
+    and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
+    and t\<beta>: "\<forall>j \<le> h. (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>
+             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, j) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))"
     unfolding until_settled_def by blast
-  have lwl: "length w = length (fv_tra β)"
+  have lwl: "length w = length (fv_tra \<beta>)"
     using lw by (metis distinct_card distinct_fv_tra)
-  obtain v where w: "map (the o v) (fv_tra β) = w" and dmβ: "FV_tra β ⊆ dom v"
+  obtain v where w: "map (the o v) (fv_tra \<beta>) = w" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
     using realize_tuple[OF lwl] by blast
-  have dmα: "FV_tra α ⊆ dom v" using fvs dmβ by auto
-  have pβ: "perm_tuple (fv_tra β) (fv_tra α) w = map (the o v) (fv_tra α)"
+  have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
+  have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
-  have chβ: "(v, j) ∈ RSS π β" if j: "j ≤ h" for j
+  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if j: "j \<le> h" for j
   proof -
-    from tβ j obtain u where ueq: "map (the o u) (fv_tra β) = w"
-      and memu: "(u, j) ∈ RSS π β" and dmu: "FV_tra β ⊆ dom u"
+    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
+      and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
-    have ueq': "map (the o u) (fv_tra β) = map (the o v) (fv_tra β)" using ueq w by simp
-    have ag: "∀x ∈ FV_tra β. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmβ] by blast
+    have ueq': "map (the o u) (fv_tra \<beta>) = map (the o v) (fv_tra \<beta>)" using ueq w by simp
+    have ag: "\<forall>x \<in> FV_tra \<beta>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have chα: "(v, j) ∈ RSS π α" if j: "j ≤ h" for j
+  have ch\<alpha>: "(v, j) \<in> RSS \<pi> \<alpha>" if j: "j \<le> h" for j
   proof -
-    from tβ j obtain u where ueq: "map (the o u) (fv_tra α)
-        = perm_tuple (fv_tra β) (fv_tra α) w"
-      and memu: "(u, j) ∈ RSS π α" and dmu: "FV_tra α ⊆ dom u"
+    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<alpha>)
+        = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
+      and memu: "(u, j) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
-    have ueq': "map (the o u) (fv_tra α) = map (the o v) (fv_tra α)" using ueq pβ by simp
-    have ag: "∀x ∈ FV_tra α. u x = v x"
-      using agree_of_map_the[OF ueq' dmu dmα] by blast
+    have ueq': "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)" using ueq p\<beta> by simp
+    have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<alpha>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have memS: "(v, i) ∈ RSS π (NegUntil α I β)" using hi kn chβ chα ex by auto
-  have pS: "perm_tuple (fv_tra β) (fv_tra (NegUntil α I β)) w
-          = map (the o v) (fv_tra (NegUntil α I β))"
+  have memS: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)" using hi kn ch\<beta> ch\<alpha> ex by auto
+  have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) w
+          = map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>))"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in auto)
-  have dmS: "FV_tra (NegUntil α I β) ⊆ dom v" using dmβ fvs by auto
-  show "p ∈ rsettled_tuples (RSS π) (NegUntil α I β)"
+  have dmS: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom v" using dm\<beta> fvs by auto
+  show "p \<in> rsettled_tuples (RSS \<pi>) (NegUntil \<alpha> I \<beta>)"
     unfolding rsettled_tuples_def p pS using memS dmS by blast
 qed
 
 theorem rstate_adequate:
-  "wf_rstate π M φ SS VV ⟹ VV = rverdicts (RSS π) π φ ∧ SS = rsettled_tuples (RSS π) φ"
+  "wf_rstate \<pi> M \<phi> SS VV \<Longrightarrow> VV = rverdicts (RSS \<pi>) \<pi> \<phi> \<and> SS = rsettled_tuples (RSS \<pi>) \<phi>"
 proof (induct rule: wf_rstate.induct)
   case wf_Pred
   then show ?case using rverdicts_Pred rsettled_tuples_Pred by simp
@@ -1823,25 +1836,25 @@ next
   case wf_Next
   then show ?case using rverdicts_Next rsettled_tuples_Next by simp
 next
-  case (wf_Since M M_α M_β outp proj I n obs dnα dnβ vα vβ π α ooovα β ooovβ)
+  case (wf_Since M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
   then show ?case
     using rverdicts_Since[OF wf_Since.hyps(11) RSS_fv_settled]
       rsettled_tuples_Since[OF wf_Since.hyps(11)]
     by simp
 next
-  case (wf_Until M M_α M_β outp proj I n obs dnα dnβ vα vβ π α ooovα β ooovβ)
+  case (wf_Until M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
   then show ?case
     using rverdicts_Until[OF wf_Until.hyps(11) RSS_fv_settled]
       rsettled_tuples_Until[OF wf_Until.hyps(11)]
     by simp
 next
-  case (wf_NegSince M M_α M_β outp proj I n obs dnα dnβ vα vβ π α ooovα β ooovβ)
+  case (wf_NegSince M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
   then show ?case
     using rverdicts_NegSince[OF wf_NegSince.hyps(11)]
       rsettled_tuples_NegSince[OF wf_NegSince.hyps(11)]
     by simp
 next
-  case (wf_NegUntil M M_α M_β outp proj I n obs dnα dnβ vα vβ π α ooovα β ooovβ)
+  case (wf_NegUntil M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
   then show ?case
     using rverdicts_NegUntil[OF wf_NegUntil.hyps(11)]
       rsettled_tuples_NegUntil[OF wf_NegUntil.hyps(11)]

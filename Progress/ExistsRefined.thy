@@ -2,23 +2,23 @@ theory ExistsRefined
   imports BaseRefined
 begin
 
-section ‹The existential projection on per-valuation progress›
+section \<open>The existential projection on per-valuation progress\<close>
 
-text ‹‹Exists α› projects the innermost bound variable (de Bruijn 0) out of every child tuple and
+text \<open>\<open>Exists \<alpha>\<close> projects the innermost bound variable (de Bruijn 0) out of every child tuple and
   DEDUPLICATES.  Its verdicts are the projected child verdicts.  Settledness is finer than a full
-  time-point: a projected pair ‹(u, i)› is decided as soon as EVERY child pre-image of ‹u› at ‹i›
-  is decided — ‹{(v,i). proj v = u} ⊆ dnα› — with no reference to the trace time-point or to other
-  predicates.  That pre-image-closure is ‹SSE›; the operator emits its exact growth on each child
-  claim.›
+  time-point: a projected pair \<open>(u, i)\<close> is decided as soon as EVERY child pre-image of \<open>u\<close> at \<open>i\<close>
+  is decided — \<open>{(v,i). proj v = u} \<subseteq> dn\<alpha>\<close> — with no reference to the trace time-point or to other
+  predicates.  That pre-image-closure is \<open>SSE\<close>; the operator emits its exact growth on each child
+  claim.\<close>
 
-subsection ‹Pure projection combinatorics (decoupled copy from the frozen Exists theory)›
+subsection \<open>Pure projection combinatorics (decoupled copy from the frozen Exists theory)\<close>
 
-definition "EXISTS attrs A = map_prod (perm_tuple attrs (filter (λx. x ≠ 0) attrs)) id ` A"
+definition "EXISTS attrs A = map_prod (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs)) id ` A"
 
-lemma EXISTS_Un: "EXISTS attrs (A ∪ B) = EXISTS attrs A ∪ EXISTS attrs B"
+lemma EXISTS_Un: "EXISTS attrs (A \<union> B) = EXISTS attrs A \<union> EXISTS attrs B"
   by (auto simp: EXISTS_def)
 
-lemma EXISTS_mono: "A ⊆ B ⟹ EXISTS attrs A ⊆ EXISTS attrs B"
+lemma EXISTS_mono: "A \<subseteq> B \<Longrightarrow> EXISTS attrs A \<subseteq> EXISTS attrs B"
   by (auto simp: EXISTS_def)
 
 definition shift_fvs :: "nat list \<Rightarrow> nat list" where
@@ -112,108 +112,108 @@ qed
 lemma card_FV_tra_Exists: "card (FV_tra (Exists \<alpha>)) = length (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))"
   using distinct_card[OF distinct_fv_tra, of "Exists \<alpha>"] by (simp add: fv_tra_Exists_shift)
 
-subsection ‹The settled set: pre-image closure in the child's pair space›
+subsection \<open>The settled set: pre-image closure in the child's pair space\<close>
 
-text ‹A projected tuple ‹u› at ‹i› is settled once every child valuation of the node's parent
-  arity that projects to ‹u› is settled at ‹i›.  Monotone in the child's done-set, so its growth
-  on an incoming claim is a valid exact delta.›
+text \<open>A projected tuple \<open>u\<close> at \<open>i\<close> is settled once every child valuation of the node's parent
+  arity that projects to \<open>u\<close> is settled at \<open>i\<close>.  Monotone in the child's done-set, so its growth
+  on an incoming claim is a valid exact delta.\<close>
 
 definition "SSE attrs dn =
-  {(u, i). length u = length (filter (λx. x ≠ 0) attrs) ∧
-     (∀v. length v = length attrs ∧ perm_tuple attrs (filter (λx. x ≠ 0) attrs) v = u ⟶ (v, i) ∈ dn)}"
+  {(u, i). length u = length (filter (\<lambda>x. x \<noteq> 0) attrs) \<and>
+     (\<forall>v. length v = length attrs \<and> perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v = u \<longrightarrow> (v, i) \<in> dn)}"
 
-lemma SSE_mono: "dn ⊆ dn' ⟹ SSE attrs dn ⊆ SSE attrs dn'"
+lemma SSE_mono: "dn \<subseteq> dn' \<Longrightarrow> SSE attrs dn \<subseteq> SSE attrs dn'"
   by (auto simp: SSE_def)
 
-lemma SSE_length: "(u, i) ∈ SSE attrs dn ⟹ length u = length (filter (λx. x ≠ 0) attrs)"
+lemma SSE_length: "(u, i) \<in> SSE attrs dn \<Longrightarrow> length u = length (filter (\<lambda>x. x \<noteq> 0) attrs)"
   by (simp add: SSE_def)
 
-subsection ‹The operator›
+subsection \<open>The operator\<close>
 
 primcorec exists_op_r ::
-  "nat list ⇒ ('a list × nat) set ⇒ (tp ⇀ 'a list set) ⇒ 'a runary_operator" where
-  "exists_op_r attrs dn X = Op (λy. case y of
-     rinput.Val k i v ⇒
-       (let u = perm_tuple attrs (filter (λx. x ≠ 0) attrs) v
-        in (if u ∈ (case X i of Some s ⇒ s | None ⇒ {}) then [] else [routput.Val i u],
-            exists_op_r attrs dn (X(i ↦ (case X i of Some s ⇒ insert u s | None ⇒ {u})))))
-   | rinput.Adv k A ⇒ ([routput.Adv (SSE attrs (dn ∪ A) - SSE attrs dn)], exists_op_r attrs (dn ∪ A) X)
-   | rinput.TS i t ⇒ ([], exists_op_r attrs dn X))"
+  "nat list \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> (tp \<rightharpoonup> 'a list set) \<Rightarrow> 'a runary_operator" where
+  "exists_op_r attrs dn X = Op (\<lambda>y. case y of
+     rinput.Val k i v \<Rightarrow>
+       (let u = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v
+        in (if u \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {}) then [] else [routput.Val i u],
+            exists_op_r attrs dn (X(i \<mapsto> (case X i of Some s \<Rightarrow> insert u s | None \<Rightarrow> {u})))))
+   | rinput.Adv k A \<Rightarrow> ([routput.Adv (SSE attrs (dn \<union> A) - SSE attrs dn)], exists_op_r attrs (dn \<union> A) X)
+   | rinput.TS i t \<Rightarrow> ([], exists_op_r attrs dn X))"
 
-subsection ‹The invariant: the dedup buffer holds the projected verdicts so far›
+subsection \<open>The invariant: the dedup buffer holds the projected verdicts so far\<close>
 
-definition "wf_existsi_r α ooovα attrs X ⟷
-  attrs = fv_tra α ∧
-  {(u, tp). u ∈ case_option {} id (X tp)} = EXISTS attrs ooovα"
+definition "wf_existsi_r \<alpha> ooov\<alpha> attrs X \<longleftrightarrow>
+  attrs = fv_tra \<alpha> \<and>
+  {(u, tp). u \<in> case_option {} id (X tp)} = EXISTS attrs ooov\<alpha>"
 
-subsection ‹The step lemmas›
+subsection \<open>The step lemmas\<close>
 
 lemma exists_op_r_step_TS:
-  "step (exists_op_r attrs dn X) (rinput.TS i t) = (out, M) ⟹
-   M = exists_op_r attrs dn X ∧ out = []"
+  "step (exists_op_r attrs dn X) (rinput.TS i t) = (out, M) \<Longrightarrow>
+   M = exists_op_r attrs dn X \<and> out = []"
   unfolding exists_op_r.simps rinput.case by blast
 
 lemma exists_op_r_step_Adv:
   assumes "step (exists_op_r attrs dn X) (rinput.Adv k A) = (out, M)"
-  shows "M = exists_op_r attrs (dn ∪ A) X ∧
-   out = [routput.Adv (SSE attrs (dn ∪ A) - SSE attrs dn)] ∧
-   claims_of out = SSE attrs (dn ∪ A) - SSE attrs dn"
+  shows "M = exists_op_r attrs (dn \<union> A) X \<and>
+   out = [routput.Adv (SSE attrs (dn \<union> A) - SSE attrs dn)] \<and>
+   claims_of out = SSE attrs (dn \<union> A) - SSE attrs dn"
 proof -
-  have "out = [routput.Adv (SSE attrs (dn ∪ A) - SSE attrs dn)] ∧ M = exists_op_r attrs (dn ∪ A) X"
+  have "out = [routput.Adv (SSE attrs (dn \<union> A) - SSE attrs dn)] \<and> M = exists_op_r attrs (dn \<union> A) X"
     using assms unfolding exists_op_r.simps rinput.case by auto
   then show ?thesis by simp
 qed
 
 lemma exists_op_r_step_Val:
-  assumes wf: "wf_existsi_r α ooovα attrs X"
+  assumes wf: "wf_existsi_r \<alpha> ooov\<alpha> attrs X"
   assumes step: "step (exists_op_r attrs dn X) (rinput.Val k i v) = (out, M)"
-  shows "∃X'. M = exists_op_r attrs dn X' ∧
-     wf_existsi_r α (insert (v, i) ooovα) attrs X' ∧
-     out = (if (perm_tuple attrs (filter (λx. x ≠ 0) attrs) v, i) ∈ EXISTS attrs ooovα then []
-            else [routput.Val i (perm_tuple attrs (filter (λx. x ≠ 0) attrs) v)]) ∧
+  shows "\<exists>X'. M = exists_op_r attrs dn X' \<and>
+     wf_existsi_r \<alpha> (insert (v, i) ooov\<alpha>) attrs X' \<and>
+     out = (if (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v, i) \<in> EXISTS attrs ooov\<alpha> then []
+            else [routput.Val i (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v)]) \<and>
      claims_of out = {}"
 proof -
-  define u where "u = perm_tuple attrs (filter (λx. x ≠ 0) attrs) v"
-  have bufrel: "⋀w tp. w ∈ case_option {} id (X tp) ⟷ (w, tp) ∈ EXISTS attrs ooovα"
+  define u where "u = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v"
+  have bufrel: "\<And>w tp. w \<in> case_option {} id (X tp) \<longleftrightarrow> (w, tp) \<in> EXISTS attrs ooov\<alpha>"
     using wf unfolding wf_existsi_r_def by (auto simp: set_eq_iff)
-  have inXi: "(u ∈ (case X i of Some s ⇒ s | None ⇒ {})) ⟷ (u, i) ∈ EXISTS attrs ooovα"
+  have inXi: "(u \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {})) \<longleftrightarrow> (u, i) \<in> EXISTS attrs ooov\<alpha>"
     using bufrel[of u i] by (simp split: option.splits)
-  define X' where "X' = X(i ↦ (case X i of Some s ⇒ insert u s | None ⇒ {u}))"
-  have step': "(if u ∈ (case X i of Some s ⇒ s | None ⇒ {}) then [] else [routput.Val i u],
+  define X' where "X' = X(i \<mapsto> (case X i of Some s \<Rightarrow> insert u s | None \<Rightarrow> {u}))"
+  have step': "(if u \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {}) then [] else [routput.Val i u],
                 exists_op_r attrs dn X') = (out, M)"
     using step unfolding exists_op_r.simps rinput.case Let_def u_def[symmetric] X'_def[symmetric] by simp
-  have out_eq: "out = (if (u, i) ∈ EXISTS attrs ooovα then [] else [routput.Val i u])"
+  have out_eq: "out = (if (u, i) \<in> EXISTS attrs ooov\<alpha> then [] else [routput.Val i u])"
     using step' inXi by (auto split: if_splits)
   have M_eq: "M = exists_op_r attrs dn X'" using step' by simp
-  have bufX': "{(w, tp). w ∈ case_option {} id (X' tp)} = insert (u, i) (EXISTS attrs ooovα)"
+  have bufX': "{(w, tp). w \<in> case_option {} id (X' tp)} = insert (u, i) (EXISTS attrs ooov\<alpha>)"
   proof -
-    have "{(w, tp). w ∈ case_option {} id (X' tp)} = insert (u, i) {(w, tp). w ∈ case_option {} id (X tp)}"
+    have "{(w, tp). w \<in> case_option {} id (X' tp)} = insert (u, i) {(w, tp). w \<in> case_option {} id (X tp)}"
       unfolding X'_def by (auto split: option.splits if_splits)
     then show ?thesis using wf unfolding wf_existsi_r_def by simp
   qed
-  have wf': "wf_existsi_r α (insert (v, i) ooovα) attrs X'"
+  have wf': "wf_existsi_r \<alpha> (insert (v, i) ooov\<alpha>) attrs X'"
     unfolding wf_existsi_r_def
   proof (intro conjI)
-    show "attrs = fv_tra α" using wf unfolding wf_existsi_r_def by simp
-    show "{(w, tp). w ∈ case_option {} id (X' tp)} = EXISTS attrs (insert (v, i) ooovα)"
+    show "attrs = fv_tra \<alpha>" using wf unfolding wf_existsi_r_def by simp
+    show "{(w, tp). w \<in> case_option {} id (X' tp)} = EXISTS attrs (insert (v, i) ooov\<alpha>)"
       unfolding bufX' u_def by (auto simp: EXISTS_def)
   qed
   have cl: "claims_of out = {}" unfolding out_eq by (auto split: if_splits)
   show ?thesis using M_eq wf' out_eq cl unfolding u_def[symmetric] by (intro exI[of _ X']) simp
 qed
 
-subsection ‹The completion capstone›
+subsection \<open>The completion capstone\<close>
 
 lemma exists_op_r_steps:
-  "wf_existsi_r α ooovα attrs X ⟹ rvalid_outputs dn (length attrs) oα ⟹
-   steps (exists_op_r attrs dn X) (map (roi (0::1)) oα) = (out, M) ⟹
-   (∃X'. M = exists_op_r attrs (dn ∪ claims_of oα) X' ∧
-      wf_existsi_r α (ooovα ∪ {(v, i). routput.Val i v ∈ set oα}) attrs X') ∧
-   rvalid_outputs (SSE attrs dn) (length (filter (λx. x ≠ 0) attrs)) out ∧
-   {(u, j). routput.Val j u ∈ set out}
-      = EXISTS attrs (ooovα ∪ {(v, i). routput.Val i v ∈ set oα}) - EXISTS attrs ooovα ∧
-   claims_of out = SSE attrs (dn ∪ claims_of oα) - SSE attrs dn"
-proof (induct oα arbitrary: dn X ooovα out M)
+  "wf_existsi_r \<alpha> ooov\<alpha> attrs X \<Longrightarrow> rvalid_outputs dn (length attrs) o\<alpha> \<Longrightarrow>
+   steps (exists_op_r attrs dn X) (map (roi (0::1)) o\<alpha>) = (out, M) \<Longrightarrow>
+   (\<exists>X'. M = exists_op_r attrs (dn \<union> claims_of o\<alpha>) X' \<and>
+      wf_existsi_r \<alpha> (ooov\<alpha> \<union> {(v, i). routput.Val i v \<in> set o\<alpha>}) attrs X') \<and>
+   rvalid_outputs (SSE attrs dn) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) out \<and>
+   {(u, j). routput.Val j u \<in> set out}
+      = EXISTS attrs (ooov\<alpha> \<union> {(v, i). routput.Val i v \<in> set o\<alpha>}) - EXISTS attrs ooov\<alpha> \<and>
+   claims_of out = SSE attrs (dn \<union> claims_of o\<alpha>) - SSE attrs dn"
+proof (induct o\<alpha> arbitrary: dn X ooov\<alpha> out M)
   case Nil
   then have e: "out = []" "M = exists_op_r attrs dn X" by simp_all
   show ?case using Nil.prems(1) e by (auto simp: EXISTS_def)
@@ -224,103 +224,103 @@ next
   have decomp: "steps (exists_op_r attrs dn X) (map (roi (0::1)) (z # os)) = (o1 @ o2, M2)"
     by (simp only: list.map steps_Cons Let_def prod.case s1 s2)
   have OUT: "out = o1 @ o2" and MM: "M = M2" using Cons.prems(3) decomp by simp_all
-  have setout: "{(u, j). routput.Val j u ∈ set out}
-      = {(u, j). routput.Val j u ∈ set o1} ∪ {(u, j). routput.Val j u ∈ set o2}"
+  have setout: "{(u, j). routput.Val j u \<in> set out}
+      = {(u, j). routput.Val j u \<in> set o1} \<union> {(u, j). routput.Val j u \<in> set o2}"
     unfolding OUT by auto
   show ?case
   proof (cases z)
     case (Val i v)
-    define u where "u = perm_tuple attrs (filter (λx. x ≠ 0) attrs) v"
-    have hv: "(v, i) ∉ dn" and lv: "length v = length attrs" and vo': "rvalid_outputs dn (length attrs) os"
+    define u where "u = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v"
+    have hv: "(v, i) \<notin> dn" and lv: "length v = length attrs" and vo': "rvalid_outputs dn (length attrs) os"
       using Cons.prems(2) unfolding Val by auto
     have s1v: "step (exists_op_r attrs dn X) (rinput.Val 0 i v) = (o1, M1)"
       using s1 unfolding Val roi.simps .
     from exists_op_r_step_Val[OF Cons.prems(1) s1v] obtain X1 where
       M1eq: "M1 = exists_op_r attrs dn X1" and
-      wf1: "wf_existsi_r α (insert (v, i) ooovα) attrs X1" and
-      o1eq: "o1 = (if (u, i) ∈ EXISTS attrs ooovα then [] else [routput.Val i u])"
+      wf1: "wf_existsi_r \<alpha> (insert (v, i) ooov\<alpha>) attrs X1" and
+      o1eq: "o1 = (if (u, i) \<in> EXISTS attrs ooov\<alpha> then [] else [routput.Val i u])"
       unfolding u_def by auto
     from Cons.hyps[OF wf1 vo' s2[unfolded M1eq]] obtain X2 where
-      IHstate: "M2 = exists_op_r attrs (dn ∪ claims_of os) X2"
-        "wf_existsi_r α (insert (v, i) ooovα ∪ {(w, j). routput.Val j w ∈ set os}) attrs X2" and
-      IHvo: "rvalid_outputs (SSE attrs dn) (length (filter (λx. x ≠ 0) attrs)) o2" and
-      IHvd: "{(w, j). routput.Val j w ∈ set o2}
-           = EXISTS attrs (insert (v, i) ooovα ∪ {(w, j). routput.Val j w ∈ set os})
-             - EXISTS attrs (insert (v, i) ooovα)" and
-      IHcl: "claims_of o2 = SSE attrs (dn ∪ claims_of os) - SSE attrs dn" by blast
-    have setarg: "insert (v, i) ooovα ∪ {(w, j). routput.Val j w ∈ set os}
-                = ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}"
+      IHstate: "M2 = exists_op_r attrs (dn \<union> claims_of os) X2"
+        "wf_existsi_r \<alpha> (insert (v, i) ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set os}) attrs X2" and
+      IHvo: "rvalid_outputs (SSE attrs dn) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2" and
+      IHvd: "{(w, j). routput.Val j w \<in> set o2}
+           = EXISTS attrs (insert (v, i) ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set os})
+             - EXISTS attrs (insert (v, i) ooov\<alpha>)" and
+      IHcl: "claims_of o2 = SSE attrs (dn \<union> claims_of os) - SSE attrs dn" by blast
+    have setarg: "insert (v, i) ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set os}
+                = ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}"
       unfolding Val by auto
-    have exins: "EXISTS attrs (insert (v, i) ooovα) = insert (u, i) (EXISTS attrs ooovα)"
+    have exins: "EXISTS attrs (insert (v, i) ooov\<alpha>) = insert (u, i) (EXISTS attrs ooov\<alpha>)"
       unfolding u_def by (auto simp: EXISTS_def)
-    have notin: "(u, i) ∉ SSE attrs dn"
+    have notin: "(u, i) \<notin> SSE attrs dn"
     proof
-      assume "(u, i) ∈ SSE attrs dn"
-      then have "(v, i) ∈ dn" using lv unfolding SSE_def u_def by blast
+      assume "(u, i) \<in> SSE attrs dn"
+      then have "(v, i) \<in> dn" using lv unfolding SSE_def u_def by blast
       then show False using hv by simp
     qed
     show ?thesis
     proof (intro conjI)
-      show "∃X'. M = exists_op_r attrs (dn ∪ claims_of (z # os)) X' ∧
-          wf_existsi_r α (ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}) attrs X'"
+      show "\<exists>X'. M = exists_op_r attrs (dn \<union> claims_of (z # os)) X' \<and>
+          wf_existsi_r \<alpha> (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}) attrs X'"
         using IHstate MM setarg unfolding Val by (auto simp: claims_of_append)
-      have vo_o1: "rvalid_outputs (SSE attrs dn) (length (filter (λx. x ≠ 0) attrs)) o1"
+      have vo_o1: "rvalid_outputs (SSE attrs dn) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o1"
         unfolding o1eq u_def using notin[unfolded u_def] by (auto simp: length_perm_tuple)
       have rd: "rout_D (SSE attrs dn) o1 = SSE attrs dn" unfolding o1eq by (simp split: if_splits)
-      show "rvalid_outputs (SSE attrs dn) (length (filter (λx. x ≠ 0) attrs)) out"
+      show "rvalid_outputs (SSE attrs dn) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
-      have o1set: "{(w, j). routput.Val j w ∈ set o1}
-                 = (if (u, i) ∈ EXISTS attrs ooovα then {} else {(u, i)})"
+      have o1set: "{(w, j). routput.Val j w \<in> set o1}
+                 = (if (u, i) \<in> EXISTS attrs ooov\<alpha> then {} else {(u, i)})"
         unfolding o1eq by (auto split: if_splits)
-      have uinC: "(u, i) ∈ EXISTS attrs (ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)})"
-        using exins EXISTS_mono[of "insert (v, i) ooovα" "ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}" attrs]
+      have uinC: "(u, i) \<in> EXISTS attrs (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)})"
+        using exins EXISTS_mono[of "insert (v, i) ooov\<alpha>" "ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}" attrs]
         unfolding Val by auto
-      show "{(u, j). routput.Val j u ∈ set out}
-          = EXISTS attrs (ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}) - EXISTS attrs ooovα"
+      show "{(u, j). routput.Val j u \<in> set out}
+          = EXISTS attrs (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}) - EXISTS attrs ooov\<alpha>"
         unfolding setout o1set IHvd setarg exins using uinC by auto
-      show "claims_of out = SSE attrs (dn ∪ claims_of (z # os)) - SSE attrs dn"
+      show "claims_of out = SSE attrs (dn \<union> claims_of (z # os)) - SSE attrs dn"
         unfolding OUT o1eq Val using IHcl by (auto simp: claims_of_append split: if_splits)
     qed
   next
     case (Adv A)
-    have hA: "A ∩ dn = {}" and vo': "rvalid_outputs (dn ∪ A) (length attrs) os"
+    have hA: "A \<inter> dn = {}" and vo': "rvalid_outputs (dn \<union> A) (length attrs) os"
       using Cons.prems(2) unfolding Adv by auto
     have s1a: "step (exists_op_r attrs dn X) (rinput.Adv 0 A) = (o1, M1)"
       using s1 unfolding Adv roi.simps .
     from exists_op_r_step_Adv[OF s1a] have
-      M1eq: "M1 = exists_op_r attrs (dn ∪ A) X" and
-      o1eq: "o1 = [routput.Adv (SSE attrs (dn ∪ A) - SSE attrs dn)]" and
-      o1cl: "claims_of o1 = SSE attrs (dn ∪ A) - SSE attrs dn" by blast+
+      M1eq: "M1 = exists_op_r attrs (dn \<union> A) X" and
+      o1eq: "o1 = [routput.Adv (SSE attrs (dn \<union> A) - SSE attrs dn)]" and
+      o1cl: "claims_of o1 = SSE attrs (dn \<union> A) - SSE attrs dn" by blast+
     from Cons.hyps[OF Cons.prems(1) vo' s2[unfolded M1eq]] obtain X2 where
-      IHstate: "M2 = exists_op_r attrs ((dn ∪ A) ∪ claims_of os) X2"
-        "wf_existsi_r α (ooovα ∪ {(w, j). routput.Val j w ∈ set os}) attrs X2" and
-      IHvo: "rvalid_outputs (SSE attrs (dn ∪ A)) (length (filter (λx. x ≠ 0) attrs)) o2" and
-      IHvd: "{(w, j). routput.Val j w ∈ set o2}
-           = EXISTS attrs (ooovα ∪ {(w, j). routput.Val j w ∈ set os}) - EXISTS attrs ooovα" and
-      IHcl: "claims_of o2 = SSE attrs ((dn ∪ A) ∪ claims_of os) - SSE attrs (dn ∪ A)" by blast
-    have setarg: "ooovα ∪ {(w, j). routput.Val j w ∈ set os}
-                = ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}"
+      IHstate: "M2 = exists_op_r attrs ((dn \<union> A) \<union> claims_of os) X2"
+        "wf_existsi_r \<alpha> (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set os}) attrs X2" and
+      IHvo: "rvalid_outputs (SSE attrs (dn \<union> A)) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2" and
+      IHvd: "{(w, j). routput.Val j w \<in> set o2}
+           = EXISTS attrs (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set os}) - EXISTS attrs ooov\<alpha>" and
+      IHcl: "claims_of o2 = SSE attrs ((dn \<union> A) \<union> claims_of os) - SSE attrs (dn \<union> A)" by blast
+    have setarg: "ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set os}
+                = ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}"
       unfolding Adv by auto
-    have dncl: "dn ∪ claims_of (z # os) = (dn ∪ A) ∪ claims_of os"
+    have dncl: "dn \<union> claims_of (z # os) = (dn \<union> A) \<union> claims_of os"
       unfolding Adv by (auto simp: claims_of_append)
-    have m0: "SSE attrs dn ⊆ SSE attrs (dn ∪ A)" by (rule SSE_mono) auto
-    have m1: "SSE attrs (dn ∪ A) ⊆ SSE attrs ((dn ∪ A) ∪ claims_of os)" by (rule SSE_mono) auto
+    have m0: "SSE attrs dn \<subseteq> SSE attrs (dn \<union> A)" by (rule SSE_mono) auto
+    have m1: "SSE attrs (dn \<union> A) \<subseteq> SSE attrs ((dn \<union> A) \<union> claims_of os)" by (rule SSE_mono) auto
     show ?thesis
     proof (intro conjI)
-      show "∃X'. M = exists_op_r attrs (dn ∪ claims_of (z # os)) X' ∧
-          wf_existsi_r α (ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}) attrs X'"
+      show "\<exists>X'. M = exists_op_r attrs (dn \<union> claims_of (z # os)) X' \<and>
+          wf_existsi_r \<alpha> (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}) attrs X'"
         using IHstate MM setarg dncl by auto
-      have Ddisj: "(SSE attrs (dn ∪ A) - SSE attrs dn) ∩ SSE attrs dn = {}" by auto
-      have vo_o1: "rvalid_outputs (SSE attrs dn) (length (filter (λx. x ≠ 0) attrs)) o1"
+      have Ddisj: "(SSE attrs (dn \<union> A) - SSE attrs dn) \<inter> SSE attrs dn = {}" by auto
+      have vo_o1: "rvalid_outputs (SSE attrs dn) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o1"
         unfolding o1eq using Ddisj by simp
-      have rd: "rout_D (SSE attrs dn) o1 = SSE attrs (dn ∪ A)"
+      have rd: "rout_D (SSE attrs dn) o1 = SSE attrs (dn \<union> A)"
         unfolding o1eq using m0 by auto
-      show "rvalid_outputs (SSE attrs dn) (length (filter (λx. x ≠ 0) attrs)) out"
+      show "rvalid_outputs (SSE attrs dn) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
-      show "{(u, j). routput.Val j u ∈ set out}
-          = EXISTS attrs (ooovα ∪ {(w, j). routput.Val j w ∈ set (z # os)}) - EXISTS attrs ooovα"
+      show "{(u, j). routput.Val j u \<in> set out}
+          = EXISTS attrs (ooov\<alpha> \<union> {(w, j). routput.Val j w \<in> set (z # os)}) - EXISTS attrs ooov\<alpha>"
         unfolding setout o1eq IHvd setarg by simp
-      show "claims_of out = SSE attrs (dn ∪ claims_of (z # os)) - SSE attrs dn"
+      show "claims_of out = SSE attrs (dn \<union> claims_of (z # os)) - SSE attrs dn"
         unfolding OUT dncl claims_of_append o1cl IHcl using m0 m1 by blast
     qed
   qed

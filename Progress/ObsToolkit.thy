@@ -5,7 +5,7 @@ begin
 section \<open>Pure observation-sequence toolkit, copied verbatim from the frozen stack\<close>
 
 text \<open>Every item below is a proven lemma from the frozen Temporal.thy / Since.thy /
-  TemporalSpecial.thy, restated over @{theory OOOMonitor.ObservationSequence} notions only
+  TemporalSpecial.thy, restated over \<open>ObservationSequence\<close> notions only
   (plus the mode datatype), so the refined star can use the observation sequence without
   importing the frozen trace stack.  One patch: \<open>tp_qualifies_contig\<close> cites the
   ObservationSequence copy \<open>approximate_ts_mono_wf\<close> of the mono lemma.\<close>

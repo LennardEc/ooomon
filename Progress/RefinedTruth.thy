@@ -263,7 +263,7 @@ text \<open>The main theorem of the section, and the one that decides whether th
   @{term \<beta>}.
 
   Compare the statement with the prefix development's soundness and completeness theorem.  Soundness is unchanged.
-  In completeness the hypothesis @{term "i < wm \<pi> \<alpha>"} has become @{term "(m, i) \<in> S \<alpha>"}: the
+  In completeness the hypothesis \<open>i < wm \<pi> \<alpha>\<close> has become @{term "(m, i) \<in> S \<alpha>"}: the
   monitor is required to report a satisfaction not once the whole prefix below @{term i} has
   settled, but once this valuation at this time-point has.  Everything else in the proof is
   the same argument; what changes is where each case gets its settledness from, and that is
