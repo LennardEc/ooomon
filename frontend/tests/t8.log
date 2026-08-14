@@ -1,0 +1,23 @@
+log, tp=1, ts=1, user="Ladsgroup", bot=True
+edit, tp=2, ts=2, user="GA Kevin", bot=False
+log, tp=1, ts=1, user="Ladsgroup", bot=True
+log, tp=0, ts=0, user="DPLA bot", bot=True
+log, tp=2, ts=2, user="Ladsgroup", bot=True
+log, tp=3, ts=3, user="Estopedist1", bot=False
+log, tp=1, ts=1, user="Nadoz2000", bot=False
+edit, tp=3, ts=3, user="GA Kevin", bot=False
+log, tp=4, ts=4, user="Estopedist1", bot=False
+log, tp=3, ts=3, user="Ladsgroup", bot=True
+log, tp=3, ts=3, user="Ladsgroup", bot=True
+log, tp=1, ts=1, user="DPLA bot", bot=True
+log, tp=4, ts=4, user="Estopedist1", bot=False
+log, tp=4, ts=4, user="Girmitya", bot=False
+log, tp=1, ts=1, user="Nadoz2000", bot=False
+log, tp=5, ts=5, user="Jimmy-abot", bot=True
+watermark 3
+log, tp=3, ts=3, user="PantheraLeo1359531", bot=False
+log, tp=4, ts=4, user="Ladsgroup", bot=True
+edit, tp=4, ts=4, user="GA Kevin", bot=False
+log, tp=4, ts=4, user="Manchiu", bot=False
+edit, tp=5, ts=5, user="GA Kevin", bot=False
+log, tp=5, ts=5, user="Estopedist1", bot=False

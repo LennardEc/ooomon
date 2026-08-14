@@ -1649,8 +1649,9 @@ proof (cases "j < fr")
 next
   case True
   have frpos: "0 < fr" using True by simp
+  have nmj: "mm \<noteq> j" using True mfr by linarith
   have q2: "snd (approximate_ts mm obs) \<le> enat (fst (approximate_ts j obs)) + right I"
-    using qual by (simp add: tp_qualifies_def)
+    using qual nmj by (auto simp: tp_qualifies_def)
   have mono: "snd (approximate_ts fr obs) \<le> snd (approximate_ts mm obs)"
     using approximate_ts_mono[OF wfobs mfr] by simp
   have "snd (approximate_ts fr obs) \<le> enat (fst (approximate_ts j obs)) + right I" using mono q2 by simp
@@ -1679,8 +1680,9 @@ next
     unfolding obs' by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exFr[OF frpos]])
   have fj: "approximate_ts j obs' = approximate_ts j obs"
     unfolding obs' by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exJ[OF True]])
+  have nmj: "m \<noteq> j" using True mfr by linarith
   have q2: "snd (approximate_ts m obs') \<le> enat (fst (approximate_ts j obs')) + right I"
-    using qual by (simp add: tp_qualifies_def)
+    using qual nmj by (auto simp: tp_qualifies_def)
   have mono: "snd (approximate_ts fr obs') \<le> snd (approximate_ts m obs')"
     using approximate_ts_mono[OF Sobs' mfr] by simp
   have "snd (approximate_ts fr obs') \<le> enat (fst (approximate_ts j obs')) + right I" using mono q2 by simp
@@ -2074,10 +2076,10 @@ proof -
   have memiff: "\<And>q. in_range q ov \<longleftrightarrow> (i \<le> q \<and> q \<le> ?send \<and> tp_qualifies I obs i q)"
   proof -
     fix q
-    have "in_range q ov = (in_range q (Range i ?send) \<and> tp_qualifies I obs i q)"
+    have "in_range q ov = (in_range q (Range i ?send) \<and> i \<le> q \<and> tp_qualifies I obs i q)"
       unfolding ov_eq by (rule qual_band_in_range[OF wfobs])
     thus "in_range q ov = (i \<le> q \<and> q \<le> ?send \<and> tp_qualifies I obs i q)"
-      by (simp add: in_range_def)
+      by (auto simp: in_range_def)
   qed
   have lo_mem: "in_range lo ov" and hi_mem: "in_range hi ov"
     using ov_R lohi low_ov up_ov by (simp_all add: in_range_def)
@@ -3208,7 +3210,7 @@ proof -
   have memiff: "\<And>q. in_range q ov = (send \<le> q \<and> q \<le> i \<and> tp_qualifies I obs q i)"
   proof -
     fix q
-    have "in_range q ov = (in_range q (Range send i) \<and> tp_qualifies I obs q i)"
+    have "in_range q ov = (in_range q (Range send i) \<and> q \<le> i \<and> tp_qualifies I obs q i)"
       unfolding ov_eq by (rule qual_band_fut_in_range[OF wfobs])
     thus "in_range q ov = (send \<le> q \<and> q \<le> i \<and> tp_qualifies I obs q i)" by (simp add: in_range_def)
   qed
@@ -3329,7 +3331,7 @@ proof -
       have ki: "k \<le> i" using sk by (simp add: SEQ_fut_def)
       have "in_range k (Range send i)" using le ki by (simp add: in_range_def)
       hence "in_range k (qual_band_fut I obs i (Range send i))"
-        by (simp add: qk qual_band_fut_in_range wfobs)
+        by (simp add: qk ki qual_band_fut_in_range wfobs)
       thus False using ov_empty ov_qb by (simp add: in_range_def)
     qed
     let ?parked' = "sort_key beta_tp (parked sats @ [seq_val])"
@@ -3975,7 +3977,7 @@ proof -
   have memiff: "\<And>q. in_range q ov \<longleftrightarrow> (?send \<le> q \<and> q \<le> i \<and> tp_qualifies I obs q i)"
   proof -
     fix q
-    have "in_range q ov = (in_range q (Range ?send i) \<and> tp_qualifies I obs q i)"
+    have "in_range q ov = (in_range q (Range ?send i) \<and> q \<le> i \<and> tp_qualifies I obs q i)"
       unfolding ov_eq by (rule qual_band_fut_in_range[OF wfobs])
     thus "in_range q ov = (?send \<le> q \<and> q \<le> i \<and> tp_qualifies I obs q i)"
       by (simp add: in_range_def)
@@ -4112,10 +4114,10 @@ proof
   qed
   have ov_emp: "qual_band_fut I obs i (Range ?send i) = Empty"
     using cs by (auto simp: compute_neg_sat_def Let_def split: if_splits)
-  have "in_range k (qual_band_fut I obs i (Range ?send i)) = (in_range k (Range ?send i) \<and> tp_qualifies I obs k i)"
+  have "in_range k (qual_band_fut I obs i (Range ?send i)) = (in_range k (Range ?send i) \<and> k \<le> i \<and> tp_qualifies I obs k i)"
     by (rule qual_band_fut_in_range[OF wfobs])
   moreover have "in_range k (Range ?send i)" using Sk ik by (simp add: in_range_def)
-  ultimately have "in_range k (qual_band_fut I obs i (Range ?send i))" using tqk by simp
+  ultimately have "in_range k (qual_band_fut I obs i (Range ?send i))" using tqk ik by simp
   thus False using ov_emp by (simp add: in_range_def)
 qed
 
@@ -4215,9 +4217,17 @@ proof -
     have "enat (fst (approximate_ts l obs)) \<le> enat (fst (approximate_ts i obs))"
       using approximate_ts_mono[OF wfobs li] by simp
     also have "... \<le> snd (approximate_ts i obs)" by (rule approximate_ts_lo_le_hi[OF wfobs])
-    also have "... \<le> enat (fst (approximate_ts mm obs)) + right I" using qual by (simp add: tp_qualifies_def)
     also have "... \<le> snd (approximate_ts mm obs) + right I"
-      using approximate_ts_lo_le_hi[OF wfobs] by (simp add: add_right_mono)
+    proof (cases "i = mm \<and> mem 0 I")
+      case True thus ?thesis by (simp add: add_increasing2)
+    next
+      case False
+      with qual have qr: "snd (approximate_ts i obs) \<le> enat (fst (approximate_ts mm obs)) + right I"
+        by (auto simp: tp_qualifies_def)
+      have "enat (fst (approximate_ts mm obs)) + right I \<le> snd (approximate_ts mm obs) + right I"
+        using approximate_ts_lo_le_hi[OF wfobs] by (simp add: add_right_mono)
+      thus ?thesis using qr by (meson order_trans)
+    qed
     also have "... \<le> snd (approximate_ts (mm + 1) obs) + right I"
       using approximate_ts_mono[OF wfobs, of mm "mm + 1"] by (simp add: add_right_mono)
     finally show "enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts (mm + 1) obs) + right I" .
@@ -5431,12 +5441,17 @@ proof -
             from mms0 reg0 obtain j0 where j0seq: "(v, mm, j0) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta>"
               and j0lo: "lowest_tp s0 \<le> j0" and j0hi: "j0 \<le> highest_tp s0" and j0q': "tp_qualifies I obs' mm j0" by auto
             have j0q: "tp_qualifies I obs mm j0"
-            proof -
+            proof (cases "j0 = mm \<and> mem 0 I")
+              case True thus ?thesis unfolding tp_qualifies_def by blast
+            next
+              case nd0: False
+              show ?thesis
+              proof -
               have mmex: "snd (approximate_ts mm obs) = enat (fst (approximate_ts mm obs))" using exJ[OF mmm] .
               have mmeq: "approximate_ts mm obs' = approximate_ts mm obs"
                 unfolding obs' by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi mmex])
               have q2: "snd (approximate_ts j0 obs') \<le> enat (fst (approximate_ts mm obs)) + right I"
-                using j0q' mmeq by (simp add: tp_qualifies_def)
+                using j0q' nd0 mmeq by (auto simp: tp_qualifies_def)
               have narrow: "fst (approximate_ts j0 obs) \<le> fst (approximate_ts j0 obs')"
                 using approximate_ts_insert_narrow[OF wfobs notlit tslo tshi, of j0] unfolding obs' by simp
               have lohi: "enat (fst (approximate_ts j0 obs')) \<le> snd (approximate_ts j0 obs')"
@@ -5455,6 +5470,7 @@ proof -
               have j0ex: "snd (approximate_ts j0 obs) = enat (fst (approximate_ts j0 obs))" using bnd by (rule exM[OF pos])
               show ?thesis
                 using tp_qualifies_insert_det[OF wfobs notlit tslo tshi mmex j0ex] j0q' unfolding obs' by simp
+            qed
             qed
             show ?thesis
             proof (cases "s0 \<in> set upd")
@@ -5781,8 +5797,9 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ji: "j \<le> i"
-      and win: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+      and win: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>"
       and chain: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>" by auto
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
@@ -5860,8 +5877,9 @@ proof -
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
     qed
-    have win: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+    have win: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
       using tp_qualifies_window[OF refl] q by blast
     have ooomon: "ooomon \<pi> w' i (NegSince \<alpha> I \<beta>)" using ji win mon\<beta> chainw by auto
     have dmN: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
@@ -5909,10 +5927,14 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ij: "i \<le> j"
-      and win: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+      and ut: "utest \<pi> i j I"
       and mon\<beta>: "ooomon \<pi> w j \<beta>"
-      and chain: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>" by auto
+      and chain: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>"
+      unfolding ooomon_NegUntil_utest by blast
+    have win: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+      using ut unfolding utest_def .
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
     have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
     have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w) (fv_tra \<alpha>)"
@@ -5945,7 +5967,30 @@ proof -
               \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
         using kc notin by blast
     qed
-    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast
+    have q: "tp_qualifies I obs i j"
+    proof -
+      have "(j = i \<and> mem 0 I) \<or>
+            (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)"
+        using win
+      proof
+        assume "i = j \<and> mem 0 I"
+        thus ?thesis by simp
+      next
+        assume W: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+        have "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
+        proof (intro allI impI)
+          fix t t'
+          assume h1: "lower \<pi> j \<le> t" and h2: "enat t \<le> upper \<pi> j"
+            and h3: "lower \<pi> i \<le> t'" and h4: "enat t' \<le> upper \<pi> i"
+          show "mem (t - t') I" using W[rule_format, OF h3 h4 h1 h2] .
+        qed
+        thus ?thesis by blast
+      qed
+      thus ?thesis using tp_qualifies_window[OF refl] by blast
+    qed
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w) (fv_tra (NegUntil \<alpha> I \<beta>))"
       unfolding v_def fvN by (rule perm_tuple_restrict[OF subsu])
@@ -5986,9 +6031,31 @@ proof -
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
     qed
-    have win: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+    have win: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+    proof -
+      from q tp_qualifies_window[OF refl]
+      have D: "(j = i \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)" by blast
+      show ?thesis
+      proof (rule disjE[OF D])
+        assume "j = i \<and> mem 0 I" thus ?thesis by auto
+      next
+        assume A: "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
+        have "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
                  lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-      using tp_qualifies_window[OF refl] q by blast
+        proof (intro allI impI)
+          fix t t'
+          assume h1: "lower \<pi> i \<le> t" and h2: "enat t \<le> upper \<pi> i"
+            and h3: "lower \<pi> j \<le> t'" and h4: "enat t' \<le> upper \<pi> j"
+          show "mem (t' - t) I" using A[rule_format, OF h3 h4 h1 h2] .
+        qed
+        thus ?thesis by blast
+      qed
+    qed
     have ooomon: "ooomon \<pi> w' i (NegUntil \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
     have dmN: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v

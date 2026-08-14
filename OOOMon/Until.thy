@@ -91,36 +91,54 @@ lemma wf_Sat_fut_imp_pre:
 
 lemma tp_qualifies_contig_fut:
   assumes wf: "wf_obs_seq obs"
+      and i3j: "i3 \<le> j"
       and i12: "i1 \<le> i2" and i23: "i2 \<le> i3"
       and q1: "tp_qualifies I obs i1 j" and q3: "tp_qualifies I obs i3 j"
   shows "tp_qualifies I obs i2 j"
-proof -
+proof (cases "i2 = j")
+  case True
+  with i23 i3j have "i3 = j" by simp
+  thus ?thesis using q3 True by simp
+next
+  case neq2: False
   have m12: "fst (approximate_ts i1 obs) \<le> fst (approximate_ts i2 obs)"
     using i12 wf approximate_ts_mono_wf local.wf unfolding wf_obs_seq_def
     by (simp add: approximate_ts_mono)
   have m23: "snd (approximate_ts i2 obs) \<le> snd (approximate_ts i3 obs)"
     using i23 wf approximate_ts_mono_wf local.wf unfolding wf_obs_seq_def
     by (simp add: approximate_ts_mono)
+  have ne1: "j \<noteq> i1" using i12 i23 i3j neq2 by linarith
   have L: "left I = 0 \<or> snd (approximate_ts i2 obs) + enat (left I) \<le> enat (fst (approximate_ts j obs))"
-    using q3 m23 unfolding tp_qualifies_def using add_mono_thms_linordered_semiring(1) by fastforce
+  proof (cases "left I = 0")
+    case True thus ?thesis by simp
+  next
+    case False
+    with q3 have "snd (approximate_ts i3 obs) + enat (left I) \<le> enat (fst (approximate_ts j obs))"
+      unfolding tp_qualifies_def by auto
+    thus ?thesis using m23 by (meson add_right_mono order_trans)
+  qed
   have R: "snd (approximate_ts j obs) \<le> enat (fst (approximate_ts i2 obs)) + right I"
-    using q1 m12 unfolding tp_qualifies_def by (meson add_right_mono enat_ord_simps(1) order_trans)
+  proof -
+    from q1 ne1 have "snd (approximate_ts j obs) \<le> enat (fst (approximate_ts i1 obs)) + right I"
+      unfolding tp_qualifies_def by auto
+    thus ?thesis using m12 by (meson add_right_mono enat_ord_simps(1) order_trans)
+  qed
   show ?thesis unfolding tp_qualifies_def using L R by simp
 qed
 
 lemma qual_band_fut_in_range:
   assumes wf: "wf_obs_seq obs"
-  shows "in_range i (qual_band_fut I obs j r) \<longleftrightarrow> in_range i r \<and> tp_qualifies I obs i j"
+  shows "in_range i (qual_band_fut I obs j r) \<longleftrightarrow> in_range i r \<and> i \<le> j \<and> tp_qualifies I obs i j"
 proof (cases r)
   case Empty thus ?thesis by (simp add: qual_band_fut_def in_range_def)
 next
   case (Range a b)
-  let ?Q = "{i \<in> {a..b}. tp_qualifies I obs i j}"
+  let ?Q = "{i \<in> {a..min b j}. tp_qualifies I obs i j}"
   have finQ: "finite ?Q" by simp
   show ?thesis
   proof (cases "?Q = {}")
     case True
-    have "\<not> (in_range i r \<and> tp_qualifies I obs i j)"
+    have "\<not> (in_range i r \<and> i \<le> j \<and> tp_qualifies I obs i j)"
       using True unfolding Range in_range_def by auto
     thus ?thesis using True Range by (simp add: qual_band_fut_def in_range_def)
   next
@@ -129,17 +147,19 @@ next
       using False Range by (simp add: qual_band_fut_def Let_def)
     have minQ: "Min ?Q \<in> ?Q" by (rule Min_in[OF finQ False])
     have maxQ: "Max ?Q \<in> ?Q" by (rule Max_in[OF finQ False])
+    have jmax: "Max ?Q \<le> j" using maxQ by auto
     show ?thesis
     proof
       assume "in_range i (qual_band_fut I obs j r)"
       hence bnds: "Min ?Q \<le> i" "i \<le> Max ?Q" unfolding qb in_range_def by auto
       have qi: "tp_qualifies I obs i j"
-        using tp_qualifies_contig_fut[OF wf bnds(1) bnds(2)] minQ maxQ by auto
+        using tp_qualifies_contig_fut[OF wf jmax bnds(1) bnds(2)] minQ maxQ by auto
       have "a \<le> Min ?Q" "Max ?Q \<le> b" using minQ maxQ by auto
       hence "in_range i r" using bnds Range by (simp add: in_range_def)
-      thus "in_range i r \<and> tp_qualifies I obs i j" using qi by simp
+      moreover have "i \<le> j" using jmax bnds(2) by simp
+      ultimately show "in_range i r \<and> i \<le> j \<and> tp_qualifies I obs i j" using qi by simp
     next
-      assume "in_range i r \<and> tp_qualifies I obs i j"
+      assume "in_range i r \<and> i \<le> j \<and> tp_qualifies I obs i j"
       hence "i \<in> ?Q" unfolding Range in_range_def by auto
       hence "Min ?Q \<le> i \<and> i \<le> Max ?Q" using finQ by auto
       thus "in_range i (qual_band_fut I obs j r)" unfolding qb in_range_def by simp
@@ -153,8 +173,8 @@ lemma qual_band_fut_run_mono:
       and a'a: "a' \<le> a" and xx': "x \<le> x'"
   shows "\<exists>l' u'. qual_band_fut I obs j (Ranges.Range a' x') = Ranges.Range l' u' \<and> l' \<le> l \<and> u \<le> u'"
 proof -
-  let ?Q = "{i \<in> {a..x}. tp_qualifies I obs i j}"
-  let ?Q' = "{i \<in> {a'..x'}. tp_qualifies I obs i j}"
+  let ?Q = "{i \<in> {a..min x j}. tp_qualifies I obs i j}"
+  let ?Q' = "{i \<in> {a'..min x' j}. tp_qualifies I obs i j}"
   have fin: "finite ?Q" and fin': "finite ?Q'" by auto
   have ne: "?Q \<noteq> {}" using q by (auto simp: qual_band_fut_def Let_def split: if_splits)
   have lu: "l = Min ?Q" "u = Max ?Q" using q ne by (auto simp: qual_band_fut_def Let_def split: if_splits)
@@ -179,10 +199,12 @@ proof (rule ccontr)
   note mwf = approximate_ts_mono_wf[OF wfobs]
   have lmem: "in_range l (qual_band_fut I obs j r)" using qb qual_band_fut_le[OF qb] by (simp add: in_range_def)
   have l'mem: "in_range l' (qual_band_fut I obs j' r)" using qb' qual_band_fut_le[OF qb'] by (simp add: in_range_def)
-  have lq: "tp_qualifies I obs l j"
+  have lq: "tp_qualifies I obs l j" and lj: "l \<le> j"
     using qual_band_fut_in_range[OF wfobs] lmem by auto
-  have l'q: "tp_qualifies I obs l' j'" and l'r: "in_range l' r"
+  have l'q: "tp_qualifies I obs l' j'" and l'j': "l' \<le> j'" and l'r: "in_range l' r"
     using qual_band_fut_in_range[OF wfobs] l'mem by auto
+  have l'j: "l' \<le> j" using ll' lj by simp
+  have l'nej': "j' \<noteq> l'" using ll' lj jj' by linarith
   have low: "left I = 0 \<or> snd (approximate_ts l' obs) + enat (left I) \<le> enat (fst (approximate_ts j obs))"
   proof (cases "left I = 0")
     case True thus ?thesis by simp
@@ -199,12 +221,12 @@ proof (rule ccontr)
     have "snd (approximate_ts j obs) \<le> snd (approximate_ts j' obs)"
       using mwf[OF jj'] by auto
     moreover have "snd (approximate_ts j' obs) \<le> enat (fst (approximate_ts l' obs)) + right I"
-      using l'q unfolding tp_qualifies_def by auto
+      using l'q l'nej' unfolding tp_qualifies_def by auto
     ultimately show ?thesis by (meson order_trans)
   qed
   have l'qj: "tp_qualifies I obs l' j" unfolding tp_qualifies_def using low up by simp
   have "in_range l' (qual_band_fut I obs j r)"
-    using qual_band_fut_in_range[OF wfobs] l'qj l'r by auto
+    using qual_band_fut_in_range[OF wfobs] l'qj l'j l'r by auto
   hence "l \<le> l'" using qb by (simp add: in_range_def)
   with ll' show False by simp
 qed
@@ -221,10 +243,13 @@ proof (rule ccontr)
   note mwf = approximate_ts_mono_wf[OF wfobs]
   have umem: "in_range u (qual_band_fut I obs j r)" using qb qual_band_fut_le[OF qb] by (simp add: in_range_def)
   have l'mem: "in_range l' (qual_band_fut I obs j' r)" using qb' qual_band_fut_le[OF qb'] by (simp add: in_range_def)
-  have uq: "tp_qualifies I obs u j" and ur: "in_range u r"
+  have uq: "tp_qualifies I obs u j" and uj: "u \<le> j" and ur: "in_range u r"
     using qual_band_fut_in_range[OF wfobs] umem by auto
-  have l'q: "tp_qualifies I obs l' j'" using qual_band_fut_in_range[OF wfobs] l'mem by auto
+  have l'q: "tp_qualifies I obs l' j'" and l'j': "l' \<le> j'"
+    using qual_band_fut_in_range[OF wfobs] l'mem by auto
   have l'u: "l' \<le> u" using qual_band_fut_le[OF qb'] uu' by simp
+  have uj': "u \<le> j'" using uj jj' by simp
+  have l'nej': "j' \<noteq> l'" using qual_band_fut_le[OF qb'] uu' uj jj' by linarith
   have low: "left I = 0 \<or> snd (approximate_ts u obs) + enat (left I) \<le> enat (fst (approximate_ts j' obs))"
   proof (cases "left I = 0")
     case True thus ?thesis by simp
@@ -239,14 +264,14 @@ proof (rule ccontr)
   have up: "snd (approximate_ts j' obs) \<le> enat (fst (approximate_ts u obs)) + right I"
   proof -
     have "snd (approximate_ts j' obs) \<le> enat (fst (approximate_ts l' obs)) + right I"
-      using l'q unfolding tp_qualifies_def by auto
+      using l'q l'nej' unfolding tp_qualifies_def by auto
     moreover have "enat (fst (approximate_ts l' obs)) \<le> enat (fst (approximate_ts u obs))"
       using mwf[of l' u] l'u by auto
     ultimately show ?thesis by (meson add_right_mono order_trans)
   qed
   have uqj': "tp_qualifies I obs u j'" unfolding tp_qualifies_def using low up by simp
   have "in_range u (qual_band_fut I obs j' r)"
-    using qual_band_fut_in_range[OF wfobs] uqj' ur by auto
+    using qual_band_fut_in_range[OF wfobs] uqj' uj' ur by auto
   hence "u \<le> u'" using qb' by (simp add: in_range_def)
   with uu' show False by simp
 qed
@@ -509,7 +534,7 @@ proof -
     obtain s0 where gp0: "get_pseq Temporal.Future i pseq = Range s0 i" using gp by blast
     have inr: "in_range q (get_pseq Temporal.Future i pseq) = (?S \<le> q \<and> q \<le> i)"
       using gp0 by (simp add: in_range_def)
-    have "in_range q ov \<longleftrightarrow> in_range q (get_pseq Temporal.Future i pseq) \<and> tp_qualifies I obs q i"
+    have "in_range q ov \<longleftrightarrow> in_range q (get_pseq Temporal.Future i pseq) \<and> q \<le> i \<and> tp_qualifies I obs q i"
       unfolding ov_eq by (rule qual_band_fut_in_range[OF wfobs])
     also have "\<dots> \<longleftrightarrow> (?S \<le> q \<and> q \<le> i \<and> tp_qualifies I obs q i)" using inr by blast
     finally show "in_range q ov \<longleftrightarrow> (?S \<le> q \<and> q \<le> i \<and> tp_qualifies I obs q i)" .
@@ -687,8 +712,9 @@ proof -
     proof -
       have "snd (approximate_ts (lowest_tp y) obs) \<le> snd (approximate_ts jy obs)"
         using mwf[of "lowest_tp y" jy] jy(2) by auto
+      moreover have jyne: "jy \<noteq> lowest_out y" using jy(2) True ti ordy by linarith
       moreover have "snd (approximate_ts jy obs) \<le> enat (fst (approximate_ts (lowest_out y) obs)) + right I"
-        using jy(4) unfolding tp_qualifies_def by auto
+        using jy(4) jyne unfolding tp_qualifies_def by auto
       moreover have "enat (fst (approximate_ts (lowest_out y) obs)) + right I \<le> enat (fst (approximate_ts i obs)) + right I"
         using mwf[of "lowest_out y" i] True by (auto simp: add_right_mono)
       ultimately show ?thesis by (meson order_trans)
@@ -730,8 +756,9 @@ proof -
     proof -
       have "snd (approximate_ts (highest_tp x) obs) \<le> snd (approximate_ts tp obs)"
         using mwf[of "highest_tp x" tp] ordx by auto
+      moreover have irne: "tp \<noteq> i" using ixtp ordx by linarith
       moreover have "snd (approximate_ts tp obs) \<le> enat (fst (approximate_ts i obs)) + right I"
-        using ir unfolding tp_qualifies_def by auto
+        using ir irne unfolding tp_qualifies_def by auto
       ultimately show ?thesis by (meson order_trans)
     qed
     have tqx: "tp_qualifies I obs i (highest_tp x)" unfolding tp_qualifies_def using L R by simp
@@ -808,6 +835,19 @@ proof (rule ccontr)
         "tp_qualifies I obs (highest_out B) jB" by auto
   note mwf = approximate_ts_mono_wf[OF wfobs]
   have jAjB: "jA \<le> jB" using jA(3) reg jB(2) by simp
+  show False
+  proof (cases "jB = highest_out B \<and> mem 0 I")
+    case dB: True
+    have seqBB: "(v, lowest_tp B, lowest_tp B) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta>"
+      using Bbeta by (auto simp: SEQ_fut_def)
+    have qBB: "tp_qualifies I obs (lowest_tp B) (lowest_tp B)"
+      unfolding tp_qualifies_def using dB by blast
+    have "lowest_tp B \<in> {lowest_out B..highest_out B}"
+      using Bout Bltht seqBB qBB by auto
+    hence "lowest_tp B \<le> highest_out B" by simp
+    thus False using loAgt reg Alh Aohht by linarith
+  next
+    case nB: False
   have tqjB: "tp_qualifies I obs (lowest_out A) jB"
   proof -
     have low: "left I = 0 \<or> snd (approximate_ts (lowest_out A) obs) + enat (left I) \<le> enat (fst (approximate_ts jB obs))"
@@ -824,7 +864,7 @@ proof (rule ccontr)
     have up: "snd (approximate_ts jB obs) \<le> enat (fst (approximate_ts (lowest_out A) obs)) + right I"
     proof -
       have "snd (approximate_ts jB obs) \<le> enat (fst (approximate_ts (highest_out B) obs)) + right I"
-        using jB(4) unfolding tp_qualifies_def by auto
+        using jB(4) nB unfolding tp_qualifies_def by auto
       moreover have "enat (fst (approximate_ts (highest_out B) obs)) \<le> enat (fst (approximate_ts (lowest_out A) obs))"
         using mwf[of "highest_out B" "lowest_out A"] loAgt by auto
       ultimately show ?thesis by (meson add_right_mono order_trans)
@@ -833,8 +873,9 @@ proof (rule ccontr)
   qed
   have jAltB: "jA \<le> lowest_tp B" using jA(3) reg by simp
   have ltBjB: "lowest_tp B \<le> jB" using jB(2) by simp
+  have loAjA: "lowest_out A \<le> jA" using jA(1) by (auto simp: SEQ_fut_def)
   have tqB: "tp_qualifies I obs (lowest_out A) (lowest_tp B)"
-    using tp_qualifies_contig[OF wfobs jAltB ltBjB jA(4) tqjB] .
+    using tp_qualifies_contig[OF wfobs loAjA jAltB ltBjB jA(4) tqjB] .
   have loA_lt: "lowest_out A \<le> lowest_tp B" using Alh Aohht reg by linarith
   have seqB_loA: "seq B \<le> lowest_out A" using BseqloB BlhB loAgt by linarith
   have areach: "\<forall>k\<in>{lowest_out A..<lowest_tp B}. (proj v,k) \<in> ooov\<alpha>"
@@ -843,6 +884,7 @@ proof (rule ccontr)
     using loA_lt Bbeta areach by (auto simp: SEQ_fut_def)
   with tqB Bltht Bout have "lowest_out A \<in> {lowest_out B..highest_out B}" by auto
   thus False using loAgt by simp
+  qed
 qed
 
 lemma sorted_wrt_output_ordered_fut:
@@ -1421,6 +1463,13 @@ proof -
     using qual_band_fut_in_range[OF wfobs] b1mem by auto
   have "?lo \<in> {?lo..?ho}" using P(2) by simp
   then obtain j where jh: "?lt \<le> j" "j \<le> ?ht" and tqj: "tp_qualifies I obs ?lo j" using outeq by fast
+  have tqlt: "tp_qualifies I obs ?lo ?lt"
+  proof (cases "j = ?lo")
+    case True
+    hence "?lt = ?lo" using jh(1) P(4) by simp
+    thus ?thesis using tqj True by simp
+  next
+    case njlo: False
   have low: "left I = 0 \<or> snd (approximate_ts ?lo obs) + enat (left I) \<le> enat (fst (approximate_ts ?lt obs))"
   proof (cases "left I = 0")
     case True thus ?thesis by simp
@@ -1437,10 +1486,11 @@ proof -
     have "snd (approximate_ts ?lt obs) \<le> snd (approximate_ts j obs)"
       using approximate_ts_mono_wf[OF wfobs, of ?lt j] jh(1) by auto
     moreover have "snd (approximate_ts j obs) \<le> enat (fst (approximate_ts ?lo obs)) + right I"
-      using tqj unfolding tp_qualifies_def by auto
+      using tqj njlo unfolding tp_qualifies_def by auto
     ultimately show ?thesis by (meson order_trans)
   qed
-  have tqlt: "tp_qualifies I obs ?lo ?lt" unfolding tp_qualifies_def using low up by simp
+  show ?thesis unfolding tp_qualifies_def using low up by simp
+  qed
   have lolt: "?lo \<le> ?lt" using P(4) .
   have "in_range ?lo (qual_band_fut I obs ?lt (Ranges.Range (seq s) (highest_tp s)))"
     using qual_band_fut_in_range[OF wfobs] tqlt P(7) lolt P(1) by (auto simp: in_range_def)
@@ -1510,8 +1560,9 @@ proof -
       qed
       have up: "snd (approximate_ts (highest_tp b) obs) \<le> enat (fst (approximate_ts b2 obs)) + right I"
       proof -
+        have b2'ne: "highest_tp b \<noteq> b2'" using mgt b2r(2) tp_le by linarith
         have "snd (approximate_ts (highest_tp b) obs) \<le> enat (fst (approximate_ts b2' obs)) + right I"
-          using b2'q unfolding tp_qualifies_def by auto
+          using b2'q b2'ne unfolding tp_qualifies_def by auto
         moreover have "enat (fst (approximate_ts b2' obs)) + right I \<le> enat (fst (approximate_ts b2 obs)) + right I"
           using mwf[of b2' b2] mgt by (auto simp: add_right_mono)
         ultimately show ?thesis by (meson order_trans)
@@ -2415,8 +2466,8 @@ lemma qual_band_fut_extend_down:
       and a'a: "a' \<le> a"
   shows "\<exists>l'. qual_band_fut I obs j (Ranges.Range a' x) = Ranges.Range l' u \<and> l' \<le> l"
 proof -
-  let ?Q = "{i \<in> {a..x}. tp_qualifies I obs i j}"
-  let ?Q' = "{i \<in> {a'..x}. tp_qualifies I obs i j}"
+  let ?Q = "{i \<in> {a..min x j}. tp_qualifies I obs i j}"
+  let ?Q' = "{i \<in> {a'..min x j}. tp_qualifies I obs i j}"
   have fin: "finite ?Q" and fin': "finite ?Q'" by auto
   have ne: "?Q \<noteq> {}" using q by (auto simp: qual_band_fut_def Let_def split: if_splits)
   have lu: "l = Min ?Q" "u = Max ?Q" using q ne by (auto simp: qual_band_fut_def Let_def split: if_splits)
@@ -2541,7 +2592,7 @@ proof -
     qed
     have qhT: "q \<le> ?ht" using jq jht by simp
     have qmem: "in_range q (qual_band_fut I obs tp (Ranges.Range R ?ht))"
-      using qual_band_fut_in_range[OF wfobs] irj qR qhT by (auto simp: in_range_def)
+      using qual_band_fut_in_range[OF wfobs] irj jq qR qhT by (auto simp: in_range_def)
     then obtain atp btp where qtp: "qual_band_fut I obs tp (Ranges.Range R ?ht) = Ranges.Range atp btp"
       by (cases "qual_band_fut I obs tp (Ranges.Range R ?ht)") (auto simp: in_range_def)
     have qbnd: "atp \<le> q" "q \<le> btp" using qmem qtp by (auto simp: in_range_def)
@@ -2590,10 +2641,11 @@ proof -
       moreover have "tp_qualifies I obs q ?lt"
       proof -
         have qb1: "q \<le> b1" using qlt lob1 by simp
+        have a1'ne: "?lt \<noteq> a1'" using ql(1) qltlt by linarith
         have up: "snd (approximate_ts ?lt obs) \<le> enat (fst (approximate_ts q obs)) + right I"
         proof -
           have "snd (approximate_ts ?lt obs) \<le> enat (fst (approximate_ts a1' obs)) + right I"
-            using a1'q unfolding tp_qualifies_def by auto
+            using a1'q a1'ne unfolding tp_qualifies_def by auto
           moreover have "enat (fst (approximate_ts a1' obs)) \<le> enat (fst (approximate_ts q obs))"
             using mwf[of a1' q] ql(1) by auto
           ultimately show ?thesis by (meson add_right_mono order_trans)
@@ -5801,21 +5853,21 @@ proof -
     by (rule wf_obs_seq_insert_into_obsseq[OF wf notlit tslo tshi])
   have am: "in_range a (qual_band_fut I obs j (Ranges.Range lo hi))"
     using r qual_band_fut_le[OF r] by (simp add: in_range_def)
-  have aq: "tp_qualifies I obs a j" and ar: "in_range a (Ranges.Range lo hi)"
+  have aq: "tp_qualifies I obs a j" and ar: "in_range a (Ranges.Range lo hi)" and aj: "a \<le> j"
     using qual_band_fut_in_range[OF wf] am by auto
   have aq': "tp_qualifies I (insert_into_obsseq tp ts obs) a j"
     by (rule approximation_obs_mono[OF wf notlit tslo tshi aq])
   have "in_range a (qual_band_fut I (insert_into_obsseq tp ts obs) j (Ranges.Range lo hi))"
-    using qual_band_fut_in_range[OF wf'] aq' ar by auto
+    using qual_band_fut_in_range[OF wf'] aq' ar aj by auto
   hence A: "a' \<le> a" using r' by (simp add: in_range_def)
   have bm: "in_range b (qual_band_fut I obs j (Ranges.Range lo hi))"
     using r qual_band_fut_le[OF r] by (simp add: in_range_def)
-  have bq: "tp_qualifies I obs b j" and br: "in_range b (Ranges.Range lo hi)"
+  have bq: "tp_qualifies I obs b j" and br: "in_range b (Ranges.Range lo hi)" and bj: "b \<le> j"
     using qual_band_fut_in_range[OF wf] bm by auto
   have bq': "tp_qualifies I (insert_into_obsseq tp ts obs) b j"
     by (rule approximation_obs_mono[OF wf notlit tslo tshi bq])
   have "in_range b (qual_band_fut I (insert_into_obsseq tp ts obs) j (Ranges.Range lo hi))"
-    using qual_band_fut_in_range[OF wf'] bq' br by auto
+    using qual_band_fut_in_range[OF wf'] bq' br bj by auto
   hence B: "b \<le> b'" using r' by (simp add: in_range_def)
   show ?thesis using A B by simp
 qed
@@ -5857,19 +5909,19 @@ proof -
   have ab1: "a1 \<le> b1" using qual_band_fut_le[OF apl] .
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF aph] .
   have a1m: "in_range a1 (qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht))" using apl ab1 by (simp add: in_range_def)
-  have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)"
+  have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)" and a1j: "a1 \<le> ?lt"
     using qual_band_fut_in_range[OF wfobs] a1m by auto
   have ial: "tp_qualifies I obs' a1 ?lt" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a1q])
   have a1m': "in_range a1 (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] ial a1r by auto
+    using qual_band_fut_in_range[OF Sobs'] ial a1r a1j by auto
   obtain a1' b1' where apl': "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1' b1'"
     using a1m' by (cases "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have a2m: "in_range a2 (qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht))" using aph ab2 by (simp add: in_range_def)
-  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)"
+  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)" and a2j: "a2 \<le> ?ht"
     using qual_band_fut_in_range[OF wfobs] a2m by auto
   have iah: "tp_qualifies I obs' a2 ?ht" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a2q])
   have a2m': "in_range a2 (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] iah a2r by auto
+    using qual_band_fut_in_range[OF Sobs'] iah a2r a2j by auto
   obtain a2' b2' where aph': "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2' b2'"
     using a2m' by (cases "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have gl: "a1' \<le> a1 \<and> b1 \<le> b1'"
@@ -5920,7 +5972,7 @@ proof -
     qed
     have qht: "q \<le> ?ht" using jq jht by simp
     have qmem: "in_range q (qual_band_fut I obs' tp (Ranges.Range (seq sat) ?ht))"
-      using qual_band_fut_in_range[OF Sobs'] irj qseq qht by (auto simp: in_range_def)
+      using qual_band_fut_in_range[OF Sobs'] irj jq qseq qht by (auto simp: in_range_def)
     then obtain atp btp where qtp: "qual_band_fut I obs' tp (Ranges.Range (seq sat) ?ht) = Ranges.Range atp btp"
       by (cases "qual_band_fut I obs' tp (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
     have qbnd: "atp \<le> q" "q \<le> btp" using qmem qtp by (auto simp: in_range_def)
@@ -6057,19 +6109,19 @@ proof -
   have ab1: "a1 \<le> b1" using qual_band_fut_le[OF apl] .
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF aph] .
   have a1m: "in_range a1 (qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht))" using apl ab1 by (simp add: in_range_def)
-  have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)"
+  have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)" and a1j: "a1 \<le> ?lt"
     using qual_band_fut_in_range[OF wfobs] a1m by auto
   have ial: "tp_qualifies I obs' a1 ?lt" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a1q])
   have a1m': "in_range a1 (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] ial a1r by auto
+    using qual_band_fut_in_range[OF Sobs'] ial a1r a1j by auto
   obtain a1' b1' where apl': "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1' b1'"
     using a1m' by (cases "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have a2m: "in_range a2 (qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht))" using aph ab2 by (simp add: in_range_def)
-  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)"
+  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)" and a2j: "a2 \<le> ?ht"
     using qual_band_fut_in_range[OF wfobs] a2m by auto
   have iah: "tp_qualifies I obs' a2 ?ht" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a2q])
   have a2m': "in_range a2 (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] iah a2r by auto
+    using qual_band_fut_in_range[OF Sobs'] iah a2r a2j by auto
   obtain a2' b2' where aph': "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2' b2'"
     using a2m' by (cases "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have gl: "a1' \<le> a1 \<and> b1 \<le> b1'"
@@ -6143,19 +6195,19 @@ next
   have ab1: "a1 \<le> b1" using qual_band_fut_le[OF apl] .
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF aph] .
   have a1m: "in_range a1 (qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht))" using apl ab1 by (simp add: in_range_def)
-  have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)"
+  have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)" and a1j: "a1 \<le> ?lt"
     using qual_band_fut_in_range[OF wfobs] a1m by auto
   have ial: "tp_qualifies I obs' a1 ?lt" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a1q])
   have a1m': "in_range a1 (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] ial a1r by auto
+    using qual_band_fut_in_range[OF Sobs'] ial a1r a1j by auto
   obtain a1' b1' where apl': "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1' b1'"
     using a1m' by (cases "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have a2m: "in_range a2 (qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht))" using aph ab2 by (simp add: in_range_def)
-  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)"
+  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)" and a2j: "a2 \<le> ?ht"
     using qual_band_fut_in_range[OF wfobs] a2m by auto
   have iah: "tp_qualifies I obs' a2 ?ht" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a2q])
   have a2m': "in_range a2 (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] iah a2r by auto
+    using qual_band_fut_in_range[OF Sobs'] iah a2r a2j by auto
   obtain a2' b2' where aph': "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2' b2'"
     using a2m' by (cases "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have a2'mem: "in_range a2' (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))"
@@ -6241,11 +6293,11 @@ next
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF aph] .
   have a2m: "in_range a2 (qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht))" using aph ab2 by (simp add: in_range_def)
-  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)"
+  have a2q: "tp_qualifies I obs a2 ?ht" and a2r: "in_range a2 (Ranges.Range (seq sat) ?ht)" and a2j: "a2 \<le> ?ht"
     using qual_band_fut_in_range[OF wfobs] a2m by auto
   have iah: "tp_qualifies I obs' a2 ?ht" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a2q])
   have a2m': "in_range a2 (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))"
-    using qual_band_fut_in_range[OF Sobs'] iah a2r by auto
+    using qual_band_fut_in_range[OF Sobs'] iah a2r a2j by auto
   obtain a2' b2' where aph': "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2' b2'"
     using a2m' by (cases "qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
   have a2'mem: "in_range a2' (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))"
@@ -6275,11 +6327,11 @@ next
       by (auto simp: wf_Sat_pre_Future_unfold)
     have a1lt: "a1 \<le> b1" using qual_band_fut_le[OF apl] .
     have a1m: "in_range a1 (qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht))" using apl a1lt by (simp add: in_range_def)
-    have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)"
+    have a1q: "tp_qualifies I obs a1 ?lt" and a1r: "in_range a1 (Ranges.Range (seq sat) ?ht)" and a1j: "a1 \<le> ?lt"
       using qual_band_fut_in_range[OF wfobs] a1m by auto
     have ial: "tp_qualifies I obs' a1 ?lt" unfolding obs' by (rule approximation_obs_mono[OF wfobs notlit tslo tshi a1q])
     have a1m': "in_range a1 (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))"
-      using qual_band_fut_in_range[OF Sobs'] ial a1r by auto
+      using qual_band_fut_in_range[OF Sobs'] ial a1r a1j by auto
     obtain a1' b1' where apl': "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1' b1'"
       using a1m' by (cases "qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht)") (auto simp: in_range_def)
     have gl: "a1' \<le> a1 \<and> b1 \<le> b1'"
@@ -6762,8 +6814,6 @@ lemma UNTIL_delta_wm_core:
       and q: "tp_qualifies I obs m j"
   shows "wm_until_op I obs w0 \<le> m"
 proof -
-  have qr: "snd (approximate_ts j obs) \<le> enat (fst (approximate_ts m obs)) + right I"
-    using q by (simp add: tp_qualifies_def)
   have mem_set: "\<forall>l < w0. enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts m obs) + right I"
   proof (intro allI impI)
     fix l assume "l < w0"
@@ -6771,9 +6821,17 @@ proof -
     have "enat (fst (approximate_ts l obs)) \<le> enat (fst (approximate_ts j obs))"
       using conjunct1[OF approximate_ts_mono[OF wf lj]] by simp
     also have "\<dots> \<le> snd (approximate_ts j obs)" by (rule approximate_ts_lo_le_hi[OF wf])
-    also have "\<dots> \<le> enat (fst (approximate_ts m obs)) + right I" by (rule qr)
     also have "\<dots> \<le> snd (approximate_ts m obs) + right I"
-      using approximate_ts_lo_le_hi[OF wf] by (simp add: add_right_mono)
+    proof (cases "j = m \<and> mem 0 I")
+      case True thus ?thesis by (simp add: add_increasing2)
+    next
+      case False
+      with q have qr: "snd (approximate_ts j obs) \<le> enat (fst (approximate_ts m obs)) + right I"
+        by (auto simp: tp_qualifies_def)
+      have "enat (fst (approximate_ts m obs)) + right I \<le> snd (approximate_ts m obs) + right I"
+        using approximate_ts_lo_le_hi[OF wf] by (simp add: add_right_mono)
+      thus ?thesis using qr by (meson order_trans)
+    qed
     finally show "enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts m obs) + right I" .
   qed
   have "m \<in> {x. \<forall>l < w0. enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts x obs) + right I}"
@@ -9866,12 +9924,17 @@ proof -
             from mms0 reg0 obtain j0 where j0seq: "(v, mm, j0) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta>"
               and j0lo: "lowest_tp s0 \<le> j0" and j0hi: "j0 \<le> highest_tp s0" and j0q': "tp_qualifies I obs' mm j0" by auto
             have j0q: "tp_qualifies I obs mm j0"
-            proof -
+            proof (cases "j0 = mm \<and> mem 0 I")
+              case True thus ?thesis unfolding tp_qualifies_def by blast
+            next
+              case nd0: False
+              show ?thesis
+              proof -
               have mmex: "snd (approximate_ts mm obs) = enat (fst (approximate_ts mm obs))" using exJ[OF mmm] .
               have mmeq: "approximate_ts mm obs' = approximate_ts mm obs"
                 unfolding obs' by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi mmex])
               have q2: "snd (approximate_ts j0 obs') \<le> enat (fst (approximate_ts mm obs)) + right I"
-                using j0q' mmeq by (simp add: tp_qualifies_def)
+                using j0q' nd0 mmeq by (auto simp: tp_qualifies_def)
               have narrow: "fst (approximate_ts j0 obs) \<le> fst (approximate_ts j0 obs')"
                 using approximate_ts_insert_narrow[OF wfobs notlit tslo tshi, of j0] unfolding obs' by simp
               have lohi: "enat (fst (approximate_ts j0 obs')) \<le> snd (approximate_ts j0 obs')"
@@ -9890,6 +9953,7 @@ proof -
               have j0ex: "snd (approximate_ts j0 obs) = enat (fst (approximate_ts j0 obs))" using bnd by (rule exM[OF pos])
               show ?thesis
                 using tp_qualifies_insert_det[OF wfobs notlit tslo tshi mmex j0ex] j0q' unfolding obs' by simp
+            qed
             qed
             show ?thesis
             proof (cases "s0 \<in> set upd")
@@ -12375,8 +12439,9 @@ lemma tp_fails_beyond_witness:
 proof -
   have mono: "fst (approximate_ts l0 obs) \<le> fst (approximate_ts j obs)"
     by (rule conjunct1[OF approximate_ts_mono[OF wfobs jl0]])
-  show ?thesis
-    unfolding tp_fails_def
+  have "\<forall>t t'. fst (approximate_ts j obs) \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts j obs) \<longrightarrow>
+             fst (approximate_ts i obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts i obs) \<longrightarrow>
+             \<not> mem (t - t') I"
   proof (intro allI impI)
     fix t t'
     assume a1: "fst (approximate_ts j obs) \<le> t" and a2: "enat t \<le> snd (approximate_ts j obs)"
@@ -12405,6 +12470,7 @@ proof -
       ultimately show False by linarith
     qed
   qed
+  thus ?thesis unfolding tp_fails_def by blast
 qed
 
 theorem until_ok_below_horizon:
@@ -12710,9 +12776,13 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ij: "i \<le> j"
-      and win: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-      and mon\<beta>: "ooomon \<pi> w j \<beta>" and chain: "\<forall>k \<in> {i ..< j}. ooomon \<pi> w k \<alpha>" by auto
+      and ut: "utest \<pi> i j I"
+      and mon\<beta>: "ooomon \<pi> w j \<beta>" and chain: "\<forall>k \<in> {i ..< j}. ooomon \<pi> w k \<alpha>"
+      unfolding ooomon_Until_utest by blast
+    have win: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+      using ut unfolding utest_def .
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
     have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
     have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w) (fv_tra \<alpha>)"
@@ -12728,7 +12798,30 @@ proof -
       Future window is \<open>(i, j)\<close> where the Past one is \<open>(j, i)\<close>, and the interval
       test is the difference the other way round.  Those two swaps cancel, which is why the same
       lemma serves both.\<close>
-    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast
+    have q: "tp_qualifies I obs i j"
+    proof -
+      have "(j = i \<and> mem 0 I) \<or>
+            (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)"
+        using win
+      proof
+        assume "i = j \<and> mem 0 I"
+        thus ?thesis by simp
+      next
+        assume W: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+        have "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
+        proof (intro allI impI)
+          fix t t'
+          assume h1: "lower \<pi> j \<le> t" and h2: "enat t \<le> upper \<pi> j"
+            and h3: "lower \<pi> i \<le> t'" and h4: "enat t' \<le> upper \<pi> i"
+          show "mem (t - t') I" using W[rule_format, OF h3 h4 h1 h2] .
+        qed
+        thus ?thesis by blast
+      qed
+      thus ?thesis using tp_qualifies_window[OF refl] by blast
+    qed
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w) (fv_tra (Until \<alpha> I \<beta>))"
       unfolding v_def fvU by (rule perm_tuple_restrict[OF subsu])
@@ -12770,9 +12863,31 @@ proof -
       qed
       show "ooomon \<pi> w' k \<alpha>" using monk ooomon_cong[OF agree] by blast
     qed
-    have win: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+    have win: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+    proof -
+      from q tp_qualifies_window[OF refl]
+      have D: "(j = i \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)" by blast
+      show ?thesis
+      proof (rule disjE[OF D])
+        assume "j = i \<and> mem 0 I" thus ?thesis by auto
+      next
+        assume A: "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
+        have "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
                  lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-      using tp_qualifies_window[OF refl] q by blast
+        proof (intro allI impI)
+          fix t t'
+          assume h1: "lower \<pi> i \<le> t" and h2: "enat t \<le> upper \<pi> i"
+            and h3: "lower \<pi> j \<le> t'" and h4: "enat t' \<le> upper \<pi> j"
+          show "mem (t' - t) I" using A[rule_format, OF h3 h4 h1 h2] .
+        qed
+        thus ?thesis by blast
+      qed
+    qed
     have ooomon: "ooomon \<pi> w' i (Until \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
     have dmU: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
@@ -13881,12 +13996,14 @@ proof -
   have lo: "\<And>k. fst (approximate_ts k obs) = lower \<pi> k" unfolding ats by simp
   have hi: "\<And>k. snd (approximate_ts k obs) = upper \<pi> k" unfolding ats by simp
   have L: "tp_fails I obs i j
-         = (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> \<not> mem (t - t') I)"
+         = ((j = i \<and> \<not> mem 0 I) \<or>
+            (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
+                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> \<not> mem (t - t') I))"
     unfolding tp_fails_def lo hi by (rule refl)
   have R: "ufail \<pi> i j I
-         = (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                    lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
+         = ((i = j \<and> \<not> mem 0 I) \<or>
+            (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                    lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I))"
     unfolding ufail_def by (rule refl)
   show ?thesis unfolding L R by blast
 qed

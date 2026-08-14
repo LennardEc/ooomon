@@ -1,0 +1,7 @@
+edit, tp=1, ts=1, u="alice"
+del, tp=2, ts=2, u="alice"
+edit, tp=0, ts=0, u="bob"
+watermark 1
+del, tp=3, ts=3, u="alice"
+edit, tp=3, ts=3, u="carol"
+watermark 4

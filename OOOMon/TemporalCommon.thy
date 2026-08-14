@@ -29,7 +29,7 @@ proof -
 qed
 
 definition tp_fails :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
-  "tp_fails I obs j i \<longleftrightarrow>
+  "tp_fails I obs j i \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
      (\<forall>t t'. fst (approximate_ts i obs) \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts i obs) \<longrightarrow>
              fst (approximate_ts j obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs) \<longrightarrow>
              \<not> mem (t - t') I)"
@@ -83,20 +83,36 @@ lemma tp_fails_mono_obs:
                       \<and> snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
       and f: "tp_fails I obs j i"
   shows "tp_fails I obs' j i"
-  unfolding tp_fails_def
-proof (intro allI impI)
-  fix t t'
-  assume a1: "fst (approximate_ts i obs') \<le> t" and a2: "enat t \<le> snd (approximate_ts i obs')"
-     and a3: "fst (approximate_ts j obs') \<le> t'" and a4: "enat t' \<le> snd (approximate_ts j obs')"
-  have n1: "fst (approximate_ts i obs) \<le> fst (approximate_ts i obs')" using narrow[of i] by blast
-  have n2: "snd (approximate_ts i obs') \<le> snd (approximate_ts i obs)" using narrow[of i] by blast
-  have n3: "fst (approximate_ts j obs) \<le> fst (approximate_ts j obs')" using narrow[of j] by blast
-  have n4: "snd (approximate_ts j obs') \<le> snd (approximate_ts j obs)" using narrow[of j] by blast
-  have b1: "fst (approximate_ts i obs) \<le> t" using n1 a1 by (rule order_trans)
-  have b2: "enat t \<le> snd (approximate_ts i obs)" using a2 n2 by (rule order_trans)
-  have b3: "fst (approximate_ts j obs) \<le> t'" using n3 a3 by (rule order_trans)
-  have b4: "enat t' \<le> snd (approximate_ts j obs)" using a4 n4 by (rule order_trans)
-  show "\<not> mem (t - t') I" using f b1 b2 b3 b4 unfolding tp_fails_def by blast
+proof -
+  from f consider (diag) "i = j" "\<not> mem 0 I"
+    | (bnd) "\<forall>t t'. fst (approximate_ts i obs) \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts i obs) \<longrightarrow>
+             fst (approximate_ts j obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs) \<longrightarrow>
+             \<not> mem (t - t') I"
+    unfolding tp_fails_def by blast
+  thus ?thesis
+  proof cases
+    case diag thus ?thesis unfolding tp_fails_def by blast
+  next
+    case bnd
+    have "\<forall>t t'. fst (approximate_ts i obs') \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts i obs') \<longrightarrow>
+             fst (approximate_ts j obs') \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs') \<longrightarrow>
+             \<not> mem (t - t') I"
+    proof (intro allI impI)
+      fix t t'
+      assume a1: "fst (approximate_ts i obs') \<le> t" and a2: "enat t \<le> snd (approximate_ts i obs')"
+         and a3: "fst (approximate_ts j obs') \<le> t'" and a4: "enat t' \<le> snd (approximate_ts j obs')"
+      have n1: "fst (approximate_ts i obs) \<le> fst (approximate_ts i obs')" using narrow[of i] by blast
+      have n2: "snd (approximate_ts i obs') \<le> snd (approximate_ts i obs)" using narrow[of i] by blast
+      have n3: "fst (approximate_ts j obs) \<le> fst (approximate_ts j obs')" using narrow[of j] by blast
+      have n4: "snd (approximate_ts j obs') \<le> snd (approximate_ts j obs)" using narrow[of j] by blast
+      have b1: "fst (approximate_ts i obs) \<le> t" using n1 a1 by (rule order_trans)
+      have b2: "enat t \<le> snd (approximate_ts i obs)" using a2 n2 by (rule order_trans)
+      have b3: "fst (approximate_ts j obs) \<le> t'" using n3 a3 by (rule order_trans)
+      have b4: "enat t' \<le> snd (approximate_ts j obs)" using a4 n4 by (rule order_trans)
+      show "\<not> mem (t - t') I" using bnd b1 b2 b3 b4 by blast
+    qed
+    thus ?thesis unfolding tp_fails_def by blast
+  qed
 qed
 
 lemma set_of_fun_upd_mono:
@@ -112,12 +128,18 @@ text \<open>The two tests are exclusive: the box is never empty, so a pair that 
 lemma tp_qualifies_not_fails:
   assumes wfobs: "wf_obs_seq obs" and q: "tp_qualifies I obs j i"
   shows "\<not> tp_fails I obs j i"
-proof -
+proof
+  assume fl: "tp_fails I obs j i"
   have bi: "enat (fst (approximate_ts i obs)) \<le> snd (approximate_ts i obs)"
     by (rule approximate_ts_lo_le_hi_loc[OF wfobs])
   have bj: "enat (fst (approximate_ts j obs)) \<le> snd (approximate_ts j obs)"
     by (rule approximate_ts_lo_le_hi_loc[OF wfobs])
-  from q have L: "left I = 0 \<or> snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
+  have memq: "mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
+  proof (cases "i = j \<and> mem 0 I")
+    case True thus ?thesis by simp
+  next
+    case ndiag: False
+  from q ndiag have L: "left I = 0 \<or> snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))"
     and R: "snd (approximate_ts i obs) \<le> enat (fst (approximate_ts j obs)) + right I"
     unfolding tp_qualifies_def by blast+
   have up: "enat (fst (approximate_ts i obs) - fst (approximate_ts j obs)) \<le> right I"
@@ -146,8 +168,22 @@ proof -
     hence "enat (fst (approximate_ts j obs) + left I) \<le> enat (fst (approximate_ts i obs))" by simp
     thus ?thesis by simp
   qed
-  have memq: "mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I" using up lo by simp
-  show ?thesis unfolding tp_fails_def using memq bi bj by blast
+  show ?thesis using up lo by simp
+  qed
+  from fl consider (diag) "i = j" "\<not> mem 0 I"
+    | (bnd) "\<forall>t t'. fst (approximate_ts i obs) \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts i obs) \<longrightarrow>
+             fst (approximate_ts j obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs) \<longrightarrow>
+             \<not> mem (t - t') I"
+    unfolding tp_fails_def by blast
+  thus False
+  proof cases
+    case diag thus False using memq by simp
+  next
+    case bnd
+    have "\<not> mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
+      using bnd bi bj by blast
+    thus False using memq by blast
+  qed
 qed
 
 text \<open>\<^bold>\<open>A pinned time-point is one whose timestamp is known\<close>, stated on the bounds
@@ -168,8 +204,9 @@ proof -
   have memq: "mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
   proof (rule ccontr)
     assume nm: "\<not> mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
-    have "tp_fails I obs j i"
-      unfolding tp_fails_def
+    have "\<forall>t t'. fst (approximate_ts i obs) \<le> t \<longrightarrow> enat t \<le> snd (approximate_ts i obs) \<longrightarrow>
+             fst (approximate_ts j obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs) \<longrightarrow>
+             \<not> mem (t - t') I"
     proof (intro allI impI)
       fix t t'
       assume a1: "fst (approximate_ts i obs) \<le> t" and a2: "enat t \<le> snd (approximate_ts i obs)"
@@ -180,6 +217,7 @@ proof -
       hence tj: "t' = fst (approximate_ts j obs)" using a3 by simp
       show "\<not> mem (t - t') I" unfolding ti tj by (rule nm)
     qed
+    hence "tp_fails I obs j i" unfolding tp_fails_def by blast
     thus False using nf by simp
   qed
   have lo: "left I \<le> fst (approximate_ts i obs) - fst (approximate_ts j obs)"

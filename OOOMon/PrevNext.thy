@@ -85,28 +85,40 @@ text \<open>The bridge, an IFF.  Transferred from \<open>tp_qualifies_window\<cl
 lemma tp_qualifies_window:
   assumes refl: "obs_reflects \<pi> obs"
   shows "tp_qualifies I obs j i \<longleftrightarrow>
+         (i = j \<and> mem 0 I) \<or>
          (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
                  lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
 proof -
   have ats: "\<And>k. approximate_ts k obs = (lower \<pi> k, upper \<pi> k)"
     using refl unfolding obs_reflects_def by simp
   have q_alt: "tp_qualifies I obs j i \<longleftrightarrow>
-     (left I = 0 \<or> upper \<pi> j + enat (left I) \<le> enat (lower \<pi> i))
-     \<and> upper \<pi> i \<le> enat (lower \<pi> j) + right I"
+     (i = j \<and> mem 0 I) \<or>
+     ((left I = 0 \<or> upper \<pi> j + enat (left I) \<le> enat (lower \<pi> i))
+      \<and> upper \<pi> i \<le> enat (lower \<pi> j) + right I)"
     unfolding tp_qualifies_def ats by simp
   have nei: "enat (lower \<pi> i) \<le> upper \<pi> i" by (rule lower_le_upper)
   have nej: "enat (lower \<pi> j) \<le> upper \<pi> j" by (rule lower_le_upper)
   show ?thesis
   proof
     assume q: "tp_qualifies I obs j i"
-    show "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+    from q q_alt consider (diag) "i = j" "mem 0 I"
+      | (box) "left I = 0 \<or> upper \<pi> j + enat (left I) \<le> enat (lower \<pi> i)"
+              "upper \<pi> i \<le> enat (lower \<pi> j) + right I" by blast
+    thus "(i = j \<and> mem 0 I) \<or>
+          (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                  lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+    proof cases
+      case diag thus ?thesis by blast
+    next
+      case box
+    have "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
                  lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
     proof (intro allI impI)
       fix t t' assume ti: "lower \<pi> i \<le> t" and tiu: "enat t \<le> upper \<pi> i"
         and tj: "lower \<pi> j \<le> t'" and tju: "enat t' \<le> upper \<pi> j"
       have R: "enat (t - t') \<le> right I"
       proof -
-        have "enat t \<le> enat (lower \<pi> j) + right I" using tiu q q_alt by auto
+        have "enat t \<le> enat (lower \<pi> j) + right I" using tiu box(2) by (meson order_trans)
         hence "enat (t - lower \<pi> j) \<le> right I" by (cases "right I") auto
         moreover have "t - t' \<le> t - lower \<pi> j" using tj by (simp add: diff_le_mono2)
         ultimately show ?thesis by (meson enat_ord_simps(1) order_trans)
@@ -116,7 +128,7 @@ proof -
         case True thus ?thesis by simp
       next
         case False
-        hence "upper \<pi> j + enat (left I) \<le> enat (lower \<pi> i)" using q q_alt by auto
+        hence "upper \<pi> j + enat (left I) \<le> enat (lower \<pi> i)" using box(1) by auto
         then obtain u where uj: "upper \<pi> j = enat u" and ul: "u + left I \<le> lower \<pi> i"
           by (cases "upper \<pi> j") auto
         have "t' \<le> u" using tju uj by simp
@@ -124,9 +136,19 @@ proof -
       qed
       show "mem (t - t') I" using L R by simp
     qed
+    thus ?thesis by blast
+    qed
   next
-    assume W: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+    assume W0: "(i = j \<and> mem 0 I) \<or>
+         (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+    show "tp_qualifies I obs j i"
+    proof (cases "i = j \<and> mem 0 I")
+      case True thus ?thesis unfolding tp_qualifies_def by blast
+    next
+      case ndiag: False
+    with W0 have W: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I" by blast
     have R: "upper \<pi> i \<le> enat (lower \<pi> j) + right I"
     proof (rule ccontr)
       assume nr: "\<not> upper \<pi> i \<le> enat (lower \<pi> j) + right I"
@@ -173,7 +195,8 @@ proof -
       qed
       thus ?thesis by simp
     qed
-    show "tp_qualifies I obs j i" using L R q_alt by simp
+    show ?thesis using L R q_alt by simp
+    qed
   qed
 qed
 
@@ -684,6 +707,7 @@ text \<open>With the bridge in hand the operator's test and the specification's 
 lemma wf_special_qualifies:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
   shows "qualifies past I obs tp \<longleftrightarrow>
+         (thi past tp = tlo past tp \<and> mem 0 I) \<or>
          (\<forall>t t'. lower \<pi> (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi> (thi past tp) \<longrightarrow>
                  lower \<pi> (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (tlo past tp) \<longrightarrow>
                  mem (t - t') I)"
@@ -1124,9 +1148,10 @@ text \<open>The specification's interval condition, named, in the mode-parametri
 
 definition bnd :: "'a rtrace \<Rightarrow> \<I> \<Rightarrow> bool \<Rightarrow> tp \<Rightarrow> bool" where
   "bnd \<pi> I past tp =
-     (\<forall>t t'. lower \<pi> (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi> (thi past tp) \<longrightarrow>
-             lower \<pi> (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (tlo past tp) \<longrightarrow>
-             mem (t - t') I)"
+     ((thi past tp = tlo past tp \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi> (thi past tp) \<longrightarrow>
+              lower \<pi> (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (tlo past tp) \<longrightarrow>
+              mem (t - t') I))"
 
 lemma wf_special_qualifies_bnd:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -1233,7 +1258,18 @@ lemma special_ok_covers_both:
 lemma bnd_collapse_known:
   assumes a: "r\<tau> \<pi> (thi past tp) = Some s" and b: "r\<tau> \<pi> (tlo past tp) = Some u"
   shows "bnd \<pi> I past tp = mem (s - u) I"
-  unfolding bnd_def by (rule bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF a b])
+proof (cases "thi past tp = tlo past tp")
+  case True
+  hence "s = u" using a b by auto
+  thus ?thesis
+    unfolding bnd_def
+    using True bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF a b] by auto
+next
+  case False
+  thus ?thesis
+    unfolding bnd_def
+    using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF a b] by auto
+qed
 
 text \<open>So the interval test is unchanged by any event that records no timestamp.  Together with
   \<open>compl_set_pVal\<close> this makes BOTH deltas of a Prev/Next step reduce to the child's own
@@ -2314,7 +2350,13 @@ text \<open>\<^bold>\<open>The interval test is MONOTONE along the trace.\<close
 lemma bnd_mono:
   assumes ext: "extends ev \<pi> \<pi>'" and b: "bnd \<pi> I past tp"
   shows "bnd \<pi>' I past tp"
-  unfolding bnd_def
+proof (cases "thi past tp = tlo past tp \<and> mem 0 I")
+  case True thus ?thesis unfolding bnd_def by blast
+next
+  case ndiag: False
+  have "\<forall>t t'. lower \<pi>' (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi>' (thi past tp) \<longrightarrow>
+              lower \<pi>' (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' (tlo past tp) \<longrightarrow>
+              mem (t - t') I"
 proof (intro allI impI)
   fix t t'
   assume a: "lower \<pi>' (thi past tp) \<le> t" and c: "enat t \<le> upper \<pi>' (thi past tp)"
@@ -2327,7 +2369,9 @@ proof (intro allI impI)
     using d extends_lower_mono[OF ext] by (meson order_trans)
   moreover have "enat t' \<le> upper \<pi> (tlo past tp)"
     using e extends_upper_mono[OF ext] by (meson order_trans)
-  ultimately show "mem (t - t') I" using b unfolding bnd_def by blast
+  ultimately show "mem (t - t') I" using b ndiag unfolding bnd_def by blast
+qed
+  thus ?thesis unfolding bnd_def by blast
 qed
 
 text \<open>Hence, under the invariant, an entry the operator was holding pending cannot have been

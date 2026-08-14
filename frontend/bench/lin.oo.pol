@@ -1,0 +1,1 @@
+(JOIN (JOIN (PRED A x0 x1) (PRED B x1 x2)) (PRED C x2 x3))

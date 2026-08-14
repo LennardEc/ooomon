@@ -27,11 +27,13 @@ text \<open>The interval conjunct of \<^const>\<open>Since\<close>, read off the
   shrinks under extension, which is the direction monotonicity needs.\<close>
 
 definition itest :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "itest \<pi> i j I \<longleftrightarrow> (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+  "itest \<pi> i j I \<longleftrightarrow> (i = j \<and> mem 0 I) \<or>
+    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
       lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
 
 definition ifail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "ifail \<pi> i j I \<longleftrightarrow> (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+  "ifail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
       lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
 
 text \<open>The same pair for \<^const>\<open>Until\<close>, where the elapsed time is measured from the
@@ -40,20 +42,76 @@ text \<open>The same pair for \<^const>\<open>Until\<close>, where the elapsed t
   only the subtraction distinguishes the future pair from the past one.\<close>
 
 definition utest :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "utest \<pi> i j I \<longleftrightarrow> (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+  "utest \<pi> i j I \<longleftrightarrow> (i = j \<and> mem 0 I) \<or>
+    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
       lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
 
 definition ufail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "ufail \<pi> i j I \<longleftrightarrow> (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+  "ufail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
       lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
 
 text \<open>The two forms are exclusive, because the admissible box is never empty.\<close>
 
-lemma itest_ifail_False: "itest \<pi> i j I \<Longrightarrow> ifail \<pi> i j I \<Longrightarrow> False"
-  unfolding itest_def ifail_def using lower_le_upper by blast
+lemma itest_ifail_False:
+  assumes t: "itest \<pi> i j I" and f: "ifail \<pi> i j I" shows False
+proof -
+  from t show False unfolding itest_def
+  proof (elim disjE)
+    assume d: "i = j \<and> mem 0 I"
+    from f show False unfolding ifail_def
+    proof (elim disjE)
+      assume "i = j \<and> \<not> mem 0 I" thus False using d by blast
+    next
+      assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
+      have "\<not> mem (lower \<pi> i - lower \<pi> j) I" using a lower_le_upper by blast
+      thus False using d by auto
+    qed
+  next
+    assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+    have m: "mem (lower \<pi> i - lower \<pi> j) I" using a lower_le_upper by blast
+    from f show False unfolding ifail_def
+    proof (elim disjE)
+      assume "i = j \<and> \<not> mem 0 I" thus False using m by auto
+    next
+      assume "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
+      thus False using m lower_le_upper by blast
+    qed
+  qed
+qed
 
-lemma utest_ufail_False: "utest \<pi> i j I \<Longrightarrow> ufail \<pi> i j I \<Longrightarrow> False"
-  unfolding utest_def ufail_def using lower_le_upper by blast
+lemma utest_ufail_False:
+  assumes t: "utest \<pi> i j I" and f: "ufail \<pi> i j I" shows False
+proof -
+  from t show False unfolding utest_def
+  proof (elim disjE)
+    assume d: "i = j \<and> mem 0 I"
+    from f show False unfolding ufail_def
+    proof (elim disjE)
+      assume "i = j \<and> \<not> mem 0 I" thus False using d by blast
+    next
+      assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+      have "\<not> mem (lower \<pi> j - lower \<pi> i) I" using a lower_le_upper by blast
+      thus False using d by auto
+    qed
+  next
+    assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+    have m: "mem (lower \<pi> j - lower \<pi> i) I" using a lower_le_upper by blast
+    from f show False unfolding ufail_def
+    proof (elim disjE)
+      assume "i = j \<and> \<not> mem 0 I" thus False using m by auto
+    next
+      assume "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+      thus False using m lower_le_upper by blast
+    qed
+  qed
+qed
 
 section \<open>Which time-points a formula has decided\<close>
 
@@ -207,21 +265,25 @@ primrec ooomon :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> 
                lower \<pi> (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (Suc i) \<longrightarrow> mem (t' - t) I)
       \<and> ooomon \<pi> v (Suc i) \<beta>)"
 | "ooomon \<pi> v i (Since \<alpha> I \<beta>) = (\<exists>j\<le>i.
-     (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)
+     ((i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I))
      \<and> ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. ooomon \<pi> v k \<alpha>))"
 | "ooomon \<pi> v i (Until \<alpha> I \<beta>) = (\<exists>j\<ge>i.
-     (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)
+     ((i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I))
      \<and> ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>))"
 | "ooomon \<pi> v i (NegSince \<alpha> I \<beta>) = (\<exists>j\<le>i.
-     (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)
+     ((i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I))
      \<and> ooomon \<pi> v j \<beta>
      \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
 | "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>) = (\<exists>j\<ge>i.
-     (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)
+     ((i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I))
      \<and> ooomon \<pi> v j \<beta>
      \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
 
@@ -492,31 +554,140 @@ text \<open>A legal extension only NARROWS the admissible box, so a determined f
 lemma ifail_mono:
   assumes ext: "extends ev \<pi> \<pi>'" and f: "ifail \<pi> i j I"
   shows "ifail \<pi>' i j I"
-  unfolding ifail_def
-proof (intro allI impI)
-  fix t t'
-  assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
-    and c: "lower \<pi>' j \<le> t'" and d: "enat t' \<le> upper \<pi>' j"
-  have "lower \<pi> i \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
-  moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext] by (meson order_trans)
-  moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
-  moreover have "enat t' \<le> upper \<pi> j" using d extends_upper_mono[OF ext] by (meson order_trans)
-  ultimately show "\<not> mem (t - t') I" using f unfolding ifail_def by blast
+proof -
+  { assume old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
+    have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+        lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> \<not> mem (t - t') I"
+    proof (intro allI impI)
+      fix t t'
+      assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
+        and c: "lower \<pi>' j \<le> t'" and d: "enat t' \<le> upper \<pi>' j"
+      have "lower \<pi> i \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
+      moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext] by (meson order_trans)
+      moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
+      moreover have "enat t' \<le> upper \<pi> j" using d extends_upper_mono[OF ext] by (meson order_trans)
+      ultimately show "\<not> mem (t - t') I" using old by blast
+    qed }
+  thus ?thesis using f unfolding ifail_def by blast
 qed
 
 lemma ufail_mono:
   assumes ext: "extends ev \<pi> \<pi>'" and f: "ufail \<pi> i j I"
   shows "ufail \<pi>' i j I"
-  unfolding ufail_def
-proof (intro allI impI)
-  fix t t'
-  assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
-    and c: "lower \<pi>' j \<le> t'" and d: "enat t' \<le> upper \<pi>' j"
-  have "lower \<pi> i \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
-  moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext] by (meson order_trans)
-  moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
-  moreover have "enat t' \<le> upper \<pi> j" using d extends_upper_mono[OF ext] by (meson order_trans)
-  ultimately show "\<not> mem (t' - t) I" using f unfolding ufail_def by blast
+proof -
+  { assume old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+    have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+        lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> \<not> mem (t' - t) I"
+    proof (intro allI impI)
+      fix t t'
+      assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
+        and c: "lower \<pi>' j \<le> t'" and d: "enat t' \<le> upper \<pi>' j"
+      have "lower \<pi> i \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
+      moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext] by (meson order_trans)
+      moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
+      moreover have "enat t' \<le> upper \<pi> j" using d extends_upper_mono[OF ext] by (meson order_trans)
+      ultimately show "\<not> mem (t' - t) I" using old by blast
+    qed }
+  thus ?thesis using f unfolding ufail_def by blast
+qed
+
+text \<open>Diagonal-aware helpers.  The windowed clauses carry the disjunction of the
+  diagonal case and the bounds quantifier; the three consumers are narrowing along an
+  extension, collapse at exact stamps, and collapse through an embedding.  Each
+  discharges the diagonal first and defers to the bounds argument otherwise.\<close>
+
+lemma diag_bnd_mono_past:
+  assumes ext: "extends ev \<pi> \<pi>'"
+    and b: "(i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+  shows "(i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+              lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I)"
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by blast
+next
+  case False
+  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I" by blast
+  have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+      lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I"
+  proof (intro allI impI)
+    fix t t'
+    assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
+      and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
+    have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
+    moreover have "enat t \<le> upper \<pi> i" using a2 extends_upper_mono[OF ext] by (meson order_trans)
+    moreover have "lower \<pi> j \<le> t'" using a3 extends_lower_mono[OF ext] by (meson order_trans)
+    moreover have "enat t' \<le> upper \<pi> j" using a4 extends_upper_mono[OF ext] by (meson order_trans)
+    ultimately show "mem (t - t') I" using old by blast
+  qed
+  thus ?thesis by blast
+qed
+
+lemma diag_bnd_mono_fut:
+  assumes ext: "extends ev \<pi> \<pi>'"
+    and b: "(i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+  shows "(i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+              lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I)"
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by blast
+next
+  case False
+  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I" by blast
+  have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+      lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I"
+  proof (intro allI impI)
+    fix t t'
+    assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
+      and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
+    have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
+    moreover have "enat t \<le> upper \<pi> i" using a2 extends_upper_mono[OF ext] by (meson order_trans)
+    moreover have "lower \<pi> j \<le> t'" using a3 extends_lower_mono[OF ext] by (meson order_trans)
+    moreover have "enat t' \<le> upper \<pi> j" using a4 extends_upper_mono[OF ext] by (meson order_trans)
+    ultimately show "mem (t' - t) I" using old by blast
+  qed
+  thus ?thesis by blast
+qed
+
+lemma diag_test_exact_past:
+  assumes s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
+    and t: "itest \<pi> i j I"
+  shows "mem (s - u) I"
+proof (cases "i = j \<and> mem 0 I")
+  case True
+  hence "s = u" using s u by auto
+  thus ?thesis using True by auto
+next
+  case False
+  with t have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+    unfolding itest_def by blast
+  thus ?thesis
+    using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] by simp
+qed
+
+lemma diag_test_exact_fut:
+  assumes s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
+    and t: "utest \<pi> i j I"
+  shows "mem (u - s) I"
+proof (cases "i = j \<and> mem 0 I")
+  case True
+  hence "s = u" using s u by auto
+  thus ?thesis using True by auto
+next
+  case False
+  with t have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+    unfolding utest_def by blast
+  thus ?thesis
+    using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] by simp
 qed
 
 text \<open>Immediately: a completion claim OR a timestamp moves a completed set, and nothing else
@@ -665,9 +836,7 @@ proof -
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
   have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
     using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (s - u) I"
-    using it' bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s' u']
-    unfolding itest_def by simp
+  have mm: "mem (s - u) I" by (rule diag_test_exact_past[OF s' u' it'])
   have it: "itest \<pi> i j I"
     using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] mm
     unfolding itest_def by simp
@@ -708,9 +877,7 @@ proof -
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
   have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
     using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (u - s) I"
-    using it' bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s' u']
-    unfolding utest_def by simp
+  have mm: "mem (u - s) I" by (rule diag_test_exact_fut[OF s' u' it'])
   have it: "utest \<pi> i j I"
     using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] mm
     unfolding utest_def by simp
@@ -767,9 +934,7 @@ proof -
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
   have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
     using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (s - u) I"
-    using it' bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s' u']
-    unfolding itest_def by simp
+  have mm: "mem (s - u) I" by (rule diag_test_exact_past[OF s' u' it'])
   have it: "itest \<pi> i j I"
     using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] mm
     unfolding itest_def by simp
@@ -812,9 +977,7 @@ proof -
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
   have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
     using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (u - s) I"
-    using it' bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s' u']
-    unfolding utest_def by simp
+  have mm: "mem (u - s) I" by (rule diag_test_exact_fut[OF s' u' it'])
   have it: "utest \<pi> i j I"
     using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] mm
     unfolding utest_def by simp
@@ -1013,24 +1176,14 @@ next
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Since a I b)"
     then obtain j where ji: "j \<le> i"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
       and mb: "ooomon \<pi> v j b" and ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> v k a" by auto
-    have narrow: "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                          lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I"
-    proof (intro allI impI)
-      fix t t'
-      assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
-        and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
-      have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> i"
-        using a2 extends_upper_mono[OF ext] by (meson order_trans)
-      moreover have "lower \<pi> j \<le> t'"
-        using a3 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> j"
-        using a4 extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "mem (t - t') I" using bnd by blast
-    qed
+    have narrow: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I)"
+      by (rule diag_bnd_mono_past[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using Since mb by blast
     have ma': "\<forall>k \<in> {j <.. i}. ooomon \<pi>' v k a"
     proof
@@ -1067,24 +1220,14 @@ next
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Until a I b)"
     then obtain j where ij: "i \<le> j"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
       and mb: "ooomon \<pi> v j b" and ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> v k a" by auto
-    have narrow: "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                          lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I"
-    proof (intro allI impI)
-      fix t t'
-      assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
-        and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
-      have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> i"
-        using a2 extends_upper_mono[OF ext] by (meson order_trans)
-      moreover have "lower \<pi> j \<le> t'"
-        using a3 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> j"
-        using a4 extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "mem (t' - t) I" using bnd by blast
-    qed
+    have narrow: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I)"
+      by (rule diag_bnd_mono_fut[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using Until mb by blast
     have ma': "\<forall>k \<in> {i ..< j}. ooomon \<pi>' v k a"
     proof
@@ -1118,25 +1261,15 @@ next
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (NegSince a I b)"
     then obtain j where ji: "j \<le> i"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
       and mb: "ooomon \<pi> v j b"
       and ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" by auto
-    have narrow: "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                          lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I"
-    proof (intro allI impI)
-      fix t t'
-      assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
-        and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
-      have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> i"
-        using a2 extends_upper_mono[OF ext] by (meson order_trans)
-      moreover have "lower \<pi> j \<le> t'"
-        using a3 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> j"
-        using a4 extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "mem (t - t') I" using bnd by blast
-    qed
+    have narrow: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I)"
+      by (rule diag_bnd_mono_past[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using NegSince mb by blast
     have ma': "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' a \<and> \<not> ooomon \<pi>' v k a"
     proof
@@ -1170,25 +1303,15 @@ next
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (NegUntil a I b)"
     then obtain j where ji: "i \<le> j"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
       and mb: "ooomon \<pi> v j b"
       and ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" by auto
-    have narrow: "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                          lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I"
-    proof (intro allI impI)
-      fix t t'
-      assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
-        and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
-      have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> i"
-        using a2 extends_upper_mono[OF ext] by (meson order_trans)
-      moreover have "lower \<pi> j \<le> t'"
-        using a3 extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> j"
-        using a4 extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "mem (t' - t) I" using bnd by blast
-    qed
+    have narrow: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
+                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I)"
+      by (rule diag_bnd_mono_fut[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using NegUntil mb by blast
     have ma': "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' a \<and> \<not> ooomon \<pi>' v k a"
     proof
@@ -1422,6 +1545,73 @@ proof -
     thus ?thesis using uk tu by simp
   qed
   show ?thesis unfolding upper_def using fin bound by (subst Min_ge_iff) auto
+qed
+
+text \<open>The diagonal-aware collapse THROUGH the embedding: the concrete timestamps
+  are an admissible pair, and on the diagonal the delay is 0 outright.\<close>
+
+lemma diag_bnd_emb_past:
+  assumes emb: "rembed \<pi> \<sigma>"
+    and b: "(i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+  shows "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by auto
+next
+  case False
+  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I" by blast
+  show ?thesis using old rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+qed
+
+lemma diag_bnd_emb_fut:
+  assumes emb: "rembed \<pi> \<sigma>"
+    and b: "(i = j \<and> mem 0 I) \<or>
+      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+  shows "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by auto
+next
+  case False
+  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I" by blast
+  show ?thesis using old rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+qed
+
+lemma diag_fail_emb_past:
+  assumes emb: "rembed \<pi> \<sigma>" and f: "ifail \<pi> i j I"
+  shows "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
+proof -
+  from f consider (diag) "i = j" "\<not> mem 0 I"
+    | (bnd) "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
+    unfolding ifail_def by blast
+  thus ?thesis
+  proof cases
+    case diag thus ?thesis by simp
+  next
+    case bnd thus ?thesis
+      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+  qed
+qed
+
+lemma diag_fail_emb_fut:
+  assumes emb: "rembed \<pi> \<sigma>" and f: "ufail \<pi> i j I"
+  shows "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
+proof -
+  from f consider (diag) "i = j" "\<not> mem 0 I"
+    | (bnd) "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+    unfolding ufail_def by blast
+  thus ?thesis
+  proof cases
+    case diag thus ?thesis by simp
+  next
+    case bnd thus ?thesis
+      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+  qed
 qed
 
 text \<open>And where the trace records a timestamp the bounds PINCH to it, which is what will make the
@@ -1742,11 +1932,11 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ji: "j \<le> i"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
       and mb: "ooomon \<pi> m j b" and ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-      using bnd rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_bnd_emb_past[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using Since mb agb by blast
     have sa: "\<forall>k \<in> {j <.. i}. ooosat \<sigma> v k a"
     proof
@@ -1774,9 +1964,7 @@ next
     have nf: "\<not> ifail \<pi> i j I"
     proof
       assume "ifail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-        unfolding ifail_def
-        using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+      hence "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_fail_emb_past[OF emb])
       thus False using mm by blast
     qed
     from ic ji nf have jb: "j \<in> compl_set \<pi> b"
@@ -1824,11 +2012,11 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ij: "i \<le> j"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
       and mb: "ooomon \<pi> m j b" and ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-      using bnd rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_bnd_emb_fut[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using Until mb agb by blast
     have sa: "\<forall>k \<in> {i ..< j}. ooosat \<sigma> v k a"
     proof
@@ -1858,9 +2046,7 @@ next
     have nf: "\<not> ufail \<pi> i j I"
     proof
       assume "ufail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-        unfolding ufail_def
-        using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+      hence "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_fail_emb_fut[OF emb])
       thus False using mm by blast
     qed
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
@@ -1904,12 +2090,12 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ji: "j \<le> i"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
       and mb: "ooomon \<pi> m j b"
       and ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-      using bnd rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_bnd_emb_past[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using NegSince mb agb by blast
     have sa: "\<forall>k \<in> {j <.. i}. \<not> ooosat \<sigma> v k a"
     proof
@@ -1941,9 +2127,7 @@ next
     have nf: "\<not> ifail \<pi> i j I"
     proof
       assume "ifail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-        unfolding ifail_def
-        using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+      hence "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_fail_emb_past[OF emb])
       thus False using mm by blast
     qed
     from ic ji nf have jb: "j \<in> compl_set \<pi> b"
@@ -1987,12 +2171,12 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ji: "i \<le> j"
-      and bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
+      and bnd: "(i = j \<and> mem 0 I) \<or>
+        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
+                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
       and mb: "ooomon \<pi> m j b"
       and ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-      using bnd rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_bnd_emb_fut[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using NegUntil mb agb by blast
     have sa: "\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a"
     proof
@@ -2022,9 +2206,7 @@ next
     have nf: "\<not> ufail \<pi> i j I"
     proof
       assume "ufail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-        unfolding ufail_def
-        using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+      hence "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_fail_emb_fut[OF emb])
       thus False using mm by blast
     qed
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
