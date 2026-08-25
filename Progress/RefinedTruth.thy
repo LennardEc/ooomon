@@ -254,6 +254,204 @@ proof -
   thus ?thesis using m by auto
 qed
 
+section \<open>Coherence survives growth\<close>
+
+text \<open>A settledness family coherent for a trace stays coherent for every extension of it:
+  the settled set only grows, recorded time-stamps persist, the reaches only shrink, and the
+  structural conditions never read the trace.  So no legal input step can invalidate a claim
+  already admissible, and admissibility is a property a run preserves rather than a snapshot
+  accident.\<close>
+
+theorem coherent_rt_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and c: "coherent_rt \<pi> S"
+  shows "coherent_rt \<pi>' S"
+proof -
+  have tp: "\<And>i. r\<tau> \<pi> i \<noteq> None \<Longrightarrow> r\<tau> \<pi>' i \<noteq> None"
+    using rextends_r\<tau>[OF e] .
+  have st: "rsettled \<pi> \<subseteq> rsettled \<pi>'"
+    using e unfolding rextends_def by blast
+  show ?thesis
+    unfolding coherent_rt_def
+  proof (intro conjI allI)
+    fix r :: Formula.name and ts
+    show "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>'}"
+      using coh_Pred[OF c] st by fastforce
+  next
+    fix t1 t2
+    show "S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi>' i \<noteq> None}"
+      using coh_Equality[OF c] tp by fastforce
+  next
+    fix \<alpha> :: tra and x t
+    show "S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (ExtendEq \<alpha> x t)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      show "p \<in> S \<alpha>"
+        using coh_ExtendEq[OF c p[unfolded vi]] unfolding vi by simp
+    qed
+  next
+    fix \<alpha> :: tra and n a b
+    show "S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (FilterEq \<alpha> n a b)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      show "p \<in> S \<alpha>"
+        using coh_FilterEq[OF c p[unfolded vi]] unfolding vi by simp
+    qed
+  next
+    fix \<alpha> \<beta> :: tra
+    show "S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (tra.Union \<alpha> \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      show "p \<in> S \<alpha> \<inter> S \<beta>"
+        using coh_Union[OF c p[unfolded vi]] unfolding vi by simp
+    qed
+  next
+    fix \<alpha> \<beta> :: tra
+    show "S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (Join \<alpha> \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      show "p \<in> S \<alpha> \<inter> S \<beta>"
+        using coh_Join[OF c p[unfolded vi]] unfolding vi by simp
+    qed
+  next
+    fix \<alpha> \<beta> :: tra
+    show "S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (AntiJoin \<alpha> \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      show "p \<in> S \<alpha> \<inter> S \<beta>"
+        using coh_AntiJoin[OF c p[unfolded vi]] unfolding vi by simp
+    qed
+  next
+    fix \<alpha> :: tra
+    show "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}"
+      using coh_Exists[OF c] by fastforce
+  next
+    fix I :: \<I> and \<beta> :: tra
+    show "S (Prev I \<beta>) \<subseteq>
+            {(v, i). r\<tau> \<pi>' i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta>)}"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (Prev I \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      from coh_Prev[OF c p[unfolded vi]]
+      have "r\<tau> \<pi> i \<noteq> None" and "\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>" by auto
+      thus "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta>)}"
+        unfolding vi using tp by auto
+    qed
+  next
+    fix I :: \<I> and \<beta> :: tra
+    show "S (Next I \<beta>) \<subseteq>
+            {(v, i). r\<tau> \<pi>' i \<noteq> None \<and> r\<tau> \<pi>' (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (Next I \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      from coh_Next[OF c p[unfolded vi]]
+      have "r\<tau> \<pi> i \<noteq> None" and "r\<tau> \<pi> (Suc i) \<noteq> None" and "(v, Suc i) \<in> S \<beta>" by auto
+      thus "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and> r\<tau> \<pi>' (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}"
+        unfolding vi using tp by auto
+    qed
+  next
+    fix \<alpha> \<beta> :: tra and I :: \<I>
+    show "S (Since \<alpha> I \<beta>) \<subseteq>
+            {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (Since \<alpha> I \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      have ti: "r\<tau> \<pi>' i \<noteq> None"
+        using coh_Since_\<tau>[OF c p[unfolded vi]] tp by blast
+      have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)"
+        if j: "j \<in> rreach_past \<pi>' I i" for j
+      proof -
+        have jpi: "j \<in> rreach_past \<pi> I i"
+          using rreach_past_rextends[OF e] j by blast
+        from coh_Since[OF c p[unfolded vi] jpi]
+        show ?thesis using tp by blast
+      qed
+      show "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+        unfolding vi using ti body by auto
+    qed
+  next
+    fix \<alpha> \<beta> :: tra and I :: \<I>
+    show "S (NegSince \<alpha> I \<beta>) \<subseteq>
+            {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (NegSince \<alpha> I \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      have ti: "r\<tau> \<pi>' i \<noteq> None"
+        using coh_NegSince_\<tau>[OF c p[unfolded vi]] tp by blast
+      have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)"
+        if j: "j \<in> rreach_past \<pi>' I i" for j
+      proof -
+        have jpi: "j \<in> rreach_past \<pi> I i"
+          using rreach_past_rextends[OF e] j by blast
+        from coh_NegSince[OF c p[unfolded vi] jpi]
+        show ?thesis using tp by blast
+      qed
+      show "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+        unfolding vi using ti body by auto
+    qed
+  next
+    fix \<alpha> \<beta> :: tra and I :: \<I>
+    show "S (Until \<alpha> I \<beta>) \<subseteq>
+            {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (Until \<alpha> I \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      have ti: "r\<tau> \<pi>' i \<noteq> None"
+        using coh_Until_\<tau>[OF c p[unfolded vi]] tp by blast
+      have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)"
+        if j: "j \<in> rreach \<pi>' I i" for j
+      proof -
+        have jpi: "j \<in> rreach \<pi> I i"
+          using rreach_rextends[OF e] j by blast
+        from coh_Until[OF c p[unfolded vi] jpi]
+        show ?thesis using tp by blast
+      qed
+      show "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+        unfolding vi using ti body by auto
+    qed
+  next
+    fix \<alpha> \<beta> :: tra and I :: \<I>
+    show "S (NegUntil \<alpha> I \<beta>) \<subseteq>
+            {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+    proof (intro subsetI)
+      fix p assume p: "p \<in> S (NegUntil \<alpha> I \<beta>)"
+      obtain v i where vi: "p = (v, i)" by (cases p) auto
+      have ti: "r\<tau> \<pi>' i \<noteq> None"
+        using coh_NegUntil_\<tau>[OF c p[unfolded vi]] tp by blast
+      have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)"
+        if j: "j \<in> rreach \<pi>' I i" for j
+      proof -
+        have jpi: "j \<in> rreach \<pi> I i"
+          using rreach_rextends[OF e] j by blast
+        from coh_NegUntil[OF c p[unfolded vi] jpi]
+        show ?thesis using tp by blast
+      qed
+      show "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
+                     (\<forall>j \<in> rreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+        unfolding vi using ti body by auto
+    qed
+  qed
+qed
+
 section \<open>Soundness and completeness of the refined semantics\<close>
 
 text \<open>The main theorem of the section, and the one that decides whether the refinement is a
@@ -658,5 +856,468 @@ theorem ooomon_rt_complete:
   "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> S \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> coherent_rt \<pi> S \<Longrightarrow>
    env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooomon_rt S \<pi> m i \<alpha>"
   using ooomon_rt_sound_complete by blast
+
+section \<open>The finest coherent family\<close>
+
+text \<open>Every condition of @{const coherent_rt} is an upper bound on @{term "S \<phi>"} whose right-hand
+  side mentions @{term S} only at proper subformulas, and only positively.  Coherence is therefore
+  a licence and not an obligation: a family may always claim less than the trace would allow, and
+  the empty family satisfies every condition while deciding nothing.  Reading each inclusion as an
+  equation gives the family that exhausts the licence, defined by structural recursion on the
+  formula.\<close>
+
+primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
+  "finest_rt \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+| "finest_rt \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> \<alpha>"
+| "finest_rt \<pi> (FilterEq \<alpha> n t1 t2) = finest_rt \<pi> \<alpha>"
+| "finest_rt \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
+| "finest_rt \<pi> (tra.Union \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
+| "finest_rt \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
+| "finest_rt \<pi> (AntiJoin \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
+| "finest_rt \<pi> (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> finest_rt \<pi> \<alpha>}"
+| "finest_rt \<pi> (Next I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> finest_rt \<pi> \<beta>}"
+| "finest_rt \<pi> (Prev I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta>)}"
+| "finest_rt \<pi> (Since \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> finest_rt \<pi> \<alpha>))}"
+| "finest_rt \<pi> (Until \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> finest_rt \<pi> \<alpha>))}"
+| "finest_rt \<pi> (NegSince \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> finest_rt \<pi> \<alpha>))}"
+| "finest_rt \<pi> (NegUntil \<alpha> I \<beta>) =
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> finest_rt \<pi> \<alpha>))}"
+
+text \<open>It satisfies every condition, each of which has become an identity.\<close>
+
+theorem coherent_rt_finest: "coherent_rt \<pi> (finest_rt \<pi>)"
+  unfolding coherent_rt_def by auto
+
+text \<open>The empty family satisfies every condition and decides nothing, so it sits at the bottom
+  of the licence while @{const finest_rt} sits at the top.\<close>
+
+corollary coherent_rt_bot: "coherent_rt \<pi> (\<lambda>_. {})"
+  unfolding coherent_rt_def by simp
+
+text \<open>And @{const finest_rt} is the greatest coherent family: every family a source may legally
+  supply is contained in it.  The induction is on the formula, and each case reads the relevant
+  inclusion off @{const coherent_rt} at the case's own arguments and composes it with the induction
+  hypotheses.  Coherence is therefore an interval, with @{term "\<lambda>_. {}"} at the bottom and
+  @{const finest_rt} at the top, and every notion of the hierarchy is a point inside it.\<close>
+
+theorem coherent_rt_le_finest:
+  assumes c: "coherent_rt \<pi> S"
+  shows "S \<phi> \<subseteq> finest_rt \<pi> \<phi>"
+proof (induction \<phi>)
+  case (Pred r ts)
+  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+    using c unfolding coherent_rt_def by auto
+  thus ?case by simp
+next
+  case (ExtendEq \<alpha> x t)
+  have "S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>" using c unfolding coherent_rt_def by auto
+  with ExtendEq.IH show ?case by simp
+next
+  case (FilterEq \<alpha> n t1 t2)
+  have "S (FilterEq \<alpha> n t1 t2) \<subseteq> S \<alpha>" using c unfolding coherent_rt_def by auto
+  with FilterEq.IH show ?case by simp
+next
+  case (Equality t1 t2)
+  have "S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+    using c unfolding coherent_rt_def by auto
+  thus ?case by simp
+next
+  case (Union \<alpha> \<beta>)
+  have "S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>" using c unfolding coherent_rt_def by auto
+  with Union.IH show ?case by auto
+next
+  case (Join \<alpha> \<beta>)
+  have "S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>" using c unfolding coherent_rt_def by auto
+  with Join.IH show ?case by auto
+next
+  case (AntiJoin \<alpha> \<beta>)
+  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>" using c unfolding coherent_rt_def by auto
+  with AntiJoin.IH show ?case by auto
+next
+  case (Exists \<alpha>)
+  have "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}"
+    using c unfolding coherent_rt_def by auto
+  with Exists.IH show ?case by auto
+next
+  case (Next I \<beta>)
+  have "S (Next I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}"
+    using c unfolding coherent_rt_def by auto
+  with Next.IH show ?case by auto
+next
+  case (Prev I \<beta>)
+  have "S (Prev I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}"
+    using c unfolding coherent_rt_def by auto
+  with Prev.IH show ?case by auto
+next
+  case (Since \<alpha> I \<beta>)
+  have "S (Since \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by auto
+  with Since.IH show ?case by (auto simp: subset_eq)
+next
+  case (Until \<alpha> I \<beta>)
+  have "S (Until \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by auto
+  with Until.IH show ?case by (auto simp: subset_eq)
+next
+  case (NegSince \<alpha> I \<beta>)
+  have "S (NegSince \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by auto
+  with NegSince.IH show ?case by (auto simp: subset_eq)
+next
+  case (NegUntil \<alpha> I \<beta>)
+  have "S (NegUntil \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+    using c unfolding coherent_rt_def by auto
+  with NegUntil.IH show ?case by (auto simp: subset_eq)
+qed
+
+corollary finest_rt_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "finest_rt \<pi> \<phi> \<subseteq> finest_rt \<pi>' \<phi>"
+  using coherent_rt_le_finest[OF coherent_rt_rextends[OF e coherent_rt_finest]] .
+
+corollary ooomon_rt_sound_finest:
+  "ooomon_rt (finest_rt \<pi>) \<pi> m i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow>
+   env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+  using ooomon_rt_sound coherent_rt_finest by blast
+
+corollary ooomon_rt_complete_finest:
+  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> finest_rt \<pi> \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow>
+   env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooomon_rt (finest_rt \<pi>) \<pi> m i \<alpha>"
+  using ooomon_rt_complete coherent_rt_finest by blast
+
+text \<open>Every right-hand side is monotone in the family, so two coherent families may be
+  combined.  Claims from independent sources, the observed system and an operator among them, can
+  therefore be taken together without leaving the licence.\<close>
+
+lemma coherent_rt_sup:
+  assumes c1: "coherent_rt \<pi> S1" and c2: "coherent_rt \<pi> S2"
+  shows "coherent_rt \<pi> (\<lambda>\<phi>. S1 \<phi> \<union> S2 \<phi>)"
+  unfolding coherent_rt_def
+proof (intro conjI allI, goal_cases)
+  case (1 r ts)
+  have a: "S1 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (2 t1 t2)
+  have a: "S1 (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (3 \<alpha> x t)
+  have a: "S1 (ExtendEq \<alpha> x t) \<subseteq> S1 \<alpha>"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (ExtendEq \<alpha> x t) \<subseteq> S2 \<alpha>"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (4 \<alpha> n t1 t2)
+  have a: "S1 (FilterEq \<alpha> n t1 t2) \<subseteq> S1 \<alpha>"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (FilterEq \<alpha> n t1 t2) \<subseteq> S2 \<alpha>"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (5 \<alpha> \<beta>)
+  have a: "S1 (tra.Union \<alpha> \<beta>) \<subseteq> S1 \<alpha> \<inter> S1 \<beta>"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (tra.Union \<alpha> \<beta>) \<subseteq> S2 \<alpha> \<inter> S2 \<beta>"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (6 \<alpha> \<beta>)
+  have a: "S1 (Join \<alpha> \<beta>) \<subseteq> S1 \<alpha> \<inter> S1 \<beta>"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Join \<alpha> \<beta>) \<subseteq> S2 \<alpha> \<inter> S2 \<beta>"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (7 \<alpha> \<beta>)
+  have a: "S1 (AntiJoin \<alpha> \<beta>) \<subseteq> S1 \<alpha> \<inter> S1 \<beta>"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (AntiJoin \<alpha> \<beta>) \<subseteq> S2 \<alpha> \<inter> S2 \<beta>"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (8 \<alpha>)
+  have a: "S1 (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S1 \<alpha>}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S2 \<alpha>}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (9 I \<beta>)
+  have a: "S1 (Prev I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta>)}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Prev I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta>)}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (10 I \<beta>)
+  have a: "S1 (Next I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S1 \<beta>}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Next I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S2 \<beta>}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (11 \<alpha> I \<beta>)
+  have a: "S1 (Since \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S1 \<alpha>))}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Since \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S2 \<alpha>))}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (12 \<alpha> I \<beta>)
+  have a: "S1 (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S1 \<alpha>))}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S2 \<alpha>))}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (13 \<alpha> I \<beta>)
+  have a: "S1 (Until \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S1 \<alpha>))}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (Until \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S2 \<alpha>))}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+next
+  case (14 \<alpha> I \<beta>)
+  have a: "S1 (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S1 \<alpha>))}"
+    using c1 unfolding coherent_rt_def by auto
+  have b: "S2 (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S2 \<alpha>))}"
+    using c2 unfolding coherent_rt_def by auto
+  from a b show ?case by (auto simp: subset_eq)
+qed
+
+text \<open>The same argument at arbitrary arity.  Any collection of coherent families may be taken
+  together, so a monitor may accumulate claims from as many sources as it has.\<close>
+
+lemma coherent_rt_SUP:
+  assumes "\<And>q. q \<in> K \<Longrightarrow> coherent_rt \<pi> (S q)"
+  shows "coherent_rt \<pi> (\<lambda>\<phi>. \<Union>q\<in>K. S q \<phi>)"
+  unfolding coherent_rt_def
+proof (intro conjI allI, goal_cases)
+  case (1 r ts)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (2 t1 t2)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (3 \<alpha> x t)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (ExtendEq \<alpha> x t) \<subseteq> S q \<alpha>"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (ExtendEq \<alpha> x t) \<subseteq> (\<Union>q\<in>K. S q \<alpha>)"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (4 \<alpha> n t1 t2)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (FilterEq \<alpha> n t1 t2) \<subseteq> S q \<alpha>"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (FilterEq \<alpha> n t1 t2) \<subseteq> (\<Union>q\<in>K. S q \<alpha>)"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (5 \<alpha> \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (tra.Union \<alpha> \<beta>) \<subseteq> S q \<alpha> \<inter> S q \<beta>"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (tra.Union \<alpha> \<beta>) \<subseteq> (\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (6 \<alpha> \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Join \<alpha> \<beta>) \<subseteq> S q \<alpha> \<inter> S q \<beta>"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Join \<alpha> \<beta>) \<subseteq> (\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (7 \<alpha> \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (AntiJoin \<alpha> \<beta>) \<subseteq> S q \<alpha> \<inter> S q \<beta>"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (AntiJoin \<alpha> \<beta>) \<subseteq> (\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (8 \<alpha>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S q \<alpha>}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> (\<Union>q\<in>K. S q \<alpha>)}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (9 I \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Prev I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta>)}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Prev I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>))}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (10 I \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Next I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S q \<beta>}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Next I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> (\<Union>q\<in>K. S q \<beta>)}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (11 \<alpha> I \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Since \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>))}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Since \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (12 \<alpha> I \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>))}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (13 \<alpha> I \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (Until \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>))}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (Until \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+next
+  case (14 \<alpha> I \<beta>)
+  show ?case
+  proof (rule UN_least)
+    fix q assume q: "q \<in> K"
+    have h: "S q (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>))}"
+      using assms[OF q] unfolding coherent_rt_def by auto
+    show "S q (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
+      using h q by (fastforce simp: subset_eq)
+  qed
+qed
+
+text \<open>Consequently the top of the licence is exactly the union of everything inside it: the finest
+  family is what a monitor obtains by accumulating every claim it is entitled to.\<close>
+
+corollary finest_rt_eq_SUP:
+  "finest_rt \<pi> \<phi> = (\<Union>T \<in> {T. coherent_rt \<pi> T}. T \<phi>)"
+proof
+  show "finest_rt \<pi> \<phi> \<subseteq> (\<Union>T \<in> {T. coherent_rt \<pi> T}. T \<phi>)"
+    using coherent_rt_finest by blast
+next
+  show "(\<Union>T \<in> {T. coherent_rt \<pi> T}. T \<phi>) \<subseteq> finest_rt \<pi> \<phi>"
+    using coherent_rt_le_finest by blast
+qed
 
 end

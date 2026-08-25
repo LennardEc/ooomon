@@ -402,6 +402,54 @@ proof
   thus "j \<in> rreach_past \<pi> I i" unfolding rreach_past_def using ji by simp
 qed
 
+text \<open>The embedding travels backwards along growth, but not unconditionally.  The growth
+  relation permits a step that adds a fact at a pair the smaller trace had settled absent;
+  such a step is dishonest, the smaller trace's claim is false of every completion of the
+  larger one, and the conflict lemma below shows the two states then share no completion at
+  all.  Along honest growth, growth that never adds a fact at an already settled pair, the
+  embedding is antitone: every completion of the larger trace is a completion of the
+  smaller.  This is what makes settledness derived from completions accumulate, the
+  compatible completions only shrink as honest observation grows.\<close>
+
+lemma rembed_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+    and resp: "\<And>x i. (x, i) \<in> rsettled \<pi> \<Longrightarrow> x \<in> r\<Gamma> \<pi>' i \<Longrightarrow> x \<in> r\<Gamma> \<pi> i"
+    and emb: "rembed \<pi>' \<sigma>"
+  shows "rembed \<pi> \<sigma>"
+proof -
+  have stamp: "\<tau> \<sigma> i = t" if "r\<tau> \<pi> i = Some t" for i t
+  proof -
+    have "r\<tau> \<pi>' i = Some t" using that e unfolding rextends_def by blast
+    thus ?thesis using emb by (rule r\<tau>_rembed)
+  qed
+  have fact: "r\<Gamma> \<pi> i \<subseteq> \<Gamma> \<sigma> i" for i
+  proof -
+    have "r\<Gamma> \<pi> i \<subseteq> r\<Gamma> \<pi>' i" using e unfolding rextends_def by blast
+    also have "\<dots> \<subseteq> \<Gamma> \<sigma> i" using emb unfolding rembed_def by blast
+    finally show ?thesis .
+  qed
+  have settled: "x \<in> r\<Gamma> \<pi> i" if s: "(x, i) \<in> rsettled \<pi>" and g: "x \<in> \<Gamma> \<sigma> i" for x i
+  proof -
+    have "(x, i) \<in> rsettled \<pi>'" using s e unfolding rextends_def by blast
+    hence "x \<in> r\<Gamma> \<pi>' i" using g emb by (rule rsettled_rembed)
+    thus ?thesis by (rule resp[OF s])
+  qed
+  show ?thesis unfolding rembed_def
+    using stamp fact settled by (auto split: option.splits)
+qed
+
+lemma rembed_conflict:
+  assumes s: "(x, i) \<in> rsettled \<pi>"
+    and a: "x \<notin> r\<Gamma> \<pi> i"
+    and b: "x \<in> r\<Gamma> \<pi>' i"
+    and e1: "rembed \<pi> \<sigma>" and e2: "rembed \<pi>' \<sigma>"
+  shows False
+proof -
+  have g: "x \<in> \<Gamma> \<sigma> i" using b e2 by (rule r\<Gamma>_rembed)
+  have "x \<in> r\<Gamma> \<pi> i" using s g e1 by (rule rsettled_rembed)
+  with a show False by simp
+qed
+
 lemma funpow_Suc_zero: "(Suc ^^ n) 0 = n"
   by (induct n) auto
 
