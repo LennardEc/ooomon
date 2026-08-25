@@ -152,6 +152,33 @@ theorem coherent_rt_RSS: "coherent_rt \<pi> (RSS \<pi>)"
   using RSS_Until_coherent RSS_NegUntil_coherent
   by (auto simp: rreach_past_def)
 
+subsection \<open>Where the implemented monitor sits in the licence\<close>
+
+text \<open>The family the operator network threads is coherent, so it is contained in the finest
+  family the trace admits.  This is what places the implemented monitor inside the hierarchy
+  rather than beside it, and it is immediate from the two results above.\<close>
+
+corollary RSS_le_finest: "RSS \<pi> \<phi> \<subseteq> finest_rt \<pi> \<phi>"
+  by (rule coherent_rt_le_finest[OF coherent_rt_RSS])
+
+text \<open>The containment is not an equality, and the definitions say where it fails.  At
+  @{const ExtendEq} the network intersects with the equation it is testing, and at the four
+  window operators it asks whether every time-point below the horizon is dated and settled,
+  where the licence asks only about the reach of the interval.  The nine remaining constructors
+  agree.  So the monitor exhausts the licence on the purely relational connectives and falls
+  short of it exactly where its own progress test is a prefix test, which is the same test that
+  keeps this monitor from being executable.  The witnesses are in RefinedExamples.\<close>
+
+text \<open>Both artefacts agree at the one corner where the licence is empty.  A right-unbounded
+  eventuality is settled by no coherent family, so in particular by neither the finest one nor
+  the one the network computes.\<close>
+
+lemma RSS_Until_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (Until \<alpha> I \<beta>) = {}"
+  using coherent_rt_Until_unbounded[OF coherent_rt_RSS] .
+
+lemma RSS_NegUntil_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (NegUntil \<alpha> I \<beta>) = {}"
+  using coherent_rt_NegUntil_unbounded[OF coherent_rt_RSS] .
+
 subsection \<open>The empty trace settles and verdicts nothing\<close>
 
 lemma rlength_rempty [simp]: "rlength rempty = 0" by transfer auto

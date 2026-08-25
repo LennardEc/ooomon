@@ -1,5 +1,5 @@
 theory RefinedExamples
-  imports RefinedTruth
+  imports RefinedTruth EndToEndRefined
 begin
 
 text \<open>Standalone illustrations of per-key progress, carved from the progress development.
@@ -1189,6 +1189,485 @@ corollary slice_verdict_true:
 proof -
   have "ooomon_rt slice_S slice_trace m 0 slice_fml" using key by (rule slice_verdict)
   thus ?thesis using rembed_slice_wit_sigma coherent_rt_slice ag by (rule ooomon_rt_sound)
+qed
+
+section \<open>The shape classes do not form a chain\<close>
+
+text \<open>Three of the four shape classes are separated by the examples above.  Two links are
+  still missing, and one family supplies both.  The conditions on atoms say nothing about what a
+  family claims at a compound node, so a family may be perfectly uniform on the alphabet and
+  still distinguish valuations higher up.  The witness settles one equality at one time-point,
+  for the valuations that send the first variable to a fixed value, and claims nothing anywhere
+  else.  It is coherent because every condition is an upper bound and the family sits far below
+  all of them.\<close>
+
+definition eq_S :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
+  "eq_S \<pi> = (\<lambda>\<phi>. case \<phi> of Equality t1 t2 \<Rightarrow> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> the (v 0) = EInt 0}
+                          | _ \<Rightarrow> {})"
+
+lemma coherent_rt_eq_S: "coherent_rt \<pi> (eq_S \<pi>)"
+  unfolding coherent_rt_def eq_S_def by auto
+
+lemma eq_S_atom_uniform: "atom_uniform (eq_S \<pi>)"
+  unfolding atom_uniform_def eq_S_def by simp
+
+corollary eq_S_pred_uniform: "pred_uniform (eq_S \<pi>)"
+  using eq_S_atom_uniform by (rule atom_uniform_pred_uniform)
+
+theorem eq_S_not_tp_shaped: "\<not> tp_shaped (eq_S pred_trace)"
+proof
+  assume "tp_shaped (eq_S pred_trace)"
+  hence step: "\<And>\<alpha> v v' i. (v, i) \<in> eq_S pred_trace \<alpha> \<Longrightarrow> (v', i) \<in> eq_S pred_trace \<alpha>"
+    unfolding tp_shaped_iff by blast
+  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+          \<in> eq_S pred_trace (Equality (Formula.Var 0) (Formula.Var 0))"
+    by (simp add: eq_S_def r\<tau>_pred_trace_0)
+  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0)
+          \<in> eq_S pred_trace (Equality (Formula.Var 0) (Formula.Var 0))" by (rule step)
+  thus False by (simp add: eq_S_def)
+qed
+
+text \<open>So the two middle rungs are incomparable.  Uniformity on the alphabet does not force
+  blindness to valuations, by the family above, and blindness to valuations does not force
+  uniformity on the alphabet, by @{thm [source] pred_not_atom_uniform}.  The classes are a
+  partial order and not a chain, and both middle rungs sit strictly inside the predicate
+  granule.\<close>
+
+corollary atom_uniform_not_tp_shaped: "\<exists>S. atom_uniform S \<and> \<not> tp_shaped S"
+  using eq_S_atom_uniform eq_S_not_tp_shaped by blast
+
+corollary tp_shaped_not_atom_uniform: "\<exists>S. tp_shaped S \<and> \<not> atom_uniform S"
+  using pred_tp_shaped pred_not_atom_uniform by blast
+
+corollary pred_uniform_not_tp_shaped: "\<exists>S. pred_uniform S \<and> \<not> tp_shaped S"
+  using eq_S_pred_uniform eq_S_not_tp_shaped by blast
+
+text \<open>The top of the licence is itself off the coarse rungs as soon as the trace settles one key
+  and not another, which is the formal content of the claim that the refinement is not
+  cosmetic.  No time-point notion whatsoever reaches it.\<close>
+
+theorem finest_rt_not_tp_shaped: "\<not> tp_shaped (finest_rt wit_trace)"
+proof
+  assume "tp_shaped (finest_rt wit_trace)"
+  hence step: "\<And>\<alpha> v v' i. (v, i) \<in> finest_rt wit_trace \<alpha> \<Longrightarrow> (v', i) \<in> finest_rt wit_trace \<alpha>"
+    unfolding tp_shaped_iff by blast
+  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt wit_trace wit_absent"
+    by (simp add: rsettled_wit_trace)
+  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt wit_trace wit_absent"
+    by (rule step)
+  thus False by (simp add: rsettled_wit_trace)
+qed
+
+corollary finest_rt_not_prefix_shaped: "\<not> prefix_shaped (finest_rt wit_trace)"
+  using finest_rt_not_tp_shaped prefix_shaped_tp_shaped by blast
+
+
+section \<open>The implemented monitor does not exhaust the licence\<close>
+
+text \<open>@{thm [source] RSS_le_finest} places the family the operator network threads inside the
+  licence.  The containment is strict, and the two witnesses below show where.  At
+  @{const ExtendEq} the network intersects with the equation under test, so it declines to settle
+  the pairs that fail it, while the licence settles them and lets the semantics decide.  At the
+  window operators the network asks whether every time-point below the horizon is dated and
+  settled, where the licence asks only about the reach of the interval, so a gap outside the
+  window blocks the network and not the licence.  That second gap is the interesting one.  It is
+  the same prefix test the chapter identifies as the reason this monitor is a specification and
+  not an implementation, which is why the shortfall explains the design rather than embarrassing
+  it.\<close>
+
+abbreviation ext_fml :: tra where
+  "ext_fml \<equiv> ExtendEq wit_absent 0 (Formula.Const (EInt 1))"
+
+theorem RSS_strict_ExtendEq: "RSS pred_trace ext_fml \<subset> finest_rt pred_trace ext_fml"
+proof (rule psubsetI)
+  show "RSS pred_trace ext_fml \<subseteq> finest_rt pred_trace ext_fml" by (rule RSS_le_finest)
+next
+  have fin: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt pred_trace ext_fml"
+    by (simp add: rsettled_pred_trace)
+  have nrss: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS pred_trace ext_fml"
+    by simp
+  show "RSS pred_trace ext_fml \<noteq> finest_rt pred_trace ext_fml" using fin nrss by blast
+qed
+
+text \<open>For the window operators the separating trace is the gapped one of the earlier section,
+  which is what makes the point concrete.  Its four time-points are all dated, so the difference
+  is not about timestamps.  Time-point @{term 2} is simply never certified, and a tight interval
+  puts it outside the reach of a query at time-point @{term 3}.  The licence therefore never
+  looks at it, and the network does.\<close>
+
+lemma rlength_gap_trace [simp]: "rlength gap_trace = 4"
+  by transfer simp
+
+lemma r\<tau>_gap_trace_lt: "j < 4 \<Longrightarrow> r\<tau> gap_trace j = Some j"
+proof -
+  assume "j < 4"
+  then consider "j = 0" | "j = 1" | "j = 2" | "j = 3" by linarith
+  thus ?thesis by cases (simp_all del: One_nat_def)
+qed
+
+lemma rupper_gap_trace_le:
+  assumes j: "j < 4"
+  shows "rupper gap_trace j \<le> enat j"
+  by (rule rupper_le_ge_r[where i = j and k = j and \<pi> = gap_trace and s = j])
+     (simp_all add: j r\<tau>_gap_trace_lt)
+
+lemma rlower_gap_trace_3: "3 \<le> rlower gap_trace 3"
+  by (rule rlower_ge_le_r[where k = 3 and i = 3 and \<pi> = gap_trace and s = 3]) simp_all
+
+lemma rreach_past_gap_tight:
+  assumes I: "right I = 0"
+  shows "rreach_past gap_trace I 3 \<subseteq> {3}"
+proof
+  fix j assume "j \<in> rreach_past gap_trace I 3"
+  hence j3: "j \<le> 3" and le: "enat (rlower gap_trace 3) \<le> rupper gap_trace j + right I"
+    unfolding rreach_past_def by auto
+  show "j \<in> {3}"
+  proof (rule ccontr)
+    assume "j \<notin> {3}"
+    with j3 have jlt: "j < 3" by auto
+    hence "rupper gap_trace j \<le> enat j" by (simp add: rupper_gap_trace_le)
+    hence up: "rupper gap_trace j + right I \<le> enat j" using I by simp
+    have "enat 3 \<le> enat (rlower gap_trace 3)" using rlower_gap_trace_3 by simp
+    also have "\<dots> \<le> rupper gap_trace j + right I" using le .
+    also have "\<dots> \<le> enat j" using up .
+    finally have "enat 3 \<le> enat j" .
+    thus False using jlt by simp
+  qed
+qed
+
+abbreviation gap_since :: "Interval.\<I> \<Rightarrow> tra" where
+  "gap_since I \<equiv> Since wit_absent I wit_absent"
+
+theorem RSS_strict_Since:
+  assumes I: "right I = 0"
+  shows "RSS gap_trace (gap_since I) \<subset> finest_rt gap_trace (gap_since I)"
+proof (rule psubsetI)
+  show "RSS gap_trace (gap_since I) \<subseteq> finest_rt gap_trace (gap_since I)"
+    by (rule RSS_le_finest)
+next
+  have sub: "rreach_past gap_trace I 3 \<subseteq> {3}" by (rule rreach_past_gap_tight[OF I])
+  have s3: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace wit_absent"
+    by (simp add: rsettled_gap_trace)
+  have fin: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (gap_since I)"
+    using sub s3 by auto
+  have nrss: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (gap_since I)"
+  proof
+    assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since I)"
+    hence "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_absent" by simp
+    thus False by (simp add: rsettled_gap_trace)
+  qed
+  show "RSS gap_trace (gap_since I) \<noteq> finest_rt gap_trace (gap_since I)"
+    using fin nrss by blast
+qed
+
+text \<open>And the tight interval exists, so the separation is not conditional.\<close>
+
+corollary RSS_strict_Since_point:
+  "RSS gap_trace (gap_since (point 0)) \<subset> finest_rt gap_trace (gap_since (point 0))"
+  by (rule RSS_strict_Since) (simp add: zero_enat_def)
+
+section \<open>Every coherence condition is needed\<close>
+
+text \<open>Coherence is a licence, so the natural doubt is whether it licenses too much, and the
+  answer so far has been that it does not license anything a monitor could not have been given.
+  The complementary question is whether it licenses too LITTLE, and that is settled by showing
+  that dropping any one condition breaks soundness.  The family occurs in the monitor semantics
+  only under a negation, at the guard of an @{const AntiJoin} and inside the two negated window
+  clauses, so a condition is exercised exactly when the formula it constrains sits beneath one of
+  those.  That gives one recipe for all four witnesses below.  Over-claim at one node, put that
+  node under an @{const AntiJoin}, and the monitor reports a verdict that the completion refutes.
+
+  The weakened predicates are the full definition with a single conjunct removed.  Each is
+  implied by @{const coherent_rt}, which is the check that nothing was strengthened by accident
+  while transcribing.\<close>
+
+definition coherent_rt_drop_Pred ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
+  "coherent_rt_drop_Pred \<pi> S \<longleftrightarrow>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
+     (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+     (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+
+lemma coherent_rt_drop_PredI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Pred \<pi> S"
+  unfolding coherent_rt_def coherent_rt_drop_Pred_def by (elim conjE) (intro conjI; assumption)
+
+definition coherent_rt_drop_AntiJoin ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
+  "coherent_rt_drop_AntiJoin \<pi> S \<longleftrightarrow>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
+     (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+     (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+
+lemma coherent_rt_drop_AntiJoinI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_AntiJoin \<pi> S"
+  unfolding coherent_rt_def coherent_rt_drop_AntiJoin_def by (elim conjE) (intro conjI; assumption)
+
+definition coherent_rt_drop_Exists ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
+  "coherent_rt_drop_Exists \<pi> S \<longleftrightarrow>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+     (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+
+lemma coherent_rt_drop_ExistsI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Exists \<pi> S"
+  unfolding coherent_rt_def coherent_rt_drop_Exists_def by (elim conjE) (intro conjI; assumption)
+
+definition coherent_rt_drop_Since ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
+  "coherent_rt_drop_Since \<pi> S \<longleftrightarrow>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
+     (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+     (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+     (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+
+lemma coherent_rt_drop_SinceI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Since \<pi> S"
+  unfolding coherent_rt_def coherent_rt_drop_Since_def by (elim conjE) (intro conjI; assumption)
+
+text \<open>One trace serves all four.  A single time-point holding one fact, settling nothing at
+  all, so that every over-claim below is an over-claim against a trace that has certified
+  nothing.  Two completions of it are needed, one that carries the absent fact and one that does
+  not, and the second is the completion of the per-key witness reused.\<close>
+
+lift_definition nec_trace :: "(Formula.name \<times> event_data list) rtrace" is
+  "([({(STR ''user'', [EInt 0])}, Some 0)], {})"
+  by auto
+
+lemma r\<Gamma>_nec_trace: "r\<Gamma> nec_trace i = (if i = 0 then {(STR ''user'', [EInt 0])} else {})"
+  by transfer auto
+
+lemma r\<tau>_nec_trace: "r\<tau> nec_trace i = (if i = 0 then Some 0 else None)"
+  by transfer auto
+
+lemma rsettled_nec_trace [simp]: "rsettled nec_trace = {}"
+  by transfer simp
+
+lift_definition nec_sigma :: "(Formula.name \<times> event_data list) trace" is
+  "smap (\<lambda>i. ({(STR ''user'', [EInt 0]), (STR ''server'', [EInt 0])}, i)) nats"
+  by (auto simp: stream.map_comp stream.map_ident cong: stream.map_cong)
+
+lemma \<Gamma>_nec_sigma: "\<Gamma> nec_sigma i = {(STR ''user'', [EInt 0]), (STR ''server'', [EInt 0])}"
+  by transfer simp
+
+lemma \<tau>_nec_sigma: "\<tau> nec_sigma i = i"
+  by transfer simp
+
+theorem rembed_nec_sigma: "rembed nec_trace nec_sigma"
+  unfolding rembed_def
+  by (auto simp: r\<tau>_nec_trace r\<Gamma>_nec_trace \<Gamma>_nec_sigma \<tau>_nec_sigma
+           split: option.splits if_splits)
+
+theorem rembed_nec_wit_sigma: "rembed nec_trace wit_sigma"
+  unfolding rembed_def
+  by (auto simp: r\<tau>_nec_trace r\<Gamma>_nec_trace \<Gamma>_wit_sigma \<tau>_wit_sigma_0
+           split: option.splits if_splits)
+
+text \<open>The over-claiming family, parameterised by the one node it lies about.  It claims
+  everything at that node and nothing anywhere else, which makes every condition whose left-hand
+  side is a different constructor hold trivially.\<close>
+
+definition point_S :: "tra \<Rightarrow> event_data settled" where
+  "point_S \<phi>0 = (\<lambda>\<phi>. if \<phi> = \<phi>0 then UNIV else {})"
+
+lemma FV_wit_fml [simp]: "FV_tra wit_fml = {0}"
+  by (auto simp: sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
+
+lemma env_agree_nec [simp]:
+  "env_agree {0} ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
+  unfolding env_agree_def by simp
+
+text \<open>Condition one.  A family that calls an atom settled when the trace has not decided it
+  licenses an absence verdict that a completion refutes, which is the failure the condition is
+  there to prevent.\<close>
+
+theorem coherence_Pred_necessary:
+  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_Pred \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+proof (intro exI conjI)
+  show "coherent_rt_drop_Pred nec_trace (point_S wit_absent)"
+    unfolding coherent_rt_drop_Pred_def point_S_def by auto
+next
+  show "rembed nec_trace nec_sigma" by (rule rembed_nec_sigma)
+next
+  show "env_agree (FV_tra wit_fml) ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
+    by simp
+next
+  show "ooomon_rt (point_S wit_absent) nec_trace
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 wit_fml"
+    by (simp add: point_S_def r\<Gamma>_nec_trace)
+next
+  show "\<not> ooosat nec_sigma [EInt 0] 0 wit_fml"
+    by (simp add: ooosat_def \<Gamma>_nec_sigma)
+qed
+
+text \<open>Condition seven.  An @{const AntiJoin} whose settled set is not contained in those of its
+  arguments lets a parent read a claim the child could never have made.  Here the completion
+  carries no server at all, so the inner formula is satisfied in it and the outer one is not,
+  while the monitor reports the outer one.\<close>
+
+theorem coherence_AntiJoin_necessary:
+  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_AntiJoin \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+proof (intro exI conjI)
+  show "coherent_rt_drop_AntiJoin nec_trace (point_S wit_fml)"
+    unfolding coherent_rt_drop_AntiJoin_def point_S_def by auto
+next
+  show "rembed nec_trace wit_sigma" by (rule rembed_nec_wit_sigma)
+next
+  show "env_agree (FV_tra (AntiJoin wit_present wit_fml))
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
+    by (auto simp: env_agree_def sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
+next
+  show "ooomon_rt (point_S wit_fml) nec_trace
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (AntiJoin wit_present wit_fml)"
+    by (simp add: point_S_def r\<Gamma>_nec_trace)
+next
+  show "\<not> ooosat wit_sigma [EInt 0] 0 (AntiJoin wit_present wit_fml)"
+    by (simp add: ooosat_def \<Gamma>_wit_sigma)
+qed
+
+text \<open>Condition eight.  Settling an existential without settling its body at every witness is
+  the failure the quantifier boundary of the chapter is about, and it breaks soundness in one
+  step.\<close>
+
+theorem coherence_Exists_necessary:
+  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_Exists \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+proof (intro exI conjI)
+  show "coherent_rt_drop_Exists nec_trace (point_S (Exists wit_absent))"
+    unfolding coherent_rt_drop_Exists_def point_S_def by auto
+next
+  show "rembed nec_trace nec_sigma" by (rule rembed_nec_sigma)
+next
+  show "env_agree (FV_tra (AntiJoin wit_present (Exists wit_absent)))
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
+    by (auto simp: env_agree_def sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def
+                   fv_tra_def)
+next
+  show "ooomon_rt (point_S (Exists wit_absent)) nec_trace
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (AntiJoin wit_present (Exists wit_absent))"
+    by (simp add: point_S_def r\<Gamma>_nec_trace)
+next
+  show "\<not> ooosat nec_sigma [EInt 0] 0 (AntiJoin wit_present (Exists wit_absent))"
+    by (simp add: ooosat_def \<Gamma>_nec_sigma)
+qed
+
+text \<open>Condition eleven, the representative of the four window conditions.  A settled
+  @{const Since} whose window is not settled beneath it licenses the same absence verdict, and
+  the interval is the tightest one so that the window is a single time-point.\<close>
+
+theorem coherence_Since_necessary:
+  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_Since \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+proof (intro exI conjI)
+  show "coherent_rt_drop_Since nec_trace
+          (point_S (Since wit_absent (point 0) wit_absent))"
+    unfolding coherent_rt_drop_Since_def point_S_def by auto
+next
+  show "rembed nec_trace nec_sigma" by (rule rembed_nec_sigma)
+next
+  show "env_agree (FV_tra (AntiJoin wit_present (Since wit_absent (point 0) wit_absent)))
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
+    by (auto simp: env_agree_def sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
+next
+  show "ooomon_rt (point_S (Since wit_absent (point 0) wit_absent)) nec_trace
+          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+          (AntiJoin wit_present (Since wit_absent (point 0) wit_absent))"
+    by (simp add: point_S_def r\<Gamma>_nec_trace)
+next
+  show "\<not> ooosat nec_sigma [EInt 0] 0
+          (AntiJoin wit_present (Since wit_absent (point 0) wit_absent))"
+    by (simp add: ooosat_def \<Gamma>_nec_sigma \<tau>_nec_sigma)
 qed
 
 end

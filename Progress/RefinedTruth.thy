@@ -857,6 +857,40 @@ theorem ooomon_rt_complete:
    env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooomon_rt S \<pi> m i \<alpha>"
   using ooomon_rt_sound_complete by blast
 
+section \<open>Verdicts are stable under enlarging the notion\<close>
+
+text \<open>Reading the hierarchy as a scale of how MUCH is decided presupposes that moving up it never
+  changes how something already decided came out.  That is not structural monotonicity, and it
+  cannot be.  The family occurs positively in the guard of the @{const AntiJoin} clause and
+  negatively inside the negated child of the same clause, and again in both negated window
+  clauses, so @{const ooomon_rt} is neither monotone nor antitone in its first argument.
+
+  What holds instead is agreement at settled pairs, and it holds for the reason the two legs
+  above hold.  Both families answer the completion there, so they answer each other.  The
+  hypothesis @{term "(m, i) \<in> S \<alpha>"} is exactly the one completeness already needs, and the
+  embedding is the one soundness already needs.\<close>
+
+theorem rt_verdict_stable:
+  assumes emb: "rembed \<pi> \<sigma>"
+      and cS: "coherent_rt \<pi> S" and cS': "coherent_rt \<pi> S'"
+      and le: "\<And>\<psi>. S \<psi> \<subseteq> S' \<psi>"
+      and ag: "env_agree (FV_tra \<alpha>) m v"
+      and st: "(m, i) \<in> S \<alpha>"
+    shows "ooomon_rt S \<pi> m i \<alpha> \<longleftrightarrow> ooomon_rt S' \<pi> m i \<alpha>"
+proof -
+  have st': "(m, i) \<in> S' \<alpha>" using st le by blast
+  show ?thesis
+  proof
+    assume "ooomon_rt S \<pi> m i \<alpha>"
+    hence "ooosat \<sigma> v i \<alpha>" using emb cS ag by (rule ooomon_rt_sound)
+    thus "ooomon_rt S' \<pi> m i \<alpha>" using st' emb cS' ag by (rule ooomon_rt_complete)
+  next
+    assume "ooomon_rt S' \<pi> m i \<alpha>"
+    hence "ooosat \<sigma> v i \<alpha>" using emb cS' ag by (rule ooomon_rt_sound)
+    thus "ooomon_rt S \<pi> m i \<alpha>" using st emb cS ag by (rule ooomon_rt_complete)
+  qed
+qed
+
 section \<open>The finest coherent family\<close>
 
 text \<open>Every condition of @{const coherent_rt} is an upper bound on @{term "S \<phi>"} whose right-hand
@@ -1013,6 +1047,45 @@ corollary ooomon_rt_complete_finest:
   "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> finest_rt \<pi> \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow>
    env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooomon_rt (finest_rt \<pi>) \<pi> m i \<alpha>"
   using ooomon_rt_complete coherent_rt_finest by blast
+
+text \<open>One corner of the licence is empty, and it is empty for every family at once.  A
+  right-unbounded future operator reaches every later time-point, while a trace dates only
+  finitely many, so the condition for @{const Until} cannot be met at any pair whatsoever.  The
+  rungs of the hierarchy therefore differ only about the bounded operators.  At an unbounded
+  eventuality no notion decides anything, which is the formal counterpart of the observation
+  that such a formula has no finite refutation.\<close>
+
+lemma coherent_rt_Until_unbounded:
+  assumes c: "coherent_rt \<pi> S" and I: "right I = \<infinity>"
+  shows "S (Until \<alpha> I \<beta>) = {}"
+proof (rule ccontr)
+  assume "S (Until \<alpha> I \<beta>) \<noteq> {}"
+  then obtain m i where m: "(m, i) \<in> S (Until \<alpha> I \<beta>)" by auto
+  have "max i (rlength \<pi>) \<in> rreach \<pi> I i" by (simp add: rreach_unbounded[OF I])
+  with c m have "r\<tau> \<pi> (max i (rlength \<pi>)) \<noteq> None" by (blast dest: coh_Until)
+  hence "max i (rlength \<pi>) < rlength \<pi>" by (rule r\<tau>_rlength)
+  thus False by simp
+qed
+
+lemma coherent_rt_NegUntil_unbounded:
+  assumes c: "coherent_rt \<pi> S" and I: "right I = \<infinity>"
+  shows "S (NegUntil \<alpha> I \<beta>) = {}"
+proof (rule ccontr)
+  assume "S (NegUntil \<alpha> I \<beta>) \<noteq> {}"
+  then obtain m i where m: "(m, i) \<in> S (NegUntil \<alpha> I \<beta>)" by auto
+  have "max i (rlength \<pi>) \<in> rreach \<pi> I i" by (simp add: rreach_unbounded[OF I])
+  with c m have "r\<tau> \<pi> (max i (rlength \<pi>)) \<noteq> None" by (blast dest: coh_NegUntil)
+  hence "max i (rlength \<pi>) < rlength \<pi>" by (rule r\<tau>_rlength)
+  thus False by simp
+qed
+
+corollary finest_rt_Until_unbounded:
+  "right I = \<infinity> \<Longrightarrow> finest_rt \<pi> (Until \<alpha> I \<beta>) = {}"
+  using coherent_rt_Until_unbounded[OF coherent_rt_finest] .
+
+corollary finest_rt_NegUntil_unbounded:
+  "right I = \<infinity> \<Longrightarrow> finest_rt \<pi> (NegUntil \<alpha> I \<beta>) = {}"
+  using coherent_rt_NegUntil_unbounded[OF coherent_rt_finest] .
 
 text \<open>Every right-hand side is monotone in the family, so two coherent families may be
   combined.  Claims from independent sources, the observed system and an operator among them, can
@@ -1304,6 +1377,256 @@ next
               (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
       using h q by (fastforce simp: subset_eq)
+  qed
+qed
+
+text \<open>The dual closure.  A right-hand side monotone in the family is preserved by pointwise
+  intersection as well, so any non-empty collection of coherent families has a coherent meet.
+  Together with @{thm [source] coherent_rt_SUP} and @{thm [source] coherent_rt_bot} this makes
+  the coherent families a complete lattice under pointwise inclusion, with @{term "\<lambda>_. {}"} at
+  the bottom and @{const finest_rt} at the top, and it identifies the meet concretely.  The
+  reading is that a monitor may also take only what all of its sources agree on, which is what a
+  conservative combination of independent instrumentation does.  Non-emptiness is needed because
+  the conditions that mention the trace alone, and not the family, must be witnessed by some
+  member.\<close>
+
+lemma coherent_rt_INF:
+  assumes ne: "K \<noteq> {}" and h: "\<And>q. q \<in> K \<Longrightarrow> coherent_rt \<pi> (S q)"
+  shows "coherent_rt \<pi> (\<lambda>\<phi>. \<Inter>q\<in>K. S q \<phi>)"
+proof -
+  from ne obtain q0 where q0: "q0 \<in> K" by blast
+  show ?thesis
+    unfolding coherent_rt_def
+  proof (intro conjI allI, goal_cases)
+    case (1 r ts)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Pred r ts) \<subseteq>
+          {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a q0 by blast
+  next
+    case (2 t1 t2)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Equality t1 t2) \<subseteq>
+          {(v, i). r\<tau> \<pi> i \<noteq> None}"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a q0 by blast
+  next
+    case (3 \<alpha> x t)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (ExtendEq \<alpha> x t) \<subseteq>
+          S q \<alpha>"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a by blast
+  next
+    case (4 \<alpha> n t1 t2)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (FilterEq \<alpha> n t1 t2) \<subseteq>
+          S q \<alpha>"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a by blast
+  next
+    case (5 \<alpha> \<beta>)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (tra.Union \<alpha> \<beta>) \<subseteq>
+          S q \<alpha> \<inter> S q \<beta>"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a by blast
+  next
+    case (6 \<alpha> \<beta>)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Join \<alpha> \<beta>) \<subseteq>
+          S q \<alpha> \<inter> S q \<beta>"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a by blast
+  next
+    case (7 \<alpha> \<beta>)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (AntiJoin \<alpha> \<beta>) \<subseteq>
+          S q \<alpha> \<inter> S q \<beta>"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a by blast
+  next
+    case (8 \<alpha>)
+    have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Exists \<alpha>) \<subseteq>
+          {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S q \<alpha>}"
+      using h unfolding coherent_rt_def by auto
+    show ?case using a by (fastforce simp: subset_eq)
+  next
+    case (9 I \<beta>)
+    have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (Prev I \<beta>)) \<Longrightarrow>
+                r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>))"
+    proof -
+      fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (Prev I \<beta>))"
+      have d: "\<And>q. q \<in> K \<Longrightarrow> r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta>)"
+      proof -
+        fix q assume q: "q \<in> K"
+        have mq: "(v, i) \<in> S q (Prev I \<beta>)" using m q by blast
+        show "r\<tau> \<pi> i \<noteq> None \<and>
+                 (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta>)" by (rule coh_Prev[OF h[OF q] mq])
+      qed
+      show "r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>))" using d q0 by blast
+    qed
+    show ?case
+    proof (rule subsetI)
+      fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (Prev I \<beta>))"
+      obtain v i where vi: "x = (v, i)" by (cases x)
+      show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>))}"
+        unfolding vi using pw[OF x[unfolded vi]] by simp
+    qed
+  next
+    case (10 I \<beta>)
+    have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (Next I \<beta>)) \<Longrightarrow>
+                r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and>
+                (v, Suc i) \<in> (\<Inter>q\<in>K. S q \<beta>)"
+    proof -
+      fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (Next I \<beta>))"
+      have d: "\<And>q. q \<in> K \<Longrightarrow> r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S q \<beta>"
+      proof -
+        fix q assume q: "q \<in> K"
+        have mq: "(v, i) \<in> S q (Next I \<beta>)" using m q by blast
+        show "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S q \<beta>" by (rule coh_Next[OF h[OF q] mq])
+      qed
+      show "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and>
+                (v, Suc i) \<in> (\<Inter>q\<in>K. S q \<beta>)" using d q0 by blast
+    qed
+    show ?case
+    proof (rule subsetI)
+      fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (Next I \<beta>))"
+      obtain v i where vi: "x = (v, i)" by (cases x)
+      show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and>
+                (v, Suc i) \<in> (\<Inter>q\<in>K. S q \<beta>)}"
+        unfolding vi using pw[OF x[unfolded vi]] by simp
+    qed
+  next
+    case (11 \<alpha> I \<beta>)
+    have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (Since \<alpha> I \<beta>)) \<Longrightarrow>
+                r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))"
+    proof -
+      fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (Since \<alpha> I \<beta>))"
+      have mq: "\<And>q. q \<in> K \<Longrightarrow> (v, i) \<in> S q (Since \<alpha> I \<beta>)" using m by blast
+      have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_Since_\<tau>[OF h[OF q0] mq[OF q0]])
+      have w: "\<And>j q. j \<in> rreach_past \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
+      proof -
+        fix j q assume j: "j \<in> rreach_past \<pi> I i" and q: "q \<in> K"
+        have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
+          by (rule coh_Since[OF h[OF q] mq[OF q] j])
+        thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)" by blast
+      qed
+      show "r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))" using t w q0 by blast
+    qed
+    show ?case
+    proof (rule subsetI)
+      fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (Since \<alpha> I \<beta>))"
+      obtain v i where vi: "x = (v, i)" by (cases x)
+      show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))}"
+        unfolding vi using pw[OF x[unfolded vi]] by simp
+    qed
+  next
+    case (12 \<alpha> I \<beta>)
+    have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (NegSince \<alpha> I \<beta>)) \<Longrightarrow>
+                r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))"
+    proof -
+      fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (NegSince \<alpha> I \<beta>))"
+      have mq: "\<And>q. q \<in> K \<Longrightarrow> (v, i) \<in> S q (NegSince \<alpha> I \<beta>)" using m by blast
+      have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_NegSince_\<tau>[OF h[OF q0] mq[OF q0]])
+      have w: "\<And>j q. j \<in> rreach_past \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
+      proof -
+        fix j q assume j: "j \<in> rreach_past \<pi> I i" and q: "q \<in> K"
+        have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
+          by (rule coh_NegSince[OF h[OF q] mq[OF q] j])
+        thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)" by blast
+      qed
+      show "r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))" using t w q0 by blast
+    qed
+    show ?case
+    proof (rule subsetI)
+      fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (NegSince \<alpha> I \<beta>))"
+      obtain v i where vi: "x = (v, i)" by (cases x)
+      show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))}"
+        unfolding vi using pw[OF x[unfolded vi]] by simp
+    qed
+  next
+    case (13 \<alpha> I \<beta>)
+    have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (Until \<alpha> I \<beta>)) \<Longrightarrow>
+                r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))"
+    proof -
+      fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (Until \<alpha> I \<beta>))"
+      have mq: "\<And>q. q \<in> K \<Longrightarrow> (v, i) \<in> S q (Until \<alpha> I \<beta>)" using m by blast
+      have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_Until_\<tau>[OF h[OF q0] mq[OF q0]])
+      have w: "\<And>j q. j \<in> rreach \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
+      proof -
+        fix j q assume j: "j \<in> rreach \<pi> I i" and q: "q \<in> K"
+        have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
+          by (rule coh_Until[OF h[OF q] mq[OF q] j])
+        thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)" by blast
+      qed
+      show "r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))" using t w q0 by blast
+    qed
+    show ?case
+    proof (rule subsetI)
+      fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (Until \<alpha> I \<beta>))"
+      obtain v i where vi: "x = (v, i)" by (cases x)
+      show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))}"
+        unfolding vi using pw[OF x[unfolded vi]] by simp
+    qed
+  next
+    case (14 \<alpha> I \<beta>)
+    have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (NegUntil \<alpha> I \<beta>)) \<Longrightarrow>
+                r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))"
+    proof -
+      fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (NegUntil \<alpha> I \<beta>))"
+      have mq: "\<And>q. q \<in> K \<Longrightarrow> (v, i) \<in> S q (NegUntil \<alpha> I \<beta>)" using m by blast
+      have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_NegUntil_\<tau>[OF h[OF q0] mq[OF q0]])
+      have w: "\<And>j q. j \<in> rreach \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
+      proof -
+        fix j q assume j: "j \<in> rreach \<pi> I i" and q: "q \<in> K"
+        have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
+          by (rule coh_NegUntil[OF h[OF q] mq[OF q] j])
+        thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)" by blast
+      qed
+      show "r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))" using t w q0 by blast
+    qed
+    show ?case
+    proof (rule subsetI)
+      fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (NegUntil \<alpha> I \<beta>))"
+      obtain v i where vi: "x = (v, i)" by (cases x)
+      show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))}"
+        unfolding vi using pw[OF x[unfolded vi]] by simp
+    qed
   qed
 qed
 

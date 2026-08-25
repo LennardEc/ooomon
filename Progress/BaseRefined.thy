@@ -376,6 +376,109 @@ proof -
     by (simp add: rsettled.rep_eq rep rep')
 qed
 
+section \<open>Every legal token step is honest growth\<close>
+
+text \<open>The token vocabulary and the extension relation of the trace layer are two descriptions of
+  the same discipline, and this is the bridge between them.  A fact lands where none was
+  recorded, a timestamp lands in a slot that held none, and a claim only adds to the settled
+  set, so each of the four conjuncts of @{const rextends} follows from the corresponding
+  accessor lemma above.  With it, everything proven about growth applies to a run of the
+  protocol.  Coherence survives it, the embedding is antitone along it, and a claim once
+  admissible stays admissible.\<close>
+
+lemma rlength_mono_extend_rt:
+  assumes ext: "extend_rt x \<pi> = Some \<pi>'"
+  shows "rlength \<pi> \<le> rlength \<pi>'"
+proof -
+  obtain tps st where rep: "Rep_rtrace \<pi> = (tps, st)" by fastforce
+  show ?thesis
+  proof (cases x)
+    case (Val p i v)
+    have rep': "Rep_rtrace \<pi>' = (safe_list_update tps i (map_prod (insert (p, v)) id), st)"
+      by (rule extend_rt_Val_rep[OF ext[unfolded Val] rep])
+    have "length tps \<le> length (safe_list_update tps i (map_prod (insert (p, v)) id))"
+      by (auto simp: safe_list_update_def)
+    thus ?thesis by (simp add: rlength.rep_eq rep rep')
+  next
+    case (Adv A)
+    show ?thesis using extend_rt_Adv_facts(3)[OF ext[unfolded Adv]] by simp
+  next
+    case (TS i t)
+    have rep': "Rep_rtrace \<pi>' =
+                  (safe_list_update tps i (map_prod id (case_option (Some t) Some)), st)"
+      by (rule extend_rt_TS_rep[OF ext[unfolded TS] rep])
+    have "length tps \<le> length (safe_list_update tps i (map_prod id (case_option (Some t) Some)))"
+      by (auto simp: safe_list_update_def)
+    thus ?thesis by (simp add: rlength.rep_eq rep rep')
+  qed
+qed
+
+lemma extend_rt_rextends:
+  assumes ext: "extend_rt x \<pi> = Some \<pi>'"
+  shows "rextends \<pi>' \<pi>"
+  unfolding rextends_def
+proof (intro conjI allI impI)
+  show "rlength \<pi> \<le> rlength \<pi>'" by (rule rlength_mono_extend_rt[OF ext])
+next
+  fix i
+  show "r\<Gamma> \<pi> i \<subseteq> r\<Gamma> \<pi>' i"
+  proof (cases x)
+    case (Val p j v)
+    show ?thesis using extend_rt_Val_facts(1)[OF ext[unfolded Val], of i] by auto
+  next
+    case (Adv A)
+    show ?thesis using extend_rt_Adv_facts(1)[OF ext[unfolded Adv]] by simp
+  next
+    case (TS j t)
+    show ?thesis using extend_rt_TS_facts(2)[OF ext[unfolded TS]] by simp
+  qed
+next
+  show "rsettled \<pi> \<subseteq> rsettled \<pi>'"
+  proof (cases x)
+    case (Val p j v)
+    show ?thesis using extend_rt_Val_facts(3)[OF ext[unfolded Val]] by simp
+  next
+    case (Adv A)
+    show ?thesis using extend_rt_Adv_facts(4)[OF ext[unfolded Adv]] by auto
+  next
+    case (TS j t)
+    show ?thesis using extend_rt_TS_facts(3)[OF ext[unfolded TS]] by simp
+  qed
+next
+  fix i t assume ti: "r\<tau> \<pi> i = Some t"
+  show "r\<tau> \<pi>' i = Some t"
+  proof (cases x)
+    case (Val p j v)
+    show ?thesis using extend_rt_Val_facts(2)[OF ext[unfolded Val]] ti by simp
+  next
+    case (Adv A)
+    show ?thesis using extend_rt_Adv_facts(2)[OF ext[unfolded Adv]] ti by simp
+  next
+    case (TS j s)
+    have tn: "r\<tau> \<pi> j = None" using extend_rt_Some_valid[OF ext] TS by simp
+    have "r\<tau> \<pi>' i = (if i = j then Some s else r\<tau> \<pi> i)"
+      by (rule extend_rt_TS_facts(1)[OF ext[unfolded TS]])
+    thus ?thesis using ti tn by auto
+  qed
+qed
+
+lemma extend_rts_rextends:
+  assumes "extend_rts xs \<pi> = Some \<pi>'"
+  shows "rextends \<pi>' \<pi>"
+  using assms
+proof (induction xs arbitrary: \<pi>)
+  case Nil
+  thus ?case by (simp add: rextends_refl)
+next
+  case (Cons x xs)
+  from Cons.prems obtain \<pi>1 where
+    e1: "extend_rt x \<pi> = Some \<pi>1" and e2: "extend_rts xs \<pi>1 = Some \<pi>'"
+    by (auto split: option.splits)
+  have s1: "rextends \<pi>1 \<pi>" by (rule extend_rt_rextends[OF e1])
+  have s2: "rextends \<pi>' \<pi>1" by (rule Cons.IH[OF e2])
+  show ?case by (rule rextends_trans[OF s2 s1])
+qed
+
 section \<open>Operator-level tokens\<close>
 
 datatype ('k, 'a) rinput = Val (inp: 'k) (tp_of: tp) "'a list" | Adv (inp: 'k) "('a list \<times> nat) set" | is_TS: TS (tp_of: tp) ts

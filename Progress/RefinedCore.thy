@@ -231,6 +231,17 @@ proof -
   finally show ?thesis unfolding rreach_past_def using ji by simp
 qed
 
+
+text \<open>A right-unbounded interval reaches every later time-point.  The window bound becomes
+  @{term \<infinity>}, so the timestamp test is vacuous and the reach is the entire future of the query
+  point.  No property of the trace is used, which is the point.  No amount of arriving data can
+  shrink this window.\<close>
+
+lemma rreach_unbounded:
+  assumes I: "right I = \<infinity>"
+  shows "rreach \<pi> I i = {j. i \<le> j}"
+  unfolding rreach_def using I by simp
+
 section \<open>Collapsing the timestamp condition\<close>
 
 text \<open>The semantics quantifies over every timestamp the trace has not ruled out.  Where the
@@ -313,6 +324,27 @@ definition rextends :: "'a rtrace \<Rightarrow> 'a rtrace \<Rightarrow> bool" wh
      (\<forall>i. r\<Gamma> \<pi> i \<subseteq> r\<Gamma> \<pi>' i) \<and>
      rsettled \<pi> \<subseteq> rsettled \<pi>' \<and>
      (\<forall>i t. r\<tau> \<pi> i = Some t \<longrightarrow> r\<tau> \<pi>' i = Some t)"
+
+text \<open>Growth is a preorder.  A trace extends itself, and a chain of extensions is an
+  extension, which is what lets a run be summarised by its endpoints.\<close>
+
+lemma rextends_refl: "rextends \<pi> \<pi>"
+  unfolding rextends_def by simp
+
+lemma rextends_trans:
+  assumes a: "rextends \<pi>'' \<pi>'" and b: "rextends \<pi>' \<pi>"
+  shows "rextends \<pi>'' \<pi>"
+  unfolding rextends_def
+proof (intro conjI allI impI)
+  show "rlength \<pi> \<le> rlength \<pi>''" using a b unfolding rextends_def by (meson order_trans)
+next
+  fix i show "r\<Gamma> \<pi> i \<subseteq> r\<Gamma> \<pi>'' i" using a b unfolding rextends_def by (meson subset_trans)
+next
+  show "rsettled \<pi> \<subseteq> rsettled \<pi>''" using a b unfolding rextends_def by (meson subset_trans)
+next
+  fix i t assume "r\<tau> \<pi> i = Some t"
+  thus "r\<tau> \<pi>'' i = Some t" using a b unfolding rextends_def by blast
+qed
 
 lemma rextends_r\<tau>:
   assumes e: "rextends \<pi>' \<pi>" and t: "r\<tau> \<pi> i \<noteq> None"
