@@ -147,10 +147,27 @@ proof (rule subsetI)
     unfolding x using tsi body by auto
 qed
 
+text \<open>The window obligation is now guarded by the two-sided test, which lists no more
+  candidates than the one-sided test the two lemmas above discharge, so both weaken for free.\<close>
+
+lemma RSS_Until_coherent_n:
+  "RSS \<pi> (Until \<alpha> I \<beta>) \<subseteq>
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+  using RSS_Until_coherent nreach_subset by blast
+
+lemma RSS_NegUntil_coherent_n:
+  "RSS \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq>
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+  using RSS_NegUntil_coherent nreach_subset by blast
+
 theorem coherent_rt_RSS: "coherent_rt \<pi> (RSS \<pi>)"
   unfolding coherent_rt_def
-  using RSS_Until_coherent RSS_NegUntil_coherent
-  by (auto simp: rreach_past_def)
+  using RSS_Until_coherent_n RSS_NegUntil_coherent_n
+  by (auto simp: nreach_past_def)
 
 subsection \<open>Where the implemented monitor sits in the licence\<close>
 

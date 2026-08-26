@@ -303,7 +303,7 @@ qed
 
 theorem gap_since_blocked:
   assumes coh: "coherent_rt gap_trace S"
-      and reach: "2 \<in> rreach_past gap_trace I 3"
+      and reach: "2 \<in> nreach_past gap_trace I 3"
       and mem: "(v, 3) \<in> S (Since \<alpha> I (Pred r ts))"
   shows False
 proof -
@@ -828,8 +828,8 @@ qed
 section \<open>Why the witness range cannot be relativised\<close>
 
 text \<open>@{const Until} and @{const Since} were relativised: their coherence conditions quantify not
-  over every candidate witness but over the ones the trace cannot rule out, @{const rreach} and
-  @{const rreach_past}, each justified by a witness lemma.  @{const Exists} was not, and it is
+  over every candidate witness but over the ones the trace cannot rule out, @{const nreach} and
+  @{const nreach_past}, each justified by a witness lemma.  @{const Exists} was not, and it is
   worth being precise about why, because the obvious reason is wrong.
 
   The obvious reason would be that a trace cannot exclude a value at all, since presence in
@@ -850,7 +850,7 @@ text \<open>@{const Until} and @{const Since} were relativised: their coherence 
   free.  Relativisation removes exactly the obligations that cost nothing.\<close>
 
 text \<open>The collapse.  @{term Z} is an arbitrary candidate set; @{term wit} is the witness property
-  that any sound relativisation must have, in the shape of @{thm [source] rreach_witness}; and
+  that any sound relativisation must have, in the shape of @{thm [source] nreach_witness}; and
   @{term rel} is the relativised coherence condition at one point.  The conclusion is the
   unrelativised demand.  Note that no property of @{term Z} beyond soundness is used, so this
   applies in particular to the semantically optimal choice.\<close>
@@ -1335,6 +1335,11 @@ proof
   qed
 qed
 
+lemma nreach_past_gap_tight:
+  assumes I: "right I = 0"
+  shows "nreach_past gap_trace I 3 \<subseteq> {3}"
+  using nreach_past_subset rreach_past_gap_tight[OF I] by blast
+
 abbreviation gap_since :: "Interval.\<I> \<Rightarrow> tra" where
   "gap_since I \<equiv> Since wit_absent I wit_absent"
 
@@ -1345,7 +1350,7 @@ proof (rule psubsetI)
   show "RSS gap_trace (gap_since I) \<subseteq> finest_rt gap_trace (gap_since I)"
     by (rule RSS_le_finest)
 next
-  have sub: "rreach_past gap_trace I 3 \<subseteq> {3}" by (rule rreach_past_gap_tight[OF I])
+  have sub: "nreach_past gap_trace I 3 \<subseteq> {3}" by (rule nreach_past_gap_tight[OF I])
   have s3: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace wit_absent"
     by (simp add: rsettled_gap_trace)
   have fin: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (gap_since I)"
@@ -1397,19 +1402,19 @@ definition coherent_rt_drop_Pred ::
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
 
 lemma coherent_rt_drop_PredI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Pred \<pi> S"
@@ -1431,19 +1436,19 @@ definition coherent_rt_drop_AntiJoin ::
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
 
 lemma coherent_rt_drop_AntiJoinI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_AntiJoin \<pi> S"
@@ -1465,19 +1470,19 @@ definition coherent_rt_drop_Exists ::
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
 
 lemma coherent_rt_drop_ExistsI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Exists \<pi> S"
@@ -1500,15 +1505,15 @@ definition coherent_rt_drop_Since ::
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-                 (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
 
 lemma coherent_rt_drop_SinceI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Since \<pi> S"

@@ -245,31 +245,6 @@ lemma set_fv_tra[simp]: "set (fv_tra \<alpha>) = Formula.fv (mfotl_of_tra \<alph
 definition "ooosat \<sigma> v i \<alpha> = Formula.sat \<sigma> Map.empty v i (mfotl_of_tra \<alpha>)"
 
 
-definition "reindex P xs i = find_index (\<lambda>(x, j). i = j) (filter (P o fst) (zip xs [0 ..< length xs]))"
-
-
-lemma find_index_map[simp]: "find_index P (map f xs) = find_index (P o f) xs"
-  by (induct xs) auto
-
-
-lemma reindex_Cons: "i \<le> length xs \<Longrightarrow> P ((x # xs) ! i) \<Longrightarrow>
-  reindex P (x # xs) i = (if i = 0 then 0 else if P x then Suc (reindex P xs (i - 1)) else reindex P xs (i - 1))"
-  by (auto simp: reindex_def upt_conv_Cons gr0_conv_Suc zip_map2 filter_map o_def split_beta
-    simp del: upt_Suc simp flip: map_Suc_upt intro!: arg_cong2[where f=find_index])
-
-
-lemma filter_reindex: "i < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> filter P xs ! reindex P xs i = xs ! i"
-  by (induct xs arbitrary: i) (auto simp: reindex_Cons)
-
-
-lemma reindex_le_length: "i < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> reindex P xs i < length (filter P xs)"
-  by (induct xs arbitrary: i) (auto simp: reindex_Cons)
-
-
-lemma reindex_mono: "j < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> P (xs ! j) \<Longrightarrow> i \<le> j \<Longrightarrow> reindex P xs i \<le> reindex P xs j"
-  by (induct xs arbitrary: i j) (auto simp: reindex_Cons)
-
-
 primrec eval_trm :: "_ \<Rightarrow> Formula.trm \<Rightarrow> event_data" where
   "eval_trm v (Formula.Var x) = the (v x)"
 | "eval_trm v (Formula.Const x) = x"
@@ -677,16 +652,16 @@ definition tp_coherent ::
      (\<forall>I \<beta> i. i \<in> D (Next I \<beta>) \<longrightarrow>
         r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> Suc i \<in> D \<beta>) \<and>
      (\<forall>\<alpha> I \<beta> i. i \<in> D (Since \<alpha> I \<beta>) \<longrightarrow> r\<tau> \<pi> i \<noteq> None \<and>
-        (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
+        (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
            (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>))) \<and>
      (\<forall>\<alpha> I \<beta> i. i \<in> D (NegSince \<alpha> I \<beta>) \<longrightarrow> r\<tau> \<pi> i \<noteq> None \<and>
-        (\<forall>j \<in> rreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
+        (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
            (\<forall>k \<in> {j <.. i}. k \<in> D \<alpha>))) \<and>
      (\<forall>\<alpha> I \<beta> i. i \<in> D (Until \<alpha> I \<beta>) \<longrightarrow> r\<tau> \<pi> i \<noteq> None \<and>
-        (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
+        (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
            (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>))) \<and>
      (\<forall>\<alpha> I \<beta> i. i \<in> D (NegUntil \<alpha> I \<beta>) \<longrightarrow> r\<tau> \<pi> i \<noteq> None \<and>
-        (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
+        (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> D \<beta> \<and>
            (\<forall>k \<in> {i ..< j}. k \<in> D \<alpha>)))"
 
 

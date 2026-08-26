@@ -1,5 +1,5 @@
 theory RefinedCore
-  imports "MFOTL_Monitor.Trace" "MFOTL_Monitor.Interval"
+  imports "MFOTL_Monitor.Trace" "MFOTL_Monitor.Interval" "List-Index.List_Index"
 begin
 
 text \<open>The trace-generic half of the refined-progress development, relocated below Base so
@@ -51,6 +51,35 @@ text \<open>Two invariants only.  Known timestamps are sorted, as before; and no
   settledness would buy nothing, and it would exclude the prefix model itself, in which a
   fact arriving above the watermark is present but not settled.\<close>
 
+text \<open>List machinery for the sortedness invariant.  Relocated here from Base so that the
+  trace layer can state the two facts below, which are about a trace alone and mention no
+  formula.\<close>
+
+definition "reindex P xs i = find_index (\<lambda>(x, j). i = j) (filter (P o fst) (zip xs [0 ..< length xs]))"
+
+
+lemma find_index_map[simp]: "find_index P (map f xs) = find_index (P o f) xs"
+  by (induct xs) auto
+
+
+lemma reindex_Cons: "i \<le> length xs \<Longrightarrow> P ((x # xs) ! i) \<Longrightarrow>
+  reindex P (x # xs) i = (if i = 0 then 0 else if P x then Suc (reindex P xs (i - 1)) else reindex P xs (i - 1))"
+  by (auto simp: reindex_def upt_conv_Cons gr0_conv_Suc zip_map2 filter_map o_def split_beta
+    simp del: upt_Suc simp flip: map_Suc_upt intro!: arg_cong2[where f=find_index])
+
+
+lemma filter_reindex: "i < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> filter P xs ! reindex P xs i = xs ! i"
+  by (induct xs arbitrary: i) (auto simp: reindex_Cons)
+
+
+lemma reindex_le_length: "i < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> reindex P xs i < length (filter P xs)"
+  by (induct xs arbitrary: i) (auto simp: reindex_Cons)
+
+
+lemma reindex_mono: "j < length xs \<Longrightarrow> P (xs ! i) \<Longrightarrow> P (xs ! j) \<Longrightarrow> i \<le> j \<Longrightarrow> reindex P xs i \<le> reindex P xs j"
+  by (induct xs arbitrary: i j) (auto simp: reindex_Cons)
+
+
 section \<open>Embedding into a complete trace\<close>
 
 text \<open>The refinement is visible in the middle conjunct alone.  A trace never invents a fact,
@@ -92,6 +121,67 @@ definition rupper :: "'a rtrace \<Rightarrow> nat \<Rightarrow> enat" where
 
 text \<open>Settledness therefore decides a fact outright: for a settled pair, membership in the
   trace and membership in every completion coincide.\<close>
+
+text \<open>Recorded timestamps are sorted, read off the invariant through @{const reindex}; and
+  consequently the admissible box at a time-point is never empty.  Both are intrinsic to the
+  trace, needing no embedding, so they are available to every layer above.\<close>
+
+lemma r\<tau>_Some_mono:
+  assumes "r\<tau> \<pi> a = Some s" and "r\<tau> \<pi> b = Some t" and "a \<le> b"
+  shows "s \<le> t"
+  using assms
+proof (transfer fixing: a b, goal_cases)
+  case (1 \<pi> s t)
+  obtain tps st where p: "\<pi> = (tps, st)" by (cases \<pi>) auto
+  let ?P = "\<lambda>x. snd x \<noteq> None"
+  from 1(1) p have S: "sorted (map (the \<circ> snd) (filter ?P tps))" by simp
+  from 1(2) p have ha: "a < length tps" and sa: "snd (tps ! a) = Some s"
+    by (auto split: if_splits)
+  from 1(3) p have hb: "b < length tps" and sb: "snd (tps ! b) = Some t"
+    by (auto split: if_splits)
+  have Pa: "?P (tps ! a)" and Pb: "?P (tps ! b)" using sa sb by auto
+  have r_le: "reindex ?P tps a \<le> reindex ?P tps b"
+    by (rule reindex_mono[where P = "\<lambda>x. snd x \<noteq> None", OF hb Pa Pb 1(4)])
+  have r_len: "reindex ?P tps b < length (filter ?P tps)"
+    by (rule reindex_le_length[where P = "\<lambda>x. snd x \<noteq> None", OF hb Pb])
+  have r_len_a: "reindex ?P tps a < length (filter ?P tps)"
+    by (rule reindex_le_length[where P = "\<lambda>x. snd x \<noteq> None", OF ha Pa])
+  have e1: "map (the \<circ> snd) (filter ?P tps) ! reindex ?P tps a = s"
+    using filter_reindex[where P = "\<lambda>x. snd x \<noteq> None", OF ha Pa] sa r_len_a by simp
+  have e2: "map (the \<circ> snd) (filter ?P tps) ! reindex ?P tps b = t"
+    using filter_reindex[where P = "\<lambda>x. snd x \<noteq> None", OF hb Pb] sb r_len by simp
+  from S r_le r_len e1 e2 show ?case by (metis length_map sorted_nth_mono)
+qed
+
+lemma rlower_le_rupper: "enat (rlower \<pi> i) \<le> rupper \<pi> i"
+proof -
+  let ?L = "insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> i}))"
+  let ?U = "insert \<infinity> (enat ` (Option.these (r\<tau> \<pi> ` {x. x \<ge> i \<and> x < rlength \<pi>})))"
+  have finL: "finite ?L" by (simp add: Option.these_def)
+  have "{x. i \<le> x \<and> x < rlength \<pi>} = {i ..< rlength \<pi>}" by auto
+  hence finU: "finite ?U" by (simp add: Option.these_def)
+  have memL: "rlower \<pi> i \<in> ?L" unfolding rlower_def by (rule Max_in[OF finL]) simp
+  have memU: "rupper \<pi> i \<in> ?U" unfolding rupper_def by (rule Min_in[OF finU]) simp
+  show ?thesis
+  proof (cases "rupper \<pi> i")
+    case infinity thus ?thesis by simp
+  next
+    case (enat u)
+    from memU enat obtain m where m: "i \<le> m" and mu: "r\<tau> \<pi> m = Some u"
+      by (auto simp: Option.these_def)
+    show ?thesis
+    proof (cases "rlower \<pi> i = 0")
+      case True thus ?thesis unfolding enat True by simp
+    next
+      case False
+      with memL obtain k where k: "k \<le> i" and kl: "r\<tau> \<pi> k = Some (rlower \<pi> i)"
+        by (auto simp: Option.these_def)
+      have km: "k \<le> m" using k m by simp
+      have "rlower \<pi> i \<le> u" by (rule r\<tau>_Some_mono[OF kl mu km])
+      thus ?thesis unfolding enat by simp
+    qed
+  qed
+qed
 
 lemma rsettled_iff:
   assumes "(x, i) \<in> rsettled \<pi>" and "rembed \<pi> \<sigma>"
@@ -442,6 +532,241 @@ text \<open>The embedding travels backwards along growth, but not unconditionall
   embedding is antitone: every completion of the larger trace is a completion of the
   smaller.  This is what makes settledness derived from completions accumulate, the
   compatible completions only shrink as honest observation grows.\<close>
+
+section \<open>A two-sided window guard\<close>
+
+text \<open>@{const rreach_past} and @{const rreach} test only the RIGHT endpoint of the interval, so
+  they list every candidate whose elapsed time could still be small enough and say nothing about
+  candidates whose elapsed time is already too small.  For an interval with a nonzero left
+  endpoint that is a strictly larger set than the one a window obligation need range over, and
+  the earlier per-time-point development guards its obligations with the sharper test instead.
+  The sharper test is transcribed here.  A candidate FAILS when no admissible pair of timestamps
+  puts the elapsed time inside the interval, and a time-point fails against itself exactly when
+  the interval excludes zero.
+
+  Failure survives bound narrowing, which is the direction monotonicity needs.  The admissible
+  boxes only shrink as a trace grows, so a candidate already excluded stays excluded, and the
+  window obligation only ever gets smaller.\<close>
+
+definition ifail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
+  "ifail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+    (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
+
+definition ufail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
+  "ufail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+    (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
+
+definition nreach_past :: "'a rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> nat \<Rightarrow> nat set" where
+  "nreach_past \<pi> I i = {j. j \<le> i \<and> \<not> ifail \<pi> i j I}"
+
+definition nreach :: "'a rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> nat \<Rightarrow> nat set" where
+  "nreach \<pi> I i = {j. i \<le> j \<and> \<not> ufail \<pi> i j I}"
+
+text \<open>The sharper test never lists more than the coarse one.  A witness pair that meets the
+  interval bounds the elapsed time above by the right endpoint, and that bound is exactly what
+  the coarse test performs.\<close>
+
+lemma nreach_past_subset: "nreach_past \<pi> I i \<subseteq> rreach_past \<pi> I i"
+proof
+  fix j assume "j \<in> nreach_past \<pi> I i"
+  hence ji: "j \<le> i" and nf: "\<not> ifail \<pi> i j I" unfolding nreach_past_def by auto
+  from nf obtain t t' where
+    a: "rlower \<pi> i \<le> t" and b: "enat t \<le> rupper \<pi> i" and
+    c: "rlower \<pi> j \<le> t'" and d: "enat t' \<le> rupper \<pi> j" and e: "mem (t - t') I"
+    unfolding ifail_def by blast
+  have key: "enat t \<le> rupper \<pi> j + right I"
+  proof (cases "t' \<le> t")
+    case True
+    have r: "enat (t - t') \<le> right I" using e by simp
+    have "enat t = enat t' + enat (t - t')" using True by simp
+    also have "\<dots> \<le> rupper \<pi> j + right I" using d r by (rule add_mono)
+    finally show ?thesis .
+  next
+    case False
+    hence "enat t \<le> enat t'" by simp
+    also have "\<dots> \<le> rupper \<pi> j" using d .
+    also have "\<dots> \<le> rupper \<pi> j + right I" by simp
+    finally show ?thesis .
+  qed
+  have "enat (rlower \<pi> i) \<le> enat t" using a by simp
+  also have "\<dots> \<le> rupper \<pi> j + right I" using key .
+  finally have "enat (rlower \<pi> i) \<le> rupper \<pi> j + right I" .
+  thus "j \<in> rreach_past \<pi> I i" unfolding rreach_past_def using ji by simp
+qed
+
+lemma nreach_subset: "nreach \<pi> I i \<subseteq> rreach \<pi> I i"
+proof
+  fix j assume "j \<in> nreach \<pi> I i"
+  hence ij: "i \<le> j" and nf: "\<not> ufail \<pi> i j I" unfolding nreach_def by auto
+  from nf obtain t t' where
+    a: "rlower \<pi> i \<le> t" and b: "enat t \<le> rupper \<pi> i" and
+    c: "rlower \<pi> j \<le> t'" and d: "enat t' \<le> rupper \<pi> j" and e: "mem (t' - t) I"
+    unfolding ufail_def by blast
+  have key: "enat t' \<le> rupper \<pi> i + right I"
+  proof (cases "t \<le> t'")
+    case True
+    have r: "enat (t' - t) \<le> right I" using e by simp
+    have "enat t' = enat t + enat (t' - t)" using True by simp
+    also have "\<dots> \<le> rupper \<pi> i + right I" using b r by (rule add_mono)
+    finally show ?thesis .
+  next
+    case False
+    hence "enat t' \<le> enat t" by simp
+    also have "\<dots> \<le> rupper \<pi> i" using b .
+    also have "\<dots> \<le> rupper \<pi> i + right I" by simp
+    finally show ?thesis .
+  qed
+  have "enat (rlower \<pi> j) \<le> enat t'" using c by simp
+  also have "\<dots> \<le> rupper \<pi> i + right I" using key .
+  finally have "enat (rlower \<pi> j) \<le> rupper \<pi> i + right I" .
+  thus "j \<in> rreach \<pi> I i" unfolding rreach_def using ij by simp
+qed
+
+text \<open>Every genuine witness is still listed, which is what makes the sharper test safe to
+  quantify over.  The completion's own timestamps are admissible for the trace, so they refute
+  the failure clause directly.\<close>
+
+text \<open>Beyond the recorded time-points nothing bounds a timestamp from above, so the sharper
+  test still lists a cofinal set of candidates when the interval is right-unbounded.  The
+  candidate is taken strictly above the query point, because a time-point fails against ITSELF
+  whenever the interval excludes zero and that degenerate case is not what is wanted here.\<close>
+
+lemma rupper_beyond:
+  assumes "rlength \<pi> \<le> j"
+  shows "rupper \<pi> j = \<infinity>"
+proof -
+  have e: "{x. j \<le> x \<and> x < rlength \<pi>} = {}" using assms by auto
+  have "rupper \<pi> j = Min (insert \<infinity> (enat ` (Option.these (r\<tau> \<pi> ` {}))))"
+    unfolding rupper_def e ..
+  thus ?thesis by simp
+qed
+
+lemma nreach_unbounded:
+  assumes I: "right I = \<infinity>" and ij: "i < j" and jl: "rlength \<pi> \<le> j"
+  shows "j \<in> nreach \<pi> I i"
+proof -
+  let ?t = "rlower \<pi> i"
+  let ?t' = "max (rlower \<pi> j) (rlower \<pi> i + left I)"
+  have uj: "rupper \<pi> j = \<infinity>" by (rule rupper_beyond[OF jl])
+  have adm_t: "enat ?t \<le> rupper \<pi> i" by (rule rlower_le_rupper)
+  have "left I \<le> ?t' - ?t" by simp
+  moreover have "enat (?t' - ?t) \<le> right I" using I by simp
+  ultimately have m: "mem (?t' - ?t) I" by simp
+  have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+             rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
+    using adm_t m uj by (metis max.cobounded1 order_refl enat_ord_code(3))
+  moreover have "\<not> (i = j \<and> \<not> mem 0 I)" using ij by simp
+  ultimately have "\<not> ufail \<pi> i j I" unfolding ufail_def by blast
+  thus ?thesis unfolding nreach_def using ij by simp
+qed
+
+lemma nreach_past_witness:
+  assumes emb: "rembed \<pi> \<sigma>" and ji: "j \<le> i" and mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
+  shows "j \<in> nreach_past \<pi> I i"
+proof -
+  have "\<not> ifail \<pi> i j I"
+  proof (cases "i = j")
+    case True
+    hence "mem 0 I" using mem by simp
+    moreover have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
+      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
+    ultimately show ?thesis unfolding ifail_def by blast
+  next
+    case False
+    have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
+      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
+    thus ?thesis unfolding ifail_def using False by blast
+  qed
+  thus ?thesis unfolding nreach_past_def using ji by simp
+qed
+
+lemma nreach_witness:
+  assumes emb: "rembed \<pi> \<sigma>" and ij: "i \<le> j" and mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
+  shows "j \<in> nreach \<pi> I i"
+proof -
+  have "\<not> ufail \<pi> i j I"
+  proof (cases "i = j")
+    case True
+    hence "mem 0 I" using mem by simp
+    moreover have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
+      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
+    ultimately show ?thesis unfolding ufail_def by blast
+  next
+    case False
+    have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
+      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
+    thus ?thesis unfolding ufail_def using False by blast
+  qed
+  thus ?thesis unfolding nreach_def using ij by simp
+qed
+
+text \<open>And the obligation shrinks under growth, as the coarse one does.  The admissible boxes
+  narrow, so every pair admissible for the extension was admissible before, and a candidate that
+  already failed still fails.\<close>
+
+lemma ifail_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and f: "ifail \<pi> i j I"
+  shows "ifail \<pi>' i j I"
+proof (cases "i = j \<and> \<not> mem 0 I")
+  case True thus ?thesis unfolding ifail_def by blast
+next
+  case False
+  with f have all: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
+    unfolding ifail_def by blast
+  have "\<forall>t t'. rlower \<pi>' i \<le> t \<longrightarrow> enat t \<le> rupper \<pi>' i \<longrightarrow>
+      rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> \<not> mem (t - t') I"
+  proof (intro allI impI)
+    fix t t'
+    assume "rlower \<pi>' i \<le> t" and "enat t \<le> rupper \<pi>' i"
+       and "rlower \<pi>' j \<le> t'" and "enat t' \<le> rupper \<pi>' j"
+    hence "rlower \<pi> i \<le> t" and "enat t \<le> rupper \<pi> i"
+      and "rlower \<pi> j \<le> t'" and "enat t' \<le> rupper \<pi> j"
+      using rlower_rextends[OF e] rupper_rextends[OF e] by (meson order_trans)+
+    thus "\<not> mem (t - t') I" using all by blast
+  qed
+  thus ?thesis unfolding ifail_def by blast
+qed
+
+lemma ufail_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and f: "ufail \<pi> i j I"
+  shows "ufail \<pi>' i j I"
+proof (cases "i = j \<and> \<not> mem 0 I")
+  case True thus ?thesis unfolding ufail_def by blast
+next
+  case False
+  with f have all: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+    unfolding ufail_def by blast
+  have "\<forall>t t'. rlower \<pi>' i \<le> t \<longrightarrow> enat t \<le> rupper \<pi>' i \<longrightarrow>
+      rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> \<not> mem (t' - t) I"
+  proof (intro allI impI)
+    fix t t'
+    assume "rlower \<pi>' i \<le> t" and "enat t \<le> rupper \<pi>' i"
+       and "rlower \<pi>' j \<le> t'" and "enat t' \<le> rupper \<pi>' j"
+    hence "rlower \<pi> i \<le> t" and "enat t \<le> rupper \<pi> i"
+      and "rlower \<pi> j \<le> t'" and "enat t' \<le> rupper \<pi> j"
+      using rlower_rextends[OF e] rupper_rextends[OF e] by (meson order_trans)+
+    thus "\<not> mem (t' - t) I" using all by blast
+  qed
+  thus ?thesis unfolding ufail_def by blast
+qed
+
+lemma nreach_past_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "nreach_past \<pi>' I i \<subseteq> nreach_past \<pi> I i"
+  unfolding nreach_past_def using ifail_rextends[OF e] by blast
+
+lemma nreach_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "nreach \<pi>' I i \<subseteq> nreach \<pi> I i"
+  unfolding nreach_def using ufail_rextends[OF e] by blast
 
 lemma rembed_rextends:
   assumes e: "rextends \<pi>' \<pi>"
