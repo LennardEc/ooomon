@@ -131,6 +131,39 @@ next
   thus ?case using e by (auto dest: rextends_r\<tau>)
 qed auto
 
+text \<open>The window form of the same idea.  A negated window operator asks for a witness below
+  (or above) the query point with the negated side failing all the way back to it.  An arriving
+  fact at one time-point kills every window that crosses it, and if every candidate window is
+  killed then the operator is decided false outright, on the record alone.  As with the
+  anti-join the condition mentions the trace only, never the family.\<close>
+
+definition killed_past ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow>
+   tra \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
+  "killed_past \<pi> v i \<alpha> I \<longleftrightarrow>
+     (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. rpos \<pi> v k \<alpha>)"
+
+definition killed_fut ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow>
+   tra \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
+  "killed_fut \<pi> v i \<alpha> I \<longleftrightarrow>
+     (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. rpos \<pi> v k \<alpha>)"
+
+text \<open>Both survive growth, for the two reasons already established: the candidate windows only
+  shrink, and the recorded facts only accumulate.\<close>
+
+lemma killed_past_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and k: "killed_past \<pi> v i \<alpha> I"
+  shows "killed_past \<pi>' v i \<alpha> I"
+  using k nreach_past_rextends[OF e] rpos_rextends[OF e]
+  unfolding killed_past_def by blast
+
+lemma killed_fut_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and k: "killed_fut \<pi> v i \<alpha> I"
+  shows "killed_fut \<pi>' v i \<alpha> I"
+  using k nreach_rextends[OF e] rpos_rextends[OF e]
+  unfolding killed_fut_def by blast
+
 section \<open>Coherence of a settledness family\<close>
 
 definition coherent_rt ::
