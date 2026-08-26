@@ -23,12 +23,121 @@ lemma env_agree_Exists:
   "env_agree (FV_tra (Exists \<alpha>)) m v \<Longrightarrow> env_agree (FV_tra \<alpha>) (case_nat (Some z) m) (z # v)"
   unfolding env_agree_def by (auto simp: fvi_Suc split: nat.splits)
 
+section \<open>Positive evidence\<close>
+
+text \<open>A verdict can be decided by the recorded facts alone.  Presence cannot be withdrawn, so a
+  formula the trace already satisfies on its own record is satisfied in every completion, and
+  that is a claim no source had to make.  The predicate below is that positive fragment.  It
+  reads the trace and NOT a settledness family, which is essential.  Every right-hand side of the
+  coherence conditions below must stay monotone in the family, or the lattice results and the
+  finest family lose their meaning, and @{const ooomon_rt} is not monotone in it.
+
+  The clauses that could only be justified by absence are conservatively @{const False}.  This is
+  a lower bound on what presence decides, not a characterisation of it.\<close>
+
+primrec rpos ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "rpos \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
+| "rpos \<pi> v i (ExtendEq \<alpha> x t) = (rpos \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
+| "rpos \<pi> v i (FilterEq \<alpha> n t1 t2) =
+     (rpos \<pi> v i \<alpha> \<and> (if n then Not else id) (eval_trm v t1 = eval_trm v t2))"
+| "rpos \<pi> v i (Equality t1 t2) = (r\<tau> \<pi> i \<noteq> None \<and> eval_trm v t1 = eval_trm v t2)"
+| "rpos \<pi> v i (tra.Union \<alpha> \<beta>) = (rpos \<pi> v i \<alpha> \<or> rpos \<pi> v i \<beta>)"
+| "rpos \<pi> v i (Join \<alpha> \<beta>) = (rpos \<pi> v i \<alpha> \<and> rpos \<pi> v i \<beta>)"
+| "rpos \<pi> v i (AntiJoin \<alpha> \<beta>) = False"
+| "rpos \<pi> v i (Exists \<alpha>) = (\<exists>z. rpos \<pi> (case_nat (Some z) v) i \<alpha>)"
+| "rpos \<pi> v i (Prev I \<beta>) = False"
+| "rpos \<pi> v i (Next I \<beta>) = False"
+| "rpos \<pi> v i (Since \<alpha> I \<beta>) = False"
+| "rpos \<pi> v i (Until \<alpha> I \<beta>) = False"
+| "rpos \<pi> v i (NegSince \<alpha> I \<beta>) = False"
+| "rpos \<pi> v i (NegUntil \<alpha> I \<beta>) = False"
+
+text \<open>Positive evidence is true in every completion, which is the whole justification for
+  admitting it as a claim.  The proof needs no coherence hypothesis and no settledness family,
+  because it never consults one.\<close>
+
+theorem rpos_ooosat:
+  assumes emb: "rembed \<pi> \<sigma>"
+  shows "env_agree (FV_tra \<alpha>) m v \<Longrightarrow> rpos \<pi> m i \<alpha> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+proof (induction \<alpha> arbitrary: m v i)
+  case (Pred r ts)
+  have eq: "map (eval_trm m) ts = map (Formula.eval_trm v) ts"
+    using Pred.prems(1) by (intro map_cong[OF refl] eval_trm_env_agree) (force simp: env_agree_def)
+  have "(r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i" using Pred.prems(2) by simp
+  hence "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i" using emb by (rule r\<Gamma>_rembed)
+  thus ?case unfolding ooosat_def using eq by simp
+next
+  case (ExtendEq \<alpha> x t)
+  have ag: "env_agree (FV_tra \<alpha>) m v"
+    using ExtendEq.prems(1) by (rule env_agree_mono) auto
+  have a: "ooosat \<sigma> v i \<alpha>" using ag ExtendEq.prems(2) by (auto intro: ExtendEq.IH)
+  have "the (m x) = eval_trm m t" using ExtendEq.prems(2) by simp
+  moreover have "v ! x = the (m x)" using ExtendEq.prems(1) by (simp add: env_agree_def)
+  moreover have "eval_trm m t = Formula.eval_trm v t"
+    using ExtendEq.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
+  ultimately show ?case using a unfolding ooosat_def by simp
+next
+  case (FilterEq \<alpha> n t1 t2)
+  have ag: "env_agree (FV_tra \<alpha>) m v"
+    using FilterEq.prems(1) by (rule env_agree_mono) auto
+  have a: "ooosat \<sigma> v i \<alpha>" using ag FilterEq.prems(2) by (auto intro: FilterEq.IH)
+  have e1: "eval_trm m t1 = Formula.eval_trm v t1"
+    using FilterEq.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
+  have e2: "eval_trm m t2 = Formula.eval_trm v t2"
+    using FilterEq.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
+  show ?case using a FilterEq.prems(2) e1 e2 unfolding ooosat_def by (auto split: if_splits)
+next
+  case (Equality t1 t2)
+  have e1: "eval_trm m t1 = Formula.eval_trm v t1"
+    using Equality.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
+  have e2: "eval_trm m t2 = Formula.eval_trm v t2"
+    using Equality.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
+  show ?case using Equality.prems(2) e1 e2 unfolding ooosat_def by simp
+next
+  case (Union \<alpha> \<beta>)
+  have a: "env_agree (FV_tra \<alpha>) m v" using Union.prems(1) by (rule env_agree_mono) auto
+  have b: "env_agree (FV_tra \<beta>) m v" using Union.prems(1) by (rule env_agree_mono) auto
+  from Union.prems(2) show ?case
+    unfolding ooosat_def
+    using Union.IH(1)[OF a] Union.IH(2)[OF b] by (auto simp: ooosat_def)
+next
+  case (Join \<alpha> \<beta>)
+  have a: "env_agree (FV_tra \<alpha>) m v" using Join.prems(1) by (rule env_agree_mono) auto
+  have b: "env_agree (FV_tra \<beta>) m v" using Join.prems(1) by (rule env_agree_mono) auto
+  from Join.prems(2) show ?case
+    unfolding ooosat_def
+    using Join.IH(1)[OF a] Join.IH(2)[OF b] by (auto simp: ooosat_def)
+next
+  case (Exists \<alpha>)
+  from Exists.prems(2) obtain z where z: "rpos \<pi> (case_nat (Some z) m) i \<alpha>" by auto
+  have ag: "env_agree (FV_tra \<alpha>) (case_nat (Some z) m) (z # v)"
+    using Exists.prems(1) by (rule env_agree_Exists)
+  have "ooosat \<sigma> (z # v) i \<alpha>" using ag z by (rule Exists.IH)
+  thus ?case unfolding ooosat_def by auto
+qed (simp_all)
+
+text \<open>And it survives growth, since the recorded facts only ever accumulate.\<close>
+
+lemma rpos_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and p: "rpos \<pi> m i \<alpha>"
+  shows "rpos \<pi>' m i \<alpha>"
+  using p
+proof (induction \<alpha> arbitrary: m i)
+  case (Pred r ts)
+  thus ?case using e unfolding rextends_def by auto
+next
+  case (Equality t1 t2)
+  thus ?case using e by (auto dest: rextends_r\<tau>)
+qed auto
+
 section \<open>Coherence of a settledness family\<close>
 
 definition coherent_rt ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
@@ -66,12 +175,22 @@ text \<open>One destruction rule per constructor.  Each is the corresponding con
 
 lemma coh_Pred:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Pred r ts)"
-  shows "((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>"
+  shows "((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or> (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
 proof -
-  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                  (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c unfolding coherent_rt_def by auto
   thus ?thesis using m by auto
 qed
+
+text \<open>A claim at an atom the trace does not hold must still be backed by the settled set, which
+  is the form every witness of the hierarchy uses.\<close>
+
+lemma coh_Pred_absent:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Pred r ts)"
+      and a: "(r, map (eval_trm v) ts) \<notin> r\<Gamma> \<pi> i"
+  shows "((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>"
+  using coh_Pred[OF c m] a by blast
 
 lemma coh_Equality:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Equality t1 t2)"
@@ -274,8 +393,10 @@ proof -
     unfolding coherent_rt_def
   proof (intro conjI allI)
     fix r :: Formula.name and ts
-    show "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>'}"
-      using coh_Pred[OF c] st by fastforce
+    have g: "\<And>k. r\<Gamma> \<pi> k \<subseteq> r\<Gamma> \<pi>' k" using e unfolding rextends_def by blast
+    show "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>' \<or>
+                                    (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi>' i}"
+      using coh_Pred[OF c] st g by fastforce
   next
     fix t1 t2
     show "S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi>' i \<noteq> None}"
@@ -488,8 +609,16 @@ proof (induct \<alpha>)
       and s: "(m, i) \<in> S (Pred r ts)" and sat: "ooosat \<sigma> v i (Pred r ts)"
     have g: "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i"
       using sat unfolding ooosat_def by (simp add: eq[OF ag])
-    have st: "((r, map (eval_trm m) ts), i) \<in> rsettled \<pi>" using coh s by (rule coh_Pred)
-    show "ooomon_rt S \<pi> m i (Pred r ts)" using rsettled_rembed[OF st g emb] by simp
+    have "((r, map (eval_trm m) ts), i) \<in> rsettled \<pi> \<or>
+          (r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i" using coh s by (rule coh_Pred)
+    thus "ooomon_rt S \<pi> m i (Pred r ts)"
+    proof
+      assume st: "((r, map (eval_trm m) ts), i) \<in> rsettled \<pi>"
+      show ?thesis using rsettled_rembed[OF st g emb] by simp
+    next
+      assume "(r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i"
+      thus ?thesis by simp
+    qed
   qed
 next
   case (ExtendEq a x t)
@@ -901,7 +1030,8 @@ text \<open>Every condition of @{const coherent_rt} is an upper bound on @{term 
   formula.\<close>
 
 primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
-  "finest_rt \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+  "finest_rt \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                       (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
 | "finest_rt \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> \<alpha>"
 | "finest_rt \<pi> (FilterEq \<alpha> n t1 t2) = finest_rt \<pi> \<alpha>"
 | "finest_rt \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
@@ -953,7 +1083,8 @@ theorem coherent_rt_le_finest:
   shows "S \<phi> \<subseteq> finest_rt \<pi> \<phi>"
 proof (induction \<phi>)
   case (Pred r ts)
-  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                  (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c unfolding coherent_rt_def by auto
   thus ?case by simp
 next
@@ -1099,9 +1230,11 @@ lemma coherent_rt_sup:
   unfolding coherent_rt_def
 proof (intro conjI allI, goal_cases)
   case (1 r ts)
-  have a: "S1 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+  have a: "S1 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c1 unfolding coherent_rt_def by auto
-  have b: "S2 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+  have b: "S2 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1227,9 +1360,11 @@ proof (intro conjI allI, goal_cases)
   show ?case
   proof (rule UN_least)
     fix q assume q: "q \<in> K"
-    have h: "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+    have h: "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       using assms[OF q] unfolding coherent_rt_def by auto
-    show "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+    show "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -1402,7 +1537,8 @@ proof -
   proof (intro conjI allI, goal_cases)
     case (1 r ts)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Pred r ts) \<subseteq>
-          {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+          {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       using h unfolding coherent_rt_def by auto
     show ?case using a q0 by blast
   next

@@ -206,6 +206,12 @@ lemma rsettled_gap_trace:
   "rsettled gap_trace = {q. snd q = 0 \<or> snd q = 1 \<or> snd q = 3}"
   by transfer simp
 
+lemma r\<Gamma>_gap_trace_0 [simp]: "r\<Gamma> gap_trace 0 = {}"
+  by transfer (simp add: nth_Cons')
+lemma r\<Gamma>_gap_trace_1 [simp]: "r\<Gamma> gap_trace 1 = {}"
+  by transfer (simp add: nth_Cons')
+lemma r\<Gamma>_gap_trace_2 [simp]: "r\<Gamma> gap_trace 2 = {}"
+  by transfer (simp add: nth_Cons')
 lemma r\<Gamma>_gap_trace_3: "r\<Gamma> gap_trace 3 = {(STR ''user'', [EInt 0])}"
   by transfer (simp add: nth_Cons')
 
@@ -297,7 +303,7 @@ proof
   from el have "3 < n" unfolding n by simp
   hence m2: "(v, 2) \<in> S (Pred r ts)" unfolding n by simp
   have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
-    using coh m2 by (rule coh_Pred)
+    by (rule coh_Pred_absent[OF coh m2]) simp
   thus False by (simp add: rsettled_gap_trace)
 qed
 
@@ -312,7 +318,7 @@ proof -
     using coh mem reach by (rule coh_Since)
   hence m2: "(v, 2) \<in> S (Pred r ts)" by simp
   have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
-    using coh m2 by (rule coh_Pred)
+    by (rule coh_Pred_absent[OF coh m2]) simp
   thus False by (simp add: rsettled_gap_trace)
 qed
 
@@ -332,12 +338,6 @@ lemma r\<tau>_gap_trace_3 [simp]: "r\<tau> gap_trace 3 = Some 3"
   by transfer (simp add: nth_Cons')
 lemma r\<tau>_gap_trace_ge [simp]: "4 \<le> i \<Longrightarrow> r\<tau> gap_trace i = None"
   by transfer simp
-lemma r\<Gamma>_gap_trace_0 [simp]: "r\<Gamma> gap_trace 0 = {}"
-  by transfer (simp add: nth_Cons')
-lemma r\<Gamma>_gap_trace_1 [simp]: "r\<Gamma> gap_trace 1 = {}"
-  by transfer (simp add: nth_Cons')
-lemma r\<Gamma>_gap_trace_2 [simp]: "r\<Gamma> gap_trace 2 = {}"
-  by transfer (simp add: nth_Cons')
 lemma r\<Gamma>_gap_trace_ge [simp]: "4 \<le> i \<Longrightarrow> r\<Gamma> gap_trace i = {}"
   by transfer simp
 
@@ -760,11 +760,13 @@ lemma atom_uniform_one_gap_blocks:
   assumes coh: "coherent_rt \<pi> S"
       and uni: "atom_uniform S"
       and gap: "((q, map (eval_trm w) us), i) \<notin> rsettled \<pi>"
+      and ab: "(q, map (eval_trm w) us) \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Pred r ts)"
 proof
   assume "(v, i) \<in> S (Pred r ts)"
   hence "(w, i) \<in> S (Pred q us)" using uni unfolding atom_uniform_def by blast
-  hence "((q, map (eval_trm w) us), i) \<in> rsettled \<pi>" by (rule coh_Pred[OF coh])
+  hence "((q, map (eval_trm w) us), i) \<in> rsettled \<pi>"
+    by (rule coh_Pred_absent[OF coh _ ab])
   with gap show False by simp
 qed
 
@@ -777,8 +779,9 @@ theorem atom_uniform_blocked:
       and uni: "atom_uniform S"
   shows "(v, 0) \<notin> S (Pred (STR ''server'') [Formula.Var 0])"
   by (rule atom_uniform_one_gap_blocks[OF coh uni,
-        where q = "STR ''user''" and us = "[Formula.Var 0]" and w = v])
-     (simp add: rsettled_pred_trace)
+        where q = "STR ''user''" and us = "[Formula.Var 0]"
+          and w = "(\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data"])
+     (simp_all add: rsettled_pred_trace r\<Gamma>_pred_trace_0)
 
 text \<open>Hence the verdict above is unreachable for every coherent atom-uniform family: the
   @{const AntiJoin} clause of @{const ooomon_rt} demands the settledness of its negative
@@ -861,6 +864,7 @@ theorem exists_relativisation_collapses:
       and emb: "rembed \<pi> \<sigma>"
       and wit: "\<And>\<sigma>' z. rembed \<pi> \<sigma>' \<Longrightarrow> ooosat \<sigma>' (z # vs) i (Pred P [Formula.Var 0]) \<Longrightarrow> z \<in> Z"
       and rel: "\<And>z. z \<in> Z \<Longrightarrow> (case_nat (Some z) m, i) \<in> S (Pred P [Formula.Var 0])"
+      and ab: "(P, [z]) \<notin> r\<Gamma> \<pi> i"
   shows "((P, [z]), i) \<in> rsettled \<pi>"
 proof (rule ccontr)
   assume ns: "((P, [z]), i) \<notin> rsettled \<pi>"
@@ -870,7 +874,7 @@ proof (rule ccontr)
   have "z \<in> Z" using emb' sat by (rule wit)
   hence mem2: "(case_nat (Some z) m, i) \<in> S (Pred P [Formula.Var 0])" by (rule rel)
   have "((P, map (eval_trm (case_nat (Some z) m)) [Formula.Var 0]), i) \<in> rsettled \<pi>"
-    using coh mem2 by (rule coh_Pred)
+    by (rule coh_Pred_absent[OF coh mem2]) (simp add: ab)
   hence "((P, [z]), i) \<in> rsettled \<pi>" by simp
   with ns show False by simp
 qed
@@ -891,10 +895,11 @@ text \<open>The witnesses below and above are existence claims, and a witness is
 
 lemma exists_demands_image:
   assumes coh: "coherent_rt \<pi> S" and mem: "(v, i) \<in> S (Exists (Pred r ts))"
+      and ab: "(r, map (eval_trm (case_nat (Some z) v)) ts) \<notin> r\<Gamma> \<pi> i"
   shows "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
 proof -
   have m2: "(case_nat (Some z) v, i) \<in> S (Pred r ts)" using coh mem by (rule coh_Exists)
-  show ?thesis using coh m2 by (rule coh_Pred)
+  show ?thesis by (rule coh_Pred_absent[OF coh m2 ab])
 qed
 
 text \<open>Contrapositively, one gap in that image is enough to block the existential outright.  This
@@ -905,11 +910,12 @@ text \<open>Contrapositively, one gap in that image is enough to block the exist
 theorem exists_needs_full_range:
   assumes coh: "coherent_rt \<pi> S"
       and miss: "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<notin> rsettled \<pi>"
+      and ab: "(r, map (eval_trm (case_nat (Some z) v)) ts) \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Exists (Pred r ts))"
 proof
   assume m: "(v, i) \<in> S (Exists (Pred r ts))"
   have "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
-    using coh m by (rule exists_demands_image)
+    by (rule exists_demands_image[OF coh m ab])
   with miss show False by simp
 qed
 
@@ -942,6 +948,7 @@ text \<open>The same, one constructor further out, which is the shape the motiva
 theorem exists_antijoin_needs_full_range:
   assumes coh: "coherent_rt \<pi> S"
       and miss: "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<notin> rsettled \<pi>"
+      and ab: "(r', map (eval_trm (case_nat (Some z) v)) ts') \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
 proof
   assume m: "(v, i) \<in> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
@@ -955,7 +962,7 @@ proof
     thus ?thesis by simp
   qed
   have "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<in> rsettled \<pi>"
-    using coh m2 by (rule coh_Pred)
+    by (rule coh_Pred_absent[OF coh m2 ab])
   with miss show False by simp
 qed
 
@@ -1110,11 +1117,13 @@ lemma pred_uniform_one_gap_blocks:
   assumes coh: "coherent_rt \<pi> S"
       and uni: "pred_uniform S"
       and gap: "((r, map (eval_trm w) ts), i) \<notin> rsettled \<pi>"
+      and ab: "(r, map (eval_trm w) ts) \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Pred r ts)"
 proof
   assume "(v, i) \<in> S (Pred r ts)"
   hence "(w, i) \<in> S (Pred r ts)" using uni unfolding pred_uniform_def by blast
-  hence "((r, map (eval_trm w) ts), i) \<in> rsettled \<pi>" by (rule coh_Pred[OF coh])
+  hence "((r, map (eval_trm w) ts), i) \<in> rsettled \<pi>"
+    by (rule coh_Pred_absent[OF coh _ ab])
   with gap show False by simp
 qed
 
@@ -1128,7 +1137,7 @@ theorem pred_uniform_blocked:
   shows "(v, 0) \<notin> S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
   by (rule pred_uniform_one_gap_blocks[OF coh uni,
         where w = "(\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data"])
-     (simp add: rsettled_slice_trace)
+     (simp_all add: rsettled_slice_trace r\<Gamma>_slice_trace)
 
 corollary pred_uniform_no_slice_verdict:
   assumes coh: "coherent_rt slice_trace S"
@@ -1165,6 +1174,10 @@ proof -
     show "((STR ''server'', map (eval_trm (case_nat (Some (EInt 1)) v)) [Formula.Var 0]), i)
             \<notin> rsettled wit_trace"
       by (simp add: rsettled_wit_trace)
+  next
+    show "(STR ''server'', map (eval_trm (case_nat (Some (EInt 1)) v)) [Formula.Var 0])
+            \<notin> r\<Gamma> wit_trace i"
+      by (simp add: r\<Gamma>_wit_trace)
   qed
   thus ?thesis by auto
 qed
@@ -1255,7 +1268,7 @@ proof
     by (simp add: rsettled_wit_trace)
   hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt wit_trace wit_absent"
     by (rule step)
-  thus False by (simp add: rsettled_wit_trace)
+  thus False by (simp add: rsettled_wit_trace r\<Gamma>_wit_trace)
 qed
 
 corollary finest_rt_not_prefix_shaped: "\<not> prefix_shaped (finest_rt wit_trace)"
@@ -1423,7 +1436,8 @@ lemma coherent_rt_drop_PredI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt
 definition coherent_rt_drop_AntiJoin ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_AntiJoin \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
@@ -1457,7 +1471,8 @@ lemma coherent_rt_drop_AntiJoinI: "coherent_rt \<pi> S \<Longrightarrow> coheren
 definition coherent_rt_drop_Exists ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_Exists \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
@@ -1491,7 +1506,8 @@ lemma coherent_rt_drop_ExistsI: "coherent_rt \<pi> S \<Longrightarrow> coherent_
 definition coherent_rt_drop_Since ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_Since \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
