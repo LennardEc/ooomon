@@ -189,7 +189,8 @@ definition coherent_rt ::
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
@@ -197,7 +198,8 @@ definition coherent_rt ::
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_fut \<pi> v i \<alpha> I})"
 
 section \<open>Reading off a coherent family\<close>
 
@@ -329,15 +331,26 @@ qed
 lemma coh_NegSince:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegSince \<alpha> I \<beta>)"
       and j: "j \<in> nreach_past \<pi> I i"
-  shows "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)"
+  shows "(r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+          (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)) \<or> killed_past \<pi> v i \<alpha> I"
 proof -
   have "S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
     using c unfolding coherent_rt_def by auto
   thus ?thesis using m j by auto
 qed
+
+text \<open>When the record does not already kill every candidate window, a claim at a negated
+  window operator must still be backed by the family, which is the form every consumer uses.\<close>
+
+lemma coh_NegSince_absent:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegSince \<alpha> I \<beta>)"
+      and j: "j \<in> nreach_past \<pi> I i" and a: "\<not> killed_past \<pi> v i \<alpha> I"
+  shows "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+         (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)"
+  using coh_NegSince[OF c m j] a by blast
 
 lemma coh_Until:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Until \<alpha> I \<beta>)" and j: "j \<in> nreach \<pi> I i"
@@ -353,12 +366,13 @@ qed
 
 lemma coh_NegUntil:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegUntil \<alpha> I \<beta>)" and j: "j \<in> nreach \<pi> I i"
-  shows "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)"
+  shows "(r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+          (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)) \<or> killed_fut \<pi> v i \<alpha> I"
 proof -
   have "S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
     using c unfolding coherent_rt_def by blast
   thus ?thesis using m j by auto
 qed
@@ -380,16 +394,24 @@ proof -
   thus ?thesis using m by auto
 qed
 
+lemma coh_NegUntil_absent:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegUntil \<alpha> I \<beta>)"
+      and j: "j \<in> nreach \<pi> I i" and a: "\<not> killed_fut \<pi> v i \<alpha> I"
+  shows "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
+         (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)"
+  using coh_NegUntil[OF c m j] a by blast
+
 lemma coh_NegSince_\<tau>:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegSince \<alpha> I \<beta>)"
+      and a: "\<not> killed_past \<pi> v i \<alpha> I"
   shows "r\<tau> \<pi> i \<noteq> None"
 proof -
   have "S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
     using c unfolding coherent_rt_def by blast
-  thus ?thesis using m by auto
+  thus ?thesis using m a by auto
 qed
 
 lemma coh_Until_\<tau>:
@@ -406,14 +428,15 @@ qed
 
 lemma coh_NegUntil_\<tau>:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (NegUntil \<alpha> I \<beta>)"
+      and a: "\<not> killed_fut \<pi> v i \<alpha> I"
   shows "r\<tau> \<pi> i \<noteq> None"
 proof -
   have "S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
     using c unfolding coherent_rt_def by blast
-  thus ?thesis using m by auto
+  thus ?thesis using m a by auto
 qed
 
 section \<open>Coherence survives growth\<close>
@@ -547,24 +570,30 @@ proof -
     show "S (NegSince \<alpha> I \<beta>) \<subseteq>
             {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
                      (\<forall>j \<in> nreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_past \<pi>' v i \<alpha> I}"
     proof (intro subsetI)
       fix p assume p: "p \<in> S (NegSince \<alpha> I \<beta>)"
       obtain v i where vi: "p = (v, i)" by (cases p) auto
-      have ti: "r\<tau> \<pi>' i \<noteq> None"
-        using coh_NegSince_\<tau>[OF c p[unfolded vi]] tp by blast
-      have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)"
-        if j: "j \<in> nreach_past \<pi>' I i" for j
-      proof -
-        have jpi: "j \<in> nreach_past \<pi> I i"
-          using nreach_past_rextends[OF e] j by blast
-        from coh_NegSince[OF c p[unfolded vi] jpi]
-        show ?thesis using tp by blast
-      qed
       show "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
                      (\<forall>j \<in> nreach_past \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
-        unfolding vi using ti body by auto
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_past \<pi>' v i \<alpha> I}"
+      proof (cases "killed_past \<pi> v i \<alpha> I")
+        case True
+        thus ?thesis unfolding vi using killed_past_rextends[OF e] by simp
+      next
+        case False
+        have ti: "r\<tau> \<pi>' i \<noteq> None"
+          using coh_NegSince_\<tau>[OF c p[unfolded vi] False] tp by blast
+        have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>)"
+          if j: "j \<in> nreach_past \<pi>' I i" for j
+        proof -
+          have jpi: "j \<in> nreach_past \<pi> I i"
+            using nreach_past_rextends[OF e] j by blast
+          from coh_NegSince_absent[OF c p[unfolded vi] jpi False]
+          show ?thesis using tp by blast
+        qed
+        show ?thesis unfolding vi using ti body by auto
+      qed
     qed
   next
     fix \<alpha> \<beta> :: tra and I :: \<I>
@@ -595,24 +624,30 @@ proof -
     show "S (NegUntil \<alpha> I \<beta>) \<subseteq>
             {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
                      (\<forall>j \<in> nreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_fut \<pi>' v i \<alpha> I}"
     proof (intro subsetI)
       fix p assume p: "p \<in> S (NegUntil \<alpha> I \<beta>)"
       obtain v i where vi: "p = (v, i)" by (cases p) auto
-      have ti: "r\<tau> \<pi>' i \<noteq> None"
-        using coh_NegUntil_\<tau>[OF c p[unfolded vi]] tp by blast
-      have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)"
-        if j: "j \<in> nreach \<pi>' I i" for j
-      proof -
-        have jpi: "j \<in> nreach \<pi> I i"
-          using nreach_rextends[OF e] j by blast
-        from coh_NegUntil[OF c p[unfolded vi] jpi]
-        show ?thesis using tp by blast
-      qed
       show "p \<in> {(v, i). r\<tau> \<pi>' i \<noteq> None \<and>
                      (\<forall>j \<in> nreach \<pi>' I i. r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
-        unfolding vi using ti body by auto
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_fut \<pi>' v i \<alpha> I}"
+      proof (cases "killed_fut \<pi> v i \<alpha> I")
+        case True
+        thus ?thesis unfolding vi using killed_fut_rextends[OF e] by simp
+      next
+        case False
+        have ti: "r\<tau> \<pi>' i \<noteq> None"
+          using coh_NegUntil_\<tau>[OF c p[unfolded vi] False] tp by blast
+        have body: "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>)"
+          if j: "j \<in> nreach \<pi>' I i" for j
+        proof -
+          have jpi: "j \<in> nreach \<pi> I i"
+            using nreach_rextends[OF e] j by blast
+          from coh_NegUntil_absent[OF c p[unfolded vi] jpi False]
+          show ?thesis using tp by blast
+        qed
+        show ?thesis unfolding vi using ti body by auto
+      qed
     qed
   qed
 qed
@@ -954,9 +989,17 @@ next
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {j<..i}. \<not> ooosat \<sigma> v k a"
       by (auto simp: ooosat_def)
     have jr: "j \<in> nreach_past \<pi> Iv i" using nreach_past_witness[OF emb ji mem] .
+    have nk: "\<not> killed_past \<pi> m i a Iv"
+    proof
+      assume "killed_past \<pi> m i a Iv"
+      then obtain k where k: "k \<in> {j<..i}" and p: "rpos \<pi> m k a"
+        using jr unfolding killed_past_def by blast
+      have "ooosat \<sigma> v k a" using rpos_ooosat[OF emb aga p] .
+      thus False using sa k by auto
+    qed
     have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
       and csa: "\<forall>k \<in> {j<..i}. (m, k) \<in> S a"
-      using coh_NegSince[OF coh s jr] by auto
+      using coh_NegSince_absent[OF coh s jr nk] by auto
     have "ooomon_rt S \<pi> m j b" using NegSince sb agb csb by auto
     moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> (m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a"
     proof -
@@ -996,9 +1039,17 @@ next
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {i..<j}. \<not> ooosat \<sigma> v k a"
       by (auto simp: ooosat_def)
     have jr: "j \<in> nreach \<pi> Iv i" using nreach_witness[OF emb ij mem] .
+    have nk: "\<not> killed_fut \<pi> m i a Iv"
+    proof
+      assume "killed_fut \<pi> m i a Iv"
+      then obtain k where k: "k \<in> {i..<j}" and p: "rpos \<pi> m k a"
+        using jr unfolding killed_fut_def by blast
+      have "ooosat \<sigma> v k a" using rpos_ooosat[OF emb aga p] .
+      thus False using sa k by auto
+    qed
     have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
       and csa: "\<forall>k \<in> {i..<j}. (m, k) \<in> S a"
-      using coh_NegUntil[OF coh s jr] by auto
+      using coh_NegUntil_absent[OF coh s jr nk] by auto
     have "ooomon_rt S \<pi> m j b" using NegUntil sb agb csb by auto
     moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> (m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a"
     proof -
@@ -1107,11 +1158,13 @@ primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarro
 | "finest_rt \<pi> (NegSince \<alpha> I \<beta>) =
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> finest_rt \<pi> \<alpha>))}"
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> finest_rt \<pi> \<alpha>))} \<union>
+     {(v, i). killed_past \<pi> v i \<alpha> I}"
 | "finest_rt \<pi> (NegUntil \<alpha> I \<beta>) =
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> finest_rt \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> finest_rt \<pi> \<alpha>))}"
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> finest_rt \<pi> \<alpha>))} \<union>
+     {(v, i). killed_fut \<pi> v i \<alpha> I}"
 
 text \<open>It satisfies every condition, each of which has become an identity.\<close>
 
@@ -1203,7 +1256,7 @@ next
   have "S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}"
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
     using c unfolding coherent_rt_def by auto
   with NegSince.IH show ?case by (auto simp: subset_eq)
 next
@@ -1211,7 +1264,7 @@ next
   have "S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
     using c unfolding coherent_rt_def by auto
   with NegUntil.IH show ?case by (auto simp: subset_eq)
 qed
@@ -1236,7 +1289,12 @@ text \<open>One corner of the licence is empty, and it is empty for every family
   finitely many, so the condition for @{const Until} cannot be met at any pair whatsoever.  The
   rungs of the hierarchy therefore differ only about the bounded operators.  At an unbounded
   eventuality no notion decides anything, which is the formal counterpart of the observation
-  that such a formula has no finite refutation.\<close>
+  that such a formula has no finite refutation.
+
+  The negated dual is now weaker, and instructively so.  Derived claims give the one way an
+  unbounded negated eventuality CAN be decided: not by waiting, which never terminates, but by
+  the record already refuting every candidate window.  So the claims available there are exactly
+  the derived ones.\<close>
 
 lemma coherent_rt_Until_unbounded:
   assumes c: "coherent_rt \<pi> S" and I: "right I = \<infinity>"
@@ -1253,15 +1311,22 @@ qed
 
 lemma coherent_rt_NegUntil_unbounded:
   assumes c: "coherent_rt \<pi> S" and I: "right I = \<infinity>"
-  shows "S (NegUntil \<alpha> I \<beta>) = {}"
-proof (rule ccontr)
-  assume "S (NegUntil \<alpha> I \<beta>) \<noteq> {}"
-  then obtain m i where m: "(m, i) \<in> S (NegUntil \<alpha> I \<beta>)" by auto
-  have "Suc (max i (rlength \<pi>)) \<in> nreach \<pi> I i"
-    by (rule nreach_unbounded[OF I]) simp_all
-  with c m have "r\<tau> \<pi> (Suc (max i (rlength \<pi>))) \<noteq> None" by (blast dest: coh_NegUntil)
-  hence "Suc (max i (rlength \<pi>)) < rlength \<pi>" by (rule r\<tau>_rlength)
-  thus False by simp
+  shows "S (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). killed_fut \<pi> v i \<alpha> I}"
+proof (rule subsetI)
+  fix p assume p: "p \<in> S (NegUntil \<alpha> I \<beta>)"
+  obtain m i where vi: "p = (m, i)" by (cases p) auto
+  show "p \<in> {(v, i). killed_fut \<pi> v i \<alpha> I}"
+  proof (cases "killed_fut \<pi> m i \<alpha> I")
+    case True thus ?thesis unfolding vi by simp
+  next
+    case False
+    have jn: "Suc (max i (rlength \<pi>)) \<in> nreach \<pi> I i"
+      by (rule nreach_unbounded[OF I]) simp_all
+    have "r\<tau> \<pi> (Suc (max i (rlength \<pi>))) \<noteq> None"
+      using coh_NegUntil_absent[OF c p[unfolded vi] jn False] by blast
+    hence "Suc (max i (rlength \<pi>)) < rlength \<pi>" by (rule r\<tau>_rlength)
+    thus ?thesis by simp
+  qed
 qed
 
 corollary finest_rt_Until_unbounded:
@@ -1269,7 +1334,8 @@ corollary finest_rt_Until_unbounded:
   using coherent_rt_Until_unbounded[OF coherent_rt_finest] .
 
 corollary finest_rt_NegUntil_unbounded:
-  "right I = \<infinity> \<Longrightarrow> finest_rt \<pi> (NegUntil \<alpha> I \<beta>) = {}"
+  "right I = \<infinity> \<Longrightarrow>
+     finest_rt \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). killed_fut \<pi> v i \<alpha> I}"
   using coherent_rt_NegUntil_unbounded[OF coherent_rt_finest] .
 
 text \<open>Every right-hand side is monotone in the family, so two coherent families may be
@@ -1369,11 +1435,11 @@ next
   case (12 \<alpha> I \<beta>)
   have a: "S1 (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta> \<and>
-                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S1 \<alpha>))}"
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S1 \<alpha>))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
     using c1 unfolding coherent_rt_def by auto
   have b: "S2 (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta> \<and>
-                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S2 \<alpha>))}"
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S2 \<alpha>))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1391,11 +1457,11 @@ next
   case (14 \<alpha> I \<beta>)
   have a: "S1 (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S1 \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S1 \<alpha>))}"
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S1 \<alpha>))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
     using c1 unfolding coherent_rt_def by auto
   have b: "S2 (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S2 \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S2 \<alpha>))}"
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S2 \<alpha>))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 qed
@@ -1533,11 +1599,11 @@ next
     fix q assume q: "q \<in> K"
     have h: "S q (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>))}"
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
       using assms[OF q] unfolding coherent_rt_def by auto
     show "S q (NegSince \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
-                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -1561,11 +1627,11 @@ next
     fix q assume q: "q \<in> K"
     have h: "S q (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>))}"
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
       using assms[OF q] unfolding coherent_rt_def by auto
     show "S q (NegUntil \<alpha> I \<beta>) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Union>q\<in>K. S q \<beta>) \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))}"
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Union>q\<in>K. S q \<alpha>)))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
       using h q by (fastforce simp: subset_eq)
   qed
 qed
@@ -1722,26 +1788,32 @@ proof -
   next
     case (12 \<alpha> I \<beta>)
     have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (NegSince \<alpha> I \<beta>)) \<Longrightarrow>
-                r\<tau> \<pi> i \<noteq> None \<and>
+                (r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
-                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))"
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))) \<or> killed_past \<pi> v i \<alpha> I"
     proof -
       fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (NegSince \<alpha> I \<beta>))"
       have mq: "\<And>q. q \<in> K \<Longrightarrow> (v, i) \<in> S q (NegSince \<alpha> I \<beta>)" using m by blast
-      have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_NegSince_\<tau>[OF h[OF q0] mq[OF q0]])
-      have w: "\<And>j q. j \<in> nreach_past \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
-      proof -
-        fix j q assume j: "j \<in> nreach_past \<pi> I i" and q: "q \<in> K"
-        have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
-          by (rule coh_NegSince[OF h[OF q] mq[OF q] j])
-        thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)" by blast
-      qed
-      show "r\<tau> \<pi> i \<noteq> None \<and>
+      show "(r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
-                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))" using t w q0 by blast
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))) \<or> killed_past \<pi> v i \<alpha> I"
+      proof (cases "killed_past \<pi> v i \<alpha> I")
+        case True thus ?thesis by blast
+      next
+        case False
+        have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_NegSince_\<tau>[OF h[OF q0] mq[OF q0] False])
+        have w: "\<And>j q. j \<in> nreach_past \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
+        proof -
+          fix j q assume j: "j \<in> nreach_past \<pi> I i" and q: "q \<in> K"
+          have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)"
+            by (rule coh_NegSince_absent[OF h[OF q] mq[OF q] j False])
+          thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S q \<alpha>)" by blast
+        qed
+        show ?thesis using t w q0 by blast
+      qed
     qed
     show ?case
     proof (rule subsetI)
@@ -1749,7 +1821,7 @@ proof -
       obtain v i where vi: "x = (v, i)" by (cases x)
       show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
-                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))}"
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))} \<union> {(v, i). killed_past \<pi> v i \<alpha> I}"
         unfolding vi using pw[OF x[unfolded vi]] by simp
     qed
   next
@@ -1788,26 +1860,32 @@ proof -
   next
     case (14 \<alpha> I \<beta>)
     have pw: "\<And>v i. (v, i) \<in> (\<Inter>q\<in>K. S q (NegUntil \<alpha> I \<beta>)) \<Longrightarrow>
-                r\<tau> \<pi> i \<noteq> None \<and>
+                (r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
-                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))"
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))) \<or> killed_fut \<pi> v i \<alpha> I"
     proof -
       fix v i assume m: "(v, i) \<in> (\<Inter>q\<in>K. S q (NegUntil \<alpha> I \<beta>))"
       have mq: "\<And>q. q \<in> K \<Longrightarrow> (v, i) \<in> S q (NegUntil \<alpha> I \<beta>)" using m by blast
-      have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_NegUntil_\<tau>[OF h[OF q0] mq[OF q0]])
-      have w: "\<And>j q. j \<in> nreach \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
-      proof -
-        fix j q assume j: "j \<in> nreach \<pi> I i" and q: "q \<in> K"
-        have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
-          by (rule coh_NegUntil[OF h[OF q] mq[OF q] j])
-        thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)" by blast
-      qed
-      show "r\<tau> \<pi> i \<noteq> None \<and>
+      show "(r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
-                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))" using t w q0 by blast
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))) \<or> killed_fut \<pi> v i \<alpha> I"
+      proof (cases "killed_fut \<pi> v i \<alpha> I")
+        case True thus ?thesis by blast
+      next
+        case False
+        have t: "r\<tau> \<pi> i \<noteq> None" by (rule coh_NegUntil_\<tau>[OF h[OF q0] mq[OF q0] False])
+        have w: "\<And>j q. j \<in> nreach \<pi> I i \<Longrightarrow> q \<in> K \<Longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
+        proof -
+          fix j q assume j: "j \<in> nreach \<pi> I i" and q: "q \<in> K"
+          have "r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)"
+            by (rule coh_NegUntil_absent[OF h[OF q] mq[OF q] j False])
+          thus "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S q \<beta> \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S q \<alpha>)" by blast
+        qed
+        show ?thesis using t w q0 by blast
+      qed
     qed
     show ?case
     proof (rule subsetI)
@@ -1815,7 +1893,7 @@ proof -
       obtain v i where vi: "x = (v, i)" by (cases x)
       show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> (\<Inter>q\<in>K. S q \<beta>) \<and>
-                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))}"
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> (\<Inter>q\<in>K. S q \<alpha>)))} \<union> {(v, i). killed_fut \<pi> v i \<alpha> I}"
         unfolding vi using pw[OF x[unfolded vi]] by simp
     qed
   qed

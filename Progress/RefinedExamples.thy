@@ -1421,7 +1421,8 @@ definition coherent_rt_drop_Pred ::
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
@@ -1429,7 +1430,8 @@ definition coherent_rt_drop_Pred ::
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_fut \<pi> v i \<alpha> I})"
 
 lemma coherent_rt_drop_PredI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Pred \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_Pred_def by (elim conjE) (intro conjI; assumption)
@@ -1456,7 +1458,8 @@ definition coherent_rt_drop_AntiJoin ::
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
@@ -1464,7 +1467,8 @@ definition coherent_rt_drop_AntiJoin ::
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_fut \<pi> v i \<alpha> I})"
 
 lemma coherent_rt_drop_AntiJoinI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_AntiJoin \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_AntiJoin_def by (elim conjE) (intro conjI; assumption)
@@ -1492,7 +1496,8 @@ definition coherent_rt_drop_Exists ::
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
@@ -1500,7 +1505,8 @@ definition coherent_rt_drop_Exists ::
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_fut \<pi> v i \<alpha> I})"
 
 lemma coherent_rt_drop_ExistsI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Exists \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_Exists_def by (elim conjE) (intro conjI; assumption)
@@ -1525,7 +1531,8 @@ definition coherent_rt_drop_Since ::
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
@@ -1533,7 +1540,8 @@ definition coherent_rt_drop_Since ::
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))})"
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
+        {(v, i). killed_fut \<pi> v i \<alpha> I})"
 
 lemma coherent_rt_drop_SinceI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Since \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_Since_def by (elim conjE) (intro conjI; assumption)

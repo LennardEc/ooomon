@@ -164,9 +164,29 @@ lemma RSS_NegUntil_coherent_n:
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
   using RSS_NegUntil_coherent nreach_subset by blast
 
+text \<open>The negated window conditions now admit a derived escape.  The network never takes it, so
+  its obligations are discharged on the left of the union, and the weakened forms are stated
+  explicitly rather than left to a search.\<close>
+
+lemma RSS_NegUntil_coherent_u:
+  "RSS \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq>
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))} \<union>
+     {(v, i). killed_fut \<pi> v i \<alpha> I}"
+  using RSS_NegUntil_coherent_n by blast
+
+lemma RSS_NegSince_coherent_u:
+  "RSS \<pi> (NegSince \<alpha> I \<beta>) \<subseteq>
+     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))} \<union>
+     {(v, i). killed_past \<pi> v i \<alpha> I}"
+  by (auto simp: nreach_past_def)
+
 theorem coherent_rt_RSS: "coherent_rt \<pi> (RSS \<pi>)"
   unfolding coherent_rt_def
-  using RSS_Until_coherent_n RSS_NegUntil_coherent_n
+  using RSS_Until_coherent_n RSS_NegUntil_coherent_u RSS_NegSince_coherent_u
   by (auto simp: nreach_past_def)
 
 subsection \<open>Where the implemented monitor sits in the licence\<close>
@@ -193,8 +213,12 @@ text \<open>Both artefacts agree at the one corner where the licence is empty.  
 lemma RSS_Until_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (Until \<alpha> I \<beta>) = {}"
   using coherent_rt_Until_unbounded[OF coherent_rt_RSS] .
 
+text \<open>The network's own family still settles nothing at an unbounded negated eventuality, and
+  now it has to be shown directly: the licence no longer forces it, because a derived claim could
+  decide one, and the network makes no derived claims.\<close>
+
 lemma RSS_NegUntil_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (NegUntil \<alpha> I \<beta>) = {}"
-  using coherent_rt_NegUntil_unbounded[OF coherent_rt_RSS] .
+  by auto
 
 subsection \<open>The empty trace settles and verdicts nothing\<close>
 
