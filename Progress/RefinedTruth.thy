@@ -143,7 +143,7 @@ definition coherent_rt ::
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
      (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
@@ -235,11 +235,21 @@ qed
 
 lemma coh_AntiJoin:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (AntiJoin \<alpha> \<beta>)"
-  shows "(v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>"
+  shows "((v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>) \<or> rpos \<pi> v i \<beta>"
 proof -
-  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>" using c unfolding coherent_rt_def by auto
+  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+    using c unfolding coherent_rt_def by auto
   thus ?thesis using m by auto
 qed
+
+text \<open>A claim at an anti-join whose negated side the trace does not already satisfy must still be
+  backed by both children, which is the form the witnesses of the hierarchy use.\<close>
+
+lemma coh_AntiJoin_absent:
+  assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (AntiJoin \<alpha> \<beta>)"
+      and a: "\<not> rpos \<pi> v i \<beta>"
+  shows "(v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>"
+  using coh_AntiJoin[OF c m] a by blast
 
 lemma coh_Exists:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Exists \<alpha>)"
@@ -439,12 +449,13 @@ proof -
     qed
   next
     fix \<alpha> \<beta> :: tra
-    show "S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>"
+    show "S (AntiJoin \<alpha> \<beta>) \<subseteq>
+            (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi>' v i \<beta>}"
     proof (intro subsetI)
       fix p assume p: "p \<in> S (AntiJoin \<alpha> \<beta>)"
       obtain v i where vi: "p = (v, i)" by (cases p) auto
-      show "p \<in> S \<alpha> \<inter> S \<beta>"
-        using coh_AntiJoin[OF c p[unfolded vi]] unfolding vi by simp
+      show "p \<in> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi>' v i \<beta>}"
+        using coh_AntiJoin[OF c p[unfolded vi]] rpos_rextends[OF e] unfolding vi by auto
     qed
   next
     fix \<alpha> :: tra
@@ -740,7 +751,14 @@ next
       and s: "(m, i) \<in> S (AntiJoin a b)" and sat: "ooosat \<sigma> v i (AntiJoin a b)"
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
-    have sa: "(m, i) \<in> S a" and sb: "(m, i) \<in> S b" using coh_AntiJoin[OF coh s] by auto
+    have nb: "\<not> rpos \<pi> m i b"
+    proof
+      assume "rpos \<pi> m i b"
+      hence "ooosat \<sigma> v i b" using emb agb by (blast intro: rpos_ooosat)
+      thus False using sat by (auto simp: ooosat_def)
+    qed
+    have sa: "(m, i) \<in> S a" and sb: "(m, i) \<in> S b"
+      using coh_AntiJoin_absent[OF coh s nb] by auto
     have "ooomon_rt S \<pi> m i a" using AntiJoin sat sa aga by (auto simp: ooosat_def)
     moreover have "\<not> ooomon_rt S \<pi> m i b" using AntiJoin sat agb by (auto simp: ooosat_def)
     ultimately show "ooomon_rt S \<pi> m i (AntiJoin a b)" using sb by auto
@@ -1037,7 +1055,8 @@ primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarro
 | "finest_rt \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
 | "finest_rt \<pi> (tra.Union \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
 | "finest_rt \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
-| "finest_rt \<pi> (AntiJoin \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
+| "finest_rt \<pi> (AntiJoin \<alpha> \<beta>) =
+     (finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
 | "finest_rt \<pi> (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> finest_rt \<pi> \<alpha>}"
 | "finest_rt \<pi> (Next I \<beta>) =
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> finest_rt \<pi> \<beta>}"
@@ -1110,7 +1129,7 @@ next
   with Join.IH show ?case by auto
 next
   case (AntiJoin \<alpha> \<beta>)
-  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>" using c unfolding coherent_rt_def by auto
+  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}" using c unfolding coherent_rt_def by auto
   with AntiJoin.IH show ?case by auto
 next
   case (Exists \<alpha>)
@@ -1274,9 +1293,9 @@ next
   from a b show ?case by (auto simp: subset_eq)
 next
   case (7 \<alpha> \<beta>)
-  have a: "S1 (AntiJoin \<alpha> \<beta>) \<subseteq> S1 \<alpha> \<inter> S1 \<beta>"
+  have a: "S1 (AntiJoin \<alpha> \<beta>) \<subseteq> (S1 \<alpha> \<inter> S1 \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
     using c1 unfolding coherent_rt_def by auto
-  have b: "S2 (AntiJoin \<alpha> \<beta>) \<subseteq> S2 \<alpha> \<inter> S2 \<beta>"
+  have b: "S2 (AntiJoin \<alpha> \<beta>) \<subseteq> (S2 \<alpha> \<inter> S2 \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1422,9 +1441,10 @@ next
   show ?case
   proof (rule UN_least)
     fix q assume q: "q \<in> K"
-    have h: "S q (AntiJoin \<alpha> \<beta>) \<subseteq> S q \<alpha> \<inter> S q \<beta>"
+    have h: "S q (AntiJoin \<alpha> \<beta>) \<subseteq> (S q \<alpha> \<inter> S q \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
       using assms[OF q] unfolding coherent_rt_def by auto
-    show "S q (AntiJoin \<alpha> \<beta>) \<subseteq> (\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)"
+    show "S q (AntiJoin \<alpha> \<beta>) \<subseteq>
+            ((\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)) \<union> {(v, i). rpos \<pi> v i \<beta>}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -1574,9 +1594,9 @@ proof -
   next
     case (7 \<alpha> \<beta>)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (AntiJoin \<alpha> \<beta>) \<subseteq>
-          S q \<alpha> \<inter> S q \<beta>"
+          (S q \<alpha> \<inter> S q \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
       using h unfolding coherent_rt_def by auto
-    show ?case using a by blast
+    show ?case using a q0 by blast
   next
     case (8 \<alpha>)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Exists \<alpha>) \<subseteq>

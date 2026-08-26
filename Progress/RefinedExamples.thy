@@ -958,7 +958,7 @@ proof
   proof -
     have "(case_nat (Some z) v, i) \<in> S (Pred r ts) \<and>
           (case_nat (Some z) v, i) \<in> S (Pred r' ts')"
-      using coh m1 by (rule coh_AntiJoin)
+      by (rule coh_AntiJoin_absent[OF coh m1]) (simp add: ab)
     thus ?thesis by simp
   qed
   have "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<in> rsettled \<pi>"
@@ -1407,7 +1407,8 @@ definition coherent_rt_drop_Pred ::
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
+        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
      (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
@@ -1478,7 +1479,8 @@ definition coherent_rt_drop_Exists ::
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
+        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
@@ -1513,7 +1515,8 @@ definition coherent_rt_drop_Since ::
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
+        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
      (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
