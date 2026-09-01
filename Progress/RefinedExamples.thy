@@ -311,11 +311,12 @@ theorem gap_since_blocked:
   assumes coh: "coherent_rt gap_trace S"
       and reach: "2 \<in> nreach_past gap_trace I 3"
       and mem: "(v, 3) \<in> S (Since \<alpha> I (Pred r ts))"
+      and nr: "\<not> rdec gap_trace v 3 (Since \<alpha> I (Pred r ts))"
   shows False
 proof -
   have "r\<tau> gap_trace 3 \<noteq> None \<and> r\<tau> gap_trace 2 \<noteq> None \<and>
         (v, 2) \<in> S (Pred r ts) \<and> (\<forall>k \<in> {2 <.. 3}. (v, k) \<in> S \<alpha>)"
-    using coh mem reach by (rule coh_Since)
+    using coh mem reach nr by (rule coh_Since_absent)
   hence m2: "(v, 2) \<in> S (Pred r ts)" by simp
   have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
     by (rule coh_Pred_absent[OF coh m2]) simp
@@ -896,9 +897,11 @@ text \<open>The witnesses below and above are existence claims, and a witness is
 lemma exists_demands_image:
   assumes coh: "coherent_rt \<pi> S" and mem: "(v, i) \<in> S (Exists (Pred r ts))"
       and ab: "(r, map (eval_trm (case_nat (Some z) v)) ts) \<notin> r\<Gamma> \<pi> i"
+      and nr: "\<not> rdec \<pi> v i (Exists (Pred r ts))"
   shows "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
 proof -
-  have m2: "(case_nat (Some z) v, i) \<in> S (Pred r ts)" using coh mem by (rule coh_Exists)
+  have m2: "(case_nat (Some z) v, i) \<in> S (Pred r ts)"
+    by (rule coh_Exists_absent[OF coh mem nr])
   show ?thesis by (rule coh_Pred_absent[OF coh m2 ab])
 qed
 
@@ -911,11 +914,12 @@ theorem exists_needs_full_range:
   assumes coh: "coherent_rt \<pi> S"
       and miss: "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<notin> rsettled \<pi>"
       and ab: "(r, map (eval_trm (case_nat (Some z) v)) ts) \<notin> r\<Gamma> \<pi> i"
+      and nr: "\<not> rdec \<pi> v i (Exists (Pred r ts))"
   shows "(v, i) \<notin> S (Exists (Pred r ts))"
 proof
   assume m: "(v, i) \<in> S (Exists (Pred r ts))"
   have "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
-    by (rule exists_demands_image[OF coh m ab])
+    by (rule exists_demands_image[OF coh m ab nr])
   with miss show False by simp
 qed
 
@@ -952,8 +956,10 @@ theorem exists_antijoin_needs_full_range:
   shows "(v, i) \<notin> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
 proof
   assume m: "(v, i) \<in> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
+  have nr: "\<not> rdec \<pi> v i (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
+    by (simp add: rdec_def)
   have m1: "(case_nat (Some z) v, i) \<in> S (AntiJoin (Pred r ts) (Pred r' ts'))"
-    using coh m by (rule coh_Exists)
+    by (rule coh_Exists_absent[OF coh m nr])
   have m2: "(case_nat (Some z) v, i) \<in> S (Pred r' ts')"
   proof -
     have "(case_nat (Some z) v, i) \<in> S (Pred r ts) \<and>
@@ -1146,9 +1152,11 @@ corollary pred_uniform_no_slice_verdict:
 proof
   assume "ooomon_rt S slice_trace m 0 slice_fml"
   hence "(m, 0) \<in> S slice_absent" by simp
-  hence "(case_nat (Some (EInt 0)) m, 0)
+  moreover have "\<not> rdec slice_trace m 0 slice_absent"
+    by (simp add: rdec_def r\<Gamma>_slice_trace)
+  ultimately have "(case_nat (Some (EInt 0)) m, 0)
            \<in> S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
-    by (rule coh_Exists[OF coh])
+    by (rule coh_Exists_absent[OF coh])
   thus False using pred_uniform_blocked[OF coh uni] by blast
 qed
 
@@ -1405,33 +1413,33 @@ definition coherent_rt_drop_Pred ::
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
-     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
         (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>} \<union> {(v, i). rdec \<pi> v i (Next I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Since \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
+        {(v, i). killed_past \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegSince \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Until \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_fut \<pi> v i \<alpha> I})"
+        {(v, i). killed_fut \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegUntil \<alpha> I \<beta>)})"
 
 lemma coherent_rt_drop_PredI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Pred \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_Pred_def by (elim conjE) (intro conjI; assumption)
@@ -1444,31 +1452,31 @@ definition coherent_rt_drop_AntiJoin ::
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
-     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>} \<union> {(v, i). rdec \<pi> v i (Next I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Since \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
+        {(v, i). killed_past \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegSince \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Until \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_fut \<pi> v i \<alpha> I})"
+        {(v, i). killed_fut \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegUntil \<alpha> I \<beta>)})"
 
 lemma coherent_rt_drop_AntiJoinI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_AntiJoin \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_AntiJoin_def by (elim conjE) (intro conjI; assumption)
@@ -1481,32 +1489,32 @@ definition coherent_rt_drop_Exists ::
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
-     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
         (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>} \<union> {(v, i). rdec \<pi> v i (Next I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Since \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Since \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
+        {(v, i). killed_past \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegSince \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Until \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_fut \<pi> v i \<alpha> I})"
+        {(v, i). killed_fut \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegUntil \<alpha> I \<beta>)})"
 
 lemma coherent_rt_drop_ExistsI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Exists \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_Exists_def by (elim conjE) (intro conjI; assumption)
@@ -1519,29 +1527,29 @@ definition coherent_rt_drop_Since ::
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
-     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
+     (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
         (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
-        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>}) \<and>
+        {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> S \<beta>} \<union> {(v, i). rdec \<pi> v i (Next I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegSince \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {j <.. i}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_past \<pi> v i \<alpha> I}) \<and>
+        {(v, i). killed_past \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegSince \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (Until \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
-                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))}) \<and>
+                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union> {(v, i). rdec \<pi> v i (Until \<alpha> I \<beta>)}) \<and>
      (\<forall>\<alpha> I \<beta>. S (NegUntil \<alpha> I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
                  (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta> \<and>
                     (\<forall>k \<in> {i ..< j}. (v, k) \<in> S \<alpha>))} \<union>
-        {(v, i). killed_fut \<pi> v i \<alpha> I})"
+        {(v, i). killed_fut \<pi> v i \<alpha> I} \<union> {(v, i). rdec \<pi> v i (NegUntil \<alpha> I \<beta>)})"
 
 lemma coherent_rt_drop_SinceI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt_drop_Since \<pi> S"
   unfolding coherent_rt_def coherent_rt_drop_Since_def by (elim conjE) (intro conjI; assumption)
@@ -1708,11 +1716,15 @@ section \<open>The frontier between the network and the licence\<close>
 
 text \<open>@{thm [source] RSS_le_finest} places the implemented monitor inside the licence, and the
   witnesses above show the containment strict.  This section closes the account, disclosing
-  exactly where the gap is generated.  Seven constructors are congruences, so any shortfall
-  there is inherited from the children and never created; the other seven are the sources.  The
-  atoms, the anti-join and the negated windows fall short because the network takes none of the
-  record-only channels the licence admits, and all four windows fall short because the network's
-  release test is prefix shaped.\<close>
+  where the gap is generated.  Since the licence acquired the positive record channel at every
+  constructor where it is not absorbed, only three constructors remain congruences, so that any
+  shortfall there is inherited from the children and never created: @{const Equality}, whose
+  licence the network already exhausts, and @{const FilterEq} and @{const Join}, whose record
+  decisions are absorbed by their children's.  Everywhere else the network falls short for one
+  of two reasons.  It takes none of the record channels the licence admits, at the atoms, the
+  anti-join, the negated windows and now every escape-carrying constructor; and its release
+  test at the four windows is prefix shaped where the licence asks only about the reach of the
+  interval.\<close>
 
 lemma RSS_finest_Equality: "RSS \<pi> (Equality t1 t2) = finest_rt \<pi> (Equality t1 t2)"
   by simp
@@ -1722,26 +1734,9 @@ lemma RSS_finest_FilterEq:
    RSS \<pi> (FilterEq \<alpha> n t1 t2) = finest_rt \<pi> (FilterEq \<alpha> n t1 t2)"
   by simp
 
-lemma RSS_finest_Union:
-  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow>
-   RSS \<pi> (tra.Union \<alpha> \<beta>) = finest_rt \<pi> (tra.Union \<alpha> \<beta>)"
-  by simp
-
 lemma RSS_finest_Join:
   "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow>
    RSS \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> (Join \<alpha> \<beta>)"
-  by simp
-
-lemma RSS_finest_Exists:
-  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> (Exists \<alpha>) = finest_rt \<pi> (Exists \<alpha>)"
-  by simp
-
-lemma RSS_finest_Prev:
-  "RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow> RSS \<pi> (Prev I \<beta>) = finest_rt \<pi> (Prev I \<beta>)"
-  by simp
-
-lemma RSS_finest_Next:
-  "RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow> RSS \<pi> (Next I \<beta>) = finest_rt \<pi> (Next I \<beta>)"
   by simp
 
 text \<open>The atoms.  The licence claims a present fact outright, since presence cannot be

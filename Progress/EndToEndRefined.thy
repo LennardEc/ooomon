@@ -186,8 +186,15 @@ lemma RSS_NegSince_coherent_u:
 
 theorem coherent_rt_RSS: "coherent_rt \<pi> (RSS \<pi>)"
   unfolding coherent_rt_def
-  using RSS_Until_coherent_n RSS_NegUntil_coherent_u RSS_NegSince_coherent_u
-  by (auto simp: nreach_past_def)
+proof (intro conjI allI, goal_cases)
+  case (11 \<alpha> I \<beta>) show ?case by (auto simp: nreach_past_def)
+next
+  case (12 \<alpha> I \<beta>) show ?case by (auto simp: nreach_past_def)
+next
+  case (13 \<alpha> I \<beta>) show ?case using RSS_Until_coherent_n by blast
+next
+  case (14 \<alpha> I \<beta>) show ?case using RSS_NegUntil_coherent_u by blast
+qed auto
 
 subsection \<open>Where the implemented monitor sits in the licence\<close>
 
@@ -213,7 +220,7 @@ text \<open>Both artefacts agree at the one corner where the licence is empty.  
   the one the network computes.\<close>
 
 lemma RSS_Until_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (Until \<alpha> I \<beta>) = {}"
-  using coherent_rt_Until_unbounded[OF coherent_rt_RSS] .
+  by auto
 
 text \<open>The network's own family still settles nothing at an unbounded negated eventuality, and
   now it has to be shown directly: the licence no longer forces it, because a derived claim could
