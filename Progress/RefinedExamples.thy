@@ -1286,29 +1286,18 @@ corollary finest_rt_not_prefix_shaped: "\<not> prefix_shaped (finest_rt wit_trac
 section \<open>The implemented monitor does not exhaust the licence\<close>
 
 text \<open>@{thm [source] RSS_le_finest} places the family the operator network threads inside the
-  licence.  The containment is strict, and the two witnesses below show where.  At
-  @{const ExtendEq} the network intersects with the equation under test, so it declines to settle
-  the pairs that fail it, while the licence settles them and lets the semantics decide.  At the
-  window operators the network asks whether every time-point below the horizon is dated and
-  settled, where the licence asks only about the reach of the interval, so a gap outside the
-  window blocks the network and not the licence.  That second gap is the interesting one.  It is
-  the same prefix test the chapter identifies as the reason this monitor is a specification and
-  not an implementation, which is why the shortfall explains the design rather than embarrassing
-  it.\<close>
+  licence.  The containment is strict, and the witnesses below show where.  The @{const ExtendEq}
+  filter, once a source of the gap, is closed: the operator emits the full cylinder over its new
+  column, so the constructor is a congruence.  At the window operators the network asks whether
+  every time-point below the horizon is dated and settled, where the licence asks only about the
+  reach of the interval, so a gap outside the window blocks the network and not the licence.
+  That gap is the interesting one.  It is the same prefix test the chapter identifies as the
+  reason this monitor is a specification and not an implementation, which is why the shortfall
+  explains the design rather than embarrassing it.\<close>
 
-abbreviation ext_fml :: tra where
-  "ext_fml \<equiv> ExtendEq wit_absent 0 (Formula.Const (EInt 1))"
-
-theorem RSS_strict_ExtendEq: "RSS pred_trace ext_fml \<subset> finest_rt pred_trace ext_fml"
-proof (rule psubsetI)
-  show "RSS pred_trace ext_fml \<subseteq> finest_rt pred_trace ext_fml" by (rule RSS_le_finest)
-next
-  have fin: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt pred_trace ext_fml"
-    by (simp add: rsettled_pred_trace)
-  have nrss: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS pred_trace ext_fml"
-    by simp
-  show "RSS pred_trace ext_fml \<noteq> finest_rt pred_trace ext_fml" using fin nrss by blast
-qed
+theorem RSS_finest_ExtendEq:
+  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> (ExtendEq \<alpha> x t)"
+  by simp
 
 text \<open>For the window operators the separating trace is the gapped one of the earlier section,
   which is what makes the point concrete.  Its four time-points are all dated, so the difference
@@ -1717,10 +1706,11 @@ section \<open>The frontier between the network and the licence\<close>
 text \<open>@{thm [source] RSS_le_finest} places the implemented monitor inside the licence, and the
   witnesses above show the containment strict.  This section closes the account, disclosing
   where the gap is generated.  Since the licence acquired the positive record channel at every
-  constructor where it is not absorbed, only three constructors remain congruences, so that any
+  constructor where it is not absorbed, only four constructors remain congruences, so that any
   shortfall there is inherited from the children and never created: @{const Equality}, whose
-  licence the network already exhausts, and @{const FilterEq} and @{const Join}, whose record
-  decisions are absorbed by their children's.  Everywhere else the network falls short for one
+  licence the network already exhausts, @{const FilterEq} and @{const Join}, whose record
+  decisions are absorbed by their children's, and @{const ExtendEq}, whose settled side the
+  operator now emits as the full cylinder over its new column.  Everywhere else the network falls short for one
   of two reasons.  It takes none of the record channels the licence admits, at the atoms, the
   anti-join, the negated windows and now every escape-carrying constructor; and its release
   test at the four windows is prefix shaped where the licence asks only about the reach of the

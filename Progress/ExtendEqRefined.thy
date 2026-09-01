@@ -128,13 +128,46 @@ proof (rule ccontr)
   then show False using wA wB assms(1) by auto
 qed
 
+section \<open>The settled side is a cylinder\<close>
+
+text \<open>Verdicts extend, claims cylinder.  A verdict of the node binds \<open>x\<close> to the value of the
+  term, so the verdict reshape is the image @{const EXTEND}.  A claim needs no binding: once the
+  child has decided a tuple, the node's verdict is decided at EVERY value of \<open>x\<close>, true at the
+  one value the term selects and false elsewhere, so the settled reshape is the full cylinder
+  over the new column.  Defining it as a preimage makes every algebraic law pointwise, where the
+  image form needed injectivity.\<close>
+
+definition "CYL out_attrs attrs A =
+  {(u, i). length u = length out_attrs \<and> (perm_tuple out_attrs attrs u, i) \<in> A}"
+
+lemma CYL_empty [simp]: "CYL out_attrs attrs {} = {}"
+  unfolding CYL_def by auto
+
+lemma CYL_Un: "CYL out_attrs attrs (A \<union> B) = CYL out_attrs attrs A \<union> CYL out_attrs attrs B"
+  unfolding CYL_def by auto
+
+lemma CYL_Diff: "CYL out_attrs attrs (A - B) = CYL out_attrs attrs A - CYL out_attrs attrs B"
+  unfolding CYL_def by auto
+
+lemma CYL_mono: "A \<subseteq> B \<Longrightarrow> CYL out_attrs attrs A \<subseteq> CYL out_attrs attrs B"
+  unfolding CYL_def by auto
+
+lemma CYL_disjoint: "A \<inter> B = {} \<Longrightarrow> CYL out_attrs attrs A \<inter> CYL out_attrs attrs B = {}"
+  unfolding CYL_def by auto
+
+lemma ext_tuple_CYL:
+  assumes ok: "ext_ok attrs x t w" and lw: "length w = length attrs"
+    and d: "distinct attrs" and sub: "set attrs \<subseteq> set out_attrs"
+  shows "((ext_tuple attrs out_attrs x t w, i) \<in> CYL out_attrs attrs A) = ((w, i) \<in> A)"
+  unfolding CYL_def using ext_tuple_recover[OF ok lw d sub] by (simp add: ext_tuple_length)
+
 primcorec extendeq_op_r ::
   "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> event_data runary_operator" where
   "extendeq_op_r attrs out_attrs x t = Op (\<lambda>y. case y of
      rinput.Val k i v \<Rightarrow>
        (if ext_ok attrs x t v then [routput.Val i (ext_tuple attrs out_attrs x t v)] else [],
         extendeq_op_r attrs out_attrs x t)
-   | rinput.Adv k A \<Rightarrow> ([routput.Adv (EXTEND out_attrs attrs x t A)], extendeq_op_r attrs out_attrs x t)
+   | rinput.Adv k A \<Rightarrow> ([routput.Adv (CYL out_attrs attrs A)], extendeq_op_r attrs out_attrs x t)
    | rinput.TS i s \<Rightarrow> ([], extendeq_op_r attrs out_attrs x t))"
 
 lemma extendeq_op_r_steps:
@@ -144,12 +177,12 @@ lemma extendeq_op_r_steps:
   assumes vo: "rvalid_outputs D (length attrs) o\<alpha>"
   assumes step: "steps (extendeq_op_r attrs out_attrs x t) (map (roi (0::1)) o\<alpha>) = (out, M)"
   shows "M = extendeq_op_r attrs out_attrs x t \<and>
-   rvalid_outputs (EXTEND out_attrs attrs x t D) (length out_attrs) out \<and>
+   rvalid_outputs (CYL out_attrs attrs D) (length out_attrs) out \<and>
    {(v, i). routput.Val i v \<in> set out} = EXTEND out_attrs attrs x t {(v, i). routput.Val i v \<in> set o\<alpha>} \<and>
-   claims_of out = EXTEND out_attrs attrs x t (claims_of o\<alpha>)"
+   claims_of out = CYL out_attrs attrs (claims_of o\<alpha>)"
   using dD cD vo step
 proof (induct o\<alpha> arbitrary: D out M)
-  case Nil then show ?case by (simp add: EXTEND_def)
+  case Nil then show ?case by (simp add: EXTEND_def CYL_def)
 next
   case (Cons z os)
   obtain o1 M1 where s1: "step (extendeq_op_r attrs out_attrs x t) (roi (0::1) z) = (o1, M1)" by (metis surj_pair)
@@ -172,26 +205,24 @@ next
       and M1eq: "M1 = extendeq_op_r attrs out_attrs x t" using s1 s1' by auto
     from Cons.hyps[OF Cons.prems(1) cD' vo' s2[unfolded M1eq]] have
       IHM: "M2 = extendeq_op_r attrs out_attrs x t" and
-      IHvo: "rvalid_outputs (EXTEND out_attrs attrs x t D) (length out_attrs) o2" and
+      IHvo: "rvalid_outputs (CYL out_attrs attrs D) (length out_attrs) o2" and
       IHval: "{(w, j). routput.Val j w \<in> set o2} = EXTEND out_attrs attrs x t {(w, j). routput.Val j w \<in> set os}" and
-      IHcl: "claims_of o2 = EXTEND out_attrs attrs x t (claims_of os)" by auto
-    have notin: "ext_tuple attrs out_attrs x t v \<notin> (\<lambda>w. ext_tuple attrs out_attrs x t w) ` {w. (w, i) \<in> D \<and> ext_ok attrs x t w}"
-      if okv: "ext_ok attrs x t v"
-    proof
-      assume "ext_tuple attrs out_attrs x t v \<in> (\<lambda>w. ext_tuple attrs out_attrs x t w) ` {w. (w, i) \<in> D \<and> ext_ok attrs x t w}"
-      then obtain w where wD: "(w, i) \<in> D" and okw: "ext_ok attrs x t w"
-        and eq: "ext_tuple attrs out_attrs x t v = ext_tuple attrs out_attrs x t w" by auto
-      have "v = w" by (rule ext_tuple_inj[OF eq okv okw lv Cons.prems(1)[OF wD] dist sub])
-      then show False using wD hv by simp
+      IHcl: "claims_of o2 = CYL out_attrs attrs (claims_of os)" by auto
+    have vo_o1: "rvalid_outputs (CYL out_attrs attrs D) (length out_attrs) o1"
+    proof (cases "ext_ok attrs x t v")
+      case True
+      have "(ext_tuple attrs out_attrs x t v, i) \<notin> CYL out_attrs attrs D"
+        using hv by (simp add: ext_tuple_CYL[OF True lv dist sub])
+      then show ?thesis unfolding o1eq using True by (simp add: ext_tuple_length)
+    next
+      case False then show ?thesis unfolding o1eq by simp
     qed
-    have vo_o1: "rvalid_outputs (EXTEND out_attrs attrs x t D) (length out_attrs) o1"
-      unfolding o1eq using notin by (auto simp: ext_tuple_length EXTEND_def)
-    have rd: "rout_D (EXTEND out_attrs attrs x t D) o1 = EXTEND out_attrs attrs x t D"
+    have rd: "rout_D (CYL out_attrs attrs D) o1 = CYL out_attrs attrs D"
       unfolding o1eq by (simp split: if_splits)
     show ?thesis
     proof (intro conjI)
       show "M = extendeq_op_r attrs out_attrs x t" using MM IHM by simp
-      show "rvalid_outputs (EXTEND out_attrs attrs x t D) (length out_attrs) out"
+      show "rvalid_outputs (CYL out_attrs attrs D) (length out_attrs) out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
       have setoutV: "{(w, j). routput.Val j w \<in> set out}
           = {(w, j). routput.Val j w \<in> set o1} \<union> {(w, j). routput.Val j w \<in> set o2}"
@@ -199,8 +230,8 @@ next
       show "{(w, j). routput.Val j w \<in> set out}
           = EXTEND out_attrs attrs x t {(w, j). routput.Val j w \<in> set (z # os)}"
         unfolding setoutV IHval o1eq Val by (auto simp: EXTEND_def split: if_splits)
-      show "claims_of out = EXTEND out_attrs attrs x t (claims_of (z # os))"
-        unfolding OUT Val o1eq using IHcl by (auto simp: claims_of_append EXTEND_def split: if_splits)
+      show "claims_of out = CYL out_attrs attrs (claims_of (z # os))"
+        unfolding OUT Val o1eq using IHcl by (auto simp: claims_of_append CYL_def split: if_splits)
     qed
   next
     case (Adv A)
@@ -213,23 +244,23 @@ next
     have dDA: "\<And>w j. (w, j) \<in> D \<union> A \<Longrightarrow> length w = length attrs"
       using Cons.prems(1) lA by auto
     have s1': "step (extendeq_op_r attrs out_attrs x t) (roi (0::1) z) =
-                 ([routput.Adv (EXTEND out_attrs attrs x t A)], extendeq_op_r attrs out_attrs x t)"
+                 ([routput.Adv (CYL out_attrs attrs A)], extendeq_op_r attrs out_attrs x t)"
       unfolding Adv roi.simps extendeq_op_r.simps rinput.case by simp
-    have o1eq: "o1 = [routput.Adv (EXTEND out_attrs attrs x t A)]"
+    have o1eq: "o1 = [routput.Adv (CYL out_attrs attrs A)]"
       and M1eq: "M1 = extendeq_op_r attrs out_attrs x t" using s1 s1' by auto
     from Cons.hyps[OF dDA cD' vo' s2[unfolded M1eq]] have
       IHM: "M2 = extendeq_op_r attrs out_attrs x t" and
-      IHvo: "rvalid_outputs (EXTEND out_attrs attrs x t (D \<union> A)) (length out_attrs) o2" and
+      IHvo: "rvalid_outputs (CYL out_attrs attrs (D \<union> A)) (length out_attrs) o2" and
       IHval: "{(w, j). routput.Val j w \<in> set o2} = EXTEND out_attrs attrs x t {(w, j). routput.Val j w \<in> set os}" and
-      IHcl: "claims_of o2 = EXTEND out_attrs attrs x t (claims_of os)" by auto
-    have disj: "EXTEND out_attrs attrs x t A \<inter> EXTEND out_attrs attrs x t D = {}"
-      by (rule EXTEND_disjoint[OF hA dist sub lA Cons.prems(1)])
-    have un: "EXTEND out_attrs attrs x t (D \<union> A) = EXTEND out_attrs attrs x t D \<union> EXTEND out_attrs attrs x t A"
-      by (simp add: EXTEND_Un)
+      IHcl: "claims_of o2 = CYL out_attrs attrs (claims_of os)" by auto
+    have disj: "CYL out_attrs attrs A \<inter> CYL out_attrs attrs D = {}"
+      by (rule CYL_disjoint[OF hA])
+    have un: "CYL out_attrs attrs (D \<union> A) = CYL out_attrs attrs D \<union> CYL out_attrs attrs A"
+      by (simp add: CYL_Un)
     show ?thesis
     proof (intro conjI)
       show "M = extendeq_op_r attrs out_attrs x t" using MM IHM by simp
-      show "rvalid_outputs (EXTEND out_attrs attrs x t D) (length out_attrs) out"
+      show "rvalid_outputs (CYL out_attrs attrs D) (length out_attrs) out"
         unfolding OUT o1eq rvalid_outputs_append_iff using disj IHvo[unfolded un]
         by (simp add: Int_commute)
       have setoutA: "{(w, j). routput.Val j w \<in> set out}
@@ -238,8 +269,8 @@ next
       show "{(w, j). routput.Val j w \<in> set out}
           = EXTEND out_attrs attrs x t {(w, j). routput.Val j w \<in> set (z # os)}"
         unfolding setoutA IHval o1eq Adv by (auto simp: EXTEND_def)
-      show "claims_of out = EXTEND out_attrs attrs x t (claims_of (z # os))"
-        unfolding OUT Adv o1eq using IHcl by (simp add: claims_of_append EXTEND_Un)
+      show "claims_of out = CYL out_attrs attrs (claims_of (z # os))"
+        unfolding OUT Adv o1eq using IHcl by (simp add: claims_of_append CYL_Un)
     qed
   qed
 qed

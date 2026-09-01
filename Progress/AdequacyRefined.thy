@@ -26,7 +26,7 @@ text \<open>@{term "RSS \<pi> \<alpha>"} is the valuation-level reading of the t
 primrec RSS ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
   "RSS \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
-| "RSS \<pi> (ExtendEq \<alpha> x t) = {(v, i). (v, i) \<in> RSS \<pi> \<alpha> \<and> the (v x) = eval_trm v t}"
+| "RSS \<pi> (ExtendEq \<alpha> x t) = RSS \<pi> \<alpha>"
 | "RSS \<pi> (FilterEq \<alpha> n t1 t2) = RSS \<pi> \<alpha>"
 | "RSS \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
 | "RSS \<pi> (Union \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
@@ -80,10 +80,8 @@ proof (induct \<alpha> arbitrary: v v' i)
 next
   case (ExtendEq \<alpha> x t)
   have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" using ExtendEq.prems(1) by auto
-  have vx: "v x = v' x" using ExtendEq.prems(1) by auto
-  have et: "eval_trm v t = eval_trm v' t" using ExtendEq.prems(1) by (auto intro: eval_trm_cong)
-  from ExtendEq.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" "the (v x) = eval_trm v t" by auto
-  then show ?case using ExtendEq.hyps(1)[OF a] vx et by simp
+  from ExtendEq.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" by simp
+  then show ?case using ExtendEq.hyps(1)[OF a] by simp
 next
   case (FilterEq \<alpha> n t1 t2)
   have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" using FilterEq.prems(1) by auto
@@ -664,115 +662,66 @@ qed
 lemma rsettled_tuples_ExtendEq:
   assumes fvt: "Formula.fv_trm t \<subseteq> FV_tra \<alpha>"
   shows "rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)
-       = EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rsettled_tuples (RSS \<pi>) \<alpha>)"
+       = CYL (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) (rsettled_tuples (RSS \<pi>) \<alpha>)"
 proof -
-  have OA: "set (fv_tra (ExtendEq \<alpha> x t)) = insert x (FV_tra \<alpha>)"
-    by (rule fv_tra_ExtendEq_set[OF fvt])
+  let ?out = "fv_tra (ExtendEq \<alpha> x t)" and ?attrs = "fv_tra \<alpha>"
+  have OA: "set ?out = insert x (FV_tra \<alpha>)" by (rule fv_tra_ExtendEq_set[OF fvt])
+  have sub: "set ?attrs \<subseteq> set ?out" using OA by auto
   show ?thesis
   proof (intro set_eqI iffI)
     fix p assume "p \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)"
-    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t)), i)"
-      and mon: "(v, i) \<in> RSS \<pi> \<alpha>" and ext: "the (v x) = eval_trm v t"
-      and dom: "insert x (FV_tra \<alpha>) \<subseteq> dom v"
-      unfolding rsettled_tuples_def using OA by auto
-    have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom by auto
-    define w where "w = map (the \<circ> v) (fv_tra \<alpha>)"
-    have wmem: "(w, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>" unfolding rsettled_tuples_def w_def using mon subv by auto
-    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v a" if "a \<in> FV_tra \<alpha>" for a
-      unfolding w_def by (rule recon_valuation[OF subv that])
-    have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = eval_trm v t"
-      unfolding w_def by (rule eval_trm_tuple[OF fvt subv])
-    have ok: "ext_ok (fv_tra \<alpha>) x t w"
-    proof (cases "x \<in> FV_tra \<alpha>")
-      case True
-      have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = v x" using recon True by simp
-      also have "\<dots> = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
-      also have "\<dots> = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" using ext evalm by simp
-      finally show ?thesis unfolding ext_ok_def by simp
-    next
-      case False then show ?thesis unfolding ext_ok_def by simp
-    qed
-    have m'v: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v a"
-      if a: "a \<in> insert x (FV_tra \<alpha>)" for a
-    proof (cases "a = x")
-      case True
-      have "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x
-          = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" by simp
-      also have "\<dots> = Some (the (v x))" using evalm ext by simp
-      also have "\<dots> = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
-      finally show ?thesis using True by simp
-    next
-      case False with a have "a \<in> FV_tra \<alpha>" by simp
-      then show ?thesis using recon False by simp
-    qed
-    have tupF: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t))"
-      unfolding ext_tuple_def
-    proof (intro list.map_cong0)
-      fix a assume "a \<in> set (fv_tra (ExtendEq \<alpha> x t))"
-      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by auto
-      then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (the \<circ> v) a"
-        using m'v by (simp add: comp_def)
-    qed
-    have pe: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)" using p tupF by simp
-    show "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rsettled_tuples (RSS \<pi>) \<alpha>)"
-      unfolding EXTEND_def using wmem ok pe by auto
+    then obtain v i where p: "p = (map (the \<circ> v) ?out, i)"
+      and mon: "(v, i) \<in> RSS \<pi> \<alpha>" and dom: "set ?out \<subseteq> dom v"
+      unfolding rsettled_tuples_def by auto
+    have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom OA by auto
+    have perm: "perm_tuple ?out ?attrs (map (the \<circ> v) ?out) = map (the \<circ> v) ?attrs"
+      by (rule perm_tuple_restrict[OF sub])
+    have "(map (the \<circ> v) ?attrs, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      unfolding rsettled_tuples_def using mon subv by auto
+    then show "p \<in> CYL ?out ?attrs (rsettled_tuples (RSS \<pi>) \<alpha>)"
+      unfolding p by (simp add: CYL_def perm)
   next
-    fix p assume "p \<in> EXTEND (fv_tra (ExtendEq \<alpha> x t)) (fv_tra \<alpha>) x t (rsettled_tuples (RSS \<pi>) \<alpha>)"
-    then obtain w i where p: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)"
-      and wmem: "(w, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>" and ok: "ext_ok (fv_tra \<alpha>) x t w"
-      unfolding EXTEND_def by auto
-    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and mon: "(v', i) \<in> RSS \<pi> \<alpha>"
-      and dom': "FV_tra \<alpha> \<subseteq> dom v'" unfolding rsettled_tuples_def by auto
-    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
-      unfolding wv by (rule recon_valuation[OF dom' that])
-    have lw: "length w = length (fv_tra \<alpha>)" by (simp add: wv)
-    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by simp
-    have evalm: "eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t
-               = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t"
-    proof (rule eval_trm_cong, rule ballI)
-      fix y assume "y \<in> fv_trm t"
-      with fvt have "y \<in> FV_tra \<alpha>" by auto
-      then show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) y
-               = (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) y"
-        using ok unfolding ext_ok_def by auto
-    qed
-    have monm: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t), i) \<in> RSS \<pi> \<alpha>"
+    fix p assume "p \<in> CYL ?out ?attrs (rsettled_tuples (RSS \<pi>) \<alpha>)"
+    then obtain u i where p: "p = (u, i)" and lu: "length u = length ?out"
+      and mem: "(perm_tuple ?out ?attrs u, i) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      unfolding CYL_def by (cases p) auto
+    define f where "f = (\<lambda>a. u ! index ?out a)"
+    have ueq: "u = map f ?out"
+      unfolding f_def
+      by (rule nth_equalityI) (auto simp: lu index_nth_id[OF distinct_fv_tra])
+    define Vu where "Vu = Map.empty(?out [\<mapsto>] map f ?out)"
+    have Vu_conv: "Vu = (Some \<circ> f) |` set ?out"
+      unfolding Vu_def by (rule map_upds_map_conv)
+    have Vu_some: "\<And>a. a \<in> set ?out \<Longrightarrow> Vu a = Some (f a)"
+      unfolding Vu_conv by (simp add: restrict_map_def)
+    have uVu: "map (the \<circ> Vu) ?out = u"
     proof -
-      have "(((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t), i) \<in> RSS \<pi> \<alpha>)
-          = ((v', i) \<in> RSS \<pi> \<alpha>)"
-      proof (rule RSS_cong, rule ballI)
-        fix a assume a: "a \<in> FV_tra \<alpha>"
-        show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v' a"
-        proof (cases "a = x")
-          case True
-          have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
-            using ok a True unfolding ext_ok_def by auto
-          then show ?thesis using recon a True by simp
-        next
-          case False then show ?thesis using recon a by simp
-        qed
-      qed
-      with mon show ?thesis by simp
+      have "map (the \<circ> Vu) ?out = map f ?out"
+        by (rule map_cong[OF refl]) (simp add: Vu_some)
+      then show ?thesis using ueq by simp
     qed
-    have extm: "the (((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x)
-              = eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t"
-      using evalm by simp
-    have domm': "insert x (FV_tra \<alpha>) \<subseteq> dom ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))"
-      using domm by auto
-    have tuple: "map (the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) (fv_tra (ExtendEq \<alpha> x t))
-               = ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w"
-      by (simp add: ext_tuple_def)
-    let ?M = "(Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
-    have mM: "(?M, i) \<in> RSS \<pi> (ExtendEq \<alpha> x t)" using monm extm by simp
-    have domM: "FV_tra (ExtendEq \<alpha> x t) \<subseteq> dom ?M" using domm' OA by (simp del: set_fv_tra)
-    have tupM: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> ?M) (fv_tra (ExtendEq \<alpha> x t))"
-      using tuple by simp
-    have "(ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i) \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)"
-      unfolding rsettled_tuples_def using mM domM tupM by blast
-    then show "p \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)" using p by simp
+    have permu: "perm_tuple ?out ?attrs u = map f ?attrs"
+      using perm_tuple_restrict[OF sub, of f] ueq by simp
+    from mem obtain v' where w_eq: "perm_tuple ?out ?attrs u = map (the \<circ> v') ?attrs"
+      and mon': "(v', i) \<in> RSS \<pi> \<alpha>" and dom': "FV_tra \<alpha> \<subseteq> dom v'"
+      unfolding rsettled_tuples_def by auto
+    have ptw: "\<And>a. a \<in> FV_tra \<alpha> \<Longrightarrow> f a = the (v' a)"
+      using permu w_eq by (fastforce simp: map_eq_conv)
+    have agree: "\<forall>a \<in> FV_tra \<alpha>. v' a = Vu a"
+    proof
+      fix a assume a: "a \<in> FV_tra \<alpha>"
+      have ao: "a \<in> set ?out" using a OA by auto
+      from a dom' obtain c where vc: "v' a = Some c" by auto
+      show "v' a = Vu a" using Vu_some[OF ao] ptw[OF a] vc by simp
+    qed
+    have monVu: "(Vu, i) \<in> RSS \<pi> \<alpha>" by (rule RSS_mono[OF agree mon'])
+    have domE: "set ?out \<subseteq> dom Vu" unfolding Vu_conv by (simp add: restrict_map_def domIff subset_iff)
+    show "p \<in> rsettled_tuples (RSS \<pi>) (ExtendEq \<alpha> x t)"
+      unfolding p rsettled_tuples_def
+      by (intro CollectI exI[of _ Vu] exI[of _ i] conjI)
+         (use monVu uVu domE in \<open>simp_all\<close>)
   qed
 qed
-
 lemma rverdicts_Exists:
   "rverdicts (RSS \<pi>) \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
 proof (rule set_eqI, rule iffI)

@@ -279,7 +279,7 @@ inductive wf_rstate where
     attrs = fv_tra \<alpha> \<Longrightarrow>
     out_attrs = fv_tra (ExtendEq \<alpha> x t) \<Longrightarrow>
     Formula.fv_trm t \<subseteq> FV_tra \<alpha> \<Longrightarrow>
-    wf_rstate \<pi> M (ExtendEq \<alpha> x t) (EXTEND out_attrs attrs x t dn\<alpha>) (EXTEND out_attrs attrs x t ooov\<alpha>)"
+    wf_rstate \<pi> M (ExtendEq \<alpha> x t) (CYL out_attrs attrs dn\<alpha>) (EXTEND out_attrs attrs x t ooov\<alpha>)"
 | wf_Equality: "M = equality_op_r t1 t2 \<Longrightarrow>
     wf_tra (Equality t1 t2) \<Longrightarrow>
     wf_rstate \<pi> M (Equality t1 t2) (equality_settled t1 t2 \<pi>) (equality_verdicts t1 t2 \<pi>)"
@@ -428,7 +428,7 @@ next
 next
   case (wf_ExtendEq M M_\<alpha> attrs out_attrs x t \<pi> \<alpha> dn\<alpha> ooov\<alpha>)
   obtain N where N: "\<forall>(a, k) \<in> dn\<alpha>. k < N" using wf_ExtendEq.IH unfolding pbnd_def by blast
-  have "\<forall>(u, i) \<in> EXTEND out_attrs attrs x t dn\<alpha>. i < N" using N by (fastforce simp: EXTEND_def)
+  have "\<forall>(u, i) \<in> CYL out_attrs attrs dn\<alpha>. i < N" using N by (fastforce simp: CYL_def)
   then show ?case unfolding pbnd_def by blast
 next
   case (wf_Equality M t1 t2 \<pi>)
@@ -535,8 +535,8 @@ next
     unfolding oa by (simp add: distinct_card[OF distinct_fv_tra] del: set_fv_tra)
   show ?case
   proof clarify
-    fix v i assume "(v, i) \<in> EXTEND out_attrs attrs x t dn\<alpha>"
-    then have "length v = length out_attrs" by (auto simp: EXTEND_def ext_tuple_length)
+    fix v i assume "(v, i) \<in> CYL out_attrs attrs dn\<alpha>"
+    then have "length v = length out_attrs" by (auto simp: CYL_def)
     then show "length v = card (FV_tra (ExtendEq \<alpha> x t))" using cardE by simp
   qed
 next
@@ -1316,9 +1316,9 @@ next
   have sI': "steps (extendeq_op_r attrs out_attrs xb t) (map (roi (0::1)) o\<alpha>) = (outI, opI)"
     using sI unfolding insq_def by (simp only: extendeq_op_r_rii)
   have ES: "opI = extendeq_op_r attrs out_attrs xb t \<and>
-      rvalid_outputs (EXTEND out_attrs attrs xb t dn\<alpha>) (length out_attrs) outI \<and>
+      rvalid_outputs (CYL out_attrs attrs dn\<alpha>) (length out_attrs) outI \<and>
       {(v, i). routput.Val i v \<in> set outI} = EXTEND out_attrs attrs xb t {(v, i). routput.Val i v \<in> set o\<alpha>} \<and>
-      claims_of outI = EXTEND out_attrs attrs xb t (claims_of o\<alpha>)"
+      claims_of outI = CYL out_attrs attrs (claims_of o\<alpha>)"
   proof (rule extendeq_op_r_steps)
     show "distinct attrs" by (rule dist_attrs)
     show "set attrs \<subseteq> set out_attrs" by (rule sub)
@@ -1328,10 +1328,10 @@ next
     show "steps (extendeq_op_r attrs out_attrs xb t) (map (roi (0::1)) o\<alpha>) = (outI, opI)" by (rule sI')
   qed
   have opI_eq: "opI = extendeq_op_r attrs out_attrs xb t"
-    and voI: "rvalid_outputs (EXTEND out_attrs attrs xb t dn\<alpha>) (length out_attrs) outI"
+    and voI: "rvalid_outputs (CYL out_attrs attrs dn\<alpha>) (length out_attrs) outI"
     and valI: "{(v, i). routput.Val i v \<in> set outI} = EXTEND out_attrs attrs xb t {(v, i). routput.Val i v \<in> set o\<alpha>}"
-    and clI: "claims_of outI = EXTEND out_attrs attrs xb t (claims_of o\<alpha>)" using ES by blast+
-  have wfstate: "wf_rstate \<pi>' M' (ExtendEq \<alpha> xb t) (EXTEND out_attrs attrs xb t SS\<alpha>') (EXTEND out_attrs attrs xb t VV\<alpha>')"
+    and clI: "claims_of outI = CYL out_attrs attrs (claims_of o\<alpha>)" using ES by blast+
+  have wfstate: "wf_rstate \<pi>' M' (ExtendEq \<alpha> xb t) (CYL out_attrs attrs SS\<alpha>') (EXTEND out_attrs attrs xb t VV\<alpha>')"
   proof (rule wf_rstate.wf_ExtendEq)
     show "M' = comp_op_r (\<lambda>k::1. M\<alpha>') (extendeq_op_r attrs out_attrs xb t)" using M'eq opI_eq by simp
     show "wf_rstate \<pi>' M\<alpha>' \<alpha> SS\<alpha>' VV\<alpha>'" by (rule wf\<alpha>')
@@ -1339,7 +1339,7 @@ next
     show "out_attrs = fv_tra (ExtendEq \<alpha> xb t)" by (rule oa_eq)
     show "Formula.fv_trm t \<subseteq> FV_tra \<alpha>" by (rule fvt)
   qed
-  have vo: "rvalid_outputs (EXTEND out_attrs attrs xb t dn\<alpha>) (card (FV_tra (ExtendEq \<alpha> xb t))) out"
+  have vo: "rvalid_outputs (CYL out_attrs attrs dn\<alpha>) (card (FV_tra (ExtendEq \<alpha> xb t))) out"
     using voI outeq cardE by simp
   have mono: "EXTEND out_attrs attrs xb t ooov\<alpha> \<subseteq> EXTEND out_attrs attrs xb t VV\<alpha>'"
     by (rule EXTEND_mono[OF mon\<alpha>])
@@ -1352,24 +1352,24 @@ next
       by (rule EXTEND_Diff[OF arVV\<alpha>' arooov\<alpha> dist_attrs sub])
     finally show ?thesis .
   qed
-  have vc: "rvalid_claims (claims_of out) (EXTEND out_attrs attrs xb t dn\<alpha>) (EXTEND out_attrs attrs xb t SS\<alpha>')"
+  have vc: "rvalid_claims (claims_of out) (CYL out_attrs attrs dn\<alpha>) (CYL out_attrs attrs SS\<alpha>')"
   proof -
     have D_sub: "dn\<alpha> \<subseteq> SS\<alpha>'" and cl_eq: "claims_of o\<alpha> = SS\<alpha>' - dn\<alpha>"
       using vc\<alpha> unfolding rvalid_claims_def by simp_all
-    have "claims_of out = EXTEND out_attrs attrs xb t SS\<alpha>' - EXTEND out_attrs attrs xb t dn\<alpha>"
-      using clI cl_eq EXTEND_Diff[OF arSS\<alpha>' ardn\<alpha> dist_attrs sub] by (simp add: outeq)
-    moreover have "EXTEND out_attrs attrs xb t dn\<alpha> \<subseteq> EXTEND out_attrs attrs xb t SS\<alpha>'"
-      by (rule EXTEND_mono[OF D_sub])
+    have "claims_of out = CYL out_attrs attrs SS\<alpha>' - CYL out_attrs attrs dn\<alpha>"
+      using clI cl_eq by (simp add: outeq CYL_Diff)
+    moreover have "CYL out_attrs attrs dn\<alpha> \<subseteq> CYL out_attrs attrs SS\<alpha>'"
+      by (rule CYL_mono[OF D_sub])
     ultimately show ?thesis unfolding rvalid_claims_def by blast
   qed
   show ?case
-  proof (rule exI[of _ "EXTEND out_attrs attrs xb t SS\<alpha>'"],
+  proof (rule exI[of _ "CYL out_attrs attrs SS\<alpha>'"],
          rule exI[of _ "EXTEND out_attrs attrs xb t VV\<alpha>'"], intro conjI)
-    show "wf_rstate \<pi>' M' (ExtendEq \<alpha> xb t) (EXTEND out_attrs attrs xb t SS\<alpha>') (EXTEND out_attrs attrs xb t VV\<alpha>')" by (rule wfstate)
-    show "rvalid_outputs (EXTEND out_attrs attrs xb t dn\<alpha>) (card (FV_tra (ExtendEq \<alpha> xb t))) out" by (rule vo)
+    show "wf_rstate \<pi>' M' (ExtendEq \<alpha> xb t) (CYL out_attrs attrs SS\<alpha>') (EXTEND out_attrs attrs xb t VV\<alpha>')" by (rule wfstate)
+    show "rvalid_outputs (CYL out_attrs attrs dn\<alpha>) (card (FV_tra (ExtendEq \<alpha> xb t))) out" by (rule vo)
     show "EXTEND out_attrs attrs xb t ooov\<alpha> \<subseteq> EXTEND out_attrs attrs xb t VV\<alpha>'" by (rule mono)
     show "{(v, i). routput.Val i v \<in> set out} = EXTEND out_attrs attrs xb t VV\<alpha>' - EXTEND out_attrs attrs xb t ooov\<alpha>" by (rule vd)
-    show "rvalid_claims (claims_of out) (EXTEND out_attrs attrs xb t dn\<alpha>) (EXTEND out_attrs attrs xb t SS\<alpha>')" by (rule vc)
+    show "rvalid_claims (claims_of out) (CYL out_attrs attrs dn\<alpha>) (CYL out_attrs attrs SS\<alpha>')" by (rule vc)
   qed
 next
   case (wf_Equality M_Eq t1 t2 \<pi>)
