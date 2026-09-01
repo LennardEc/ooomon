@@ -21,10 +21,11 @@ text \<open>The children have different attribute lists: only \<open>FV \<alpha>
   @{term "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"} at the wiring), exactly as in the frozen Since.\<close>
 
 definition since_settled ::
-  "('a list \<Rightarrow> 'a list) \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
+  "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
    \<Rightarrow> ('a list \<times> nat) set" where
-  "since_settled proj tm n dn\<alpha> dn\<beta> = {(v, i). length v = n \<and>
-     (\<forall>j \<le> i. tm j \<noteq> None) \<and> (\<forall>j \<le> i. (v, j) \<in> dn\<beta> \<and> (proj v, j) \<in> dn\<alpha>)}"
+  "since_settled proj I tm n dn\<alpha> dn\<beta> = {(v, i). length v = n \<and> tm i \<noteq> None \<and>
+     (\<forall>j \<le> i. \<not> tfail I tm i j \<longrightarrow>
+        tm j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>))}"
 
 definition since_emitted ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
@@ -38,14 +39,38 @@ lemma ooomon_rt_Since_qual:
   by (simp add: since_qual_def tlower_rt tupper_rt)
 
 lemma since_settled_mono_dn:
-  "dn\<alpha> \<subseteq> dn\<alpha>' \<Longrightarrow> dn\<beta> \<subseteq> dn\<beta>' \<Longrightarrow> since_settled proj tm n dn\<alpha> dn\<beta> \<subseteq> since_settled proj tm n dn\<alpha>' dn\<beta>'"
-  by (auto simp: since_settled_def)
+  "dn\<alpha> \<subseteq> dn\<alpha>' \<Longrightarrow> dn\<beta> \<subseteq> dn\<beta>' \<Longrightarrow> since_settled proj I tm n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I tm n dn\<alpha>' dn\<beta>'"
+  unfolding since_settled_def by fast
 
-lemma since_settled_mono_tm:
-  "tm \<subseteq>\<^sub>m tm' \<Longrightarrow> since_settled proj tm n dn\<alpha> dn\<beta> \<subseteq> since_settled proj tm' n dn\<alpha> dn\<beta>"
-  by (auto simp: since_settled_def map_le_def dom_def)
+lemma since_settled_rextends:
+  assumes e: "rextends \<pi>' \<pi>"
+  shows "since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
+proof
+  fix p assume "p \<in> since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+  then obtain v i where p: "p = (v, i)" and lv: "length v = n"
+    and ti: "r\<tau> \<pi> i \<noteq> None"
+    and W: "\<forall>j \<le> i. \<not> tfail I (r\<tau> \<pi>) i j \<longrightarrow>
+              r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>)"
+    unfolding since_settled_def by (cases p) auto
+  have ti': "r\<tau> \<pi>' i \<noteq> None" using ti e by (auto dest: rextends_r\<tau>)
+  have W': "\<forall>j \<le> i. \<not> tfail I (r\<tau> \<pi>') i j \<longrightarrow>
+              r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>)"
+  proof (intro allI impI)
+    fix j assume ji: "j \<le> i" and nf': "\<not> tfail I (r\<tau> \<pi>') i j"
+    have "\<not> ifail \<pi>' i j I" using nf' by (simp add: tfail_rt)
+    then have "\<not> ifail \<pi> i j I" using ifail_rextends[OF e] by blast
+    then have nf: "\<not> tfail I (r\<tau> \<pi>) i j" by (simp add: tfail_rt)
+    from W ji nf have tj: "r\<tau> \<pi> j \<noteq> None" and b: "(v, j) \<in> dn\<beta>"
+      and a: "\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>" by auto
+    have "r\<tau> \<pi>' j \<noteq> None" using tj e by (auto dest: rextends_r\<tau>)
+    then show "r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>)"
+      using b a by auto
+  qed
+  show "p \<in> since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
+    unfolding p since_settled_def using lv ti' W' by auto
+qed
 
-lemma since_settled_arity: "(v, i) \<in> since_settled proj tm n dn\<alpha> dn\<beta> \<Longrightarrow> length v = n"
+lemma since_settled_arity: "(v, i) \<in> since_settled proj I tm n dn\<alpha> dn\<beta> \<Longrightarrow> length v = n"
   by (auto simp: since_settled_def)
 
 lemma since_emitted_mono:
@@ -55,10 +80,11 @@ lemma since_emitted_mono:
 subsection \<open>Operator-side twins over the observation sequence\<close>
 
 definition since_settled_o ::
-  "('a list \<Rightarrow> 'a list) \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
+  "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
    \<Rightarrow> ('a list \<times> nat) set" where
-  "since_settled_o proj obs n dn\<alpha> dn\<beta> = {(v, i). length v = n \<and>
-     (\<forall>j \<le> i. obs_known obs j) \<and> (\<forall>j \<le> i. (v, j) \<in> dn\<beta> \<and> (proj v, j) \<in> dn\<alpha>)}"
+  "since_settled_o proj I obs n dn\<alpha> dn\<beta> = {(v, i). length v = n \<and> obs_known obs i \<and>
+     (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
+        obs_known obs j \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>))}"
 
 definition since_emitted_o ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
@@ -74,8 +100,9 @@ lemma since_qual_rt:
   unfolding tp_qualifies_window_rt[OF refl] since_qual_def tlower_rt tupper_rt ..
 
 lemma since_settled_o_rt:
-  "robs_reflects \<pi> obs \<Longrightarrow> since_settled_o proj obs n dn\<alpha> dn\<beta> = since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
-  unfolding since_settled_o_def since_settled_def by (simp add: obs_known_rt)
+  "robs_reflects \<pi> obs \<Longrightarrow> since_settled_o proj I obs n dn\<alpha> dn\<beta> = since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+  unfolding since_settled_o_def since_settled_def
+  by (simp add: obs_known_rt ofail_rt tfail_rt)
 
 lemma since_emitted_o_rt:
   "robs_reflects \<pi> obs \<Longrightarrow> since_emitted_o proj I obs v\<alpha> v\<beta> = since_emitted proj I (r\<tau> \<pi>) v\<alpha> v\<beta>"
@@ -251,17 +278,17 @@ primcorec since_op_r ::
         else (beta_out proj I obs v\<alpha> v\<beta> v j, since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> ((v, j) # v\<beta>)))
    | rinput.Adv k A \<Rightarrow>
        (if k = 1
-        then ([routput.Adv (since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-                            - since_settled_o proj obs n dn\<alpha> dn\<beta>)],
+        then ([routput.Adv (since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+                            - since_settled_o proj I obs n dn\<alpha> dn\<beta>)],
               since_op_r proj I n obs (dn\<alpha> \<union> A) dn\<beta> v\<alpha> v\<beta>)
-        else ([routput.Adv (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-                            - since_settled_o proj obs n dn\<alpha> dn\<beta>)],
+        else ([routput.Adv (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+                            - since_settled_o proj I obs n dn\<alpha> dn\<beta>)],
               since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> A) v\<alpha> v\<beta>))
    | rinput.TS i t \<Rightarrow>
        (let obs' = insert_into_obsseq i t obs
         in (ts_out proj I obs obs' v\<alpha> v\<beta>
-              @ [routput.Adv (since_settled_o proj obs' n dn\<alpha> dn\<beta>
-                              - since_settled_o proj obs n dn\<alpha> dn\<beta>)],
+              @ [routput.Adv (since_settled_o proj I obs' n dn\<alpha> dn\<beta>
+                              - since_settled_o proj I obs n dn\<alpha> dn\<beta>)],
             since_op_r proj I n obs' dn\<alpha> dn\<beta> v\<alpha> v\<beta>)))"
 
 definition wf_sincei_r ::
@@ -298,12 +325,12 @@ qed
 lemma since_op_r_step_Adva:
   assumes "step (since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rinput.Adv 1 A) = (out, M)"
   shows "M = since_op_r proj I n obs (dn\<alpha> \<union> A) dn\<beta> v\<alpha> v\<beta> \<and>
-    out = [routput.Adv (since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-                        - since_settled_o proj obs n dn\<alpha> dn\<beta>)] \<and>
-    claims_of out = since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta> - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+    out = [routput.Adv (since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+                        - since_settled_o proj I obs n dn\<alpha> dn\<beta>)] \<and>
+    claims_of out = since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta> - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
 proof -
-  have "out = [routput.Adv (since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-                            - since_settled_o proj obs n dn\<alpha> dn\<beta>)] \<and>
+  have "out = [routput.Adv (since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+                            - since_settled_o proj I obs n dn\<alpha> dn\<beta>)] \<and>
         M = since_op_r proj I n obs (dn\<alpha> \<union> A) dn\<beta> v\<alpha> v\<beta>"
     using assms unfolding since_op_r.simps rinput.case by auto
   then show ?thesis by simp
@@ -312,12 +339,12 @@ qed
 lemma since_op_r_step_Advb:
   assumes "step (since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rinput.Adv 2 A) = (out, M)"
   shows "M = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> A) v\<alpha> v\<beta> \<and>
-    out = [routput.Adv (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-                        - since_settled_o proj obs n dn\<alpha> dn\<beta>)] \<and>
-    claims_of out = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A) - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+    out = [routput.Adv (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+                        - since_settled_o proj I obs n dn\<alpha> dn\<beta>)] \<and>
+    claims_of out = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A) - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
 proof -
-  have "out = [routput.Adv (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-                            - since_settled_o proj obs n dn\<alpha> dn\<beta>)] \<and>
+  have "out = [routput.Adv (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+                            - since_settled_o proj I obs n dn\<alpha> dn\<beta>)] \<and>
         M = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> A) v\<alpha> v\<beta>"
     using assms unfolding since_op_r.simps rinput.case by auto
   then show ?thesis by simp
@@ -327,18 +354,18 @@ lemma since_op_r_step_TS:
   assumes "step (since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rinput.TS i t) = (out, M)"
   shows "M = since_op_r proj I n (insert_into_obsseq i t obs) dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<and>
     out = ts_out proj I obs (insert_into_obsseq i t obs) v\<alpha> v\<beta>
-          @ [routput.Adv (since_settled_o proj (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
-                          - since_settled_o proj obs n dn\<alpha> dn\<beta>)] \<and>
-    claims_of out = since_settled_o proj (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
-                    - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+          @ [routput.Adv (since_settled_o proj I (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
+                          - since_settled_o proj I obs n dn\<alpha> dn\<beta>)] \<and>
+    claims_of out = since_settled_o proj I (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
+                    - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
 proof -
   have peq: "out = ts_out proj I obs (insert_into_obsseq i t obs) v\<alpha> v\<beta>
-          @ [routput.Adv (since_settled_o proj (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
-                          - since_settled_o proj obs n dn\<alpha> dn\<beta>)] \<and>
+          @ [routput.Adv (since_settled_o proj I (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
+                          - since_settled_o proj I obs n dn\<alpha> dn\<beta>)] \<and>
         M = since_op_r proj I n (insert_into_obsseq i t obs) dn\<alpha> dn\<beta> v\<alpha> v\<beta>"
     using assms unfolding since_op_r.simps rinput.case Let_def by auto
-  have "claims_of out = since_settled_o proj (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
-                    - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+  have "claims_of out = since_settled_o proj I (insert_into_obsseq i t obs) n dn\<alpha> dn\<beta>
+                    - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
     unfolding conjunct1[OF peq] claims_of_append ts_out_claims by simp
   with peq show ?thesis by simp
 qed
@@ -347,48 +374,58 @@ subsection \<open>Freshness of the emitted lists against the announced settled s
 
 lemma since_settled_o_mono:
   "dn\<alpha> \<subseteq> dn\<alpha>' \<Longrightarrow> dn\<beta> \<subseteq> dn\<beta>' \<Longrightarrow>
-   since_settled_o proj obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj obs n dn\<alpha>' dn\<beta>'"
-  by (auto simp: since_settled_o_def)
+   since_settled_o proj I obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj I obs n dn\<alpha>' dn\<beta>'"
+  unfolding since_settled_o_def by fast
 
 lemma beta_out_fresh:
   assumes hv: "(v, j) \<notin> dn\<beta>" and lv: "length v = n"
+      and refl: "robs_reflects \<pi> obs"
   shows "\<forall>z \<in> set (beta_out proj I obs v\<alpha> v\<beta> v j). \<exists>i' w. z = routput.Val i' w \<and>
-      (w, i') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta> \<and> length w = n"
+      (w, i') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w = n"
 proof
   fix z assume "z \<in> set (beta_out proj I obs v\<alpha> v\<beta> v j)"
   then obtain i' where z: "z = routput.Val i' v"
     and sc: "i' \<in> set (scan_beta I obs v\<alpha> (proj v) j)"
     unfolding beta_out_def by auto
-  have ji: "j \<le> i'" using sc unfolding scan_beta_set by auto
-  have "(v, i') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta>"
+  have ji: "j \<le> i'" and q: "tp_qualifies I obs j i'"
+    using sc unfolding scan_beta_set by auto
+  have "(v, i') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
-    assume "(v, i') \<in> since_settled_o proj obs n dn\<alpha> dn\<beta>"
-    then have "(v, j) \<in> dn\<beta>" using ji unfolding since_settled_o_def by auto
+    assume "(v, i') \<in> since_settled_o proj I obs n dn\<alpha> dn\<beta>"
+    moreover have "\<not> ofail I obs i' j" by (rule tp_qualifies_not_ofail[OF refl q])
+    ultimately have "(v, j) \<in> dn\<beta>" using ji unfolding since_settled_o_def by auto
     then show False using hv by simp
   qed
   then show "\<exists>i'' w. z = routput.Val i'' w \<and>
-      (w, i'') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta> \<and> length w = n"
+      (w, i'') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w = n"
     using z lv by blast
 qed
 
 lemma alpha_out_fresh:
   assumes hv: "(a, k) \<notin> dn\<alpha>" and ln: "\<forall>(w, _) \<in> set v\<beta>. length w = n"
+      and refl: "robs_reflects \<pi> obs"
   shows "\<forall>z \<in> set (alpha_out proj I obs v\<alpha> v\<beta> a k). \<exists>i' w. z = routput.Val i' w \<and>
-      (w, i') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta> \<and> length w = n"
+      (w, i') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w = n"
 proof
   fix z assume "z \<in> set (alpha_out proj I obs v\<alpha> v\<beta> a k)"
   then obtain w j i' where z: "z = routput.Val i' w" and w\<beta>: "(w, j) \<in> set v\<beta>"
-    and wa: "proj w = a" and ki: "k \<le> i'"
+    and wa: "proj w = a" and jk: "j < k" and ki: "k \<le> i'"
+    and sc: "i' \<in> set (scan_beta I obs ((a, k) # v\<alpha>) a j)"
     unfolding alpha_out_def by (auto split: if_splits)
   have lw: "length w = n" using w\<beta> ln by auto
-  have "(w, i') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta>"
+  have ji: "j \<le> i'" and q: "tp_qualifies I obs j i'"
+    using sc unfolding scan_beta_set by auto
+  have "(w, i') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
-    assume "(w, i') \<in> since_settled_o proj obs n dn\<alpha> dn\<beta>"
-    then have "(proj w, k) \<in> dn\<alpha>" using ki unfolding since_settled_o_def by auto
+    assume "(w, i') \<in> since_settled_o proj I obs n dn\<alpha> dn\<beta>"
+    moreover have "\<not> ofail I obs i' j" by (rule tp_qualifies_not_ofail[OF refl q])
+    ultimately have "\<forall>m \<in> {j<..i'}. (proj w, m) \<in> dn\<alpha>"
+      using ji unfolding since_settled_o_def by auto
+    then have "(proj w, k) \<in> dn\<alpha>" using jk ki by auto
     then show False using hv wa by simp
   qed
   then show "\<exists>i'' w'. z = routput.Val i'' w' \<and>
-      (w', i'') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta> \<and> length w' = n"
+      (w', i'') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w' = n"
     using z lw by blast
 qed
 
@@ -397,14 +434,15 @@ subsection \<open>Batch capstones over one channel\<close>
 lemma since_op_r_steps_beta:
   "wf_sincei_r I obs ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta> \<Longrightarrow> rvalid_outputs dn\<beta> n o\<beta> \<Longrightarrow>
    steps (since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (map (roi (2::2)) o\<beta>) = (out, M) \<Longrightarrow>
+   robs_reflects \<pi> obs \<Longrightarrow>
    (\<exists>v\<beta>'. M = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>) v\<alpha> v\<beta>' \<and>
       wf_sincei_r I obs ooov\<alpha> (ooov\<beta> \<union> {(v, i). routput.Val i v \<in> set o\<beta>}) n v\<alpha> v\<beta>') \<and>
-   rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out \<and>
+   rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out \<and>
    {(v, i). routput.Val i v \<in> set out}
      = since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> {(v, i). routput.Val i v \<in> set o\<beta>})
        - since_emitted_o proj I obs ooov\<alpha> ooov\<beta> \<and>
-   claims_of out = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-                   - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+   claims_of out = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+                   - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
 proof (induct o\<beta> arbitrary: dn\<beta> ooov\<beta> v\<beta> out M)
   case Nil
   then have "out = []" "M = since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>" by simp_all
@@ -433,17 +471,17 @@ next
       cl1: "claims_of o1 = {}" by auto
     have wf1: "wf_sincei_r I obs ooov\<alpha> (insert (v, i) ooov\<beta>) n v\<alpha> ((v, i) # v\<beta>)"
       using Cons.prems(1) lv unfolding wf_sincei_r_def by auto
-    from Cons.hyps[OF wf1 vo' s2[unfolded M1eq]] obtain v\<beta>2 where
+    from Cons.hyps[OF wf1 vo' s2[unfolded M1eq] Cons.prems(4)] obtain v\<beta>2 where
       IHstate: "M2 = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of os) v\<alpha> v\<beta>2"
         "wf_sincei_r I obs ooov\<alpha>
            (insert (v, i) ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os}) n v\<alpha> v\<beta>2" and
-      IHvo: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o2" and
+      IHvo: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o2" and
       IHvd: "{(w, k). routput.Val k w \<in> set o2}
            = since_emitted_o proj I obs ooov\<alpha>
                (insert (v, i) ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os})
              - since_emitted_o proj I obs ooov\<alpha> (insert (v, i) ooov\<beta>)" and
-      IHcl: "claims_of o2 = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of os)
-             - since_settled_o proj obs n dn\<alpha> dn\<beta>" by blast
+      IHcl: "claims_of o2 = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of os)
+             - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by blast
     show ?thesis
     proof (intro conjI)
       have setq: "insert (v, i) ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os}
@@ -451,11 +489,11 @@ next
       show "\<exists>v\<beta>'. M = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of (z # os)) v\<alpha> v\<beta>' \<and>
           wf_sincei_r I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set (z # os)}) n v\<alpha> v\<beta>'"
         using IHstate MM setq unfolding Val by auto
-      have vo_o1: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o1"
-        unfolding o1eq by (rule rvalid_outputs_all_Val_gen[OF beta_out_fresh[OF hv lv]])
-      have rd: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) o1 = since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      have vo_o1: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1"
+        unfolding o1eq by (rule rvalid_outputs_all_Val_gen[OF beta_out_fresh[OF hv lv Cons.prems(4)]])
+      have rd: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) o1 = since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding rout_D_conv cl1 by simp
-      show "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out"
+      show "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
       have o1set: "{(w, k). routput.Val k w \<in> set o1}
                  = since_emitted_o proj I obs ooov\<alpha> (insert (v, i) ooov\<beta>)
@@ -472,8 +510,8 @@ next
           = since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set (z # os)})
             - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>"
         unfolding OUT val_set_append o1set IHvd setq[symmetric] using m01 m12 by blast
-      show "claims_of out = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of (z # os))
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      show "claims_of out = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of (z # os))
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding OUT Val claims_of_append cl1 IHcl by simp
     qed
   next
@@ -484,50 +522,50 @@ next
       using s1 unfolding Adv roi.simps .
     from since_op_r_step_Advb[OF s1a] have
       M1eq: "M1 = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> A) v\<alpha> v\<beta>" and
-      o1eq: "o1 = [routput.Adv (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-                                - since_settled_o proj obs n dn\<alpha> dn\<beta>)]" and
-      cl1: "claims_of o1 = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-                           - since_settled_o proj obs n dn\<alpha> dn\<beta>" by auto
-    from Cons.hyps[OF Cons.prems(1) vo' s2[unfolded M1eq]] obtain v\<beta>2 where
+      o1eq: "o1 = [routput.Adv (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+                                - since_settled_o proj I obs n dn\<alpha> dn\<beta>)]" and
+      cl1: "claims_of o1 = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+                           - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by auto
+    from Cons.hyps[OF Cons.prems(1) vo' s2[unfolded M1eq] Cons.prems(4)] obtain v\<beta>2 where
       IHstate: "M2 = since_op_r proj I n obs dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os) v\<alpha> v\<beta>2"
         "wf_sincei_r I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os}) n v\<alpha> v\<beta>2" and
-      IHvo: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)) n o2" and
+      IHvo: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)) n o2" and
       IHvd: "{(w, k). routput.Val k w \<in> set o2}
            = since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os})
              - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>" and
-      IHcl: "claims_of o2 = since_settled_o proj obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)
-             - since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)" by blast
-    have sub1: "since_settled_o proj obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)"
+      IHcl: "claims_of o2 = since_settled_o proj I obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)
+             - since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)" by blast
+    have sub1: "since_settled_o proj I obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)"
       by (intro since_settled_o_mono) auto
-    have sub2: "since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-              \<subseteq> since_settled_o proj obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)"
+    have sub2: "since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+              \<subseteq> since_settled_o proj I obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)"
       by (intro since_settled_o_mono) auto
     show ?thesis
     proof (intro conjI)
       show "\<exists>v\<beta>'. M = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of (z # os)) v\<alpha> v\<beta>' \<and>
           wf_sincei_r I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set (z # os)}) n v\<alpha> v\<beta>'"
         using IHstate MM unfolding Adv by (auto simp: claims_of_append Un_assoc)
-      have rd: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) o1
-              = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)"
+      have rd: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) o1
+              = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)"
         unfolding o1eq using sub1 by (auto simp: rout_D_conv)
-      have vo_o1: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o1"
+      have vo_o1: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1"
         unfolding o1eq by auto
-      show "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out"
+      show "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
       show "{(w, k). routput.Val k w \<in> set out}
           = since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set (z # os)})
             - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>"
         unfolding OUT Adv using IHvd o1eq by auto
-      have "claims_of out = (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A)
-              - since_settled_o proj obs n dn\<alpha> dn\<beta>)
-              \<union> (since_settled_o proj obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)
-                 - since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> A))"
+      have "claims_of out = (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
+              - since_settled_o proj I obs n dn\<alpha> dn\<beta>)
+              \<union> (since_settled_o proj I obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)
+                 - since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A))"
         unfolding OUT claims_of_append cl1 IHcl by simp
-      also have "\<dots> = since_settled_o proj obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)
-                     - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      also have "\<dots> = since_settled_o proj I obs n dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os)
+                     - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         using sub1 sub2 by blast
-      finally show "claims_of out = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of (z # os))
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      finally show "claims_of out = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of (z # os))
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding Adv by (simp add: claims_of_append Un_assoc)
     qed
   qed
@@ -536,14 +574,15 @@ qed
 lemma since_op_r_steps_alpha:
   "wf_sincei_r I obs ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta> \<Longrightarrow> rvalid_outputs dn\<alpha> m o\<alpha> \<Longrightarrow>
    steps (since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (map (roi (1::2)) o\<alpha>) = (out, M) \<Longrightarrow>
+   robs_reflects \<pi> obs \<Longrightarrow>
    (\<exists>v\<alpha>'. M = since_op_r proj I n obs (dn\<alpha> \<union> claims_of o\<alpha>) dn\<beta> v\<alpha>' v\<beta> \<and>
       wf_sincei_r I obs (ooov\<alpha> \<union> {(v, i). routput.Val i v \<in> set o\<alpha>}) ooov\<beta> n v\<alpha>' v\<beta>) \<and>
-   rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out \<and>
+   rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out \<and>
    {(v, i). routput.Val i v \<in> set out}
      = since_emitted_o proj I obs (ooov\<alpha> \<union> {(v, i). routput.Val i v \<in> set o\<alpha>}) ooov\<beta>
        - since_emitted_o proj I obs ooov\<alpha> ooov\<beta> \<and>
-   claims_of out = since_settled_o proj obs n (dn\<alpha> \<union> claims_of o\<alpha>) dn\<beta>
-                   - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+   claims_of out = since_settled_o proj I obs n (dn\<alpha> \<union> claims_of o\<alpha>) dn\<beta>
+                   - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
 proof (induct o\<alpha> arbitrary: dn\<alpha> ooov\<alpha> v\<alpha> out M)
   case Nil
   then have "out = []" "M = since_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>" by simp_all
@@ -574,17 +613,17 @@ next
       cl1: "claims_of o1 = {}" by auto
     have wf1: "wf_sincei_r I obs (insert (v, i) ooov\<alpha>) ooov\<beta> n ((v, i) # v\<alpha>) v\<beta>"
       using Cons.prems(1) unfolding wf_sincei_r_def by auto
-    from Cons.hyps[OF wf1 vo' s2[unfolded M1eq]] obtain v\<alpha>2 where
+    from Cons.hyps[OF wf1 vo' s2[unfolded M1eq] Cons.prems(4)] obtain v\<alpha>2 where
       IHstate: "M2 = since_op_r proj I n obs (dn\<alpha> \<union> claims_of os) dn\<beta> v\<alpha>2 v\<beta>"
         "wf_sincei_r I obs
            (insert (v, i) ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}) ooov\<beta> n v\<alpha>2 v\<beta>" and
-      IHvo: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o2" and
+      IHvo: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o2" and
       IHvd: "{(w, k). routput.Val k w \<in> set o2}
            = since_emitted_o proj I obs
                (insert (v, i) ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}) ooov\<beta>
              - since_emitted_o proj I obs (insert (v, i) ooov\<alpha>) ooov\<beta>" and
-      IHcl: "claims_of o2 = since_settled_o proj obs n (dn\<alpha> \<union> claims_of os) dn\<beta>
-             - since_settled_o proj obs n dn\<alpha> dn\<beta>" by blast
+      IHcl: "claims_of o2 = since_settled_o proj I obs n (dn\<alpha> \<union> claims_of os) dn\<beta>
+             - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by blast
     show ?thesis
     proof (intro conjI)
       have setq: "insert (v, i) ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}
@@ -592,11 +631,11 @@ next
       show "\<exists>v\<alpha>'. M = since_op_r proj I n obs (dn\<alpha> \<union> claims_of (z # os)) dn\<beta> v\<alpha>' v\<beta> \<and>
           wf_sincei_r I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set (z # os)}) ooov\<beta> n v\<alpha>' v\<beta>"
         using IHstate MM setq unfolding Val by auto
-      have vo_o1: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o1"
-        unfolding o1eq by (rule rvalid_outputs_all_Val_gen[OF alpha_out_fresh[OF hv ln]])
-      have rd: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) o1 = since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      have vo_o1: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1"
+        unfolding o1eq by (rule rvalid_outputs_all_Val_gen[OF alpha_out_fresh[OF hv ln Cons.prems(4)]])
+      have rd: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) o1 = since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding rout_D_conv cl1 by simp
-      show "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out"
+      show "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
       have o1set: "{(w, k). routput.Val k w \<in> set o1}
                  = since_emitted_o proj I obs (insert (v, i) ooov\<alpha>) ooov\<beta>
@@ -613,8 +652,8 @@ next
           = since_emitted_o proj I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set (z # os)}) ooov\<beta>
             - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>"
         unfolding OUT val_set_append o1set IHvd setq[symmetric] using m01 m12 by blast
-      show "claims_of out = since_settled_o proj obs n (dn\<alpha> \<union> claims_of (z # os)) dn\<beta>
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      show "claims_of out = since_settled_o proj I obs n (dn\<alpha> \<union> claims_of (z # os)) dn\<beta>
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding OUT Val claims_of_append cl1 IHcl by simp
     qed
   next
@@ -625,50 +664,50 @@ next
       using s1 unfolding Adv roi.simps .
     from since_op_r_step_Adva[OF s1a] have
       M1eq: "M1 = since_op_r proj I n obs (dn\<alpha> \<union> A) dn\<beta> v\<alpha> v\<beta>" and
-      o1eq: "o1 = [routput.Adv (since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-                                - since_settled_o proj obs n dn\<alpha> dn\<beta>)]" and
-      cl1: "claims_of o1 = since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-                           - since_settled_o proj obs n dn\<alpha> dn\<beta>" by auto
-    from Cons.hyps[OF Cons.prems(1) vo' s2[unfolded M1eq]] obtain v\<alpha>2 where
+      o1eq: "o1 = [routput.Adv (since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+                                - since_settled_o proj I obs n dn\<alpha> dn\<beta>)]" and
+      cl1: "claims_of o1 = since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+                           - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by auto
+    from Cons.hyps[OF Cons.prems(1) vo' s2[unfolded M1eq] Cons.prems(4)] obtain v\<alpha>2 where
       IHstate: "M2 = since_op_r proj I n obs ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta> v\<alpha>2 v\<beta>"
         "wf_sincei_r I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}) ooov\<beta> n v\<alpha>2 v\<beta>" and
-      IHvo: "rvalid_outputs (since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>) n o2" and
+      IHvo: "rvalid_outputs (since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>) n o2" and
       IHvd: "{(w, k). routput.Val k w \<in> set o2}
            = since_emitted_o proj I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}) ooov\<beta>
              - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>" and
-      IHcl: "claims_of o2 = since_settled_o proj obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>
-             - since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>" by blast
-    have sub1: "since_settled_o proj obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>"
+      IHcl: "claims_of o2 = since_settled_o proj I obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>
+             - since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>" by blast
+    have sub1: "since_settled_o proj I obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>"
       by (intro since_settled_o_mono) auto
-    have sub2: "since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-              \<subseteq> since_settled_o proj obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>"
+    have sub2: "since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+              \<subseteq> since_settled_o proj I obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>"
       by (intro since_settled_o_mono) auto
     show ?thesis
     proof (intro conjI)
       show "\<exists>v\<alpha>'. M = since_op_r proj I n obs (dn\<alpha> \<union> claims_of (z # os)) dn\<beta> v\<alpha>' v\<beta> \<and>
           wf_sincei_r I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set (z # os)}) ooov\<beta> n v\<alpha>' v\<beta>"
         using IHstate MM unfolding Adv by (auto simp: claims_of_append Un_assoc)
-      have rd: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) o1
-              = since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>"
+      have rd: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) o1
+              = since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>"
         unfolding o1eq using sub1 by (auto simp: rout_D_conv)
-      have vo_o1: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o1"
+      have vo_o1: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1"
         unfolding o1eq by auto
-      show "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out"
+      show "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out"
         unfolding OUT rvalid_outputs_append_iff rd using vo_o1 IHvo by simp
       show "{(w, k). routput.Val k w \<in> set out}
           = since_emitted_o proj I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set (z # os)}) ooov\<beta>
             - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>"
         unfolding OUT Adv using IHvd o1eq by auto
-      have "claims_of out = (since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>
-              - since_settled_o proj obs n dn\<alpha> dn\<beta>)
-              \<union> (since_settled_o proj obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>
-                 - since_settled_o proj obs n (dn\<alpha> \<union> A) dn\<beta>)"
+      have "claims_of out = (since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
+              - since_settled_o proj I obs n dn\<alpha> dn\<beta>)
+              \<union> (since_settled_o proj I obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>
+                 - since_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>)"
         unfolding OUT claims_of_append cl1 IHcl by simp
-      also have "\<dots> = since_settled_o proj obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>
-                     - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      also have "\<dots> = since_settled_o proj I obs n ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta>
+                     - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         using sub1 sub2 by blast
-      finally show "claims_of out = since_settled_o proj obs n (dn\<alpha> \<union> claims_of (z # os)) dn\<beta>
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      finally show "claims_of out = since_settled_o proj I obs n (dn\<alpha> \<union> claims_of (z # os)) dn\<beta>
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding Adv by (simp add: claims_of_append Un_assoc)
     qed
   qed
@@ -698,7 +737,7 @@ lemma ts_out_fresh:
       and ln: "\<forall>(v, _) \<in> set v\<beta>. length v = n"
   shows "\<forall>z \<in> set (ts_out proj I obs (insert_into_obsseq i0 t obs) v\<alpha> v\<beta>).
       \<exists>i' w. z = routput.Val i' w \<and>
-      (w, i') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta> \<and> length w = n"
+      (w, i') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w = n"
 proof
   fix z assume "z \<in> set (ts_out proj I obs (insert_into_obsseq i0 t obs) v\<alpha> v\<beta>)"
   then obtain w j i' where z: "z = routput.Val i' w" and wit: "(w, j) \<in> set v\<beta>"
@@ -709,11 +748,13 @@ proof
     and ch: "\<forall>k \<in> {j<..i'}. (proj w, k) \<in> set v\<alpha>"
     using sc unfolding scan_beta_set by auto
   have lw: "length w = n" using wit ln by auto
-  have "(w, i') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta>"
+  have "(w, i') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
-    assume mem: "(w, i') \<in> since_settled_o proj obs n dn\<alpha> dn\<beta>"
+    assume mem: "(w, i') \<in> since_settled_o proj I obs n dn\<alpha> dn\<beta>"
+    have nf: "\<not> ofail I obs i' j"
+      by (rule tp_qualifies_TS_not_ofail[OF refl wfobs ext q'])
     have kj: "obs_known obs j" and ki: "obs_known obs i'"
-      using mem ji unfolding since_settled_o_def by auto
+      using mem ji nf unfolding since_settled_o_def by auto
     have q: "tp_qualifies I obs j i'"
       using tp_qualifies_TS_det[OF refl wfobs ext kj ki] q' by simp
     have "(w, i') \<in> since_emitted_o proj I obs (set v\<alpha>) (set v\<beta>)"
@@ -721,7 +762,7 @@ proof
     then show False using ne by simp
   qed
   then show "\<exists>i'' w'. z = routput.Val i'' w' \<and>
-      (w', i'') \<notin> since_settled_o proj obs n dn\<alpha> dn\<beta> \<and> length w' = n"
+      (w', i'') \<notin> since_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w' = n"
     using z lw by blast
 qed
 
@@ -740,13 +781,13 @@ lemma since_op_r_steps_full:
       wf_sincei_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
         (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>}) n v\<alpha>' v\<beta>') \<and>
    robs_reflects \<pi>' obs2 \<and>
-   rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out \<and>
+   rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out \<and>
    {(v, k). routput.Val k v \<in> set out}
      = since_emitted_o proj I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
          (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>})
        - since_emitted_o proj I obs ooov\<alpha> ooov\<beta> \<and>
-   claims_of out = since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-                 - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+   claims_of out = since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+                 - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
 proof -
   let ?new\<beta> = "{(v, k). routput.Val k v \<in> set o\<beta>}"
   let ?new\<alpha> = "{(v, k). routput.Val k v \<in> set o\<alpha>}"
@@ -761,29 +802,29 @@ proof -
     obtain o2 M2 where s2: "steps M1 (map (roi (1::2)) o\<alpha>) = (o2, M2)" by (metis surj_pair)
     have OUT: "out = o1 @ o2" and MM: "M = M2"
       using st riie s1 s2 by (auto simp: steps_append split: prod.splits)
-    from since_op_r_steps_beta[OF wf vo\<beta> s1] obtain v\<beta>2 where
+    from since_op_r_steps_beta[OF wf vo\<beta> s1 refl] obtain v\<beta>2 where
       B1: "M1 = since_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>) v\<alpha> v\<beta>2"
         "wf_sincei_r I obs ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>) n v\<alpha> v\<beta>2" and
-      B2: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o1" and
+      B2: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1" and
       B3: "{(v, k). routput.Val k v \<in> set o1}
          = since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>)
            - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>" and
-      B4: "claims_of o1 = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-         - since_settled_o proj obs n dn\<alpha> dn\<beta>" by blast
-    from since_op_r_steps_alpha[OF B1(2) vo\<alpha> s2[unfolded B1(1)]] obtain v\<alpha>2 where
+      B4: "claims_of o1 = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+         - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by blast
+    from since_op_r_steps_alpha[OF B1(2) vo\<alpha> s2[unfolded B1(1)] refl] obtain v\<alpha>2 where
       A1: "M2 = since_op_r proj I n obs (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2"
         "wf_sincei_r I obs (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>) n v\<alpha>2 v\<beta>2" and
-      A2: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)) n o2" and
+      A2: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)) n o2" and
       A3: "{(v, k). routput.Val k v \<in> set o2}
          = since_emitted_o proj I obs (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>)
            - since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>)" and
-      A4: "claims_of o2 = since_settled_o proj obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-         - since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)" by blast
-    have sub1: "since_settled_o proj obs n dn\<alpha> dn\<beta>
-              \<subseteq> since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
+      A4: "claims_of o2 = since_settled_o proj I obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+         - since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)" by blast
+    have sub1: "since_settled_o proj I obs n dn\<alpha> dn\<beta>
+              \<subseteq> since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
       by (intro since_settled_o_mono) auto
-    have sub2: "since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-              \<subseteq> since_settled_o proj obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
+    have sub2: "since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+              \<subseteq> since_settled_o proj I obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
       by (intro since_settled_o_mono) auto
     have e01: "since_emitted_o proj I obs ooov\<alpha> ooov\<beta>
              \<subseteq> since_emitted_o proj I obs ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>)"
@@ -797,26 +838,26 @@ proof -
           wf_sincei_r I obs2 (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>) n v\<alpha>' v\<beta>'"
         using A1 MM obs2eq by auto
       show "robs_reflects \<pi>' obs2" using refl' obs2eq by simp
-      have rd: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) o1
-              = since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
+      have rd: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) o1
+              = since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
         unfolding rout_D_conv B4 using sub1 by auto
-      show "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out"
+      show "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out"
         unfolding OUT rvalid_outputs_append_iff rd using B2 A2 by simp
       show "{(v, k). routput.Val k v \<in> set out}
           = since_emitted_o proj I obs2 (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>)
             - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>"
         unfolding OUT val_set_append B3 A3 obs2eq using e01 e12 by blast
-      have "claims_of out = (since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-              - since_settled_o proj obs n dn\<alpha> dn\<beta>)
-            \<union> (since_settled_o proj obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-              - since_settled_o proj obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>))"
+      have "claims_of out = (since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+              - since_settled_o proj I obs n dn\<alpha> dn\<beta>)
+            \<union> (since_settled_o proj I obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+              - since_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>))"
         unfolding OUT claims_of_append B4 A4 by simp
-      also have "\<dots> = since_settled_o proj obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-              - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      also have "\<dots> = since_settled_o proj I obs n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+              - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         using sub1 sub2 by blast
       finally show "claims_of out
-          = since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>" unfolding obs2eq .
+          = since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>" unfolding obs2eq .
     qed
   qed
   show ?thesis
@@ -850,37 +891,37 @@ proof -
     from since_op_r_step_TS[OF s0] have
       M0eq: "M0 = since_op_r proj I n ?obs' dn\<alpha> dn\<beta> v\<alpha> v\<beta>" and
       o0eq: "o0 = ts_out proj I obs ?obs' v\<alpha> v\<beta>
-             @ [routput.Adv (since_settled_o proj ?obs' n dn\<alpha> dn\<beta>
-                             - since_settled_o proj obs n dn\<alpha> dn\<beta>)]" and
-      cl0: "claims_of o0 = since_settled_o proj ?obs' n dn\<alpha> dn\<beta>
-                           - since_settled_o proj obs n dn\<alpha> dn\<beta>" by auto
+             @ [routput.Adv (since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>
+                             - since_settled_o proj I obs n dn\<alpha> dn\<beta>)]" and
+      cl0: "claims_of o0 = since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>
+                           - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by auto
     have wf': "wf_sincei_r I ?obs' ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta>" by (rule wf_sincei_r_TS[OF wf refl extTS])
-    from since_op_r_steps_beta[OF wf' vo\<beta> s1[unfolded M0eq]] obtain v\<beta>2 where
+    from since_op_r_steps_beta[OF wf' vo\<beta> s1[unfolded M0eq] refl'] obtain v\<beta>2 where
       B1: "M1 = since_op_r proj I n ?obs' dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>) v\<alpha> v\<beta>2"
         "wf_sincei_r I ?obs' ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>) n v\<alpha> v\<beta>2" and
-      B2: "rvalid_outputs (since_settled_o proj ?obs' n dn\<alpha> dn\<beta>) n o1" and
+      B2: "rvalid_outputs (since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>) n o1" and
       B3: "{(v, k). routput.Val k v \<in> set o1}
          = since_emitted_o proj I ?obs' ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>)
            - since_emitted_o proj I ?obs' ooov\<alpha> ooov\<beta>" and
-      B4: "claims_of o1 = since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-         - since_settled_o proj ?obs' n dn\<alpha> dn\<beta>" by blast
-    from since_op_r_steps_alpha[OF B1(2) vo\<alpha> s2[unfolded B1(1)]] obtain v\<alpha>2 where
+      B4: "claims_of o1 = since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+         - since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>" by blast
+    from since_op_r_steps_alpha[OF B1(2) vo\<alpha> s2[unfolded B1(1)] refl'] obtain v\<alpha>2 where
       A1: "M2 = since_op_r proj I n ?obs' (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2"
         "wf_sincei_r I ?obs' (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>) n v\<alpha>2 v\<beta>2" and
-      A2: "rvalid_outputs (since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)) n o2" and
+      A2: "rvalid_outputs (since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)) n o2" and
       A3: "{(v, k). routput.Val k v \<in> set o2}
          = since_emitted_o proj I ?obs' (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>)
            - since_emitted_o proj I ?obs' ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>)" and
-      A4: "claims_of o2 = since_settled_o proj ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-         - since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)" by blast
-    have smono: "since_settled_o proj obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj ?obs' n dn\<alpha> dn\<beta>"
+      A4: "claims_of o2 = since_settled_o proj I ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+         - since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)" by blast
+    have smono: "since_settled_o proj I obs n dn\<alpha> dn\<beta> \<subseteq> since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>"
       unfolding since_settled_o_rt[OF refl] since_settled_o_rt[OF refl']
-      by (rule since_settled_mono_tm[OF extend_rt_TS_r\<tau>_le[OF extTS]])
-    have sub1: "since_settled_o proj ?obs' n dn\<alpha> dn\<beta>
-              \<subseteq> since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
+      by (rule since_settled_rextends[OF extend_rt_rextends[OF extTS]])
+    have sub1: "since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>
+              \<subseteq> since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
       by (intro since_settled_o_mono) auto
-    have sub2: "since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-              \<subseteq> since_settled_o proj ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
+    have sub2: "since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+              \<subseteq> since_settled_o proj I ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
       by (intro since_settled_o_mono) auto
     have qm: "\<And>j k. tp_qualifies I obs j k \<Longrightarrow> tp_qualifies I ?obs' j k"
       using tp_qualifies_TS_mono[OF refl wfobs extTS] by blast
@@ -900,21 +941,21 @@ proof -
           wf_sincei_r I obs2 (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>) n v\<alpha>' v\<beta>'"
         using A1 MM obs2' by auto
       show "robs_reflects \<pi>' obs2" using refl' obs2' by simp
-      have vo_ts: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n
+      have vo_ts: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n
                      (ts_out proj I obs ?obs' v\<alpha> v\<beta>)"
         by (rule rvalid_outputs_all_Val_gen[OF ts_out_fresh[OF refl wfobs extTS ln]])
-      have rd_ts: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) (ts_out proj I obs ?obs' v\<alpha> v\<beta>)
-                 = since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      have rd_ts: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) (ts_out proj I obs ?obs' v\<alpha> v\<beta>)
+                 = since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding rout_D_conv ts_out_claims by simp
-      have vo_o0: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n o0"
+      have vo_o0: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n o0"
         unfolding o0eq rvalid_outputs_append_iff rd_ts using vo_ts by auto
-      have rd0: "rout_D (since_settled_o proj obs n dn\<alpha> dn\<beta>) o0
-               = since_settled_o proj ?obs' n dn\<alpha> dn\<beta>"
+      have rd0: "rout_D (since_settled_o proj I obs n dn\<alpha> dn\<beta>) o0
+               = since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>"
         unfolding rout_D_conv cl0 using smono by auto
-      have rd1: "rout_D (since_settled_o proj ?obs' n dn\<alpha> dn\<beta>) o1
-               = since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
+      have rd1: "rout_D (since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>) o1
+               = since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
         unfolding rout_D_conv B4 using sub1 by auto
-      show "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n out"
+      show "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n out"
         unfolding OUT rvalid_outputs_append_iff rd0 rd1 using vo_o0 B2 A2 by simp
       have o0set: "{(v, k). routput.Val k v \<in> set o0}
                  = since_emitted_o proj I ?obs' ooov\<alpha> ooov\<beta>
@@ -924,19 +965,19 @@ proof -
           = since_emitted_o proj I obs2 (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>)
             - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>"
         unfolding OUT val_set_append o0set B3 A3 obs2' using e0 e01 e12 by blast
-      have "claims_of out = (since_settled_o proj ?obs' n dn\<alpha> dn\<beta>
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>)
-            \<union> ((since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
-                - since_settled_o proj ?obs' n dn\<alpha> dn\<beta>)
-            \<union> (since_settled_o proj ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-               - since_settled_o proj ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)))"
+      have "claims_of out = (since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>)
+            \<union> ((since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
+                - since_settled_o proj I ?obs' n dn\<alpha> dn\<beta>)
+            \<union> (since_settled_o proj I ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+               - since_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)))"
         unfolding OUT claims_of_append cl0 B4 A4 by simp
-      also have "\<dots> = since_settled_o proj ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-                     - since_settled_o proj obs n dn\<alpha> dn\<beta>"
+      also have "\<dots> = since_settled_o proj I ?obs' n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+                     - since_settled_o proj I obs n dn\<alpha> dn\<beta>"
         using smono sub1 sub2 by blast
       finally show "claims_of out
-          = since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-            - since_settled_o proj obs n dn\<alpha> dn\<beta>" unfolding obs2' .
+          = since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+            - since_settled_o proj I obs n dn\<alpha> dn\<beta>" unfolding obs2' .
     qed
   qed
 qed

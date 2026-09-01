@@ -316,7 +316,7 @@ inductive wf_rstate where
     outp = perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) \<Longrightarrow>
     FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
     wf_rstate \<pi> M (Since \<alpha> I \<beta>)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
       (apfst outp ` since_emitted proj I (r\<tau> \<pi>) ooov\<alpha> ooov\<beta>)"
 | wf_Until: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)
       (relayout_op outp (until_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) \<Longrightarrow>
@@ -342,7 +342,7 @@ inductive wf_rstate where
     outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) \<Longrightarrow>
     FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
     wf_rstate \<pi> M (NegSince \<alpha> I \<beta>)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
       (apfst outp ` negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
 | wf_NegUntil: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)
       (relayout_op outp (neguntil_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) \<Longrightarrow>
@@ -362,7 +362,7 @@ lemma r\<tau>_Some_rlength': "r\<tau> \<pi> i = Some t \<Longrightarrow> i < rle
   by (simp add: r\<tau>_Some_rlength)
 
 lemma since_settled_index_rlength:
-  assumes "(v, i) \<in> since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+  assumes "(v, i) \<in> since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
   shows "i < rlength \<pi>"
 proof -
   have "r\<tau> \<pi> i \<noteq> None" using assms unfolding since_settled_def by auto
@@ -455,7 +455,7 @@ next
     by (rule exI[of _ "rlength \<pi>"]) (auto simp: next_settled_def dest: r\<tau>_Some_rlength')
 next
   case (wf_Since M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
-  have "\<forall>(u, i) \<in> apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. i < rlength \<pi>"
+  have "\<forall>(u, i) \<in> apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. i < rlength \<pi>"
     using since_settled_index_rlength by fastforce
   then show ?case unfolding pbnd_def by blast
 next
@@ -465,7 +465,7 @@ next
   then show ?case unfolding pbnd_def by blast
 next
   case (wf_NegSince M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
-  have "\<forall>(u, i) \<in> apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. i < rlength \<pi>"
+  have "\<forall>(u, i) \<in> apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. i < rlength \<pi>"
     using since_settled_index_rlength by fastforce
   then show ?case unfolding pbnd_def by blast
 next
@@ -2008,7 +2008,7 @@ next
   have Ear: "since_emitted proj I tm X Y \<subseteq> {p. length (fst p) = n}"
     if "\<forall>(u, k) \<in> Y. length u = n" for tm X Y
     using since_emitted_arity[OF that] by fastforce
-  have Sar: "since_settled proj tm n X Y \<subseteq> {p. length (fst p) = n}" for tm X Y
+  have Sar: "since_settled proj I tm n X Y \<subseteq> {p. length (fst p) = n}" for tm X Y
     using since_settled_arity by fastforce
   have imdiff: "apfst outp ` (A - B) = apfst outp ` A - apfst outp ` B"
     if As: "A \<subseteq> {p. length (fst p) = n}" and Bs: "B \<subseteq> {p. length (fst p) = n}" for A B
@@ -2037,18 +2037,18 @@ next
     Cwf: "wf_sincei_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
             (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>}) n v\<alpha>2 v\<beta>2" and
     refl': "robs_reflects \<pi>' obs2" and
-    Cvo: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n outI" and
+    Cvo: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n outI" and
     Cvd: "{(v, k). routput.Val k v \<in> set outI}
         = since_emitted_o proj I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
             (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>})
           - since_emitted_o proj I obs ooov\<alpha> ooov\<beta>" and
-    Ccl: "claims_of outI = since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-        - since_settled_o proj obs n dn\<alpha> dn\<beta>" by blast
-  have So: "since_settled_o proj obs n X Y = since_settled proj (r\<tau> \<pi>) n X Y"
+    Ccl: "claims_of outI = since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+        - since_settled_o proj I obs n dn\<alpha> dn\<beta>" by blast
+  have So: "since_settled_o proj I obs n X Y = since_settled proj I (r\<tau> \<pi>) n X Y"
     for X Y :: "(event_data list \<times> nat) set" by (rule since_settled_o_rt[OF wf_Since(7)])
   have Eo: "since_emitted_o proj I obs X Y = since_emitted proj I (r\<tau> \<pi>) X Y"
     for X Y :: "(event_data list \<times> nat) set" by (rule since_emitted_o_rt[OF wf_Since(7)])
-  have So': "since_settled_o proj obs2 n X Y = since_settled proj (r\<tau> \<pi>') n X Y"
+  have So': "since_settled_o proj I obs2 n X Y = since_settled proj I (r\<tau> \<pi>') n X Y"
     for X Y :: "(event_data list \<times> nat) set" by (rule since_settled_o_rt[OF refl'])
   have Eo': "since_emitted_o proj I obs2 X Y = since_emitted proj I (r\<tau> \<pi>') X Y"
     for X Y :: "(event_data list \<times> nat) set" by (rule since_emitted_o_rt[OF refl'])
@@ -2083,7 +2083,7 @@ next
     show ?thesis by (rule extend_rt_TS_r\<tau>_le[OF extTS])
   qed
   have wfstate: "wf_rstate \<pi>' M' (Since \<alpha> I \<beta>)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')
       (apfst outp ` since_emitted proj I (r\<tau> \<pi>') VV\<alpha>' VV\<beta>')"
   proof (rule wf_rstate.wf_Since)
     show "M' = comp_op_r (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')
@@ -2102,13 +2102,13 @@ next
   proof (intro allI impI)
     fix A assume "routput.Adv A \<in> set outI"
     then have "A \<subseteq> claims_of outI" by (rule Adv_sub_claims_of)
-    then have "A \<subseteq> since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
+    then have "A \<subseteq> since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
       unfolding Ccl by auto
     then show "\<forall>(u, k) \<in> A. length u = n" by (auto simp: since_settled_o_def)
   qed
-  have Dar: "\<forall>(u, k) \<in> since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. length u = n"
+  have Dar: "\<forall>(u, k) \<in> since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. length u = n"
     using since_settled_arity by fastforce
-  have vo: "rvalid_outputs (apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+  have vo: "rvalid_outputs (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
       (card (FV_tra (Since \<alpha> I \<beta>))) out"
     unfolding outeq cardS
     by (rule rvalid_outputs_rout_map[OF injn lenf Cvo[unfolded So] Dar Aar])
@@ -2143,36 +2143,36 @@ next
     finally show ?thesis .
   qed
   have vc: "rvalid_claims (claims_of out)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')"
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')"
   proof -
-    have clcore: "claims_of outI = since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                                 - since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+    have clcore: "claims_of outI = since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                                 - since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
       using Ccl unfolding So So' SS\<alpha>eq SS\<beta>eq by simp
-    have cl: "claims_of out = apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                            - apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+    have cl: "claims_of out = apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                            - apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
     proof -
       have "claims_of out = apfst outp ` claims_of outI"
         unfolding outeq by (rule claims_of_rout_map)
-      also have "\<dots> = apfst outp ` (since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                      - since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)"
+      also have "\<dots> = apfst outp ` (since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                      - since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)"
         unfolding clcore by (rule refl)
-      also have "\<dots> = apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                    - apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+      also have "\<dots> = apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                    - apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
         by (rule imdiff[OF Sar Sar])
       finally show ?thesis .
     qed
-    have s1: "since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> since_settled proj (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
-      by (rule since_settled_mono_tm[OF taumono])
-    have s2: "since_settled proj (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
+    have s1: "since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
+      by (rule since_settled_rextends[OF extend_rt_rextends[OF wf_Since(12)]])
+    have s2: "since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       using SS\<alpha>eq SS\<beta>eq by (intro since_settled_mono_dn) auto
-    have sub: "apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>
-             \<subseteq> apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
+    have sub: "apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>
+             \<subseteq> apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       by (rule image_mono) (use s1 s2 in auto)
     show ?thesis unfolding rvalid_claims_def cl using sub by auto
   qed
   show ?case
-    by (rule exI[of _ "apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"],
+    by (rule exI[of _ "apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"],
         rule exI[of _ "apfst outp ` since_emitted proj I (r\<tau> \<pi>') VV\<alpha>' VV\<beta>'"])
        (use wfstate vo mono vd vc in simp)
 next
@@ -2486,7 +2486,7 @@ next
   have Ear: "negsince_emitted proj I tm dn X Y \<subseteq> {p. length (fst p) = n}"
     if "\<forall>(u, k) \<in> Y. length u = n" for tm dn X Y
     using negsince_emitted_arity[OF that] by fastforce
-  have Sar: "since_settled proj tm n X Y \<subseteq> {p. length (fst p) = n}" for tm X Y
+  have Sar: "since_settled proj I tm n X Y \<subseteq> {p. length (fst p) = n}" for tm X Y
     using since_settled_arity by fastforce
   have imdiff: "apfst outp ` (A - B) = apfst outp ` A - apfst outp ` B"
     if As: "A \<subseteq> {p. length (fst p) = n}" and Bs: "B \<subseteq> {p. length (fst p) = n}" for A B
@@ -2524,18 +2524,18 @@ next
     Cwf: "wf_negi_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
             (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>}) n v\<alpha>2 v\<beta>2" and
     refl': "robs_reflects \<pi>' obs2" and
-    Cvo: "rvalid_outputs (since_settled_o proj obs n dn\<alpha> dn\<beta>) n outI" and
+    Cvo: "rvalid_outputs (since_settled_o proj I obs n dn\<alpha> dn\<beta>) n outI" and
     Cvd: "{(v, k). routput.Val k v \<in> set outI}
         = negsince_emitted_o proj I obs2 (dn\<alpha> \<union> claims_of o\<alpha>)
             (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
             (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>})
           - negsince_emitted_o proj I obs dn\<alpha> ooov\<alpha> ooov\<beta>" and
-    Ccl: "claims_of outI = since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
-        - since_settled_o proj obs n dn\<alpha> dn\<beta>" and
+    Ccl: "claims_of outI = since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+        - since_settled_o proj I obs n dn\<alpha> dn\<beta>" and
     Cpb: "pbnd (dn\<alpha> \<union> claims_of o\<alpha>)" by blast
-  have So: "since_settled_o proj obs n X Y = since_settled proj (r\<tau> \<pi>) n X Y"
+  have So: "since_settled_o proj I obs n X Y = since_settled proj I (r\<tau> \<pi>) n X Y"
     for X Y :: "(event_data list \<times> nat) set" by (rule since_settled_o_rt[OF wf_NegSince(7)])
-  have So': "since_settled_o proj obs2 n X Y = since_settled proj (r\<tau> \<pi>') n X Y"
+  have So': "since_settled_o proj I obs2 n X Y = since_settled proj I (r\<tau> \<pi>') n X Y"
     for X Y :: "(event_data list \<times> nat) set" by (rule since_settled_o_rt[OF refl'])
   have Eo: "negsince_emitted_o proj I obs dn X Y = negsince_emitted proj I (r\<tau> \<pi>) dn X Y"
     for dn X Y :: "(event_data list \<times> nat) set" by (rule negsince_emitted_o_rt[OF wf_NegSince(7)])
@@ -2571,7 +2571,7 @@ next
     show ?thesis by (rule extend_rt_TS_r\<tau>_le[OF extTS])
   qed
   have wfstate: "wf_rstate \<pi>' M' (NegSince \<alpha> I \<beta>)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')
       (apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>')"
   proof (rule wf_rstate.wf_NegSince)
     show "M' = comp_op_r (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')
@@ -2590,13 +2590,13 @@ next
   proof (intro allI impI)
     fix A assume "routput.Adv A \<in> set outI"
     then have "A \<subseteq> claims_of outI" by (rule Adv_sub_claims_of)
-    then have "A \<subseteq> since_settled_o proj obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
+    then have "A \<subseteq> since_settled_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)"
       unfolding Ccl by auto
     then show "\<forall>(u, k) \<in> A. length u = n" by (auto simp: since_settled_o_def)
   qed
-  have Dar: "\<forall>(u, k) \<in> since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. length u = n"
+  have Dar: "\<forall>(u, k) \<in> since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. length u = n"
     using since_settled_arity by fastforce
-  have vo: "rvalid_outputs (apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+  have vo: "rvalid_outputs (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
       (card (FV_tra (NegSince \<alpha> I \<beta>))) out"
     unfolding outeq cardS
     by (rule rvalid_outputs_rout_map[OF injn lenf Cvo[unfolded So] Dar Aar])
@@ -2637,36 +2637,36 @@ next
     finally show ?thesis .
   qed
   have vc: "rvalid_claims (claims_of out)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
-      (apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')"
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+      (apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>')"
   proof -
-    have clcore: "claims_of outI = since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                                 - since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+    have clcore: "claims_of outI = since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                                 - since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
       using Ccl unfolding So So' SS\<alpha>eq SS\<beta>eq by simp
-    have cl: "claims_of out = apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                            - apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+    have cl: "claims_of out = apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                            - apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
     proof -
       have "claims_of out = apfst outp ` claims_of outI"
         unfolding outeq by (rule claims_of_rout_map)
-      also have "\<dots> = apfst outp ` (since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                      - since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)"
+      also have "\<dots> = apfst outp ` (since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                      - since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)"
         unfolding clcore by (rule refl)
-      also have "\<dots> = apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
-                    - apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+      also have "\<dots> = apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'
+                    - apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
         by (rule imdiff[OF Sar Sar])
       finally show ?thesis .
     qed
-    have s1: "since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> since_settled proj (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
-      by (rule since_settled_mono_tm[OF taumono])
-    have s2: "since_settled proj (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
+    have s1: "since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
+      by (rule since_settled_rextends[OF extend_rt_rextends[OF wf_NegSince(12)]])
+    have s2: "since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       using SS\<alpha>eq SS\<beta>eq by (intro since_settled_mono_dn) auto
-    have sub: "apfst outp ` since_settled proj (r\<tau> \<pi>) n dn\<alpha> dn\<beta>
-             \<subseteq> apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
+    have sub: "apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>
+             \<subseteq> apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       by (rule image_mono) (use s1 s2 in auto)
     show ?thesis unfolding rvalid_claims_def cl using sub by auto
   qed
   show ?case
-    by (rule exI[of _ "apfst outp ` since_settled proj (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"],
+    by (rule exI[of _ "apfst outp ` since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"],
         rule exI[of _ "apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"])
        (use wfstate vo mono vd vc in simp)
 next

@@ -1288,22 +1288,24 @@ section \<open>The implemented monitor does not exhaust the licence\<close>
 text \<open>@{thm [source] RSS_le_finest} places the family the operator network threads inside the
   licence.  The containment is strict, and the witnesses below show where.  The @{const ExtendEq}
   filter, once a source of the gap, is closed: the operator emits the full cylinder over its new
-  column, so the constructor is a congruence.  At the window operators the network asks whether
-  every time-point below the horizon is dated and settled, where the licence asks only about the
-  reach of the interval, so a gap outside the window blocks the network and not the licence.
-  That gap is the interesting one.  It is the same prefix test the chapter identifies as the
-  reason this monitor is a specification and not an implementation, which is why the shortfall
-  explains the design rather than embarrassing it.\<close>
+  column, so the constructor is a congruence.  The past window operators are closed too: their
+  release is keyed to the reach of the interval, the same question the licence asks, so a gap
+  outside the window blocks neither of them.  The gapped trace below, once the separating
+  witness, now witnesses the closure.  The future window operators still walk every time-point
+  below a settled horizon and remain the one window-shaped shortfall.  What is left strict at
+  the past operators is the derived channel at the negation guards, which the network never
+  claims, and that shortfall explains the design rather than embarrassing it.\<close>
 
 theorem RSS_finest_ExtendEq:
   "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> (ExtendEq \<alpha> x t)"
   by simp
 
-text \<open>For the window operators the separating trace is the gapped one of the earlier section,
-  which is what makes the point concrete.  Its four time-points are all dated, so the difference
-  is not about timestamps.  Time-point @{term 2} is simply never certified, and a tight interval
-  puts it outside the reach of a query at time-point @{term 3}.  The licence therefore never
-  looks at it, and the network does.\<close>
+text \<open>For the past window operators the trace of record is the gapped one of the earlier
+  section.  Its four time-points are all dated, so nothing here is about timestamps.  Time-point
+  @{term 2} is simply never certified, and a tight interval puts it outside the reach of a query
+  at time-point @{term 3}.  The licence therefore never looks at it, and with the release keyed
+  to @{const nreach_past} neither does the network: the pair the old prefix test withheld is now
+  a member.\<close>
 
 lemma rlength_gap_trace [simp]: "rlength gap_trace = 4"
   by transfer simp
@@ -1353,32 +1355,21 @@ lemma nreach_past_gap_tight:
 abbreviation gap_since :: "Interval.\<I> \<Rightarrow> tra" where
   "gap_since I \<equiv> Since wit_absent I wit_absent"
 
-theorem RSS_strict_Since:
+theorem RSS_Since_window_closed:
   assumes I: "right I = 0"
-  shows "RSS gap_trace (gap_since I) \<subset> finest_rt gap_trace (gap_since I)"
-proof (rule psubsetI)
-  show "RSS gap_trace (gap_since I) \<subseteq> finest_rt gap_trace (gap_since I)"
-    by (rule RSS_le_finest)
-next
+  shows "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since I)"
+proof -
   have sub: "nreach_past gap_trace I 3 \<subseteq> {3}" by (rule nreach_past_gap_tight[OF I])
-  have s3: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace wit_absent"
+  have s3: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace wit_absent"
     by (simp add: rsettled_gap_trace)
-  have fin: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (gap_since I)"
-    using sub s3 by auto
-  have nrss: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (gap_since I)"
-  proof
-    assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since I)"
-    thus False by (auto simp: rsettled_gap_trace dest!: spec[of _ 2])
-  qed
-  show "RSS gap_trace (gap_since I) \<noteq> finest_rt gap_trace (gap_since I)"
-    using fin nrss by blast
+  show ?thesis using sub s3 by fastforce
 qed
 
-text \<open>And the tight interval exists, so the separation is not conditional.\<close>
+text \<open>And the tight interval exists, so the closure is not conditional.\<close>
 
-corollary RSS_strict_Since_point:
-  "RSS gap_trace (gap_since (point 0)) \<subset> finest_rt gap_trace (gap_since (point 0))"
-  by (rule RSS_strict_Since) (simp add: zero_enat_def)
+corollary RSS_Since_window_closed_point:
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since (point 0))"
+  by (rule RSS_Since_window_closed) (simp add: zero_enat_def)
 
 section \<open>Every coherence condition is needed\<close>
 
@@ -1762,8 +1753,10 @@ lemma derived_claim_is_a_slice:
 
 text \<open>The negated windows.  On the gapped trace the arrival of @{text "user(0)"} at time-point
   @{term 3} kills every window a tight interval still lists there, so the licence settles the
-  @{const NegSince} verdict at @{term 3} on the record alone, while the network's prefix test
-  founders on the uncertified time-point @{term 2}.\<close>
+  @{const NegSince} verdict at @{term 3} on the record alone.  The network's window test cannot
+  follow: the stamps at @{term 2} are exact, so the interval @{term "point (Suc 0)"} keeps that
+  candidate in reach, and its uncertified data blocks the claim.  The strictness that survives
+  the window release is thus exactly the derived channel, not the window shape.\<close>
 
 lemma killed_past_gap:
   "killed_past gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present (point (Suc 0))"
@@ -1785,6 +1778,35 @@ proof (intro ballI)
     using k by blast
 qed
 
+lemma rlower_gap_trace_2: "2 \<le> rlower gap_trace 2"
+  by (rule rlower_ge_le_r[where k = 2 and i = 2 and \<pi> = gap_trace and s = 2]) simp_all
+
+lemma gap_two_reaches: "2 \<in> nreach_past gap_trace (point (Suc 0)) 3"
+proof -
+  have r3: "rupper gap_trace 3 \<le> enat 3" by (rule rupper_gap_trace_le) simp
+  have r2: "rupper gap_trace 2 \<le> enat 2" by (rule rupper_gap_trace_le) simp
+  have l3: "rlower gap_trace 3 \<le> 3"
+    using rlower_le_rupper[of gap_trace 3] r3 by (metis enat_ord_simps(1) order_trans)
+  have l2: "rlower gap_trace 2 \<le> 2"
+    using rlower_le_rupper[of gap_trace 2] r2 by (metis enat_ord_simps(1) order_trans)
+  have u3: "enat 3 \<le> rupper gap_trace 3"
+    using rlower_gap_trace_3 rlower_le_rupper[of gap_trace 3]
+    by (metis enat_ord_simps(1) order_trans)
+  have u2: "enat 2 \<le> rupper gap_trace 2"
+    using rlower_gap_trace_2 rlower_le_rupper[of gap_trace 2]
+    by (metis enat_ord_simps(1) order_trans)
+  have mem1: "mem (3 - 2 :: nat) (point (Suc 0))" by (simp add: one_enat_def)
+  have "\<not> ifail gap_trace 3 2 (point (Suc 0))"
+  proof
+    assume "ifail gap_trace 3 2 (point (Suc 0))"
+    moreover have "(3 :: nat) \<noteq> 2" by simp
+    ultimately have "\<not> mem (3 - 2 :: nat) (point (Suc 0))"
+      unfolding ifail_def using l3 u3 l2 u2 by blast
+    then show False using mem1 by simp
+  qed
+  then show ?thesis unfolding nreach_past_def by simp
+qed
+
 lemma RSS_strict_NegSince_killed:
   "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
   "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
@@ -1794,7 +1816,9 @@ proof -
   show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
   proof
     assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
-    thus False by (auto simp: rsettled_gap_trace dest!: spec[of _ 2])
+    then have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_present"
+      using gap_two_reaches by auto
+    then show False by (simp add: rsettled_gap_trace)
   qed
 qed
 
