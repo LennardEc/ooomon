@@ -131,6 +131,17 @@ next
   thus ?case using e by (auto dest: rextends_r\<tau>)
 qed auto
 
+text \<open>Positive evidence is a lower bound of the semantics at EVERY family: each clause of
+  @{const rpos} is the corresponding clause of @{const ooomon_rt}, with the family-consulting
+  and temporal cases conservatively false.  A record-satisfied formula is therefore a verdict
+  under any notion, the empty one included.  The converse fails, and deliberately: the record
+  also decides positive temporal formulas, which @{const rpos} declines, so the escapes built
+  from it are a sound but not maximal account of what presence alone can decide.  The witness
+  is in RefinedExamples.\<close>
+
+lemma rpos_ooomon_rt: "rpos \<pi> v i \<alpha> \<Longrightarrow> ooomon_rt S \<pi> v i \<alpha>"
+  by (induction \<alpha> arbitrary: v i) auto
+
 text \<open>The window form of the same idea.  A negated window operator asks for a witness below
   (or above) the query point with the negated side failing all the way back to it.  An arriving
   fact at one time-point kills every window that crosses it, and if every candidate window is

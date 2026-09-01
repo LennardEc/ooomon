@@ -140,9 +140,6 @@ abbreviation probe_fml :: tra where
 lemma compl_set_probe_next [simp]: "compl_set probe_trace (Next (point 0) probe_atom) = {}"
   by auto
 
-lemma ifail_self: "\<not> mem 0 I \<Longrightarrow> ifail \<pi> i i I"
-  unfolding ifail_def by blast
-
 theorem probe_complete_at_0: "0 \<in> compl_set probe_trace probe_fml"
 proof -
   have "\<And>j. j \<le> (0 :: nat) \<Longrightarrow> ifail (rt_of_ctrace probe_trace) 0 j (point (Suc 0))"

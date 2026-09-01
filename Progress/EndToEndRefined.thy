@@ -198,13 +198,15 @@ text \<open>The family the operator network threads is coherent, so it is contai
 corollary RSS_le_finest: "RSS \<pi> \<phi> \<subseteq> finest_rt \<pi> \<phi>"
   by (rule coherent_rt_le_finest[OF coherent_rt_RSS])
 
-text \<open>The containment is not an equality, and the definitions say where it fails.  At
-  @{const ExtendEq} the network intersects with the equation it is testing, and at the four
-  window operators it asks whether every time-point below the horizon is dated and settled,
-  where the licence asks only about the reach of the interval.  The nine remaining constructors
-  agree.  So the monitor exhausts the licence on the purely relational connectives and falls
-  short of it exactly where its own progress test is a prefix test, which is the same test that
-  keeps this monitor from being executable.  The witnesses are in RefinedExamples.\<close>
+text \<open>The containment is not an equality, and since the admission of derived claims the gap
+  has FOUR distinct sources, each catalogued and witnessed in RefinedExamples.  At the atoms the
+  licence claims a present fact outright while the network claims only settled ones.  At
+  @{const ExtendEq} the network intersects with the equation it is testing.  At the anti-join
+  and the negated windows the network takes none of the record-only escapes the licence now
+  admits.  And at all four windows its release test asks whether every time-point below the
+  horizon is dated and settled, where the licence asks only about the reach of the interval;
+  this last is the same prefix-shaped test that keeps the monitor from being executable.  The
+  seven remaining constructors are congruences and generate no gap of their own.\<close>
 
 text \<open>Both artefacts agree at the one corner where the licence is empty.  A right-unbounded
   eventuality is settled by no coherent family, so in particular by neither the finest one nor

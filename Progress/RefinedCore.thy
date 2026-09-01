@@ -558,6 +558,9 @@ definition ufail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow>
     (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
 
+lemma ifail_self: "\<not> mem 0 I \<Longrightarrow> ifail \<pi> i i I"
+  unfolding ifail_def by blast
+
 definition nreach_past :: "'a rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> nat \<Rightarrow> nat set" where
   "nreach_past \<pi> I i = {j. j \<le> i \<and> \<not> ifail \<pi> i j I}"
 

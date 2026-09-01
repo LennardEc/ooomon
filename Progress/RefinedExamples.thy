@@ -1702,4 +1702,134 @@ next
     by (simp add: ooosat_def \<Gamma>_nec_sigma \<tau>_nec_sigma)
 qed
 
+
+
+section \<open>The frontier between the network and the licence\<close>
+
+text \<open>@{thm [source] RSS_le_finest} places the implemented monitor inside the licence, and the
+  witnesses above show the containment strict.  This section closes the account, disclosing
+  exactly where the gap is generated.  Seven constructors are congruences, so any shortfall
+  there is inherited from the children and never created; the other seven are the sources.  The
+  atoms, the anti-join and the negated windows fall short because the network takes none of the
+  record-only channels the licence admits, and all four windows fall short because the network's
+  release test is prefix shaped.\<close>
+
+lemma RSS_finest_Equality: "RSS \<pi> (Equality t1 t2) = finest_rt \<pi> (Equality t1 t2)"
+  by simp
+
+lemma RSS_finest_FilterEq:
+  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow>
+   RSS \<pi> (FilterEq \<alpha> n t1 t2) = finest_rt \<pi> (FilterEq \<alpha> n t1 t2)"
+  by simp
+
+lemma RSS_finest_Union:
+  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow>
+   RSS \<pi> (tra.Union \<alpha> \<beta>) = finest_rt \<pi> (tra.Union \<alpha> \<beta>)"
+  by simp
+
+lemma RSS_finest_Join:
+  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow>
+   RSS \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> (Join \<alpha> \<beta>)"
+  by simp
+
+lemma RSS_finest_Exists:
+  "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> (Exists \<alpha>) = finest_rt \<pi> (Exists \<alpha>)"
+  by simp
+
+lemma RSS_finest_Prev:
+  "RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow> RSS \<pi> (Prev I \<beta>) = finest_rt \<pi> (Prev I \<beta>)"
+  by simp
+
+lemma RSS_finest_Next:
+  "RSS \<pi> \<beta> = finest_rt \<pi> \<beta> \<Longrightarrow> RSS \<pi> (Next I \<beta>) = finest_rt \<pi> (Next I \<beta>)"
+  by simp
+
+text \<open>The atoms.  The licence claims a present fact outright, since presence cannot be
+  withdrawn; the network's leaf claims only settled ones, so on a trace holding a single
+  unsettled fact the gap opens at the leaf already.\<close>
+
+lemma RSS_strict_Pred_presence:
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace wit_present"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace wit_present"
+  by (simp_all add: r\<Gamma>_nec_trace)
+
+text \<open>The anti-join.  The same trace separates the derived channel: the licence settles the
+  pair because the record already satisfies the negated side, and the network, which relays the
+  plain intersection, does not.\<close>
+
+lemma RSS_strict_AntiJoin_rpos:
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace (AntiJoin wit_absent wit_present)"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace (AntiJoin wit_absent wit_present)"
+  by (simp_all add: r\<Gamma>_nec_trace)
+
+text \<open>The negated windows.  On the gapped trace the arrival of @{text "user(0)"} at time-point
+  @{term 3} kills every window a tight interval still lists there, so the licence settles the
+  @{const NegSince} verdict at @{term 3} on the record alone, while the network's prefix test
+  founders on the uncertified time-point @{term 2}.\<close>
+
+lemma killed_past_gap:
+  "killed_past gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present (point (Suc 0))"
+  unfolding killed_past_def
+proof (intro ballI)
+  fix j assume "j \<in> nreach_past gap_trace (point (Suc 0)) 3"
+  hence j3: "j \<le> 3" and nf: "\<not> ifail gap_trace 3 j (point (Suc 0))"
+    unfolding nreach_past_def by auto
+  have "j \<noteq> 3"
+  proof
+    assume "j = 3"
+    moreover have "ifail gap_trace 3 3 (point (Suc 0))" by (rule ifail_self) simp
+    ultimately show False using nf by simp
+  qed
+  hence k: "3 \<in> {j <.. 3}" using j3 by auto
+  have "rpos gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present"
+    by (simp add: r\<Gamma>_gap_trace_3)
+  thus "\<exists>k \<in> {j <.. 3}. rpos gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) k wit_present"
+    using k by blast
+qed
+
+lemma RSS_strict_NegSince_killed:
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+proof -
+  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+    using killed_past_gap by simp
+  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  proof
+    assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+    hence "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_present" by simp
+    thus False by (simp add: rsettled_gap_trace)
+  qed
+qed
+
+text \<open>Finally, the escapes themselves are not the last word.  @{const rpos} is conservatively
+  false at every temporal constructor, yet the record alone can decide a positive
+  @{const Since}: on the necessity trace the atom is present at the one dated time-point, so
+  the verdict holds under the EMPTY family, which by @{thm [source] coherent_rt_bot} is a
+  coherent notion.  The record's full decisive power is @{term "ooomon_rt (\<lambda>_. {})"}, and the
+  licence's derived channels use only the fragment of it that @{const rpos} keeps, so
+  @{const finest_rt} is the top of THIS licence and not of every sound one.\<close>
+
+lemma record_decides_beyond_rpos:
+  "ooomon_rt (\<lambda>_. {}) nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+  "\<not> rpos nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+proof -
+  have len: "0 < rlength nec_trace"
+    using r\<tau>_rlength[of nec_trace 0] by (simp add: r\<tau>_nec_trace)
+  have up: "rupper nec_trace 0 \<le> enat 0"
+    by (rule rupper_le_ge_r[where k = 0 and s = 0]) (simp_all add: len r\<tau>_nec_trace)
+  have itest: "\<forall>\<tau> \<tau>'. rlower nec_trace 0 \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper nec_trace 0 \<longrightarrow>
+                 rlower nec_trace 0 \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper nec_trace 0 \<longrightarrow>
+                 mem (\<tau> - \<tau>') (point 0)"
+  proof (intro allI impI)
+    fix \<tau> \<tau>' assume a: "enat \<tau> \<le> rupper nec_trace 0" and b: "enat \<tau>' \<le> rupper nec_trace 0"
+    have "enat \<tau> \<le> enat 0" using a up by (rule order_trans)
+    moreover have "enat \<tau>' \<le> enat 0" using b up by (rule order_trans)
+    ultimately have "\<tau> = 0" "\<tau>' = 0" by simp_all
+    thus "mem (\<tau> - \<tau>') (point 0)" by (simp add: zero_enat_def)
+  qed
+  show "ooomon_rt (\<lambda>_. {}) nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+    using itest by (auto simp: r\<Gamma>_nec_trace intro!: exI[of _ 0])
+  show "\<not> rpos nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+    by simp
+qed
 end
