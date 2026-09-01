@@ -1291,10 +1291,10 @@ text \<open>@{thm [source] RSS_le_finest} places the family the operator network
   column, so the constructor is a congruence.  The past window operators are closed too: their
   release is keyed to the reach of the interval, the same question the licence asks, so a gap
   outside the window blocks neither of them.  The gapped trace below, once the separating
-  witness, now witnesses the closure.  The future window operators still walk every time-point
-  below a settled horizon and remain the one window-shaped shortfall.  What is left strict at
-  the past operators is the derived channel at the negation guards, which the network never
-  claims, and that shortfall explains the design rather than embarrassing it.\<close>
+  witness, now witnesses the closure.  The future window operators release the same way, on
+  @{const nreach}, so no window shape separates the artefacts any more.  What is left strict is
+  the derived channel at the negation guards, which the network never claims, and that
+  shortfall explains the design rather than embarrassing it.\<close>
 
 theorem RSS_finest_ExtendEq:
   "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> (ExtendEq \<alpha> x t)"

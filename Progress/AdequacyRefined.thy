@@ -37,15 +37,15 @@ primrec RSS ::
 | "RSS \<pi> (Since \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
      (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
         (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-| "RSS \<pi> (Until \<alpha> I \<beta>) = {(v, i). \<exists>h\<ge>i. (\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None) \<and>
-     (\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>) \<and>
-     enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))}"
+| "RSS \<pi> (Until \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+        (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
 | "RSS \<pi> (NegSince \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
      (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
         (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-| "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {(v, i). \<exists>h\<ge>i. (\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None) \<and>
-     (\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>) \<and>
-     enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))}"
+| "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+        (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
 | "RSS \<pi> (Prev I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
      (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta>)}"
 | "RSS \<pi> (Next I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> RSS \<pi> \<beta>}"
@@ -132,7 +132,7 @@ next
   case (Until \<alpha> I \<beta>)
   have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
     using Until.prems(1) by auto
-  show ?case using Until.prems(2) Until.hyps(1)[OF a] Until.hyps(2)[OF b] by auto
+  show ?case using Until.prems(2) Until.hyps(1)[OF a] Until.hyps(2)[OF b] by fastforce
 next
   case (NegSince \<alpha> I \<beta>)
   have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
@@ -142,7 +142,7 @@ next
   case (NegUntil \<alpha> I \<beta>)
   have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y"
     using NegUntil.prems(1) by auto
-  show ?case using NegUntil.prems(2) NegUntil.hyps(1)[OF a] NegUntil.hyps(2)[OF b] by auto
+  show ?case using NegUntil.prems(2) NegUntil.hyps(1)[OF a] NegUntil.hyps(2)[OF b] by fastforce
 qed simp_all
 
 lemma RSS_cong:
@@ -1375,9 +1375,10 @@ proof (intro set_eqI iffI)
     and mem: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)" and dm: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
   have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
-  from mem obtain h where hi: "i \<le> h" and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    and chb: "\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>"
-    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))" by auto
+  have ti: "r\<tau> \<pi> i \<noteq> None"
+    and W: "\<And>j. j \<in> nreach \<pi> I i \<Longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and> (\<forall>k \<in> {i..<j}. (v, k) \<in> RSS \<pi> \<alpha>)"
+    using mem by auto
   have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
   have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
@@ -1385,15 +1386,25 @@ proof (intro set_eqI iffI)
     by (rule perm_tuple_restrict) (use fvs in auto)
   have lw: "length (map (the o v) (fv_tra \<beta>)) = card (FV_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra length_map)
-  have t\<beta>: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "j \<le> h" for j
-    unfolding rsettled_tuples_def using chb that dm\<beta> by blast
-  have t\<alpha>: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), j)
-          \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "j \<le> h" for j
-    unfolding p\<beta> rsettled_tuples_def using chb that dm\<alpha> by blast
+  have Wcand: "r\<tau> \<pi> j \<noteq> None \<and> (map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
+        (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+           \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
+    if jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j" for j
+  proof -
+    have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tufail)
+    from W[OF jc] have tj: "r\<tau> \<pi> j \<noteq> None" and mb: "(v, j) \<in> RSS \<pi> \<beta>"
+      and ma: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> RSS \<pi> \<alpha>" by auto
+    have b: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+      unfolding rsettled_tuples_def using mb dm\<beta> by blast
+    have a: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+           \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "k \<in> {i..<j}" for k
+      unfolding p\<beta> rsettled_tuples_def using ma[OF that] dm\<alpha> by blast
+    show ?thesis using tj b a by blast
+  qed
   have mem': "(map (the o v) (fv_tra \<beta>), i)
       \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
           (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
-    unfolding until_settled_def using lw hi kn t\<beta> t\<alpha> ex by auto
+    unfolding until_settled_def using lw ti Wcand by auto
   show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))) `
        until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
@@ -1404,14 +1415,14 @@ next
        until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
   then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w, i)"
-    and mem: "(w, i) \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
-        (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
-  from mem obtain h where lw: "length w = card (FV_tra \<beta>)" and hi: "i \<le> h"
-    and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    and t\<beta>: "\<forall>j \<le> h. (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>
-             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, j) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
-    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))"
-    unfolding until_settled_def by blast
+    and mem: "(w, i) \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+        (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
+  have lw: "length w = card (FV_tra \<beta>)"
+    and ti: "r\<tau> \<pi> i \<noteq> None"
+    and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<Longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
+        (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
+    using mem unfolding until_settled_def by auto
   have lwl: "length w = length (fv_tra \<beta>)"
     using lw by (metis distinct_card distinct_fv_tra)
   obtain v where w: "map (the o v) (fv_tra \<beta>) = w" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
@@ -1419,28 +1430,36 @@ next
   have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
   have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
-  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if j: "j \<le> h" for j
+  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if jc: "j \<in> nreach \<pi> I i" for j
   proof -
-    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
+    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
+      using jc by (auto simp: nreach_tufail)
+    from W[OF jle nf] have "(w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" by blast
+    then obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
       and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
-      unfolding rsettled_tuples_def by force
+      unfolding rsettled_tuples_def by blast
     have ueq': "map (the o u) (fv_tra \<beta>) = map (the o v) (fv_tra \<beta>)" using ueq w by simp
     have ag: "\<forall>x \<in> FV_tra \<beta>. u x = v x"
       using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have ch\<alpha>: "(v, j) \<in> RSS \<pi> \<alpha>" if j: "j \<le> h" for j
+  have ch\<alpha>: "(v, k) \<in> RSS \<pi> \<alpha>" if jc: "j \<in> nreach \<pi> I i" and kk: "k \<in> {i..<j}" for j k
   proof -
-    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<alpha>)
-        = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
-      and memu: "(u, j) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
+    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
+      using jc by (auto simp: nreach_tufail)
+    from W[OF jle nf] have "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      using kk by blast
+    then obtain u where ueq: "map (the o u) (fv_tra \<alpha>) = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
+      and memu: "(u, k) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
     have ueq': "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)" using ueq p\<beta> by simp
     have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
       using agree_of_map_the[OF ueq' dmu dm\<alpha>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have memS: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)" using hi kn ch\<beta> ch\<alpha> ex by auto
+  have tj: "r\<tau> \<pi> j \<noteq> None" if jc: "j \<in> nreach \<pi> I i" for j
+    using W jc by (auto simp: nreach_tufail)
+  have memS: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)" using ti tj ch\<beta> ch\<alpha> by auto
   have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w
           = map (the o v) (fv_tra (Until \<alpha> I \<beta>))"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in auto)
@@ -1713,9 +1732,10 @@ proof (intro set_eqI iffI)
     and mem: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)" and dm: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom v"
     unfolding rsettled_tuples_def by blast
   have dm\<beta>: "FV_tra \<beta> \<subseteq> dom v" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using dm fvs by auto
-  from mem obtain h where hi: "i \<le> h" and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    and chb: "\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>"
-    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))" by auto
+  have ti: "r\<tau> \<pi> i \<noteq> None"
+    and W: "\<And>j. j \<in> nreach \<pi> I i \<Longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and> (\<forall>k \<in> {i..<j}. (v, k) \<in> RSS \<pi> \<alpha>)"
+    using mem by auto
   have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)) = map (the o v) (fv_tra \<alpha>)"
     by (rule perm_tuple_restrict) (use fvs in simp)
   have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) (map (the o v) (fv_tra \<beta>))
@@ -1723,15 +1743,25 @@ proof (intro set_eqI iffI)
     by (rule perm_tuple_restrict) (use fvs in auto)
   have lw: "length (map (the o v) (fv_tra \<beta>)) = card (FV_tra \<beta>)"
     by (metis distinct_card distinct_fv_tra length_map)
-  have t\<beta>: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" if "j \<le> h" for j
-    unfolding rsettled_tuples_def using chb that dm\<beta> by blast
-  have t\<alpha>: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), j)
-          \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "j \<le> h" for j
-    unfolding p\<beta> rsettled_tuples_def using chb that dm\<alpha> by blast
+  have Wcand: "r\<tau> \<pi> j \<noteq> None \<and> (map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
+        (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+           \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
+    if jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j" for j
+  proof -
+    have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tufail)
+    from W[OF jc] have tj: "r\<tau> \<pi> j \<noteq> None" and mb: "(v, j) \<in> RSS \<pi> \<beta>"
+      and ma: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> RSS \<pi> \<alpha>" by auto
+    have b: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
+      unfolding rsettled_tuples_def using mb dm\<beta> by blast
+    have a: "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
+           \<in> rsettled_tuples (RSS \<pi>) \<alpha>" if "k \<in> {i..<j}" for k
+      unfolding p\<beta> rsettled_tuples_def using ma[OF that] dm\<alpha> by blast
+    show ?thesis using tj b a by blast
+  qed
   have mem': "(map (the o v) (fv_tra \<beta>), i)
       \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
           (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
-    unfolding until_settled_def using lw hi kn t\<beta> t\<alpha> ex by auto
+    unfolding until_settled_def using lw ti Wcand by auto
   show "p \<in> apfst (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))) `
        until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
@@ -1742,14 +1772,14 @@ next
        until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
          (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)"
   then obtain w i where p: "p = (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) w, i)"
-    and mem: "(w, i) \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>)
-        (card (FV_tra \<beta>)) (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
-  from mem obtain h where lw: "length w = card (FV_tra \<beta>)" and hi: "i \<le> h"
-    and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    and t\<beta>: "\<forall>j \<le> h. (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>
-             \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, j) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
-    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))"
-    unfolding until_settled_def by blast
+    and mem: "(w, i) \<in> until_settled (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (r\<tau> \<pi>) (card (FV_tra \<beta>))
+        (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
+  have lw: "length w = card (FV_tra \<beta>)"
+    and ti: "r\<tau> \<pi> i \<noteq> None"
+    and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<Longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
+        (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
+    using mem unfolding until_settled_def by auto
   have lwl: "length w = length (fv_tra \<beta>)"
     using lw by (metis distinct_card distinct_fv_tra)
   obtain v where w: "map (the o v) (fv_tra \<beta>) = w" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom v"
@@ -1757,28 +1787,36 @@ next
   have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom v" using fvs dm\<beta> by auto
   have p\<beta>: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w = map (the o v) (fv_tra \<alpha>)"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
-  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if j: "j \<le> h" for j
+  have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if jc: "j \<in> nreach \<pi> I i" for j
   proof -
-    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
+    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
+      using jc by (auto simp: nreach_tufail)
+    from W[OF jle nf] have "(w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" by blast
+    then obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
       and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
-      unfolding rsettled_tuples_def by force
+      unfolding rsettled_tuples_def by blast
     have ueq': "map (the o u) (fv_tra \<beta>) = map (the o v) (fv_tra \<beta>)" using ueq w by simp
     have ag: "\<forall>x \<in> FV_tra \<beta>. u x = v x"
       using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have ch\<alpha>: "(v, j) \<in> RSS \<pi> \<alpha>" if j: "j \<le> h" for j
+  have ch\<alpha>: "(v, k) \<in> RSS \<pi> \<alpha>" if jc: "j \<in> nreach \<pi> I i" and kk: "k \<in> {i..<j}" for j k
   proof -
-    from t\<beta> j obtain u where ueq: "map (the o u) (fv_tra \<alpha>)
-        = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
-      and memu: "(u, j) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
+    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
+      using jc by (auto simp: nreach_tufail)
+    from W[OF jle nf] have "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
+      using kk by blast
+    then obtain u where ueq: "map (the o u) (fv_tra \<alpha>) = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
+      and memu: "(u, k) \<in> RSS \<pi> \<alpha>" and dmu: "FV_tra \<alpha> \<subseteq> dom u"
       unfolding rsettled_tuples_def by force
     have ueq': "map (the o u) (fv_tra \<alpha>) = map (the o v) (fv_tra \<alpha>)" using ueq p\<beta> by simp
     have ag: "\<forall>x \<in> FV_tra \<alpha>. u x = v x"
       using agree_of_map_the[OF ueq' dmu dm\<alpha>] by blast
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
-  have memS: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)" using hi kn ch\<beta> ch\<alpha> ex by auto
+  have tj: "r\<tau> \<pi> j \<noteq> None" if jc: "j \<in> nreach \<pi> I i" for j
+    using W jc by (auto simp: nreach_tufail)
+  have memS: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)" using ti tj ch\<beta> ch\<alpha> by auto
   have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) w
           = map (the o v) (fv_tra (NegUntil \<alpha> I \<beta>))"
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in auto)

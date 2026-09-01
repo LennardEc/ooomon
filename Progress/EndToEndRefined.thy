@@ -77,94 +77,24 @@ qed
 
 subsection \<open>The achieved family is coherent\<close>
 
-text \<open>The reachability window at a horizon-settled point sits below the horizon, so the strong
-  everything-below-the-horizon settledness of @{const RSS} at a future operator restricts to the
-  reachability-bounded settledness that coherence asks for.\<close>
-
-lemma RSS_Until_coherent:
-  "RSS \<pi> (Until \<alpha> I \<beta>) \<subseteq>
-     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-proof (rule subsetI)
-  fix x assume "x \<in> RSS \<pi> (Until \<alpha> I \<beta>)"
-  then obtain v i where x: "x = (v, i)" and mem: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)"
-    by (cases x) auto
-  from mem obtain h where hi: "i \<le> h" and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    and ch: "\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>"
-    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))" by auto
-  have tsi: "r\<tau> \<pi> i \<noteq> None" using kn hi by auto
-  have body: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>)"
-    if jr: "j \<in> rreach \<pi> I i" for j
-  proof -
-    have jh: "j \<le> h" by (rule rreach_RSS_bound[OF jr hi kn ex])
-    have "r\<tau> \<pi> j \<noteq> None" using kn jh by auto
-    moreover have "(v, j) \<in> RSS \<pi> \<beta>" using ch jh by auto
-    moreover have "\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>"
-    proof
-      fix k assume "k \<in> {i ..< j}"
-      then have "k \<le> h" using jh by auto
-      thus "(v, k) \<in> RSS \<pi> \<alpha>" using ch by auto
-    qed
-    ultimately show ?thesis by blast
-  qed
-  show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-    unfolding x using tsi body by auto
-qed
-
-lemma RSS_NegUntil_coherent:
-  "RSS \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq>
-     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-proof (rule subsetI)
-  fix x assume "x \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)"
-  then obtain v i where x: "x = (v, i)" and mem: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)"
-    by (cases x) auto
-  from mem obtain h where hi: "i \<le> h" and kn: "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    and ch: "\<forall>j \<le> h. (v, j) \<in> RSS \<pi> \<beta> \<and> (v, j) \<in> RSS \<pi> \<alpha>"
-    and ex: "enat (the (r\<tau> \<pi> i)) + right I < enat (the (r\<tau> \<pi> h))" by auto
-  have tsi: "r\<tau> \<pi> i \<noteq> None" using kn hi by auto
-  have body: "r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>)"
-    if jr: "j \<in> rreach \<pi> I i" for j
-  proof -
-    have jh: "j \<le> h" by (rule rreach_RSS_bound[OF jr hi kn ex])
-    have "r\<tau> \<pi> j \<noteq> None" using kn jh by auto
-    moreover have "(v, j) \<in> RSS \<pi> \<beta>" using ch jh by auto
-    moreover have "\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>"
-    proof
-      fix k assume "k \<in> {i ..< j}"
-      then have "k \<le> h" using jh by auto
-      thus "(v, k) \<in> RSS \<pi> \<alpha>" using ch by auto
-    qed
-    ultimately show ?thesis by blast
-  qed
-  show "x \<in> {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-              (\<forall>j \<in> rreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-    unfolding x using tsi body by auto
-qed
-
-text \<open>The window obligation is now guarded by the two-sided test, which lists no more
-  candidates than the one-sided test the two lemmas above discharge, so both weaken for free.\<close>
+text \<open>The future windows are now released on the reachability test itself, so the two
+  obligations of coherence at the future operators are the definitions read back.\<close>
 
 lemma RSS_Until_coherent_n:
   "RSS \<pi> (Until \<alpha> I \<beta>) \<subseteq>
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-  using RSS_Until_coherent nreach_subset by blast
+  by auto
 
 lemma RSS_NegUntil_coherent_n:
   "RSS \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq>
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-  using RSS_NegUntil_coherent nreach_subset by blast
+  by auto
 
-text \<open>The negated window conditions now admit a derived escape.  The network never takes it, so
+text \<open>The negated window conditions admit a derived escape.  The network never takes it, so
   its obligations are discharged on the left of the union, and the weakened forms are stated
   explicitly rather than left to a search.\<close>
 
@@ -205,30 +135,51 @@ text \<open>The family the operator network threads is coherent, so it is contai
 corollary RSS_le_finest: "RSS \<pi> \<phi> \<subseteq> finest_rt \<pi> \<phi>"
   by (rule coherent_rt_le_finest[OF coherent_rt_RSS])
 
-text \<open>The containment is not an equality, and the gap has two families of sources,
-  catalogued and witnessed in RefinedExamples.  The network takes none of the record channels
-  the licence admits at the escape-carrying constructors, the anti-join and the negated windows
-  among them.  And at all four windows the release test asks whether every time-point below the
-  horizon is dated and settled, where the licence asks only about the reach of the interval;
-  this is the same prefix-shaped test that keeps the monitor from being executable.  Two former
-  sources are closed: the leaf claims a fact's verdicts on arrival as well as on settlement, and
-  the @{const ExtendEq} operator emits the full cylinder over its new column, so @{const Pred}
-  and @{const ExtendEq} are congruences beside @{const Equality}, @{const FilterEq} and
-  @{const Join}.\<close>
+text \<open>The containment is not an equality, and what remains of the gap is a single family of
+  sources, catalogued and witnessed in RefinedExamples: the network takes none of the record
+  channels the licence admits at the escape-carrying constructors, the anti-join and the negated
+  windows among them.  The window-shaped sources are closed.  All four window operators now
+  release on the reach of the interval, the same question the licence asks, so a gap outside a
+  window blocks neither artefact.  The leaf claims a fact's verdicts on arrival as well as on
+  settlement, and the @{const ExtendEq} operator emits the full cylinder over its new column, so
+  @{const Pred} and @{const ExtendEq} are congruences beside @{const Equality},
+  @{const FilterEq} and @{const Join}.\<close>
 
 text \<open>Both artefacts agree at the one corner where the licence is empty.  A right-unbounded
   eventuality is settled by no coherent family, so in particular by neither the finest one nor
   the one the network computes.\<close>
 
-lemma RSS_Until_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (Until \<alpha> I \<beta>) = {}"
-  by auto
+lemma RSS_Until_unbounded:
+  assumes I: "right I = \<infinity>"
+  shows "RSS \<pi> (Until \<alpha> I \<beta>) = {}"
+proof (intro equalityI subsetI)
+  fix p assume "p \<in> RSS \<pi> (Until \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (v, i)" and mem: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)"
+    by (cases p) auto
+  have jn: "max (Suc i) (rlength \<pi>) \<in> nreach \<pi> I i"
+    by (rule nreach_unbounded[OF I]) simp_all
+  have "r\<tau> \<pi> (max (Suc i) (rlength \<pi>)) \<noteq> None" using mem jn by auto
+  then have "max (Suc i) (rlength \<pi>) < rlength \<pi>" by (rule r\<tau>_rlength)
+  then show "p \<in> {}" by simp
+qed simp
 
 text \<open>The network's own family still settles nothing at an unbounded negated eventuality, and
   now it has to be shown directly: the licence no longer forces it, because a derived claim could
   decide one, and the network makes no derived claims.\<close>
 
-lemma RSS_NegUntil_unbounded: "right I = \<infinity> \<Longrightarrow> RSS \<pi> (NegUntil \<alpha> I \<beta>) = {}"
-  by auto
+lemma RSS_NegUntil_unbounded:
+  assumes I: "right I = \<infinity>"
+  shows "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {}"
+proof (intro equalityI subsetI)
+  fix p assume "p \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)"
+  then obtain v i where p: "p = (v, i)" and mem: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)"
+    by (cases p) auto
+  have jn: "max (Suc i) (rlength \<pi>) \<in> nreach \<pi> I i"
+    by (rule nreach_unbounded[OF I]) simp_all
+  have "r\<tau> \<pi> (max (Suc i) (rlength \<pi>)) \<noteq> None" using mem jn by auto
+  then have "max (Suc i) (rlength \<pi>) < rlength \<pi>" by (rule r\<tau>_rlength)
+  then show "p \<in> {}" by simp
+qed simp
 
 subsection \<open>The empty trace settles and verdicts nothing\<close>
 

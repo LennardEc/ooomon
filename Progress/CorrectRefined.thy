@@ -373,9 +373,7 @@ lemma until_settled_index_rlength:
   assumes "(v, i) \<in> until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
   shows "i < rlength \<pi>"
 proof -
-  obtain h where "i \<le> h" "\<forall>j \<le> h. r\<tau> \<pi> j \<noteq> None"
-    using assms unfolding until_settled_def by blast
-  then have "r\<tau> \<pi> i \<noteq> None" by auto
+  have "r\<tau> \<pi> i \<noteq> None" using assms unfolding until_settled_def by auto
   then show ?thesis by (rule r\<tau>_Some_rlength)
 qed
 
@@ -2402,7 +2400,7 @@ next
       finally show ?thesis .
     qed
     have s1: "until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> until_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
-      by (rule until_settled_mono_tm[OF taumono])
+      by (rule until_settled_rextends[OF extend_rt_rextends[OF wf_Until(12)]])
     have s2: "until_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> until_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       using SS\<alpha>eq SS\<beta>eq by (intro until_settled_mono_dn) auto
     have sub: "apfst outp ` until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>
@@ -2912,7 +2910,7 @@ next
       finally show ?thesis .
     qed
     have s1: "until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> until_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
-      by (rule until_settled_mono_tm[OF taumono])
+      by (rule until_settled_rextends[OF extend_rt_rextends[OF wf_NegUntil(12)]])
     have s2: "until_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> until_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       using SS\<alpha>eq SS\<beta>eq by (intro until_settled_mono_dn) auto
     have sub: "apfst outp ` until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>

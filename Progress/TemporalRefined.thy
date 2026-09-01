@@ -664,6 +664,46 @@ proof
   then show False using fi' by (simp add: ofail_rt[OF refl'])
 qed
 
+lemma tp_qualifies_not_oufail:
+  assumes refl: "robs_reflects \<pi> obs" and q: "tp_qualifies I obs i j"
+  shows "\<not> oufail I obs i j"
+proof
+  assume f: "oufail I obs i j"
+  have qi: "\<forall>\<tau> \<tau>'. rlower \<pi> j \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> j \<longrightarrow>
+      rlower \<pi> i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> i \<longrightarrow> mem (\<tau> - \<tau>') I"
+    using q unfolding tp_qualifies_window_rt[OF refl] .
+  have m: "mem (rlower \<pi> j - rlower \<pi> i) I"
+    using qi rlower_le_rupper by blast
+  have fi: "ufail \<pi> i j I" using f by (simp add: oufail_rt[OF refl])
+  then show False
+    unfolding ufail_def
+  proof (elim disjE conjE)
+    assume "i = j" "\<not> mem 0 I"
+    then show False using m by simp
+  next
+    assume "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+        rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+    then show False using m rlower_le_rupper by blast
+  qed
+qed
+
+lemma tp_qualifies_TS_not_oufail:
+  assumes refl: "robs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
+      and ext: "extend_rt (rpin.TS i0 t) \<pi> = Some \<pi>'"
+      and q': "tp_qualifies I (insert_into_obsseq i0 t obs) i j"
+  shows "\<not> oufail I obs i j"
+proof
+  assume f: "oufail I obs i j"
+  have refl': "robs_reflects \<pi>' (insert_into_obsseq i0 t obs)"
+    by (rule robs_reflects_TS[OF refl wfobs ext])
+  have e: "rextends \<pi>' \<pi>" by (rule extend_rt_rextends[OF ext])
+  have fi: "ufail \<pi> i j I" using f by (simp add: oufail_rt[OF refl])
+  have fi': "ufail \<pi>' i j I" by (rule ufail_rextends[OF e fi])
+  have "\<not> oufail I (insert_into_obsseq i0 t obs) i j"
+    by (rule tp_qualifies_not_oufail[OF refl' q'])
+  then show False using fi' by (simp add: oufail_rt[OF refl'])
+qed
+
 lemma special_certain_rt_Past:
   assumes refl: "robs_reflects \<pi> obs"
   shows "special_certain Temporal.Past I obs j = prev_qual I (r\<tau> \<pi>) (Suc j)"

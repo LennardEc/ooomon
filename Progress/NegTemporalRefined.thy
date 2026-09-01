@@ -695,6 +695,7 @@ qed
 lemma neguntil_beta_fresh:
   assumes wfobs: "wf_obs_seq obs" and bnd: "pbnd dn\<alpha>"
       and hv: "(v, j) \<notin> dn\<beta>" and lv: "length v = n"
+      and refl: "robs_reflects \<pi> obs"
   shows "\<forall>z \<in> set (emit_delta (neguntil_emitted_o proj I obs dn\<alpha> v\<alpha> (set v\<beta>))
                     (neguntil_emitted_o proj I obs dn\<alpha> v\<alpha> (set ((v, j) # v\<beta>)))).
       \<exists>i' w. z = routput.Val i' w \<and> (w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w = n"
@@ -717,20 +718,9 @@ proof
   have "(w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
     assume "(w, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
-    then obtain h where hi: "i' \<le> h" and kn: "\<forall>j' \<le> h. obs_known obs j'"
-      and mm: "\<forall>j' \<le> h. (w, j') \<in> dn\<beta> \<and> (proj w, j') \<in> dn\<alpha>"
-      and ex: "enat (fst (approximate_ts i' obs)) + right I < enat (fst (approximate_ts h obs))"
-      unfolding until_settled_o_def by blast
-    show False
-    proof (cases "j \<le> h")
-      case True
-      then have "(w, j) \<in> dn\<beta>" using mm by blast
-      then show False using hv wv by simp
-    next
-      case False
-      then have hj: "h \<le> j" by simp
-      show False by (rule until_excl_qual_contr[OF wfobs hj ex q])
-    qed
+    moreover have "\<not> oufail I obs i' j" by (rule tp_qualifies_not_oufail[OF refl q])
+    ultimately have "(w, j) \<in> dn\<beta>" using ji unfolding until_settled_o_def by auto
+    then show False using hv wv by simp
   qed
   then show "\<exists>i'' w'. z = routput.Val i'' w' \<and>
       (w', i'') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w' = n"
@@ -740,6 +730,7 @@ qed
 lemma neguntil_adva_fresh:
   assumes wfobs: "wf_obs_seq obs" and bnd: "pbnd (dn\<alpha> \<union> A)" and fr: "A \<inter> dn\<alpha> = {}"
       and ln: "\<forall>(w, k) \<in> set v\<beta>. length w = n"
+      and refl: "robs_reflects \<pi> obs"
   shows "\<forall>z \<in> set (emit_delta (neguntil_emitted_o proj I obs dn\<alpha> v\<alpha> (set v\<beta>))
                     (neguntil_emitted_o proj I obs (dn\<alpha> \<union> A) v\<alpha> (set v\<beta>))).
       \<exists>i' w. z = routput.Val i' w \<and> (w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w = n"
@@ -772,20 +763,11 @@ proof
   have "(w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
     assume "(w, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
-    then obtain h where hi: "i' \<le> h" and kn: "\<forall>j' \<le> h. obs_known obs j'"
-      and mm: "\<forall>j' \<le> h. (w, j') \<in> dn\<beta> \<and> (proj w, j') \<in> dn\<alpha>"
-      and ex: "enat (fst (approximate_ts i' obs)) + right I < enat (fst (approximate_ts h obs))"
-      unfolding until_settled_o_def by blast
-    show False
-    proof (cases "k \<le> h")
-      case True
-      then have "(proj w, k) \<in> dn\<alpha>" using mm by blast
-      then show False using kd by simp
-    next
-      case False
-      then have hj: "h \<le> j" using kch by simp
-      show False by (rule until_excl_qual_contr[OF wfobs hj ex q])
-    qed
+    moreover have "\<not> oufail I obs i' j" by (rule tp_qualifies_not_oufail[OF refl q])
+    ultimately have "\<forall>m \<in> {i'..<j}. (proj w, m) \<in> dn\<alpha>"
+      using ji unfolding until_settled_o_def by auto
+    then have "(proj w, k) \<in> dn\<alpha>" using kch by auto
+    then show False using kd by simp
   qed
   then show "\<exists>i'' w'. z = routput.Val i'' w' \<and>
       (w', i'') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w' = n"
@@ -815,43 +797,18 @@ proof
     and ch: "\<forall>k \<in> {i'..<j}. (proj w, k) \<in> dn\<alpha> \<and> (proj w, k) \<notin> v\<alpha>"
     unfolding neguntil_emitted_o_def by blast
   have lw: "length w = n" using wit ln by auto
-  have nl: "\<And>u. obs ! (find_index_obs i0 compare_tp obs) \<noteq> Literal i0 u"
-    and lo: "fst (to_ts_range (obs ! (find_index_obs i0 compare_tp obs))) \<le> t"
-    and hi: "enat t \<le> snd (to_ts_range (obs ! (find_index_obs i0 compare_tp obs)))"
-    using robs_reflects_TS_conditions[OF refl wfobs ext] by blast+
   have "(w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
-    assume "(w, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
-    then obtain h where hi': "i' \<le> h" and kn: "\<forall>j' \<le> h. obs_known obs j'"
-      and mm: "\<forall>j' \<le> h. (w, j') \<in> dn\<beta> \<and> (proj w, j') \<in> dn\<alpha>"
-      and ex: "enat (fst (approximate_ts i' obs)) + right I < enat (fst (approximate_ts h obs))"
-      unfolding until_settled_o_def by blast
-    show False
-    proof (cases "j \<le> h")
-      case True
-      have ki': "obs_known obs i'" using kn hi' by blast
-      have kj: "obs_known obs j" using kn True by blast
-      have q: "tp_qualifies I obs i' j"
-        using tp_qualifies_TS_det[OF refl wfobs ext ki' kj] q' by simp
-      have "(w, i') \<in> neguntil_emitted_o proj I obs dn\<alpha> v\<alpha> (set v\<beta>)"
-        unfolding neguntil_emitted_o_def using ji q wit ch by blast
-      then show False using old by simp
-    next
-      case False
-      then have hj: "h \<le> j" by simp
-      have ki': "obs_known obs i'" using kn hi' by blast
-      have kh: "obs_known obs h" using kn by blast
-      have e1: "approximate_ts i' (insert_into_obsseq i0 t obs) = approximate_ts i' obs"
-        by (rule approximate_ts_insert_exact[OF wfobs nl lo hi obs_known_exact[OF ki']])
-      have e2: "approximate_ts h (insert_into_obsseq i0 t obs) = approximate_ts h obs"
-        by (rule approximate_ts_insert_exact[OF wfobs nl lo hi obs_known_exact[OF kh]])
-      have wf': "wf_obs_seq (insert_into_obsseq i0 t obs)"
-        by (rule wf_obs_seq_insert_into_obsseq[OF wfobs nl lo hi])
-      have ex': "enat (fst (approximate_ts i' (insert_into_obsseq i0 t obs))) + right I
-               < enat (fst (approximate_ts h (insert_into_obsseq i0 t obs)))"
-        unfolding e1 e2 by (rule ex)
-      show False by (rule until_excl_qual_contr[OF wf' hj ex' q'])
-    qed
+    assume su: "(w, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
+    have nf: "\<not> oufail I obs i' j"
+      by (rule tp_qualifies_TS_not_oufail[OF refl wfobs ext q'])
+    have ki': "obs_known obs i'" and kj: "obs_known obs j"
+      using su ji nf unfolding until_settled_o_def by auto
+    have q: "tp_qualifies I obs i' j"
+      using tp_qualifies_TS_det[OF refl wfobs ext ki' kj] q' by simp
+    have "(w, i') \<in> neguntil_emitted_o proj I obs dn\<alpha> v\<alpha> (set v\<beta>)"
+      unfolding neguntil_emitted_o_def using ji q wit ch by blast
+    then show False using old by simp
   qed
   then show "\<exists>i'' w'. z = routput.Val i'' w' \<and>
       (w', i'') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta> \<and> length w' = n"
@@ -1551,6 +1508,7 @@ subsection \<open>Batch capstone over the \<beta>-channel of the negated Until\<
 lemma neguntil_op_r_steps_beta:
   "wf_negi_r I obs ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta> \<Longrightarrow> rvalid_outputs dn\<beta> n o\<beta> \<Longrightarrow> pbnd dn\<alpha> \<Longrightarrow>
    steps (neguntil_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (map (roi (2::2)) o\<beta>) = (out, M) \<Longrightarrow>
+   robs_reflects \<pi> obs \<Longrightarrow>
    (\<exists>v\<beta>'. M = neguntil_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>) v\<alpha> v\<beta>' \<and>
       wf_negi_r I obs ooov\<alpha> (ooov\<beta> \<union> {(v, i). routput.Val i v \<in> set o\<beta>}) n v\<alpha> v\<beta>') \<and>
    rvalid_outputs (until_settled_o proj I obs n dn\<alpha> dn\<beta>) n out \<and>
@@ -1590,7 +1548,7 @@ next
       cl1: "claims_of o1 = {}" by auto
     have wf1: "wf_negi_r I obs ooov\<alpha> (insert (v, i) ooov\<beta>) n v\<alpha> ((v, i) # v\<beta>)"
       using Cons.prems(1) lv unfolding wf_negi_r_def by auto
-    from Cons.hyps[OF wf1 vo' Cons.prems(3) s2[unfolded M1eq]] obtain v\<beta>2 where
+    from Cons.hyps[OF wf1 vo' Cons.prems(3) s2[unfolded M1eq] Cons.prems(5)] obtain v\<beta>2 where
       IHstate: "M2 = neguntil_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of os) v\<alpha> v\<beta>2"
         "wf_negi_r I obs ooov\<alpha>
            (insert (v, i) ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os}) n v\<alpha> v\<beta>2" and
@@ -1617,7 +1575,7 @@ next
         using IHstate MM setq unfolding Val by auto
       have vo_o1: "rvalid_outputs (until_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1"
         unfolding o1eq
-        by (rule rvalid_outputs_all_Val_gen[OF neguntil_beta_fresh[OF wfobs Cons.prems(3) hv lv]])
+        by (rule rvalid_outputs_all_Val_gen[OF neguntil_beta_fresh[OF wfobs Cons.prems(3) hv lv Cons.prems(5)]])
       have rd: "rout_D (until_settled_o proj I obs n dn\<alpha> dn\<beta>) o1
               = until_settled_o proj I obs n dn\<alpha> dn\<beta>"
         unfolding rout_D_conv cl1 by simp
@@ -1650,7 +1608,7 @@ next
                                 - until_settled_o proj I obs n dn\<alpha> dn\<beta>)]" and
       cl1: "claims_of o1 = until_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)
                            - until_settled_o proj I obs n dn\<alpha> dn\<beta>" by auto
-    from Cons.hyps[OF Cons.prems(1) vo' Cons.prems(3) s2[unfolded M1eq]] obtain v\<beta>2 where
+    from Cons.hyps[OF Cons.prems(1) vo' Cons.prems(3) s2[unfolded M1eq] Cons.prems(5)] obtain v\<beta>2 where
       IHstate: "M2 = neguntil_op_r proj I n obs dn\<alpha> ((dn\<beta> \<union> A) \<union> claims_of os) v\<alpha> v\<beta>2"
         "wf_negi_r I obs ooov\<alpha> (ooov\<beta> \<union> {(w, k). routput.Val k w \<in> set os}) n v\<alpha> v\<beta>2" and
       IHvo: "rvalid_outputs (until_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> A)) n o2" and
@@ -1701,6 +1659,7 @@ lemma neguntil_op_r_steps_alpha:
   "wf_negi_r I obs ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta> \<Longrightarrow> rvalid_outputs dn\<alpha> m o\<alpha> \<Longrightarrow> pbnd dn\<alpha> \<Longrightarrow>
    (\<forall>A. routput.Adv A \<in> set o\<alpha> \<longrightarrow> pbnd A) \<Longrightarrow>
    steps (neguntil_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (map (roi (1::2)) o\<alpha>) = (out, M) \<Longrightarrow>
+   robs_reflects \<pi> obs \<Longrightarrow>
    (\<exists>v\<alpha>'. M = neguntil_op_r proj I n obs (dn\<alpha> \<union> claims_of o\<alpha>) dn\<beta> v\<alpha>' v\<beta> \<and>
       wf_negi_r I obs (ooov\<alpha> \<union> {(v, i). routput.Val i v \<in> set o\<alpha>}) ooov\<beta> n v\<alpha>' v\<beta>) \<and>
    rvalid_outputs (until_settled_o proj I obs n dn\<alpha> dn\<beta>) n out \<and>
@@ -1752,7 +1711,7 @@ next
       by (rule neguntil_emitted_o_alphaval_neutral[OF hv])
     have wf1: "wf_negi_r I obs (insert (v, i) ooov\<alpha>) ooov\<beta> n ((v, i) # v\<alpha>) v\<beta>"
       using Cons.prems(1) unfolding wf_negi_r_def by auto
-    from Cons.hyps[OF wf1 vo' Cons.prems(3) advs' s2[unfolded M1eq]] obtain v\<alpha>2 where
+    from Cons.hyps[OF wf1 vo' Cons.prems(3) advs' s2[unfolded M1eq] Cons.prems(6)] obtain v\<alpha>2 where
       IHstate: "M2 = neguntil_op_r proj I n obs (dn\<alpha> \<union> claims_of os) dn\<beta> v\<alpha>2 v\<beta>"
         "wf_negi_r I obs
            (insert (v, i) ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}) ooov\<beta> n v\<alpha>2 v\<beta>" and
@@ -1801,7 +1760,7 @@ next
                                   - until_settled_o proj I obs n dn\<alpha> dn\<beta>)]" and
       cl1: "claims_of o1 = until_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>
                            - until_settled_o proj I obs n dn\<alpha> dn\<beta>" by auto
-    from Cons.hyps[OF Cons.prems(1) vo' pb' advs' s2[unfolded M1eq]] obtain v\<alpha>2 where
+    from Cons.hyps[OF Cons.prems(1) vo' pb' advs' s2[unfolded M1eq] Cons.prems(6)] obtain v\<alpha>2 where
       IHstate: "M2 = neguntil_op_r proj I n obs ((dn\<alpha> \<union> A) \<union> claims_of os) dn\<beta> v\<alpha>2 v\<beta>"
         "wf_negi_r I obs (ooov\<alpha> \<union> {(w, k). routput.Val k w \<in> set os}) ooov\<beta> n v\<alpha>2 v\<beta>" and
       IHvo: "rvalid_outputs (until_settled_o proj I obs n (dn\<alpha> \<union> A) dn\<beta>) n o2" and
@@ -1861,7 +1820,7 @@ next
       have vo_del: "rvalid_outputs (until_settled_o proj I obs n dn\<alpha> dn\<beta>) n
              (emit_delta (neguntil_emitted_o proj I obs dn\<alpha> (set v\<alpha>) (set v\<beta>))
                 (neguntil_emitted_o proj I obs (dn\<alpha> \<union> A) (set v\<alpha>) (set v\<beta>)))"
-        by (rule rvalid_outputs_all_Val_gen[OF neguntil_adva_fresh[OF wfobs pb' fr ln\<beta>]])
+        by (rule rvalid_outputs_all_Val_gen[OF neguntil_adva_fresh[OF wfobs pb' fr ln\<beta> Cons.prems(6)]])
       have vo_o1: "rvalid_outputs (until_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1"
         unfolding o1eq rvalid_outputs_append_iff
         by (auto simp: vo_del rout_D_conv emit_delta_claims)
@@ -1935,7 +1894,7 @@ proof -
     obtain o2 M2 where s2: "steps M1 (map (roi (1::2)) o\<alpha>) = (o2, M2)" by (metis surj_pair)
     have OUT: "out = o1 @ o2" and MM: "M = M2"
       using st riie s1 s2 by (auto simp: steps_append split: prod.splits)
-    from neguntil_op_r_steps_beta[OF wf vo\<beta> pb\<alpha> s1] obtain v\<beta>2 where
+    from neguntil_op_r_steps_beta[OF wf vo\<beta> pb\<alpha> s1 refl] obtain v\<beta>2 where
       B1: "M1 = neguntil_op_r proj I n obs dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>) v\<alpha> v\<beta>2"
         "wf_negi_r I obs ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>) n v\<alpha> v\<beta>2" and
       B2: "rvalid_outputs (until_settled_o proj I obs n dn\<alpha> dn\<beta>) n o1" and
@@ -1944,7 +1903,7 @@ proof -
            - neguntil_emitted_o proj I obs dn\<alpha> ooov\<alpha> ooov\<beta>" and
       B4: "claims_of o1 = until_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
          - until_settled_o proj I obs n dn\<alpha> dn\<beta>" by blast
-    from neguntil_op_r_steps_alpha[OF B1(2) vo\<alpha> pb\<alpha> advs s2[unfolded B1(1)]] obtain v\<alpha>2 where
+    from neguntil_op_r_steps_alpha[OF B1(2) vo\<alpha> pb\<alpha> advs s2[unfolded B1(1)] refl] obtain v\<alpha>2 where
       A1: "M2 = neguntil_op_r proj I n obs (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2"
         "wf_negi_r I obs (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>) n v\<alpha>2 v\<beta>2" and
       A2: "rvalid_outputs (until_settled_o proj I obs n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)) n o2" and
@@ -2050,7 +2009,7 @@ proof -
       cl0: "claims_of o0 = until_settled_o proj I ?obs' n dn\<alpha> dn\<beta>
                            - until_settled_o proj I obs n dn\<alpha> dn\<beta>" by auto
     have wf': "wf_negi_r I ?obs' ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta>" by (rule wf_negi_r_TS[OF wf refl extTS])
-    from neguntil_op_r_steps_beta[OF wf' vo\<beta> pb\<alpha> s1[unfolded M0eq]] obtain v\<beta>2 where
+    from neguntil_op_r_steps_beta[OF wf' vo\<beta> pb\<alpha> s1[unfolded M0eq] refl'] obtain v\<beta>2 where
       B1: "M1 = neguntil_op_r proj I n ?obs' dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>) v\<alpha> v\<beta>2"
         "wf_negi_r I ?obs' ooov\<alpha> (ooov\<beta> \<union> ?new\<beta>) n v\<alpha> v\<beta>2" and
       B2: "rvalid_outputs (until_settled_o proj I ?obs' n dn\<alpha> dn\<beta>) n o1" and
@@ -2059,7 +2018,7 @@ proof -
            - neguntil_emitted_o proj I ?obs' dn\<alpha> ooov\<alpha> ooov\<beta>" and
       B4: "claims_of o1 = until_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)
          - until_settled_o proj I ?obs' n dn\<alpha> dn\<beta>" by blast
-    from neguntil_op_r_steps_alpha[OF B1(2) vo\<alpha> pb\<alpha> advs s2[unfolded B1(1)]] obtain v\<alpha>2 where
+    from neguntil_op_r_steps_alpha[OF B1(2) vo\<alpha> pb\<alpha> advs s2[unfolded B1(1)] refl'] obtain v\<alpha>2 where
       A1: "M2 = neguntil_op_r proj I n ?obs' (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2"
         "wf_negi_r I ?obs' (ooov\<alpha> \<union> ?new\<alpha>) (ooov\<beta> \<union> ?new\<beta>) n v\<alpha>2 v\<beta>2" and
       A2: "rvalid_outputs (until_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)) n o2" and
@@ -2071,7 +2030,7 @@ proof -
       A5: "pbnd (dn\<alpha> \<union> claims_of o\<alpha>)" by blast
     have smono: "until_settled_o proj I obs n dn\<alpha> dn\<beta> \<subseteq> until_settled_o proj I ?obs' n dn\<alpha> dn\<beta>"
       unfolding until_settled_o_rt[OF refl] until_settled_o_rt[OF refl']
-      by (rule until_settled_mono_tm[OF extend_rt_TS_r\<tau>_le[OF extTS]])
+      by (rule until_settled_rextends[OF extend_rt_rextends[OF extTS]])
     have sub1: "until_settled_o proj I ?obs' n dn\<alpha> dn\<beta>
               \<subseteq> until_settled_o proj I ?obs' n dn\<alpha> (dn\<beta> \<union> claims_of o\<beta>)"
       by (intro until_settled_o_mono) auto
