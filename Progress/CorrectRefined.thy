@@ -1,4 +1,4 @@
-theory CorrectRefined  imports BaseRefined AntiJoinRefined AntiJoinAtomRefined UnionRefined JoinRefined FilterEqRefined ExtendEqRefined
+theory CorrectRefined  imports BaseRefined AntiJoinRefined AntiJoinAtomRefined NegTemporalAtomRefined UnionRefined JoinRefined FilterEqRefined ExtendEqRefined
 EqualityRefined ExistsRefined PrevNextRefined SinceRefined UntilRefined NegTemporalRefined
 begin
 
@@ -347,8 +347,22 @@ inductive wf_rstate where
     proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<Longrightarrow>
     outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) \<Longrightarrow>
     FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
+    \<not> atomic_tra \<alpha> \<Longrightarrow>
     wf_rstate \<pi> M (NegSince \<alpha> I \<beta>)
       (apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+      (apfst outp ` negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
+| wf_NegSinceAtom: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)
+      (relayout_op outp (negsince_atom_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) \<Longrightarrow>
+    wf_rstate \<pi> M_\<alpha> (Pred r ts) dn\<alpha> ooov\<alpha> \<Longrightarrow>
+    wf_rstate \<pi> M_\<beta> \<beta> dn\<beta> ooov\<beta> \<Longrightarrow>
+    wf_negi_r I obs ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta> \<Longrightarrow>
+    robs_reflects \<pi> obs \<Longrightarrow>
+    n = card (FV_tra \<beta>) \<Longrightarrow>
+    proj = perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) \<Longrightarrow>
+    outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegSince (Pred r ts) I \<beta>)) \<Longrightarrow>
+    FV_tra (Pred r ts) \<subseteq> FV_tra \<beta> \<Longrightarrow>
+    wf_rstate \<pi> M (NegSince (Pred r ts) I \<beta>)
+      (apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)
       (apfst outp ` negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
 | wf_NegUntil: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)
       (relayout_op outp (neguntil_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) \<Longrightarrow>
@@ -360,8 +374,22 @@ inductive wf_rstate where
     proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<Longrightarrow>
     outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) \<Longrightarrow>
     FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
+    \<not> atomic_tra \<alpha> \<Longrightarrow>
     wf_rstate \<pi> M (NegUntil \<alpha> I \<beta>)
       (apfst outp ` until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>)
+      (apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
+| wf_NegUntilAtom: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>)
+      (relayout_op outp (neguntil_atom_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) \<Longrightarrow>
+    wf_rstate \<pi> M_\<alpha> (Pred r ts) dn\<alpha> ooov\<alpha> \<Longrightarrow>
+    wf_rstate \<pi> M_\<beta> \<beta> dn\<beta> ooov\<beta> \<Longrightarrow>
+    wf_negi_r I obs ooov\<alpha> ooov\<beta> n v\<alpha> v\<beta> \<Longrightarrow>
+    robs_reflects \<pi> obs \<Longrightarrow>
+    n = card (FV_tra \<beta>) \<Longrightarrow>
+    proj = perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) \<Longrightarrow>
+    outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil (Pred r ts) I \<beta>)) \<Longrightarrow>
+    FV_tra (Pred r ts) \<subseteq> FV_tra \<beta> \<Longrightarrow>
+    wf_rstate \<pi> M (NegUntil (Pred r ts) I \<beta>)
+      (apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)
       (apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
 
 lemma r\<tau>_Some_rlength': "r\<tau> \<pi> i = Some t \<Longrightarrow> i < rlength \<pi>"
@@ -491,6 +519,50 @@ next
   have "\<forall>(u, i) \<in> apfst outp ` until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>. i < rlength \<pi>"
     using until_settled_index_rlength by fastforce
   then show ?case unfolding pbnd_def by blast
+next
+  case (wf_NegSinceAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  have ov: "ooov\<alpha> = pred_verdicts r ts \<pi>"
+    by (rule wf_rstate.cases[OF wf_NegSinceAtom.hyps(2)]) auto
+  have bnd: "\<forall>(a, m) \<in> ooov\<alpha>. m < rlength \<pi>"
+    unfolding ov by (auto simp: pred_verdicts_def dest: r\<Gamma>_rlength)
+  have bound: "i < Suc (rlength \<pi>)"
+    if "(u, i) \<in> apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>" for u i
+  proof -
+    from that obtain p where pS: "p \<in> nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+      and up: "(u, i) = apfst outp p" by blast
+    then obtain w where "(w, i) \<in> nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>" by (cases p) auto
+    then consider "(w, i) \<in> since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+      | "(w, i) \<in> nkill_past proj I (r\<tau> \<pi>) n ooov\<alpha>" unfolding nssn_def by blast
+    then show ?thesis
+    proof cases
+      case 1 then show ?thesis using since_settled_index_rlength by fastforce
+    next
+      case 2 then show ?thesis using nkill_past_index_rlength[OF _ bnd] by fastforce
+    qed
+  qed
+  show ?case unfolding pbnd_def using bound by blast
+next
+  case (wf_NegUntilAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  have ov: "ooov\<alpha> = pred_verdicts r ts \<pi>"
+    by (rule wf_rstate.cases[OF wf_NegUntilAtom.hyps(2)]) auto
+  have bnd: "\<forall>(a, m) \<in> ooov\<alpha>. m < rlength \<pi>"
+    unfolding ov by (auto simp: pred_verdicts_def dest: r\<Gamma>_rlength)
+  have bound: "i < Suc (rlength \<pi>)"
+    if "(u, i) \<in> apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>" for u i
+  proof -
+    from that obtain p where pS: "p \<in> nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+      and up: "(u, i) = apfst outp p" by blast
+    then obtain w where "(w, i) \<in> nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>" by (cases p) auto
+    then consider "(w, i) \<in> until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
+      | "(w, i) \<in> nkill_fut proj I (r\<tau> \<pi>) n ooov\<alpha>" unfolding nusn_def by blast
+    then show ?thesis
+    proof cases
+      case 1 then show ?thesis using until_settled_index_rlength by fastforce
+    next
+      case 2 then show ?thesis using nkill_fut_index_rlength[OF _ bnd] by fastforce
+    qed
+  qed
+  show ?case unfolding pbnd_def using bound by blast
 qed
 
 lemma wf_rstate_SS_arity:
@@ -633,6 +705,18 @@ next
   have cardl: "card (FV_tra (NegUntil \<alpha> I \<beta>)) = length (fv_tra (NegUntil \<alpha> I \<beta>))"
     by (metis distinct_card distinct_fv_tra)
   show ?case unfolding wf_NegUntil.hyps(8) cardl by (auto simp: until_settled_def)
+next
+  case (wf_NegSinceAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  have cardl: "card (FV_tra (NegSince (Pred r ts) I \<beta>)) = length (fv_tra (NegSince (Pred r ts) I \<beta>))"
+    by (metis distinct_card distinct_fv_tra)
+  show ?case unfolding wf_NegSinceAtom.hyps(8) cardl
+    by (auto simp: nssn_def since_settled_def nkill_past_def)
+next
+  case (wf_NegUntilAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  have cardl: "card (FV_tra (NegUntil (Pred r ts) I \<beta>)) = length (fv_tra (NegUntil (Pred r ts) I \<beta>))"
+    by (metis distinct_card distinct_fv_tra)
+  show ?case unfolding wf_NegUntilAtom.hyps(8) cardl
+    by (auto simp: nusn_def until_settled_def nkill_fut_def)
 qed
 
 lemma wf_rstate_VV_arity:
@@ -783,6 +867,22 @@ next
     by (metis distinct_card distinct_fv_tra)
   show ?case unfolding cardl
     using neguntil_emitted_arity[OF ar\<beta>] wf_NegUntil.hyps(6,8) by fastforce
+next
+  case (wf_NegSinceAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  have ar\<beta>: "\<forall>(u, k) \<in> ooov\<beta>. length u = n"
+    using wf_NegSinceAtom.IH(2) wf_NegSinceAtom.hyps(6) by auto
+  have cardl: "card (FV_tra (NegSince (Pred r ts) I \<beta>)) = length (fv_tra (NegSince (Pred r ts) I \<beta>))"
+    by (metis distinct_card distinct_fv_tra)
+  show ?case unfolding cardl
+    using negsince_emitted_arity[OF ar\<beta>] wf_NegSinceAtom.hyps(6,8) by fastforce
+next
+  case (wf_NegUntilAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  have ar\<beta>: "\<forall>(u, k) \<in> ooov\<beta>. length u = n"
+    using wf_NegUntilAtom.IH(2) wf_NegUntilAtom.hyps(6) by auto
+  have cardl: "card (FV_tra (NegUntil (Pred r ts) I \<beta>)) = length (fv_tra (NegUntil (Pred r ts) I \<beta>))"
+    by (metis distinct_card distinct_fv_tra)
+  show ?case unfolding cardl
+    using neguntil_emitted_arity[OF ar\<beta>] wf_NegUntilAtom.hyps(6,8) by fastforce
 qed
 
 theorem step_correct_r:
@@ -2573,6 +2673,520 @@ next
         rule exI[of _ "apfst outp ` until_emitted proj I (r\<tau> \<pi>') VV\<alpha>' VV\<beta>'"])
        (use wfstate vo mono vd vc in simp)
 next
+  case (wf_NegSinceAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  obtain o\<alpha> M\<alpha>' where s\<alpha>: "step M_\<alpha> x = (o\<alpha>, M\<alpha>')" by (metis surj_pair)
+  obtain o\<beta> M\<beta>' where s\<beta>: "step M_\<beta> x = (o\<beta>, M\<beta>')" by (metis surj_pair)
+  define insq :: "(2, event_data) rinput list" where "insq = rii x @ map (roi 2) o\<beta> @ map (roi 1) o\<alpha>"
+  obtain outI opI where sI: "steps (negsince_atom_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) insq = (outI, opI)"
+    by (metis surj_pair)
+  have sIr: "steps (relayout_op outp (negsince_atom_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) insq
+           = (map (rout_map outp) outI, relayout_op outp opI)"
+    by (rule relayout_op_steps[OF sI])
+  have s\<alpha>': "step ((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>) 1) x = (o\<alpha>, M\<alpha>')" using s\<alpha> by simp
+  have s\<beta>': "step ((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>) 2) x = (o\<beta>, M\<beta>')" using s\<beta> by simp
+  have fnup: "((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(1 := M\<alpha>', 2 := M\<beta>')) = (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')"
+    by (rule ext) (auto simp: fun_upd_def dest: not1_2_eq_2)
+  have compstep: "step M x = (map (rout_map outp) outI,
+      comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') (relayout_op outp opI))"
+    using comp_op_r_step_2[OF s\<alpha>' s\<beta>' sIr[unfolded insq_def]] wf_NegSinceAtom(1) fnup by simp
+  have outeq: "out = map (rout_map outp) outI"
+    and M'eq: "M' = comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') (relayout_op outp opI)"
+    using wf_NegSinceAtom(13) compstep by auto
+  from wf_NegSinceAtom(3)[OF wf_NegSinceAtom(12) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
+    wf\<alpha>': "wf_rstate \<pi>' M\<alpha>' (Pred r ts) SS\<alpha>' VV\<alpha>'" and
+    vo\<alpha>: "rvalid_outputs dn\<alpha> (card (FV_tra (Pred r ts))) o\<alpha>" and
+    mon\<alpha>: "ooov\<alpha> \<subseteq> VV\<alpha>'" and
+    vd\<alpha>: "{(v, k). routput.Val k v \<in> set o\<alpha>} = VV\<alpha>' - ooov\<alpha>" and
+    vc\<alpha>: "rvalid_claims (claims_of o\<alpha>) dn\<alpha> SS\<alpha>'" by blast
+  from wf_NegSinceAtom(5)[OF wf_NegSinceAtom(12) s\<beta>] obtain SS\<beta>' VV\<beta>' where
+    wf\<beta>': "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" and
+    vo\<beta>: "rvalid_outputs dn\<beta> (card (FV_tra \<beta>)) o\<beta>" and
+    mon\<beta>: "ooov\<beta> \<subseteq> VV\<beta>'" and
+    vd\<beta>: "{(v, k). routput.Val k v \<in> set o\<beta>} = VV\<beta>' - ooov\<beta>" and
+    vc\<beta>: "rvalid_claims (claims_of o\<beta>) dn\<beta> SS\<beta>'" by blast
+  have vo\<beta>': "rvalid_outputs dn\<beta> n o\<beta>" using vo\<beta> wf_NegSinceAtom(8) by simp
+  have SS\<alpha>eq: "dn\<alpha> \<union> claims_of o\<alpha> = SS\<alpha>'" using vc\<alpha> unfolding rvalid_claims_def by auto
+  have SS\<beta>eq: "dn\<beta> \<union> claims_of o\<beta> = SS\<beta>'" using vc\<beta> unfolding rvalid_claims_def by auto
+  have VV\<alpha>eq: "ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>} = VV\<alpha>'" using vd\<alpha> mon\<alpha> by auto
+  have VV\<beta>eq: "ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>} = VV\<beta>'" using vd\<beta> mon\<beta> by auto
+  have wfobs: "wf_obs_seq obs" using wf_NegSinceAtom(6) unfolding wf_negi_r_def by blast
+  have fveq: "FV_tra (NegSince (Pred r ts) I \<beta>) = FV_tra \<beta>" using wf_NegSinceAtom(11) by auto
+  have cardS: "card (FV_tra (NegSince (Pred r ts) I \<beta>)) = n" using wf_NegSinceAtom(8) fveq by simp
+  have len\<beta>: "length (fv_tra \<beta>) = n"
+    using wf_NegSinceAtom(8) by (metis distinct_card distinct_fv_tra)
+  have lenS: "length (fv_tra (NegSince (Pred r ts) I \<beta>)) = n"
+    using cardS by (metis distinct_card distinct_fv_tra)
+  have lenf: "length (outp u) = n" if "length u = n" for u
+    unfolding wf_NegSinceAtom(10) using lenS by simp
+  have injn: "u = w" if lu: "length u = n" and lw: "length w = n" and e: "outp u = outp w" for u w
+  proof (rule perm_tuple_inj_on[of "fv_tra \<beta>" "fv_tra (NegSince (Pred r ts) I \<beta>)"])
+    show "distinct (fv_tra \<beta>)" by (rule distinct_fv_tra)
+    show "set (fv_tra (NegSince (Pred r ts) I \<beta>)) = set (fv_tra \<beta>)" using fveq by simp
+    show "length u = length (fv_tra \<beta>)" using lu len\<beta> by simp
+    show "length w = length (fv_tra \<beta>)" using lw len\<beta> by simp
+    show "perm_tuple (fv_tra \<beta>) (fv_tra (NegSince (Pred r ts) I \<beta>)) u
+        = perm_tuple (fv_tra \<beta>) (fv_tra (NegSince (Pred r ts) I \<beta>)) w"
+      using e unfolding wf_NegSinceAtom(10) .
+  qed
+  have inj_ap: "inj_on (apfst outp) {p. length (fst p) = n}"
+  proof (rule inj_onI)
+    fix p q assume p: "p \<in> {p. length (fst p) = n}" and q: "q \<in> {p. length (fst p) = n}"
+      and e: "apfst outp p = apfst outp q"
+    obtain a i where pp: "p = (a, i)" by fastforce
+    obtain b j where qq: "q = (b, j)" by fastforce
+    have "outp a = outp b" "i = j" using e unfolding pp qq by auto
+    then show "p = q" using injn p q unfolding pp qq by auto
+  qed
+  have ar\<beta>n: "\<forall>(u, k) \<in> ooov\<beta>. length u = n"
+    using wf_rstate_VV_arity[OF wf_NegSinceAtom(4)] wf_NegSinceAtom(8) by auto
+  have ar\<beta>'n: "\<forall>(u, k) \<in> VV\<beta>'. length u = n"
+    using wf_rstate_VV_arity[OF wf\<beta>'] wf_NegSinceAtom(8) by auto
+  have Ear: "negsince_emitted proj I tm dn X Y \<subseteq> {p. length (fst p) = n}"
+    if "\<forall>(u, k) \<in> Y. length u = n" for tm dn X Y
+    using negsince_emitted_arity[OF that] by fastforce
+  have Sar: "nssn proj I tm n X Y Z \<subseteq> {p. length (fst p) = n}" for tm X Y Z
+    using nssn_arity by fastforce
+  have imdiff: "apfst outp ` (A - B) = apfst outp ` A - apfst outp ` B"
+    if As: "A \<subseteq> {p. length (fst p) = n}" and Bs: "B \<subseteq> {p. length (fst p) = n}" for A B
+  proof (intro equalityI subsetI)
+    fix q assume "q \<in> apfst outp ` (A - B)"
+    then obtain p where pA: "p \<in> A" and pB: "p \<notin> B" and q: "q = apfst outp p" by auto
+    have "q \<notin> apfst outp ` B"
+    proof
+      assume "q \<in> apfst outp ` B"
+      then obtain p' where p'B: "p' \<in> B" and q': "q = apfst outp p'" by auto
+      have "p = p'" by (rule inj_onD[OF inj_ap]) (use q q' As Bs pA p'B in auto)
+      then show False using pB p'B by simp
+    qed
+    then show "q \<in> apfst outp ` A - apfst outp ` B" using pA q by auto
+  next
+    fix q assume "q \<in> apfst outp ` A - apfst outp ` B"
+    then obtain p where pA: "p \<in> A" and q: "q = apfst outp p" and nB: "q \<notin> apfst outp ` B" by auto
+    have "p \<notin> B" using nB q by auto
+    then show "q \<in> apfst outp ` (A - B)" using pA q by auto
+  qed
+  have pb\<alpha>: "pbnd dn\<alpha>" by (rule wf_rstate_SS_pbnd[OF wf_NegSinceAtom(2)])
+  have adv\<alpha>: "\<forall>A. routput.Adv A \<in> set o\<alpha> \<longrightarrow> pbnd A"
+  proof (intro allI impI)
+    fix A assume "routput.Adv A \<in> set o\<alpha>"
+    then have "A \<subseteq> claims_of o\<alpha>" by (rule Adv_sub_claims_of)
+    also have "\<dots> \<subseteq> SS\<alpha>'" using vc\<alpha> unfolding rvalid_claims_def by auto
+    finally show "pbnd A" using pbnd_subset wf_rstate_SS_pbnd[OF wf\<alpha>'] by blast
+  qed
+  have fresh\<alpha>: "\<And>w k. routput.Val k w \<in> set o\<alpha> \<Longrightarrow> (w, k) \<notin> dn\<alpha>"
+    using rvalid_outputs_val_fresh[OF vo\<alpha>] by blast
+  define obs2 where "obs2 = (case x of rpin.TS i t \<Rightarrow> insert_into_obsseq i t obs | _ \<Rightarrow> obs)"
+  from negsince_atom_op_r_steps_full[OF wf_NegSinceAtom(6) wf_NegSinceAtom(7) wf_NegSinceAtom(12) vo\<beta>' vo\<alpha>
+      pb\<alpha> adv\<alpha> sI[unfolded insq_def] obs2_def] obtain v\<alpha>2 v\<beta>2 where
+    opIeq: "opI = negsince_atom_op_r proj I n obs2 (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2" and
+    Cwf: "wf_negi_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
+            (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>}) n v\<alpha>2 v\<beta>2" and
+    refl': "robs_reflects \<pi>' obs2" and
+    Cvo: "rvalid_outputs (nssn_o proj I obs n dn\<alpha> dn\<beta> ooov\<alpha>) n outI" and
+    Cvd: "{(v, k). routput.Val k v \<in> set outI}
+        = negsince_emitted_o proj I obs2 (dn\<alpha> \<union> claims_of o\<alpha>)
+            (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
+            (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>})
+          - negsince_emitted_o proj I obs dn\<alpha> ooov\<alpha> ooov\<beta>" and
+    Ccl: "claims_of outI = nssn_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+        (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
+        - nssn_o proj I obs n dn\<alpha> dn\<beta> ooov\<alpha>" and
+    Cpb: "pbnd (dn\<alpha> \<union> claims_of o\<alpha>)" by blast
+  have So: "nssn_o proj I obs n X Y Z = nssn proj I (r\<tau> \<pi>) n X Y Z"
+    for X Y Z :: "(event_data list \<times> nat) set" by (rule nssn_o_rt[OF wf_NegSinceAtom(7)])
+  have So': "nssn_o proj I obs2 n X Y Z = nssn proj I (r\<tau> \<pi>') n X Y Z"
+    for X Y Z :: "(event_data list \<times> nat) set" by (rule nssn_o_rt[OF refl'])
+  have Eo: "negsince_emitted_o proj I obs dn X Y = negsince_emitted proj I (r\<tau> \<pi>) dn X Y"
+    for dn X Y :: "(event_data list \<times> nat) set" by (rule negsince_emitted_o_rt[OF wf_NegSinceAtom(7)])
+  have Eo': "negsince_emitted_o proj I obs2 dn X Y = negsince_emitted proj I (r\<tau> \<pi>') dn X Y"
+    for dn X Y :: "(event_data list \<times> nat) set" by (rule negsince_emitted_o_rt[OF refl'])
+  have qmono: "tp_qualifies I obs2 j k" if q: "tp_qualifies I obs j k" for j k
+  proof (cases x)
+    case (Val p i v)
+    have "obs2 = obs" unfolding obs2_def Val by simp
+    then show ?thesis using q by simp
+  next
+    case (Adv A)
+    have "obs2 = obs" unfolding obs2_def Adv by simp
+    then show ?thesis using q by simp
+  next
+    case (TS i t)
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegSinceAtom(12) TS by simp
+    have o2: "obs2 = insert_into_obsseq i t obs" unfolding obs2_def TS by simp
+    show ?thesis unfolding o2 using tp_qualifies_TS_mono[OF wf_NegSinceAtom(7) wfobs extTS] q by blast
+  qed
+  have taumono: "r\<tau> \<pi> \<subseteq>\<^sub>m r\<tau> \<pi>'"
+  proof (cases x)
+    case (Val p i v)
+    have e: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'" using wf_NegSinceAtom(12) Val by simp
+    show ?thesis by (simp add: extend_rt_Val_facts(2)[OF e] map_le_refl)
+  next
+    case (Adv A)
+    have e: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_NegSinceAtom(12) Adv by simp
+    show ?thesis by (simp add: extend_rt_Adv_facts(2)[OF e] map_le_refl)
+  next
+    case (TS i t)
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegSinceAtom(12) TS by simp
+    show ?thesis by (rule extend_rt_TS_r\<tau>_le[OF extTS])
+  qed
+  have wfstate: "wf_rstate \<pi>' M' (NegSince (Pred r ts) I \<beta>)
+      (apfst outp ` nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>')
+      (apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>')"
+  proof (rule wf_rstate.wf_NegSinceAtom)
+    show "M' = comp_op_r (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')
+            (relayout_op outp (negsince_atom_op_r proj I n obs2 SS\<alpha>' SS\<beta>' v\<alpha>2 v\<beta>2))"
+      using M'eq opIeq SS\<alpha>eq SS\<beta>eq by simp
+    show "wf_rstate \<pi>' M\<alpha>' (Pred r ts) SS\<alpha>' VV\<alpha>'" by (rule wf\<alpha>')
+    show "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" by (rule wf\<beta>')
+    show "wf_negi_r I obs2 VV\<alpha>' VV\<beta>' n v\<alpha>2 v\<beta>2" using Cwf VV\<alpha>eq VV\<beta>eq by simp
+    show "robs_reflects \<pi>' obs2" by (rule refl')
+    show "n = card (FV_tra \<beta>)" by (rule wf_NegSinceAtom(8))
+    show "proj = perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts))" by (rule wf_NegSinceAtom(9))
+    show "outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegSince (Pred r ts) I \<beta>))" by (rule wf_NegSinceAtom(10))
+    show "FV_tra (Pred r ts) \<subseteq> FV_tra \<beta>" by (rule wf_NegSinceAtom(11))
+  qed
+  have Aar: "\<forall>A. routput.Adv A \<in> set outI \<longrightarrow> (\<forall>(u, k) \<in> A. length u = n)"
+  proof (intro allI impI)
+    fix A assume "routput.Adv A \<in> set outI"
+    then have "A \<subseteq> claims_of outI" by (rule Adv_sub_claims_of)
+    then have "A \<subseteq> nssn_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+        (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})"
+      unfolding Ccl by auto
+    then show "\<forall>(u, k) \<in> A. length u = n" by (auto simp: nssn_o_def since_settled_o_def nkill_past_o_def)
+  qed
+  have Dar: "\<forall>(u, k) \<in> nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>. length u = n"
+    using nssn_arity by fastforce
+  have vo: "rvalid_outputs (apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)
+      (card (FV_tra (NegSince (Pred r ts) I \<beta>))) out"
+    unfolding outeq cardS
+    by (rule rvalid_outputs_rout_map[OF injn lenf Cvo[unfolded So] Dar Aar])
+  have embed: "negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>
+             \<subseteq> negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"
+  proof -
+    have "negsince_emitted_o proj I obs dn\<alpha> ooov\<alpha> ooov\<beta>
+        \<subseteq> negsince_emitted_o proj I obs2 (dn\<alpha> \<union> claims_of o\<alpha>) VV\<alpha>' VV\<beta>'"
+    proof (rule negsince_emitted_o_embed[OF qmono])
+      show "dn\<alpha> \<subseteq> dn\<alpha> \<union> claims_of o\<alpha>" by blast
+      show "ooov\<beta> \<subseteq> VV\<beta>'" using mon\<beta> .
+      fix p assume pV: "p \<in> VV\<alpha>'" and pn: "p \<notin> ooov\<alpha>"
+      have "p \<in> {(v, k). routput.Val k v \<in> set o\<alpha>}" using pV pn VV\<alpha>eq by blast
+      then show "p \<notin> dn\<alpha>" using fresh\<alpha> by auto
+    qed
+    then show ?thesis unfolding Eo Eo' SS\<alpha>eq[symmetric] .
+  qed
+  have mono: "apfst outp ` negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>
+            \<subseteq> apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"
+    by (rule image_mono[OF embed])
+  have vdcore: "{(v, k). routput.Val k v \<in> set outI}
+          = negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+            - negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>"
+    using Cvd unfolding Eo Eo' SS\<alpha>eq VV\<alpha>eq VV\<beta>eq by simp
+  have vd: "{(w, k). routput.Val k w \<in> set out}
+          = apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+            - apfst outp ` negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>"
+  proof -
+    have "{(w, k). routput.Val k w \<in> set out}
+        = apfst outp ` {(v, k). routput.Val k v \<in> set outI}"
+      unfolding outeq by (rule val_set_rout_map)
+    also have "\<dots> = apfst outp ` (negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+                    - negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
+      unfolding vdcore by (rule refl)
+    also have "\<dots> = apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+                  - apfst outp ` negsince_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>"
+      by (rule imdiff[OF Ear[OF ar\<beta>'n] Ear[OF ar\<beta>n]])
+    finally show ?thesis .
+  qed
+  have vc: "rvalid_claims (claims_of out)
+      (apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)
+      (apfst outp ` nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>')"
+  proof -
+    have clcore: "claims_of outI = nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                                 - nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+      using Ccl unfolding So So' SS\<alpha>eq SS\<beta>eq VV\<alpha>eq by simp
+    have cl: "claims_of out = apfst outp ` nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                            - apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+    proof -
+      have "claims_of out = apfst outp ` claims_of outI"
+        unfolding outeq by (rule claims_of_rout_map)
+      also have "\<dots> = apfst outp ` (nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                      - nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)"
+        unfolding clcore by (rule refl)
+      also have "\<dots> = apfst outp ` nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                    - apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+        by (rule imdiff[OF Sar Sar])
+      finally show ?thesis .
+    qed
+    have s1: "nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha> \<subseteq> nssn proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> ooov\<alpha>"
+      by (rule nssn_rextends[OF extend_rt_rextends[OF wf_NegSinceAtom(12)]])
+    have s2: "nssn proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> ooov\<alpha> \<subseteq> nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'"
+      using SS\<alpha>eq SS\<beta>eq VV\<alpha>eq by (intro nssn_mono) auto
+    have sub: "apfst outp ` nssn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>
+             \<subseteq> apfst outp ` nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'"
+      by (rule image_mono) (use s1 s2 in auto)
+    show ?thesis unfolding rvalid_claims_def cl using sub by auto
+  qed
+  show ?case
+    by (rule exI[of _ "apfst outp ` nssn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'"],
+        rule exI[of _ "apfst outp ` negsince_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"])
+       (use wfstate vo mono vd vc in simp)
+next
+  case (wf_NegUntilAtom M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> r ts ooov\<alpha> \<beta> ooov\<beta>)
+  obtain o\<alpha> M\<alpha>' where s\<alpha>: "step M_\<alpha> x = (o\<alpha>, M\<alpha>')" by (metis surj_pair)
+  obtain o\<beta> M\<beta>' where s\<beta>: "step M_\<beta> x = (o\<beta>, M\<beta>')" by (metis surj_pair)
+  define insq :: "(2, event_data) rinput list" where "insq = rii x @ map (roi 2) o\<beta> @ map (roi 1) o\<alpha>"
+  obtain outI opI where sI: "steps (neguntil_atom_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>) insq = (outI, opI)"
+    by (metis surj_pair)
+  have sIr: "steps (relayout_op outp (neguntil_atom_op_r proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)) insq
+           = (map (rout_map outp) outI, relayout_op outp opI)"
+    by (rule relayout_op_steps[OF sI])
+  have s\<alpha>': "step ((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>) 1) x = (o\<alpha>, M\<alpha>')" using s\<alpha> by simp
+  have s\<beta>': "step ((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>) 2) x = (o\<beta>, M\<beta>')" using s\<beta> by simp
+  have fnup: "((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(1 := M\<alpha>', 2 := M\<beta>')) = (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')"
+    by (rule ext) (auto simp: fun_upd_def dest: not1_2_eq_2)
+  have compstep: "step M x = (map (rout_map outp) outI,
+      comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') (relayout_op outp opI))"
+    using comp_op_r_step_2[OF s\<alpha>' s\<beta>' sIr[unfolded insq_def]] wf_NegUntilAtom(1) fnup by simp
+  have outeq: "out = map (rout_map outp) outI"
+    and M'eq: "M' = comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') (relayout_op outp opI)"
+    using wf_NegUntilAtom(13) compstep by auto
+  from wf_NegUntilAtom(3)[OF wf_NegUntilAtom(12) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
+    wf\<alpha>': "wf_rstate \<pi>' M\<alpha>' (Pred r ts) SS\<alpha>' VV\<alpha>'" and
+    vo\<alpha>: "rvalid_outputs dn\<alpha> (card (FV_tra (Pred r ts))) o\<alpha>" and
+    mon\<alpha>: "ooov\<alpha> \<subseteq> VV\<alpha>'" and
+    vd\<alpha>: "{(v, k). routput.Val k v \<in> set o\<alpha>} = VV\<alpha>' - ooov\<alpha>" and
+    vc\<alpha>: "rvalid_claims (claims_of o\<alpha>) dn\<alpha> SS\<alpha>'" by blast
+  from wf_NegUntilAtom(5)[OF wf_NegUntilAtom(12) s\<beta>] obtain SS\<beta>' VV\<beta>' where
+    wf\<beta>': "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" and
+    vo\<beta>: "rvalid_outputs dn\<beta> (card (FV_tra \<beta>)) o\<beta>" and
+    mon\<beta>: "ooov\<beta> \<subseteq> VV\<beta>'" and
+    vd\<beta>: "{(v, k). routput.Val k v \<in> set o\<beta>} = VV\<beta>' - ooov\<beta>" and
+    vc\<beta>: "rvalid_claims (claims_of o\<beta>) dn\<beta> SS\<beta>'" by blast
+  have vo\<beta>': "rvalid_outputs dn\<beta> n o\<beta>" using vo\<beta> wf_NegUntilAtom(8) by simp
+  have SS\<alpha>eq: "dn\<alpha> \<union> claims_of o\<alpha> = SS\<alpha>'" using vc\<alpha> unfolding rvalid_claims_def by auto
+  have SS\<beta>eq: "dn\<beta> \<union> claims_of o\<beta> = SS\<beta>'" using vc\<beta> unfolding rvalid_claims_def by auto
+  have VV\<alpha>eq: "ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>} = VV\<alpha>'" using vd\<alpha> mon\<alpha> by auto
+  have VV\<beta>eq: "ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>} = VV\<beta>'" using vd\<beta> mon\<beta> by auto
+  have wfobs: "wf_obs_seq obs" using wf_NegUntilAtom(6) unfolding wf_negi_r_def by blast
+  have fveq: "FV_tra (NegUntil (Pred r ts) I \<beta>) = FV_tra \<beta>" using wf_NegUntilAtom(11) by auto
+  have cardS: "card (FV_tra (NegUntil (Pred r ts) I \<beta>)) = n" using wf_NegUntilAtom(8) fveq by simp
+  have len\<beta>: "length (fv_tra \<beta>) = n"
+    using wf_NegUntilAtom(8) by (metis distinct_card distinct_fv_tra)
+  have lenS: "length (fv_tra (NegUntil (Pred r ts) I \<beta>)) = n"
+    using cardS by (metis distinct_card distinct_fv_tra)
+  have lenf: "length (outp u) = n" if "length u = n" for u
+    unfolding wf_NegUntilAtom(10) using lenS by simp
+  have injn: "u = w" if lu: "length u = n" and lw: "length w = n" and e: "outp u = outp w" for u w
+  proof (rule perm_tuple_inj_on[of "fv_tra \<beta>" "fv_tra (NegUntil (Pred r ts) I \<beta>)"])
+    show "distinct (fv_tra \<beta>)" by (rule distinct_fv_tra)
+    show "set (fv_tra (NegUntil (Pred r ts) I \<beta>)) = set (fv_tra \<beta>)" using fveq by simp
+    show "length u = length (fv_tra \<beta>)" using lu len\<beta> by simp
+    show "length w = length (fv_tra \<beta>)" using lw len\<beta> by simp
+    show "perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil (Pred r ts) I \<beta>)) u
+        = perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil (Pred r ts) I \<beta>)) w"
+      using e unfolding wf_NegUntilAtom(10) .
+  qed
+  have inj_ap: "inj_on (apfst outp) {p. length (fst p) = n}"
+  proof (rule inj_onI)
+    fix p q assume p: "p \<in> {p. length (fst p) = n}" and q: "q \<in> {p. length (fst p) = n}"
+      and e: "apfst outp p = apfst outp q"
+    obtain a i where pp: "p = (a, i)" by fastforce
+    obtain b j where qq: "q = (b, j)" by fastforce
+    have "outp a = outp b" "i = j" using e unfolding pp qq by auto
+    then show "p = q" using injn p q unfolding pp qq by auto
+  qed
+  have ar\<beta>n: "\<forall>(u, k) \<in> ooov\<beta>. length u = n"
+    using wf_rstate_VV_arity[OF wf_NegUntilAtom(4)] wf_NegUntilAtom(8) by auto
+  have ar\<beta>'n: "\<forall>(u, k) \<in> VV\<beta>'. length u = n"
+    using wf_rstate_VV_arity[OF wf\<beta>'] wf_NegUntilAtom(8) by auto
+  have Ear: "neguntil_emitted proj I tm dn X Y \<subseteq> {p. length (fst p) = n}"
+    if "\<forall>(u, k) \<in> Y. length u = n" for tm dn X Y
+    using neguntil_emitted_arity[OF that] by fastforce
+  have Sar: "nusn proj I tm n X Y Z \<subseteq> {p. length (fst p) = n}" for tm X Y Z
+    using nusn_arity by fastforce
+  have imdiff: "apfst outp ` (A - B) = apfst outp ` A - apfst outp ` B"
+    if As: "A \<subseteq> {p. length (fst p) = n}" and Bs: "B \<subseteq> {p. length (fst p) = n}" for A B
+  proof (intro equalityI subsetI)
+    fix q assume "q \<in> apfst outp ` (A - B)"
+    then obtain p where pA: "p \<in> A" and pB: "p \<notin> B" and q: "q = apfst outp p" by auto
+    have "q \<notin> apfst outp ` B"
+    proof
+      assume "q \<in> apfst outp ` B"
+      then obtain p' where p'B: "p' \<in> B" and q': "q = apfst outp p'" by auto
+      have "p = p'" by (rule inj_onD[OF inj_ap]) (use q q' As Bs pA p'B in auto)
+      then show False using pB p'B by simp
+    qed
+    then show "q \<in> apfst outp ` A - apfst outp ` B" using pA q by auto
+  next
+    fix q assume "q \<in> apfst outp ` A - apfst outp ` B"
+    then obtain p where pA: "p \<in> A" and q: "q = apfst outp p" and nB: "q \<notin> apfst outp ` B" by auto
+    have "p \<notin> B" using nB q by auto
+    then show "q \<in> apfst outp ` (A - B)" using pA q by auto
+  qed
+  have pb\<alpha>: "pbnd dn\<alpha>" by (rule wf_rstate_SS_pbnd[OF wf_NegUntilAtom(2)])
+  have adv\<alpha>: "\<forall>A. routput.Adv A \<in> set o\<alpha> \<longrightarrow> pbnd A"
+  proof (intro allI impI)
+    fix A assume "routput.Adv A \<in> set o\<alpha>"
+    then have "A \<subseteq> claims_of o\<alpha>" by (rule Adv_sub_claims_of)
+    also have "\<dots> \<subseteq> SS\<alpha>'" using vc\<alpha> unfolding rvalid_claims_def by auto
+    finally show "pbnd A" using pbnd_subset wf_rstate_SS_pbnd[OF wf\<alpha>'] by blast
+  qed
+  have fresh\<alpha>: "\<And>w k. routput.Val k w \<in> set o\<alpha> \<Longrightarrow> (w, k) \<notin> dn\<alpha>"
+    using rvalid_outputs_val_fresh[OF vo\<alpha>] by blast
+  define obs2 where "obs2 = (case x of rpin.TS i t \<Rightarrow> insert_into_obsseq i t obs | _ \<Rightarrow> obs)"
+  from neguntil_atom_op_r_steps_full[OF wf_NegUntilAtom(6) wf_NegUntilAtom(7) wf_NegUntilAtom(12) vo\<beta>' vo\<alpha>
+      pb\<alpha> adv\<alpha> sI[unfolded insq_def] obs2_def] obtain v\<alpha>2 v\<beta>2 where
+    opIeq: "opI = neguntil_atom_op_r proj I n obs2 (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2" and
+    Cwf: "wf_negi_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
+            (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>}) n v\<alpha>2 v\<beta>2" and
+    refl': "robs_reflects \<pi>' obs2" and
+    Cvo: "rvalid_outputs (nusn_o proj I obs n dn\<alpha> dn\<beta> ooov\<alpha>) n outI" and
+    Cvd: "{(v, k). routput.Val k v \<in> set outI}
+        = neguntil_emitted_o proj I obs2 (dn\<alpha> \<union> claims_of o\<alpha>)
+            (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
+            (ooov\<beta> \<union> {(v, k). routput.Val k v \<in> set o\<beta>})
+          - neguntil_emitted_o proj I obs dn\<alpha> ooov\<alpha> ooov\<beta>" and
+    Ccl: "claims_of outI = nusn_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+        (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
+        - nusn_o proj I obs n dn\<alpha> dn\<beta> ooov\<alpha>" and
+    Cpb: "pbnd (dn\<alpha> \<union> claims_of o\<alpha>)" by blast
+  have So: "nusn_o proj I obs n X Y Z = nusn proj I (r\<tau> \<pi>) n X Y Z"
+    for X Y Z :: "(event_data list \<times> nat) set" by (rule nusn_o_rt[OF wf_NegUntilAtom(7)])
+  have So': "nusn_o proj I obs2 n X Y Z = nusn proj I (r\<tau> \<pi>') n X Y Z"
+    for X Y Z :: "(event_data list \<times> nat) set" by (rule nusn_o_rt[OF refl'])
+  have Eo: "neguntil_emitted_o proj I obs dn X Y = neguntil_emitted proj I (r\<tau> \<pi>) dn X Y"
+    for dn X Y :: "(event_data list \<times> nat) set" by (rule neguntil_emitted_o_rt[OF wf_NegUntilAtom(7)])
+  have Eo': "neguntil_emitted_o proj I obs2 dn X Y = neguntil_emitted proj I (r\<tau> \<pi>') dn X Y"
+    for dn X Y :: "(event_data list \<times> nat) set" by (rule neguntil_emitted_o_rt[OF refl'])
+  have qmono: "tp_qualifies I obs2 j k" if q: "tp_qualifies I obs j k" for j k
+  proof (cases x)
+    case (Val p i v)
+    have "obs2 = obs" unfolding obs2_def Val by simp
+    then show ?thesis using q by simp
+  next
+    case (Adv A)
+    have "obs2 = obs" unfolding obs2_def Adv by simp
+    then show ?thesis using q by simp
+  next
+    case (TS i t)
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegUntilAtom(12) TS by simp
+    have o2: "obs2 = insert_into_obsseq i t obs" unfolding obs2_def TS by simp
+    show ?thesis unfolding o2 using tp_qualifies_TS_mono[OF wf_NegUntilAtom(7) wfobs extTS] q by blast
+  qed
+  have taumono: "r\<tau> \<pi> \<subseteq>\<^sub>m r\<tau> \<pi>'"
+  proof (cases x)
+    case (Val p i v)
+    have e: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'" using wf_NegUntilAtom(12) Val by simp
+    show ?thesis by (simp add: extend_rt_Val_facts(2)[OF e] map_le_refl)
+  next
+    case (Adv A)
+    have e: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_NegUntilAtom(12) Adv by simp
+    show ?thesis by (simp add: extend_rt_Adv_facts(2)[OF e] map_le_refl)
+  next
+    case (TS i t)
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegUntilAtom(12) TS by simp
+    show ?thesis by (rule extend_rt_TS_r\<tau>_le[OF extTS])
+  qed
+  have wfstate: "wf_rstate \<pi>' M' (NegUntil (Pred r ts) I \<beta>)
+      (apfst outp ` nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>')
+      (apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>')"
+  proof (rule wf_rstate.wf_NegUntilAtom)
+    show "M' = comp_op_r (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')
+            (relayout_op outp (neguntil_atom_op_r proj I n obs2 SS\<alpha>' SS\<beta>' v\<alpha>2 v\<beta>2))"
+      using M'eq opIeq SS\<alpha>eq SS\<beta>eq by simp
+    show "wf_rstate \<pi>' M\<alpha>' (Pred r ts) SS\<alpha>' VV\<alpha>'" by (rule wf\<alpha>')
+    show "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" by (rule wf\<beta>')
+    show "wf_negi_r I obs2 VV\<alpha>' VV\<beta>' n v\<alpha>2 v\<beta>2" using Cwf VV\<alpha>eq VV\<beta>eq by simp
+    show "robs_reflects \<pi>' obs2" by (rule refl')
+    show "n = card (FV_tra \<beta>)" by (rule wf_NegUntilAtom(8))
+    show "proj = perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts))" by (rule wf_NegUntilAtom(9))
+    show "outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil (Pred r ts) I \<beta>))" by (rule wf_NegUntilAtom(10))
+    show "FV_tra (Pred r ts) \<subseteq> FV_tra \<beta>" by (rule wf_NegUntilAtom(11))
+  qed
+  have Aar: "\<forall>A. routput.Adv A \<in> set outI \<longrightarrow> (\<forall>(u, k) \<in> A. length u = n)"
+  proof (intro allI impI)
+    fix A assume "routput.Adv A \<in> set outI"
+    then have "A \<subseteq> claims_of outI" by (rule Adv_sub_claims_of)
+    then have "A \<subseteq> nusn_o proj I obs2 n (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>)
+        (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})"
+      unfolding Ccl by auto
+    then show "\<forall>(u, k) \<in> A. length u = n" by (auto simp: nusn_o_def until_settled_o_def nkill_fut_o_def)
+  qed
+  have Dar: "\<forall>(u, k) \<in> nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>. length u = n"
+    using nusn_arity by fastforce
+  have vo: "rvalid_outputs (apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)
+      (card (FV_tra (NegUntil (Pred r ts) I \<beta>))) out"
+    unfolding outeq cardS
+    by (rule rvalid_outputs_rout_map[OF injn lenf Cvo[unfolded So] Dar Aar])
+  have embed: "neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>
+             \<subseteq> neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"
+  proof -
+    have "neguntil_emitted_o proj I obs dn\<alpha> ooov\<alpha> ooov\<beta>
+        \<subseteq> neguntil_emitted_o proj I obs2 (dn\<alpha> \<union> claims_of o\<alpha>) VV\<alpha>' VV\<beta>'"
+    proof (rule neguntil_emitted_o_embed[OF qmono])
+      show "dn\<alpha> \<subseteq> dn\<alpha> \<union> claims_of o\<alpha>" by blast
+      show "ooov\<beta> \<subseteq> VV\<beta>'" using mon\<beta> .
+      fix p assume pV: "p \<in> VV\<alpha>'" and pn: "p \<notin> ooov\<alpha>"
+      have "p \<in> {(v, k). routput.Val k v \<in> set o\<alpha>}" using pV pn VV\<alpha>eq by blast
+      then show "p \<notin> dn\<alpha>" using fresh\<alpha> by auto
+    qed
+    then show ?thesis unfolding Eo Eo' SS\<alpha>eq[symmetric] .
+  qed
+  have mono: "apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>
+            \<subseteq> apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"
+    by (rule image_mono[OF embed])
+  have vdcore: "{(v, k). routput.Val k v \<in> set outI}
+          = neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+            - neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>"
+    using Cvd unfolding Eo Eo' SS\<alpha>eq VV\<alpha>eq VV\<beta>eq by simp
+  have vd: "{(w, k). routput.Val k w \<in> set out}
+          = apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+            - apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>"
+  proof -
+    have "{(w, k). routput.Val k w \<in> set out}
+        = apfst outp ` {(v, k). routput.Val k v \<in> set outI}"
+      unfolding outeq by (rule val_set_rout_map)
+    also have "\<dots> = apfst outp ` (neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+                    - neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>)"
+      unfolding vdcore by (rule refl)
+    also have "\<dots> = apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'
+                  - apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>) dn\<alpha> ooov\<alpha> ooov\<beta>"
+      by (rule imdiff[OF Ear[OF ar\<beta>'n] Ear[OF ar\<beta>n]])
+    finally show ?thesis .
+  qed
+  have vc: "rvalid_claims (claims_of out)
+      (apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)
+      (apfst outp ` nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>')"
+  proof -
+    have clcore: "claims_of outI = nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                                 - nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+      using Ccl unfolding So So' SS\<alpha>eq SS\<beta>eq VV\<alpha>eq by simp
+    have cl: "claims_of out = apfst outp ` nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                            - apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+    proof -
+      have "claims_of out = apfst outp ` claims_of outI"
+        unfolding outeq by (rule claims_of_rout_map)
+      also have "\<dots> = apfst outp ` (nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                      - nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>)"
+        unfolding clcore by (rule refl)
+      also have "\<dots> = apfst outp ` nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'
+                    - apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>"
+        by (rule imdiff[OF Sar Sar])
+      finally show ?thesis .
+    qed
+    have s1: "nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha> \<subseteq> nusn proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> ooov\<alpha>"
+      by (rule nusn_rextends[OF extend_rt_rextends[OF wf_NegUntilAtom(12)]])
+    have s2: "nusn proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> ooov\<alpha> \<subseteq> nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'"
+      using SS\<alpha>eq SS\<beta>eq VV\<alpha>eq by (intro nusn_mono) auto
+    have sub: "apfst outp ` nusn proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> ooov\<alpha>
+             \<subseteq> apfst outp ` nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'"
+      by (rule image_mono) (use s1 s2 in auto)
+    show ?thesis unfolding rvalid_claims_def cl using sub by auto
+  qed
+  show ?case
+    by (rule exI[of _ "apfst outp ` nusn proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>' VV\<alpha>'"],
+        rule exI[of _ "apfst outp ` neguntil_emitted proj I (r\<tau> \<pi>') SS\<alpha>' VV\<alpha>' VV\<beta>'"])
+       (use wfstate vo mono vd vc in simp)
+next
   case (wf_NegSince M M_\<alpha> M_\<beta> outp proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> \<pi> \<alpha> ooov\<alpha> \<beta> ooov\<beta>)
   obtain o\<alpha> M\<alpha>' where s\<alpha>: "step M_\<alpha> x = (o\<alpha>, M\<alpha>')" by (metis surj_pair)
   obtain o\<beta> M\<beta>' where s\<beta>: "step M_\<beta> x = (o\<beta>, M\<beta>')" by (metis surj_pair)
@@ -2591,14 +3205,14 @@ next
     using comp_op_r_step_2[OF s\<alpha>' s\<beta>' sIr[unfolded insq_def]] wf_NegSince(1) fnup by simp
   have outeq: "out = map (rout_map outp) outI"
     and M'eq: "M' = comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') (relayout_op outp opI)"
-    using wf_NegSince(13) compstep by auto
-  from wf_NegSince(3)[OF wf_NegSince(12) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
+    using wf_NegSince(14) compstep by auto
+  from wf_NegSince(3)[OF wf_NegSince(13) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
     wf\<alpha>': "wf_rstate \<pi>' M\<alpha>' \<alpha> SS\<alpha>' VV\<alpha>'" and
     vo\<alpha>: "rvalid_outputs dn\<alpha> (card (FV_tra \<alpha>)) o\<alpha>" and
     mon\<alpha>: "ooov\<alpha> \<subseteq> VV\<alpha>'" and
     vd\<alpha>: "{(v, k). routput.Val k v \<in> set o\<alpha>} = VV\<alpha>' - ooov\<alpha>" and
     vc\<alpha>: "rvalid_claims (claims_of o\<alpha>) dn\<alpha> SS\<alpha>'" by blast
-  from wf_NegSince(5)[OF wf_NegSince(12) s\<beta>] obtain SS\<beta>' VV\<beta>' where
+  from wf_NegSince(5)[OF wf_NegSince(13) s\<beta>] obtain SS\<beta>' VV\<beta>' where
     wf\<beta>': "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" and
     vo\<beta>: "rvalid_outputs dn\<beta> (card (FV_tra \<beta>)) o\<beta>" and
     mon\<beta>: "ooov\<beta> \<subseteq> VV\<beta>'" and
@@ -2676,7 +3290,7 @@ next
   have fresh\<alpha>: "\<And>w k. routput.Val k w \<in> set o\<alpha> \<Longrightarrow> (w, k) \<notin> dn\<alpha>"
     using rvalid_outputs_val_fresh[OF vo\<alpha>] by blast
   define obs2 where "obs2 = (case x of rpin.TS i t \<Rightarrow> insert_into_obsseq i t obs | _ \<Rightarrow> obs)"
-  from negsince_op_r_steps_full[OF wf_NegSince(6) wf_NegSince(7) wf_NegSince(12) vo\<beta>' vo\<alpha>
+  from negsince_op_r_steps_full[OF wf_NegSince(6) wf_NegSince(7) wf_NegSince(13) vo\<beta>' vo\<alpha>
       pb\<alpha> adv\<alpha> sI[unfolded insq_def] obs2_def] obtain v\<alpha>2 v\<beta>2 where
     opIeq: "opI = negsince_op_r proj I n obs2 (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2" and
     Cwf: "wf_negi_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
@@ -2710,22 +3324,22 @@ next
     then show ?thesis using q by simp
   next
     case (TS i t)
-    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegSince(12) TS by simp
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegSince(13) TS by simp
     have o2: "obs2 = insert_into_obsseq i t obs" unfolding obs2_def TS by simp
     show ?thesis unfolding o2 using tp_qualifies_TS_mono[OF wf_NegSince(7) wfobs extTS] q by blast
   qed
   have taumono: "r\<tau> \<pi> \<subseteq>\<^sub>m r\<tau> \<pi>'"
   proof (cases x)
     case (Val p i v)
-    have e: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'" using wf_NegSince(12) Val by simp
+    have e: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'" using wf_NegSince(13) Val by simp
     show ?thesis by (simp add: extend_rt_Val_facts(2)[OF e] map_le_refl)
   next
     case (Adv A)
-    have e: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_NegSince(12) Adv by simp
+    have e: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_NegSince(13) Adv by simp
     show ?thesis by (simp add: extend_rt_Adv_facts(2)[OF e] map_le_refl)
   next
     case (TS i t)
-    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegSince(12) TS by simp
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegSince(13) TS by simp
     show ?thesis by (rule extend_rt_TS_r\<tau>_le[OF extTS])
   qed
   have wfstate: "wf_rstate \<pi>' M' (NegSince \<alpha> I \<beta>)
@@ -2743,6 +3357,7 @@ next
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" by (rule wf_NegSince(9))
     show "outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))" by (rule wf_NegSince(10))
     show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by (rule wf_NegSince(11))
+    show "\<not> atomic_tra \<alpha>" by (rule wf_NegSince(12))
   qed
   have Aar: "\<forall>A. routput.Adv A \<in> set outI \<longrightarrow> (\<forall>(u, k) \<in> A. length u = n)"
   proof (intro allI impI)
@@ -2815,7 +3430,7 @@ next
       finally show ?thesis .
     qed
     have s1: "since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
-      by (rule since_settled_rextends[OF extend_rt_rextends[OF wf_NegSince(12)]])
+      by (rule since_settled_rextends[OF extend_rt_rextends[OF wf_NegSince(13)]])
     have s2: "since_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> since_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       using SS\<alpha>eq SS\<beta>eq by (intro since_settled_mono_dn) auto
     have sub: "apfst outp ` since_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>
@@ -2846,14 +3461,14 @@ next
     using comp_op_r_step_2[OF s\<alpha>' s\<beta>' sIr[unfolded insq_def]] wf_NegUntil(1) fnup by simp
   have outeq: "out = map (rout_map outp) outI"
     and M'eq: "M' = comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') (relayout_op outp opI)"
-    using wf_NegUntil(13) compstep by auto
-  from wf_NegUntil(3)[OF wf_NegUntil(12) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
+    using wf_NegUntil(14) compstep by auto
+  from wf_NegUntil(3)[OF wf_NegUntil(13) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
     wf\<alpha>': "wf_rstate \<pi>' M\<alpha>' \<alpha> SS\<alpha>' VV\<alpha>'" and
     vo\<alpha>: "rvalid_outputs dn\<alpha> (card (FV_tra \<alpha>)) o\<alpha>" and
     mon\<alpha>: "ooov\<alpha> \<subseteq> VV\<alpha>'" and
     vd\<alpha>: "{(v, k). routput.Val k v \<in> set o\<alpha>} = VV\<alpha>' - ooov\<alpha>" and
     vc\<alpha>: "rvalid_claims (claims_of o\<alpha>) dn\<alpha> SS\<alpha>'" by blast
-  from wf_NegUntil(5)[OF wf_NegUntil(12) s\<beta>] obtain SS\<beta>' VV\<beta>' where
+  from wf_NegUntil(5)[OF wf_NegUntil(13) s\<beta>] obtain SS\<beta>' VV\<beta>' where
     wf\<beta>': "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" and
     vo\<beta>: "rvalid_outputs dn\<beta> (card (FV_tra \<beta>)) o\<beta>" and
     mon\<beta>: "ooov\<beta> \<subseteq> VV\<beta>'" and
@@ -2931,7 +3546,7 @@ next
   have fresh\<alpha>: "\<And>w k. routput.Val k w \<in> set o\<alpha> \<Longrightarrow> (w, k) \<notin> dn\<alpha>"
     using rvalid_outputs_val_fresh[OF vo\<alpha>] by blast
   define obs2 where "obs2 = (case x of rpin.TS i t \<Rightarrow> insert_into_obsseq i t obs | _ \<Rightarrow> obs)"
-  from neguntil_op_r_steps_full[OF wf_NegUntil(6) wf_NegUntil(7) wf_NegUntil(12) vo\<beta>' vo\<alpha>
+  from neguntil_op_r_steps_full[OF wf_NegUntil(6) wf_NegUntil(7) wf_NegUntil(13) vo\<beta>' vo\<alpha>
       pb\<alpha> adv\<alpha> sI[unfolded insq_def] obs2_def] obtain v\<alpha>2 v\<beta>2 where
     opIeq: "opI = neguntil_op_r proj I n obs2 (dn\<alpha> \<union> claims_of o\<alpha>) (dn\<beta> \<union> claims_of o\<beta>) v\<alpha>2 v\<beta>2" and
     Cwf: "wf_negi_r I obs2 (ooov\<alpha> \<union> {(v, k). routput.Val k v \<in> set o\<alpha>})
@@ -2965,22 +3580,22 @@ next
     then show ?thesis using q by simp
   next
     case (TS i t)
-    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegUntil(12) TS by simp
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegUntil(13) TS by simp
     have o2: "obs2 = insert_into_obsseq i t obs" unfolding obs2_def TS by simp
     show ?thesis unfolding o2 using tp_qualifies_TS_mono[OF wf_NegUntil(7) wfobs extTS] q by blast
   qed
   have taumono: "r\<tau> \<pi> \<subseteq>\<^sub>m r\<tau> \<pi>'"
   proof (cases x)
     case (Val p i v)
-    have e: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'" using wf_NegUntil(12) Val by simp
+    have e: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'" using wf_NegUntil(13) Val by simp
     show ?thesis by (simp add: extend_rt_Val_facts(2)[OF e] map_le_refl)
   next
     case (Adv A)
-    have e: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_NegUntil(12) Adv by simp
+    have e: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_NegUntil(13) Adv by simp
     show ?thesis by (simp add: extend_rt_Adv_facts(2)[OF e] map_le_refl)
   next
     case (TS i t)
-    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegUntil(12) TS by simp
+    have extTS: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_NegUntil(13) TS by simp
     show ?thesis by (rule extend_rt_TS_r\<tau>_le[OF extTS])
   qed
   have wfstate: "wf_rstate \<pi>' M' (NegUntil \<alpha> I \<beta>)
@@ -2998,6 +3613,7 @@ next
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" by (rule wf_NegUntil(9))
     show "outp = perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))" by (rule wf_NegUntil(10))
     show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by (rule wf_NegUntil(11))
+    show "\<not> atomic_tra \<alpha>" by (rule wf_NegUntil(12))
   qed
   have Aar: "\<forall>A. routput.Adv A \<in> set outI \<longrightarrow> (\<forall>(u, k) \<in> A. length u = n)"
   proof (intro allI impI)
@@ -3070,7 +3686,7 @@ next
       finally show ?thesis .
     qed
     have s1: "until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta> \<subseteq> until_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta>"
-      by (rule until_settled_rextends[OF extend_rt_rextends[OF wf_NegUntil(12)]])
+      by (rule until_settled_rextends[OF extend_rt_rextends[OF wf_NegUntil(13)]])
     have s2: "until_settled proj I (r\<tau> \<pi>') n dn\<alpha> dn\<beta> \<subseteq> until_settled proj I (r\<tau> \<pi>') n SS\<alpha>' SS\<beta>'"
       using SS\<alpha>eq SS\<beta>eq by (intro until_settled_mono_dn) auto
     have sub: "apfst outp ` until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>

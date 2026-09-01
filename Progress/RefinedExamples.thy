@@ -1705,9 +1705,10 @@ text \<open>@{thm [source] RSS_le_finest} places the implemented monitor inside 
   operator now emits as the full cylinder over its new column.  Everywhere else the network
   falls short for one reason: the record channels the licence admits at the escape-carrying
   constructors are untaken when the relevant child is compound, because verdict tokens carry
-  no provenance.  At an atomic anti-join guard the channel IS taken, and the release tests at
-  all four windows are keyed to the reach of the interval, so neither of the older sources
-  remains.\<close>
+  no provenance.  At an atomic child every negation guard takes its channel, the anti-join by
+  claiming the guard-verdict cylinders and the negated windows by claiming their killed pairs,
+  and the release tests at all four windows are keyed to the reach of the interval, so neither
+  of the older sources remains.\<close>
 
 lemma RSS_finest_Equality: "RSS \<pi> (Equality t1 t2) = finest_rt \<pi> (Equality t1 t2)"
   by simp
@@ -1765,10 +1766,10 @@ lemma derived_claim_is_a_slice:
 
 text \<open>The negated windows.  On the gapped trace the arrival of @{text "user(0)"} at time-point
   @{term 3} kills every window a tight interval still lists there, so the licence settles the
-  @{const NegSince} verdict at @{term 3} on the record alone.  The network's window test cannot
-  follow: the stamps at @{term 2} are exact, so the interval @{term "point (Suc 0)"} keeps that
-  candidate in reach, and its uncertified data blocks the claim.  The strictness that survives
-  the window release is thus exactly the derived channel, not the window shape.\<close>
+  @{const NegSince} verdict at @{term 3} on the record alone.  With an ATOMIC killer the network
+  now follows: the killer's verdicts are record decisions, the operator evaluates the kill test
+  against its verdict log, and the killed pair is claimed.  The former separating witness is a
+  membership.\<close>
 
 lemma killed_past_gap:
   "killed_past gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present (point (Suc 0))"
@@ -1819,15 +1820,52 @@ proof -
   then show ?thesis unfolding nreach_past_def by simp
 qed
 
-lemma RSS_strict_NegSince_killed:
+theorem RSS_NegSince_atom_closed:
   "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
 proof -
   show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
     using killed_past_gap by simp
-  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+    using killed_past_gap by (simp add: killed_past_def)
+qed
+
+text \<open>The COMPOUND killer keeps the separation.  The record decides a conjunction of present
+  atoms at the killing point just as well, but compound verdict tokens carry no provenance, so
+  the network must not claim the kill, and the uncertified candidate keeps blocking its
+  window test.\<close>
+
+lemma killed_past_gap_compound:
+  "killed_past gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3
+     (Join wit_present wit_present) (point (Suc 0))"
+  unfolding killed_past_def
+proof (intro ballI)
+  fix j assume "j \<in> nreach_past gap_trace (point (Suc 0)) 3"
+  hence j3: "j \<le> 3" and nf: "\<not> ifail gap_trace 3 j (point (Suc 0))"
+    unfolding nreach_past_def by auto
+  have "j \<noteq> 3"
   proof
-    assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+    assume "j = 3"
+    moreover have "ifail gap_trace 3 3 (point (Suc 0))" by (rule ifail_self) simp
+    ultimately show False using nf by simp
+  qed
+  hence k: "3 \<in> {j <.. 3}" using j3 by auto
+  have "rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 (Join wit_present wit_present)"
+    by (simp add: rdec_def r\<Gamma>_gap_trace_3)
+  thus "\<exists>k \<in> {j <.. 3}. rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) k
+      (Join wit_present wit_present)"
+    using k by blast
+qed
+
+lemma RSS_strict_NegSince_compound:
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+proof -
+  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+    using killed_past_gap_compound by simp
+  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+  proof
+    assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
     then have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_present"
       using gap_two_reaches by auto
     then show False by (simp add: rsettled_gap_trace)

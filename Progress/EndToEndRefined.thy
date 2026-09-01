@@ -87,16 +87,12 @@ lemma RSS_Until_coherent_n:
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
   by auto
 
-lemma RSS_NegUntil_coherent_n:
-  "RSS \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq>
-     {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
-              (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
-                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
-  by auto
 
-text \<open>The negated window conditions admit a derived escape.  The network never takes it, so
-  its obligations are discharged on the left of the union, and the weakened forms are stated
-  explicitly rather than left to a search.\<close>
+
+text \<open>The negated window conditions admit the kill escape.  With an ATOMIC negated child the
+  network now takes it, since the child's verdicts are record decisions and the kill test is
+  computable against the verdict log; with a compound child the escape stays untaken and the
+  obligations are discharged on the left of the union.\<close>
 
 lemma RSS_NegUntil_coherent_u:
   "RSS \<pi> (NegUntil \<alpha> I \<beta>) \<subseteq>
@@ -104,7 +100,7 @@ lemma RSS_NegUntil_coherent_u:
               (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))} \<union>
      {(v, i). killed_fut \<pi> v i \<alpha> I}"
-  using RSS_NegUntil_coherent_n by blast
+  by (cases \<alpha>) (auto simp: killed_fut_def)
 
 lemma RSS_NegSince_coherent_u:
   "RSS \<pi> (NegSince \<alpha> I \<beta>) \<subseteq>
@@ -112,7 +108,7 @@ lemma RSS_NegSince_coherent_u:
               (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
                  (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))} \<union>
      {(v, i). killed_past \<pi> v i \<alpha> I}"
-  by (auto simp: nreach_past_def)
+  by (cases \<alpha>) (auto simp: killed_past_def)
 
 theorem coherent_rt_RSS: "coherent_rt \<pi> (RSS \<pi>)"
   unfolding coherent_rt_def
@@ -121,7 +117,7 @@ proof (intro conjI allI, goal_cases)
 next
   case (11 \<alpha> I \<beta>) show ?case by (auto simp: nreach_past_def)
 next
-  case (12 \<alpha> I \<beta>) show ?case by (auto simp: nreach_past_def)
+  case (12 \<alpha> I \<beta>) show ?case using RSS_NegSince_coherent_u by blast
 next
   case (13 \<alpha> I \<beta>) show ?case using RSS_Until_coherent_n by blast
 next
@@ -139,15 +135,15 @@ corollary RSS_le_finest: "RSS \<pi> \<phi> \<subseteq> finest_rt \<pi> \<phi>"
 
 text \<open>The containment is not an equality, and what remains of the gap is a single family of
   sources, catalogued and witnessed in RefinedExamples: the record channels the licence admits
-  at the escape-carrying constructors when the relevant child is COMPOUND.  At an atomic guard
-  the anti-join now takes its channel: the leaf's verdicts are record decisions, so the operator
-  claims the full cylinder over each guard verdict, and the two former anti-join witnesses have
-  become memberships.  The window-shaped sources are closed.  All four window operators
-  release on the reach of the interval, the same question the licence asks, so a gap outside a
-  window blocks neither artefact.  The leaf claims a fact's verdicts on arrival as well as on
-  settlement, and the @{const ExtendEq} operator emits the full cylinder over its new column, so
-  @{const Pred} and @{const ExtendEq} are congruences beside @{const Equality},
-  @{const FilterEq} and @{const Join}.\<close>
+  at the escape-carrying constructors when the relevant child is COMPOUND.  At an atomic child
+  every negation guard now takes its channel.  The anti-join claims the full cylinder over each
+  guard verdict, and the negated windows claim the killed pairs their verdict logs certify, so
+  all the former atomic-child witnesses have become memberships.  The window-shaped sources are
+  closed.  All four window operators release on the reach of the interval, the same question the
+  licence asks, so a gap outside a window blocks neither artefact.  The leaf claims a fact's
+  verdicts on arrival as well as on settlement, and the @{const ExtendEq} operator emits the
+  full cylinder over its new column, so @{const Pred} and @{const ExtendEq} are congruences
+  beside @{const Equality}, @{const FilterEq} and @{const Join}.\<close>
 
 text \<open>Both artefacts agree at the one corner where the licence is empty.  A right-unbounded
   eventuality is settled by no coherent family, so in particular by neither the finest one nor
@@ -167,23 +163,55 @@ proof (intro equalityI subsetI)
   then show "p \<in> {}" by simp
 qed simp
 
-text \<open>The network's own family still settles nothing at an unbounded negated eventuality, and
-  now it has to be shown directly: the licence no longer forces it, because a derived claim could
-  decide one, and the network makes no derived claims.\<close>
+text \<open>At a COMPOUND negated child the network still settles nothing at an unbounded negated
+  eventuality, and now it has to be shown directly: the licence no longer forces it, because a
+  derived claim could decide one, and at compound children the network makes none.\<close>
 
 lemma RSS_NegUntil_unbounded:
-  assumes I: "right I = \<infinity>"
+  assumes I: "right I = \<infinity>" and na: "\<not> atomic_tra \<alpha>"
   shows "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {}"
 proof (intro equalityI subsetI)
   fix p assume "p \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)"
   then obtain v i where p: "p = (v, i)" and mem: "(v, i) \<in> RSS \<pi> (NegUntil \<alpha> I \<beta>)"
     by (cases p) auto
+  have RSSeq: "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+        (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+    using na by (cases \<alpha>) auto
   have jn: "max (Suc i) (rlength \<pi>) \<in> nreach \<pi> I i"
     by (rule nreach_unbounded[OF I]) simp_all
-  have "r\<tau> \<pi> (max (Suc i) (rlength \<pi>)) \<noteq> None" using mem jn by auto
+  have "r\<tau> \<pi> (max (Suc i) (rlength \<pi>)) \<noteq> None" using mem jn unfolding RSSeq by auto
   then have "max (Suc i) (rlength \<pi>) < rlength \<pi>" by (rule r\<tau>_rlength)
   then show "p \<in> {}" by simp
 qed simp
+
+text \<open>At an ATOMIC negated child the unbounded negated eventuality is no longer empty for the
+  network: the kill escape is record-computable, so what the licence admits there the network
+  now claims, and nothing else.\<close>
+
+lemma RSS_NegUntil_unbounded_atom:
+  assumes I: "right I = \<infinity>"
+  shows "RSS \<pi> (NegUntil (Pred r ts) I \<beta>) \<subseteq> {(v, i). killed_fut \<pi> v i (Pred r ts) I}"
+proof
+  fix p assume "p \<in> RSS \<pi> (NegUntil (Pred r ts) I \<beta>)"
+  then obtain v i where p: "p = (v, i)" and mem: "(v, i) \<in> RSS \<pi> (NegUntil (Pred r ts) I \<beta>)"
+    by (cases p) auto
+  have jn: "max (Suc i) (rlength \<pi>) \<in> nreach \<pi> I i"
+    by (rule nreach_unbounded[OF I]) simp_all
+  from mem consider
+    (win) "r\<tau> \<pi> (max (Suc i) (rlength \<pi>)) \<noteq> None"
+    | (kill) "killed_fut \<pi> v i (Pred r ts) I"
+    using jn by (auto simp: killed_fut_def)
+  then show "p \<in> {(v, i). killed_fut \<pi> v i (Pred r ts) I}"
+  proof cases
+    case win
+    then have "max (Suc i) (rlength \<pi>) < rlength \<pi>" by (rule r\<tau>_rlength)
+    then show ?thesis by simp
+  next
+    case kill
+    then show ?thesis unfolding p by simp
+  qed
+qed
 
 subsection \<open>The empty trace settles and verdicts nothing\<close>
 
@@ -345,13 +373,19 @@ fun build_r :: "tra \<Rightarrow> event_data rpoperator" where
 | "build_r (NegSince \<alpha> I \<beta>) =
      comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
        (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)))
-         (negsince_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
-            [InfInterval 0 0] {} {} [] []))"
+         (if atomic_tra \<alpha>
+          then negsince_atom_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] []
+          else negsince_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] []))"
 | "build_r (NegUntil \<alpha> I \<beta>) =
      comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
        (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)))
-         (neguntil_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
-            [InfInterval 0 0] {} {} [] []))"
+         (if atomic_tra \<alpha>
+          then neguntil_atom_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] []
+          else neguntil_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] []))"
 
 text \<open>At the empty trace every well-formed child announces empty settled and verdict sets, which
   is exactly the empty state the node operators are initialised with.\<close>
@@ -390,7 +424,9 @@ lemmas wf_Pred = wf_rstate.wf_Pred
   and wf_Since = wf_rstate.wf_Since
   and wf_Until = wf_rstate.wf_Until
   and wf_NegSince = wf_rstate.wf_NegSince
+  and wf_NegSinceAtom = wf_rstate.wf_NegSinceAtom
   and wf_NegUntil = wf_rstate.wf_NegUntil
+  and wf_NegUntilAtom = wf_rstate.wf_NegUntilAtom
 
 text \<open>The compiled network is a well-formed refined state at the empty trace, for every
   well-formed formula.  The refined analogue of the prefix development's state-build lemma.  Each
@@ -560,15 +596,32 @@ next
     and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by auto
   from IH\<alpha> obtain SS\<alpha> VV\<alpha> where wf\<alpha>: "wf_rstate rempty (build_r \<alpha>) \<alpha> SS\<alpha> VV\<alpha>" by blast
   from IH\<beta> obtain SS\<beta> VV\<beta> where wf\<beta>: "wf_rstate rempty (build_r \<beta>) \<beta> SS\<beta> VV\<beta>" by blast
-  have mEq: "build_r (NegSince \<alpha> I \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
-      (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)))
-        (negsince_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
-           [InfInterval 0 0] {} {} [] []))" by simp
-  have side: "wf_negi_r I [InfInterval 0 0] {} {} (card (FV_tra \<beta>)) [] []"
-    by (auto simp: wf_negi_r_def)
   show ?case
-    using wf_NegSince[OF mEq build_r_child_empty[OF wf\<alpha>] build_r_child_empty[OF wf\<beta>] side
-        robs_reflects_rempty_init refl refl refl sub] by blast
+  proof (cases "atomic_tra \<alpha>")
+    case True
+    then obtain r ts where \<alpha>eq: "\<alpha> = Pred r ts" by (cases \<alpha>) auto
+    have mEq: "build_r (NegSince (Pred r ts) I \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r (Pred r ts) else build_r \<beta>)
+        (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince (Pred r ts) I \<beta>)))
+          (negsince_atom_op_r (perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts))) I (card (FV_tra \<beta>))
+             [InfInterval 0 0] {} {} [] []))" by simp
+    have side: "wf_negi_r I [InfInterval 0 0] {} {} (card (FV_tra \<beta>)) [] []"
+      by (auto simp: wf_negi_r_def)
+    show ?thesis
+      using wf_NegSinceAtom[OF mEq build_r_child_empty[OF wf\<alpha>[unfolded \<alpha>eq]]
+          build_r_child_empty[OF wf\<beta>] side robs_reflects_rempty_init refl refl refl
+          sub[unfolded \<alpha>eq]] \<alpha>eq by blast
+  next
+    case False
+    have mEq: "build_r (NegSince \<alpha> I \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
+        (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)))
+          (negsince_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+             [InfInterval 0 0] {} {} [] []))" using False by simp
+    have side: "wf_negi_r I [InfInterval 0 0] {} {} (card (FV_tra \<beta>)) [] []"
+      by (auto simp: wf_negi_r_def)
+    show ?thesis
+      using wf_NegSince[OF mEq build_r_child_empty[OF wf\<alpha>] build_r_child_empty[OF wf\<beta>] side
+          robs_reflects_rempty_init refl refl refl sub False] by blast
+  qed
 next
   case (14 \<alpha> I \<beta>)
   then have IH\<alpha>: "\<exists>SS VV. wf_rstate rempty (build_r \<alpha>) \<alpha> SS VV"
@@ -576,15 +629,32 @@ next
     and sub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by auto
   from IH\<alpha> obtain SS\<alpha> VV\<alpha> where wf\<alpha>: "wf_rstate rempty (build_r \<alpha>) \<alpha> SS\<alpha> VV\<alpha>" by blast
   from IH\<beta> obtain SS\<beta> VV\<beta> where wf\<beta>: "wf_rstate rempty (build_r \<beta>) \<beta> SS\<beta> VV\<beta>" by blast
-  have mEq: "build_r (NegUntil \<alpha> I \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
-      (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)))
-        (neguntil_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
-           [InfInterval 0 0] {} {} [] []))" by simp
-  have side: "wf_negi_r I [InfInterval 0 0] {} {} (card (FV_tra \<beta>)) [] []"
-    by (auto simp: wf_negi_r_def)
   show ?case
-    using wf_NegUntil[OF mEq build_r_child_empty[OF wf\<alpha>] build_r_child_empty[OF wf\<beta>] side
-        robs_reflects_rempty_init refl refl refl sub] by blast
+  proof (cases "atomic_tra \<alpha>")
+    case True
+    then obtain r ts where \<alpha>eq: "\<alpha> = Pred r ts" by (cases \<alpha>) auto
+    have mEq: "build_r (NegUntil (Pred r ts) I \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r (Pred r ts) else build_r \<beta>)
+        (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil (Pred r ts) I \<beta>)))
+          (neguntil_atom_op_r (perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts))) I (card (FV_tra \<beta>))
+             [InfInterval 0 0] {} {} [] []))" by simp
+    have side: "wf_negi_r I [InfInterval 0 0] {} {} (card (FV_tra \<beta>)) [] []"
+      by (auto simp: wf_negi_r_def)
+    show ?thesis
+      using wf_NegUntilAtom[OF mEq build_r_child_empty[OF wf\<alpha>[unfolded \<alpha>eq]]
+          build_r_child_empty[OF wf\<beta>] side robs_reflects_rempty_init refl refl refl
+          sub[unfolded \<alpha>eq]] \<alpha>eq by blast
+  next
+    case False
+    have mEq: "build_r (NegUntil \<alpha> I \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
+        (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)))
+          (neguntil_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+             [InfInterval 0 0] {} {} [] []))" using False by simp
+    have side: "wf_negi_r I [InfInterval 0 0] {} {} (card (FV_tra \<beta>)) [] []"
+      by (auto simp: wf_negi_r_def)
+    show ?thesis
+      using wf_NegUntil[OF mEq build_r_child_empty[OF wf\<alpha>] build_r_child_empty[OF wf\<beta>] side
+          robs_reflects_rempty_init refl refl refl sub False] by blast
+  qed
 qed
 
 subsection \<open>End-to-end correctness of the compiled network\<close>
