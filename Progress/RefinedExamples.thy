@@ -1408,7 +1408,7 @@ definition coherent_rt_drop_Pred ::
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
-        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
+        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
      (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
@@ -1484,7 +1484,7 @@ definition coherent_rt_drop_Exists ::
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
-        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
+        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
@@ -1522,7 +1522,7 @@ definition coherent_rt_drop_Since ::
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
-        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
+        (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
      (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
@@ -1757,10 +1757,25 @@ text \<open>The anti-join.  The same trace separates the derived channel: the li
   pair because the record already satisfies the negated side, and the network, which relays the
   plain intersection, does not.\<close>
 
-lemma RSS_strict_AntiJoin_rpos:
+lemma RSS_strict_AntiJoin_rdec:
   "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace (AntiJoin wit_absent wit_present)"
   "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace (AntiJoin wit_absent wit_present)"
   by (simp_all add: r\<Gamma>_nec_trace)
+
+text \<open>And the claim such an emission would make is not a pair but a SLICE.  The escape reads
+  only the negated child's variables, so one arrival decides the verdict for every extension of
+  the remaining ones at once: on the necessity trace the single event @{text "user(0)"} settles
+  the anti-join with a binary head at every valuation sending @{term "0 :: nat"} to
+  @{term "EInt 0"}, the second variable ranging freely.  One event, infinitely many settled
+  pairs, none of them claimable by the network.\<close>
+
+lemma derived_claim_is_a_slice:
+  assumes "the (v 0) = EInt 0"
+  shows "(v, 0) \<in> finest_rt nec_trace
+           (AntiJoin (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]) wit_present)"
+    and "(v, 0) \<notin> RSS nec_trace
+           (AntiJoin (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]) wit_present)"
+  using assms by (simp_all add: r\<Gamma>_nec_trace)
 
 text \<open>The negated windows.  On the gapped trace the arrival of @{text "user(0)"} at time-point
   @{term 3} kills every window a tight interval still lists there, so the licence settles the
@@ -1781,9 +1796,9 @@ proof (intro ballI)
     ultimately show False using nf by simp
   qed
   hence k: "3 \<in> {j <.. 3}" using j3 by auto
-  have "rpos gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present"
+  have "rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present"
     by (simp add: r\<Gamma>_gap_trace_3)
-  thus "\<exists>k \<in> {j <.. 3}. rpos gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) k wit_present"
+  thus "\<exists>k \<in> {j <.. 3}. rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) k wit_present"
     using k by blast
 qed
 
@@ -1801,13 +1816,14 @@ proof -
   qed
 qed
 
-text \<open>Finally, the escapes themselves are not the last word.  @{const rpos} is conservatively
-  false at every temporal constructor, yet the record alone can decide a positive
-  @{const Since}: on the necessity trace the atom is present at the one dated time-point, so
-  the verdict holds under the EMPTY family, which by @{thm [source] coherent_rt_bot} is a
-  coherent notion.  The record's full decisive power is @{term "ooomon_rt (\<lambda>_. {})"}, and the
-  licence's derived channels use only the fragment of it that @{const rpos} keeps, so
-  @{const finest_rt} is the top of THIS licence and not of every sound one.\<close>
+text \<open>Finally, the remaining conservatism of the licence itself.  The derived channels carry
+  the maximal record fragment @{const rdec}, but they open only at the three negation guards.
+  A positive record decision elsewhere, the @{const Since} below being the example, is a
+  verdict under the EMPTY family, coherent by @{thm [source] coherent_rt_bot}, and hence a
+  verdict under every notion; yet no condition lets a source CLAIM the corresponding pair, so
+  the record's positive decisions are reportable but not settleable.  @{const finest_rt} is
+  therefore the top of this licence and still not of every sound one, and admitting the
+  positive channel at every constructor is the one widening left.\<close>
 
 lemma record_decides_beyond_rpos:
   "ooomon_rt (\<lambda>_. {}) nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"

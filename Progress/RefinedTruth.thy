@@ -134,13 +134,191 @@ qed auto
 text \<open>Positive evidence is a lower bound of the semantics at EVERY family: each clause of
   @{const rpos} is the corresponding clause of @{const ooomon_rt}, with the family-consulting
   and temporal cases conservatively false.  A record-satisfied formula is therefore a verdict
-  under any notion, the empty one included.  The converse fails, and deliberately: the record
-  also decides positive temporal formulas, which @{const rpos} declines, so the escapes built
-  from it are a sound but not maximal account of what presence alone can decide.  The witness
-  is in RefinedExamples.\<close>
+  under any notion, the empty one included.  The converse fails: the record also decides
+  positive temporal formulas, which @{const rpos} declines, so @{const rpos} is a readable
+  fragment and not the whole of what the record can decide.  The escapes below therefore use
+  the maximal fragment, defined next, of which @{const rpos} is the non-temporal core; the
+  witness separating the two is in RefinedExamples.\<close>
 
 lemma rpos_ooomon_rt: "rpos \<pi> v i \<alpha> \<Longrightarrow> ooomon_rt S \<pi> v i \<alpha>"
   by (induction \<alpha> arbitrary: v i) auto
+
+
+text \<open>The maximal record fragment.  What the record alone decides is not @{const rpos} but the
+  semantics itself, run at the EMPTY family: no claim is consulted, so every verdict rests on
+  presence and timestamps only.  This is the widest escape a licence phrased without the family
+  can carry, and the two lemmas after the definition are what make it usable: it is a lower
+  bound of the semantics at every family, so an escape taken is a verdict every notion already
+  reports, and it survives growth, so an escape once open stays open.\<close>
+
+definition rdec ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "rdec \<pi> v i \<alpha> \<longleftrightarrow> ooomon_rt (\<lambda>_. {}) \<pi> v i \<alpha>"
+
+lemma rdec_Pred [simp]:
+  "rdec \<pi> v i (Pred r ts) \<longleftrightarrow> (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
+  by (simp add: rdec_def)
+
+lemma rpos_rdec: "rpos \<pi> v i \<alpha> \<Longrightarrow> rdec \<pi> v i \<alpha>"
+  unfolding rdec_def by (rule rpos_ooomon_rt)
+
+lemma ooomon_rt_bot_le: "ooomon_rt (\<lambda>_. {}) \<pi> v i \<alpha> \<Longrightarrow> ooomon_rt S \<pi> v i \<alpha>"
+proof (induction \<alpha> arbitrary: v i)
+  case (Since a I b)
+  from Since.prems obtain j where ji: "j \<le> i"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and oa: "\<forall>k \<in> {j <.. i}. ooomon_rt (\<lambda>_. {}) \<pi> v k a"
+    by auto
+  have "ooomon_rt S \<pi> v j b" by (rule Since.IH(2)[OF ob])
+  moreover have "\<forall>k \<in> {j <.. i}. ooomon_rt S \<pi> v k a" using oa Since.IH(1) by blast
+  ultimately show ?case using ji it by auto
+next
+  case (Until a I b)
+  from Until.prems obtain j where ji: "i \<le> j"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and oa: "\<forall>k \<in> {i ..< j}. ooomon_rt (\<lambda>_. {}) \<pi> v k a"
+    by auto
+  have "ooomon_rt S \<pi> v j b" by (rule Until.IH(2)[OF ob])
+  moreover have "\<forall>k \<in> {i ..< j}. ooomon_rt S \<pi> v k a" using oa Until.IH(1) by blast
+  ultimately show ?case using ji it by auto
+next
+  case (NegSince a I b)
+  from NegSince.prems obtain j where ji: "j \<le> i"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and emp: "\<forall>k \<in> {j <.. i}. False"
+    by auto
+  have jei: "j = i" using emp ji by auto
+  have it2: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> i \<longrightarrow> mem (\<tau> - \<tau>') I"
+    using it by (simp add: jei)
+  have ob2: "ooomon_rt S \<pi> v i b" using NegSince.IH(2)[OF ob] by (simp add: jei)
+  show ?case using it2 ob2 by auto
+next
+  case (NegUntil a I b)
+  from NegUntil.prems obtain j where ji: "i \<le> j"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and emp: "\<forall>k \<in> {i ..< j}. False"
+    by auto
+  have jei: "j = i" using emp ji by auto
+  have it2: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> i \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    using it by (simp add: jei)
+  have ob2: "ooomon_rt S \<pi> v i b" using NegUntil.IH(2)[OF ob] by (simp add: jei)
+  show ?case using it2 ob2 by auto
+qed (auto split: nat.splits)
+
+text \<open>Growth only widens the record fragment.  The recorded facts accumulate, timestamps
+  persist, and the admissible timestamp boxes narrow, which weakens the interval tests.\<close>
+
+lemma rextends_rlower_le:
+  "rextends \<pi>' \<pi> \<Longrightarrow> rlower \<pi>' a \<le> t \<Longrightarrow> rlower \<pi> a \<le> t"
+  by (meson rlower_rextends le_trans)
+
+lemma rextends_rupper_ge:
+  "rextends \<pi>' \<pi> \<Longrightarrow> enat t \<le> rupper \<pi>' a \<Longrightarrow> enat t \<le> rupper \<pi> a"
+  by (meson rupper_rextends order_trans)
+
+lemma rdec_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and d: "rdec \<pi> v i \<alpha>"
+  shows "rdec \<pi>' v i \<alpha>"
+  using d unfolding rdec_def
+proof (induction \<alpha> arbitrary: v i)
+  case (Pred r ts)
+  thus ?case using e unfolding rextends_def by auto
+next
+  case (Equality t1 t2)
+  thus ?case using e by (auto dest: rextends_r\<tau>)
+next
+  case (Since a I b)
+  from Since.prems obtain j where ji: "j \<le> i"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and oa: "\<forall>k \<in> {j <.. i}. ooomon_rt (\<lambda>_. {}) \<pi> v k a"
+    by auto
+  have it': "\<forall>\<tau> \<tau>'. rlower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi>' i \<longrightarrow>
+               rlower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    using it by (meson rextends_rlower_le[OF e] rextends_rupper_ge[OF e])
+  have "ooomon_rt (\<lambda>_. {}) \<pi>' v j b" by (rule Since.IH(2)[OF ob])
+  moreover have "\<forall>k \<in> {j <.. i}. ooomon_rt (\<lambda>_. {}) \<pi>' v k a" using oa Since.IH(1) by blast
+  ultimately show ?case using ji it' by auto
+next
+  case (Until a I b)
+  from Until.prems obtain j where ji: "i \<le> j"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and oa: "\<forall>k \<in> {i ..< j}. ooomon_rt (\<lambda>_. {}) \<pi> v k a"
+    by auto
+  have it': "\<forall>\<tau> \<tau>'. rlower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi>' i \<longrightarrow>
+               rlower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi>' j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    using it by (meson rextends_rlower_le[OF e] rextends_rupper_ge[OF e])
+  have "ooomon_rt (\<lambda>_. {}) \<pi>' v j b" by (rule Until.IH(2)[OF ob])
+  moreover have "\<forall>k \<in> {i ..< j}. ooomon_rt (\<lambda>_. {}) \<pi>' v k a" using oa Until.IH(1) by blast
+  ultimately show ?case using ji it' by auto
+next
+  case (NegSince a I b)
+  from NegSince.prems obtain j where ji: "j \<le> i"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and emp: "\<forall>k \<in> {j <.. i}. False"
+    by auto
+  have jei: "j = i" using emp ji by auto
+  have it': "\<forall>\<tau> \<tau>'. rlower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi>' i \<longrightarrow>
+               rlower \<pi>' i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi>' i \<longrightarrow> mem (\<tau> - \<tau>') I"
+    using it unfolding jei by (meson rextends_rlower_le[OF e] rextends_rupper_ge[OF e])
+  have ob': "ooomon_rt (\<lambda>_. {}) \<pi>' v i b" using NegSince.IH(2)[OF ob] by (simp add: jei)
+  show ?case using it' ob' by auto
+next
+  case (NegUntil a I b)
+  from NegUntil.prems obtain j where ji: "i \<le> j"
+    and it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b"
+    and emp: "\<forall>k \<in> {i ..< j}. False"
+    by auto
+  have jei: "j = i" using emp ji by auto
+  have it': "\<forall>\<tau> \<tau>'. rlower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi>' i \<longrightarrow>
+               rlower \<pi>' i \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi>' i \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    using it unfolding jei by (meson rextends_rlower_le[OF e] rextends_rupper_ge[OF e])
+  have ob': "ooomon_rt (\<lambda>_. {}) \<pi>' v i b" using NegUntil.IH(2)[OF ob] by (simp add: jei)
+  show ?case using it' ob' by auto
+next
+  case (Prev I b)
+  show ?case
+  proof (cases i)
+    case 0 thus ?thesis using Prev.prems by simp
+  next
+    case (Suc j)
+    from Prev.prems Suc have
+      it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+             rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+      and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v j b" by auto
+    have it': "\<forall>\<tau> \<tau>'. rlower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi>' i \<longrightarrow>
+                 rlower \<pi>' j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi>' j \<longrightarrow> mem (\<tau> - \<tau>') I"
+      using it by (meson rextends_rlower_le[OF e] rextends_rupper_ge[OF e])
+    show ?thesis using Suc it' Prev.IH[OF ob] by auto
+  qed
+next
+  case (Next I b)
+  from Next.prems have
+    it: "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+           rlower \<pi> (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    and ob: "ooomon_rt (\<lambda>_. {}) \<pi> v (Suc i) b" by auto
+  have it': "\<forall>\<tau> \<tau>'. rlower \<pi>' i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi>' i \<longrightarrow>
+               rlower \<pi>' (Suc i) \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi>' (Suc i) \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    using it by (meson rextends_rlower_le[OF e] rextends_rupper_ge[OF e])
+  show ?case using it' Next.IH[OF ob] by auto
+qed auto
 
 text \<open>The window form of the same idea.  A negated window operator asks for a witness below
   (or above) the query point with the negated side failing all the way back to it.  An arriving
@@ -152,13 +330,13 @@ definition killed_past ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow>
    tra \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
   "killed_past \<pi> v i \<alpha> I \<longleftrightarrow>
-     (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. rpos \<pi> v k \<alpha>)"
+     (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. rdec \<pi> v k \<alpha>)"
 
 definition killed_fut ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow>
    tra \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
   "killed_fut \<pi> v i \<alpha> I \<longleftrightarrow>
-     (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. rpos \<pi> v k \<alpha>)"
+     (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. rdec \<pi> v k \<alpha>)"
 
 text \<open>Both survive growth, for the two reasons already established: the candidate windows only
   shrink, and the recorded facts only accumulate.\<close>
@@ -166,13 +344,13 @@ text \<open>Both survive growth, for the two reasons already established: the ca
 lemma killed_past_rextends:
   assumes e: "rextends \<pi>' \<pi>" and k: "killed_past \<pi> v i \<alpha> I"
   shows "killed_past \<pi>' v i \<alpha> I"
-  using k nreach_past_rextends[OF e] rpos_rextends[OF e]
+  using k nreach_past_rextends[OF e] rdec_rextends[OF e]
   unfolding killed_past_def by blast
 
 lemma killed_fut_rextends:
   assumes e: "rextends \<pi>' \<pi>" and k: "killed_fut \<pi> v i \<alpha> I"
   shows "killed_fut \<pi>' v i \<alpha> I"
-  using k nreach_rextends[OF e] rpos_rextends[OF e]
+  using k nreach_rextends[OF e] rdec_rextends[OF e]
   unfolding killed_fut_def by blast
 
 section \<open>Coherence of a settledness family\<close>
@@ -187,7 +365,7 @@ definition coherent_rt ::
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (Union \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}) \<and>
+     (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
      (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)}) \<and>
@@ -281,9 +459,9 @@ qed
 
 lemma coh_AntiJoin:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (AntiJoin \<alpha> \<beta>)"
-  shows "((v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>) \<or> rpos \<pi> v i \<beta>"
+  shows "((v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>) \<or> rdec \<pi> v i \<beta>"
 proof -
-  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
     using c unfolding coherent_rt_def by auto
   thus ?thesis using m by auto
 qed
@@ -293,7 +471,7 @@ text \<open>A claim at an anti-join whose negated side the trace does not alread
 
 lemma coh_AntiJoin_absent:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (AntiJoin \<alpha> \<beta>)"
-      and a: "\<not> rpos \<pi> v i \<beta>"
+      and a: "\<not> rdec \<pi> v i \<beta>"
   shows "(v, i) \<in> S \<alpha> \<and> (v, i) \<in> S \<beta>"
   using coh_AntiJoin[OF c m] a by blast
 
@@ -517,12 +695,12 @@ proof -
   next
     fix \<alpha> \<beta> :: tra
     show "S (AntiJoin \<alpha> \<beta>) \<subseteq>
-            (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi>' v i \<beta>}"
+            (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi>' v i \<beta>}"
     proof (intro subsetI)
       fix p assume p: "p \<in> S (AntiJoin \<alpha> \<beta>)"
       obtain v i where vi: "p = (v, i)" by (cases p) auto
-      show "p \<in> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi>' v i \<beta>}"
-        using coh_AntiJoin[OF c p[unfolded vi]] rpos_rextends[OF e] unfolding vi by auto
+      show "p \<in> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi>' v i \<beta>}"
+        using coh_AntiJoin[OF c p[unfolded vi]] rdec_rextends[OF e] unfolding vi by auto
     qed
   next
     fix \<alpha> :: tra
@@ -830,10 +1008,11 @@ next
       and s: "(m, i) \<in> S (AntiJoin a b)" and sat: "ooosat \<sigma> v i (AntiJoin a b)"
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
-    have nb: "\<not> rpos \<pi> m i b"
+    have nb: "\<not> rdec \<pi> m i b"
     proof
-      assume "rpos \<pi> m i b"
-      hence "ooosat \<sigma> v i b" using emb agb by (blast intro: rpos_ooosat)
+      assume "rdec \<pi> m i b"
+      hence "ooomon_rt S \<pi> m i b" unfolding rdec_def by (rule ooomon_rt_bot_le)
+      hence "ooosat \<sigma> v i b" using AntiJoin agb by blast
       thus False using sat by (auto simp: ooosat_def)
     qed
     have sa: "(m, i) \<in> S a" and sb: "(m, i) \<in> S b"
@@ -1003,9 +1182,10 @@ next
     have nk: "\<not> killed_past \<pi> m i a Iv"
     proof
       assume "killed_past \<pi> m i a Iv"
-      then obtain k where k: "k \<in> {j<..i}" and p: "rpos \<pi> m k a"
+      then obtain k where k: "k \<in> {j<..i}" and p: "rdec \<pi> m k a"
         using jr unfolding killed_past_def by blast
-      have "ooosat \<sigma> v k a" using rpos_ooosat[OF emb aga p] .
+      have "ooomon_rt S \<pi> m k a" using p unfolding rdec_def by (rule ooomon_rt_bot_le)
+      hence "ooosat \<sigma> v k a" using NegSince aga by blast
       thus False using sa k by auto
     qed
     have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
@@ -1053,9 +1233,10 @@ next
     have nk: "\<not> killed_fut \<pi> m i a Iv"
     proof
       assume "killed_fut \<pi> m i a Iv"
-      then obtain k where k: "k \<in> {i..<j}" and p: "rpos \<pi> m k a"
+      then obtain k where k: "k \<in> {i..<j}" and p: "rdec \<pi> m k a"
         using jr unfolding killed_fut_def by blast
-      have "ooosat \<sigma> v k a" using rpos_ooosat[OF emb aga p] .
+      have "ooomon_rt S \<pi> m k a" using p unfolding rdec_def by (rule ooomon_rt_bot_le)
+      hence "ooosat \<sigma> v k a" using NegUntil aga by blast
       thus False using sa k by auto
     qed
     have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
@@ -1151,7 +1332,7 @@ primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarro
 | "finest_rt \<pi> (tra.Union \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
 | "finest_rt \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
 | "finest_rt \<pi> (AntiJoin \<alpha> \<beta>) =
-     (finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+     (finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
 | "finest_rt \<pi> (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> finest_rt \<pi> \<alpha>}"
 | "finest_rt \<pi> (Next I \<beta>) =
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> finest_rt \<pi> \<beta>}"
@@ -1226,7 +1407,7 @@ next
   with Join.IH show ?case by auto
 next
   case (AntiJoin \<alpha> \<beta>)
-  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}" using c unfolding coherent_rt_def by auto
+  have "S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}" using c unfolding coherent_rt_def by auto
   with AntiJoin.IH show ?case by auto
 next
   case (Exists \<alpha>)
@@ -1403,9 +1584,9 @@ next
   from a b show ?case by (auto simp: subset_eq)
 next
   case (7 \<alpha> \<beta>)
-  have a: "S1 (AntiJoin \<alpha> \<beta>) \<subseteq> (S1 \<alpha> \<inter> S1 \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+  have a: "S1 (AntiJoin \<alpha> \<beta>) \<subseteq> (S1 \<alpha> \<inter> S1 \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
     using c1 unfolding coherent_rt_def by auto
-  have b: "S2 (AntiJoin \<alpha> \<beta>) \<subseteq> (S2 \<alpha> \<inter> S2 \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+  have b: "S2 (AntiJoin \<alpha> \<beta>) \<subseteq> (S2 \<alpha> \<inter> S2 \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1551,10 +1732,10 @@ next
   show ?case
   proof (rule UN_least)
     fix q assume q: "q \<in> K"
-    have h: "S q (AntiJoin \<alpha> \<beta>) \<subseteq> (S q \<alpha> \<inter> S q \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+    have h: "S q (AntiJoin \<alpha> \<beta>) \<subseteq> (S q \<alpha> \<inter> S q \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
       using assms[OF q] unfolding coherent_rt_def by auto
     show "S q (AntiJoin \<alpha> \<beta>) \<subseteq>
-            ((\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+            ((\<Union>q\<in>K. S q \<alpha>) \<inter> (\<Union>q\<in>K. S q \<beta>)) \<union> {(v, i). rdec \<pi> v i \<beta>}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -1704,7 +1885,7 @@ proof -
   next
     case (7 \<alpha> \<beta>)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (AntiJoin \<alpha> \<beta>) \<subseteq>
-          (S q \<alpha> \<inter> S q \<beta>) \<union> {(v, i). rpos \<pi> v i \<beta>}"
+          (S q \<alpha> \<inter> S q \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
       using h unfolding coherent_rt_def by auto
     show ?case using a q0 by blast
   next
