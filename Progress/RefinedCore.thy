@@ -341,6 +341,9 @@ text \<open>The semantics quantifies over every timestamp the trace has not rule
   its future dual), and the hypothesis is the one the refinement makes available: not a watermark, but the
   timestamp of the single time-point involved.\<close>
 
+lemma r\<Gamma>_rlength: "x \<in> r\<Gamma> \<pi> i \<Longrightarrow> i < rlength \<pi>"
+  by transfer (auto split: if_splits)
+
 lemma r\<tau>_rlength: "r\<tau> \<pi> i \<noteq> None \<Longrightarrow> i < rlength \<pi>"
   by transfer (auto split: if_splits)
 

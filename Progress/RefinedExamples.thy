@@ -1368,8 +1368,7 @@ next
   have nrss: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (gap_since I)"
   proof
     assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since I)"
-    hence "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_absent" by simp
-    thus False by (simp add: rsettled_gap_trace)
+    thus False by (auto simp: rsettled_gap_trace dest!: spec[of _ 2])
   qed
   show "RSS gap_trace (gap_since I) \<noteq> finest_rt gap_trace (gap_since I)"
     using fin nrss by blast
@@ -1706,12 +1705,13 @@ section \<open>The frontier between the network and the licence\<close>
 text \<open>@{thm [source] RSS_le_finest} places the implemented monitor inside the licence, and the
   witnesses above show the containment strict.  This section closes the account, disclosing
   where the gap is generated.  Since the licence acquired the positive record channel at every
-  constructor where it is not absorbed, only four constructors remain congruences, so that any
-  shortfall there is inherited from the children and never created: @{const Equality}, whose
+  constructor where it is not absorbed, only five constructors remain congruences, so that any
+  shortfall there is inherited from the children and never created: @{const Pred}, whose licence the leaf exhausts on arrival and settlement
+  alike, @{const Equality}, whose
   licence the network already exhausts, @{const FilterEq} and @{const Join}, whose record
   decisions are absorbed by their children's, and @{const ExtendEq}, whose settled side the
   operator now emits as the full cylinder over its new column.  Everywhere else the network falls short for one
-  of two reasons.  It takes none of the record channels the licence admits, at the atoms, the
+  of two reasons.  It takes none of the record channels the licence admits, at the
   anti-join, the negated windows and now every escape-carrying constructor; and its release
   test at the four windows is prefix shaped where the licence asks only about the reach of the
   interval.\<close>
@@ -1729,14 +1729,12 @@ lemma RSS_finest_Join:
    RSS \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> (Join \<alpha> \<beta>)"
   by simp
 
-text \<open>The atoms.  The licence claims a present fact outright, since presence cannot be
-  withdrawn; the network's leaf claims only settled ones, so on a trace holding a single
-  unsettled fact the gap opens at the leaf already.\<close>
+text \<open>The atoms are closed.  The leaf claims a fact's verdicts on arrival as well as on
+  settlement, so its family coincides with the licence outright, and the earlier presence
+  witness has become a congruence.\<close>
 
-lemma RSS_strict_Pred_presence:
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace wit_present"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace wit_present"
-  by (simp_all add: r\<Gamma>_nec_trace)
+theorem RSS_finest_Pred: "RSS \<pi> (Pred r ts) = finest_rt \<pi> (Pred r ts)"
+  by simp
 
 text \<open>The anti-join.  The same trace separates the derived channel: the licence settles the
   pair because the record already satisfies the negated side, and the network, which relays the
@@ -1796,8 +1794,7 @@ proof -
   show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
   proof
     assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
-    hence "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_present" by simp
-    thus False by (simp add: rsettled_gap_trace)
+    thus False by (auto simp: rsettled_gap_trace dest!: spec[of _ 2])
   qed
 qed
 

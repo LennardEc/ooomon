@@ -207,14 +207,14 @@ corollary RSS_le_finest: "RSS \<pi> \<phi> \<subseteq> finest_rt \<pi> \<phi>"
 
 text \<open>The containment is not an equality, and the gap has two families of sources,
   catalogued and witnessed in RefinedExamples.  The network takes none of the record channels
-  the licence admits: at the atoms presence is not claimed, and at every escape-carrying
-  constructor, the anti-join and the negated windows among them, the record-only escape goes
-  untaken.  And at all four windows the release test asks whether every time-point below the
+  the licence admits at the escape-carrying constructors, the anti-join and the negated windows
+  among them.  And at all four windows the release test asks whether every time-point below the
   horizon is dated and settled, where the licence asks only about the reach of the interval;
-  this is the same prefix-shaped test that keeps the monitor from being executable.  The
-  @{const ExtendEq} filter, once a further source, is closed: the operator emits the full
-  cylinder over its new column, and the constructor is a congruence beside @{const Equality},
-  @{const FilterEq} and @{const Join}.\<close>
+  this is the same prefix-shaped test that keeps the monitor from being executable.  Two former
+  sources are closed: the leaf claims a fact's verdicts on arrival as well as on settlement, and
+  the @{const ExtendEq} operator emits the full cylinder over its new column, so @{const Pred}
+  and @{const ExtendEq} are congruences beside @{const Equality}, @{const FilterEq} and
+  @{const Join}.\<close>
 
 text \<open>Both artefacts agree at the one corner where the licence is empty.  A right-unbounded
   eventuality is settled by no coherent family, so in particular by neither the finest one nor
@@ -236,6 +236,8 @@ lemma rlength_rempty [simp]: "rlength rempty = 0" by transfer auto
 lemma r\<tau>_rempty [simp]: "r\<tau> rempty i = None" by transfer auto
 lemma r\<Gamma>_rempty [simp]: "r\<Gamma> rempty i = {}" by transfer auto
 lemma rsettled_rempty [simp]: "rsettled rempty = {}" by transfer auto
+lemma pred_present_rempty [simp]: "pred_present p ts rempty = {}"
+  by (auto simp: pred_present_def)
 
 lemma rlower_rempty [simp]: "rlower rempty k = 0"
 proof -
@@ -353,7 +355,7 @@ text \<open>A recursive compiler @{term build_r} from a formula to its initial o
   @{term "[InfInterval 0 0]"}, empty settled/verdict sets).\<close>
 
 fun build_r :: "tra \<Rightarrow> event_data rpoperator" where
-  "build_r (Pred p ts) = pred_op_r p ts"
+  "build_r (Pred p ts) = pred_op_r p ts {}"
 | "build_r (Equality t1 t2) = equality_op_r t1 t2"
 | "build_r (Exists \<alpha>) = comp_op_r (\<lambda>k::1. build_r \<alpha>) (exists_op_r (fv_tra \<alpha>) {} Map.empty)"
 | "build_r (FilterEq \<alpha> neg t1 t2) =
@@ -444,7 +446,7 @@ lemma wf_rstate_build_r:
 proof (induct \<phi> rule: wf_tra.induct)
   case (1 p ts)
   then have tv: "\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t" by simp
-  have mEq: "build_r (Pred p ts) = pred_op_r p ts" by simp
+  have mEq: "build_r (Pred p ts) = pred_op_r p ts (pred_present p ts rempty)" by simp
   show ?case using wf_Pred[OF mEq tv] by blast
 next
   case (2 \<alpha> x t)

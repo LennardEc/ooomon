@@ -583,16 +583,22 @@ lemma rvalid_outputs_rvalid_inputs:
 
 section \<open>The leaf operator\<close>
 
-text \<open>The predicate operator of the rebuilt pipeline.  A claim passes straight through: the
-  trace settling a fact at time-point \<open>i\<close> settles the predicate's matching verdicts at \<open>i\<close>,
-  so a predicate's settled family is exactly the trace's own.\<close>
+text \<open>The predicate operator of the rebuilt pipeline.  Two channels feed its claims.  A claim
+  token settles the matching verdicts outright, and, since presence cannot be withdrawn, so does
+  the arrival of the fact itself: each \<open>Val\<close> is followed by the claim it constitutes.  The
+  operator therefore carries one piece of state, the presence claims already announced, so that
+  a later claim token can be relayed without repeating them, which the output freshness
+  discipline forbids.\<close>
 
 primcorec pred_op_r where
-  "pred_op_r p ts = Op (\<lambda>x. case x of
-     rpin.Val q i v \<Rightarrow> (if p = q then map (routput.Val i) (match ts v) else [], pred_op_r p ts)
-   | rpin.Adv A \<Rightarrow> ([routput.Adv {(u, i). \<exists>w f. ((p, w), i) \<in> A \<and> Monitor.match ts w = Some f \<and>
-                                  u = map (the \<circ> f) (fv_tra (Pred p ts))}], pred_op_r p ts)
-   | rpin.TS i t \<Rightarrow> ([], pred_op_r p ts))"
+  "pred_op_r p ts P = Op (\<lambda>x. case x of
+     rpin.Val q i v \<Rightarrow> (if p = q
+       then (map (routput.Val i) (match ts v) @ [routput.Adv {(u, i) | u. u \<in> set (match ts v)}],
+             pred_op_r p ts (P \<union> {(u, i) | u. u \<in> set (match ts v)}))
+       else ([], pred_op_r p ts P))
+   | rpin.Adv A \<Rightarrow> ([routput.Adv ({(u, i). \<exists>w f. ((p, w), i) \<in> A \<and> Monitor.match ts w = Some f \<and>
+                                  u = map (the \<circ> f) (fv_tra (Pred p ts))} - P)], pred_op_r p ts P)
+   | rpin.TS i t \<Rightarrow> ([], pred_op_r p ts P))"
 
 text \<open>The verdict/claim sets a batch leaves behind are the initial sets unioned with the input
   \<open>Val\<close>-pairs (\<open>InV\<close>) and the input \<open>Adv\<close>-claim unions (\<open>InA\<close>) it carries.  Shared by every node.\<close>

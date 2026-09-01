@@ -216,7 +216,12 @@ lemma pred_verdicts_ooomon_rt:
 
 definition pred_settled ::
   "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> (event_data list \<times> nat) set" where
-  "pred_settled p ts \<pi> = {(u, i). \<exists>w f. ((p, w), i) \<in> rsettled \<pi> \<and> Monitor.match ts w = Some f \<and>
+  "pred_settled p ts \<pi> = {(u, i). \<exists>w f. (((p, w), i) \<in> rsettled \<pi> \<or> (p, w) \<in> r\<Gamma> \<pi> i) \<and>
+      Monitor.match ts w = Some f \<and> u = map (the \<circ> f) (fv_tra (Pred p ts))}"
+
+definition pred_present ::
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> (event_data list \<times> nat) set" where
+  "pred_present p ts \<pi> = {(u, i). \<exists>w f. (p, w) \<in> r\<Gamma> \<pi> i \<and> Monitor.match ts w = Some f \<and>
       u = map (the \<circ> f) (fv_tra (Pred p ts))}"
 
 text \<open>Over variable-and-constant argument lists a verdict tuple determines the fact it came
@@ -251,7 +256,8 @@ lemma claims_of_all_Val[simp]: "claims_of (map (routput.Val i) ws) = {}"
   by (induct ws) auto
 
 inductive wf_rstate where
-  wf_Pred: "M = pred_op_r p ts \<Longrightarrow> (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow>
+  wf_Pred: "M = pred_op_r p ts (pred_present p ts \<pi>) \<Longrightarrow>
+    (\<forall>t \<in> set ts. Formula.is_Const t \<or> Formula.is_Var t) \<Longrightarrow>
     wf_rstate \<pi> M (Pred p ts) (pred_settled p ts \<pi>) (pred_verdicts p ts \<pi>)"
 | wf_AntiJoin: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (antijoin_op_r dn proj bufs) \<Longrightarrow>
     wf_rstate \<pi> M_\<alpha> \<alpha> dn\<alpha> ooov\<alpha> \<Longrightarrow>
@@ -408,7 +414,7 @@ lemma wf_rstate_SS_pbnd:
 proof (induction rule: wf_rstate.induct)
   case (wf_Pred M p ts \<pi>)
   show ?case unfolding pbnd_def
-    by (rule exI[of _ "rlength \<pi>"]) (auto simp: pred_settled_def dest: rsettled_rlength)
+    by (rule exI[of _ "rlength \<pi>"]) (auto simp: pred_settled_def dest: rsettled_rlength r\<Gamma>_rlength)
 next
   case (wf_AntiJoin M M_\<alpha> M_\<beta> dn proj bufs \<pi> \<alpha> dn\<alpha> ooov\<alpha> \<beta> dn\<beta> ooov\<beta> attrs)
   have "SSA dn\<alpha> dn\<beta> proj \<subseteq> dn\<alpha>" by (auto simp: SSA_def)
@@ -740,32 +746,89 @@ proof (induct \<pi> M \<phi> SS VV arbitrary: x \<pi>' out M' rule: wf_rstate.in
     case (Val q i v)
     have ext: "extend_rt (rpin.Val q i v) \<pi> = Some \<pi>'"
       using wf_Pred(3) Val by simp
-    have step: "step M_Pred x = (if pred = q then map (routput.Val i) (match terms v) else [], pred_op_r pred terms)"
-      using wf_Pred(1) Val by simp
-    with wf_Pred(4) have out: "out = (if pred = q then map (routput.Val i) (match terms v) else [])"
-      and m': "M' = pred_op_r pred terms" by auto
-    have wf: "wf_rstate \<pi>' M' (Pred pred terms) (pred_settled pred terms \<pi>') (pred_verdicts pred terms \<pi>')"
-      unfolding m' by (rule wf_rstate.wf_Pred[OF refl wf_Pred(2)])
     have gam: "r\<Gamma> \<pi>' j = (if j = i then insert (q, v) (r\<Gamma> \<pi> j) else r\<Gamma> \<pi> j)" for j
       by (rule extend_rt_Val_facts(1)[OF ext])
     have vl: "rvalid_pin (rpin.Val q i v) \<pi>" by (rule extend_rt_Some_valid[OF ext])
     have gnew: "(q, v) \<notin> r\<Gamma> \<pi> i" and uns: "((q, v), i) \<notin> rsettled \<pi>" using vl by simp_all
     have st': "rsettled \<pi>' = rsettled \<pi>" by (rule extend_rt_Val_facts(3)[OF ext])
-    have SSeq: "pred_settled pred terms \<pi>' = pred_settled pred terms \<pi>"
-      unfolding pred_settled_def st' by (rule refl)
     have fvname: "fv_tra (Pred STR '''' terms) = fv_tra (Pred pred terms)" by simp
-    have vals: "\<And>w. routput.Val i w \<in> set out \<Longrightarrow> length w = card (FV_tra (Pred pred terms))"
-      unfolding out by (auto simp del: fv_tra_simps simp: fvname distinct_card[OF distinct_fv_tra] split: option.splits if_splits)
-    have pairfresh: "(map (the \<circ> f) (fv_tra (Pred pred terms)), i) \<notin> pred_settled pred terms \<pi>"
-      if m: "Monitor.match terms v = Some f" and pq: "pred = q" for f
-    proof
-      assume "(map (the \<circ> f) (fv_tra (Pred pred terms)), i) \<in> pred_settled pred terms \<pi>"
-      then obtain w' f' where w': "((pred, w'), i) \<in> rsettled \<pi>"
-        and m'': "Monitor.match terms w' = Some f'"
-        and tup: "map (the \<circ> f) (fv_tra (Pred pred terms)) = map (the \<circ> f') (fv_tra (Pred pred terms))"
+    define Tset where "Tset = {(u, i) | u. u \<in> set (match terms v)}"
+    have Tset_conv: "Tset = (case Monitor.match terms v of None \<Rightarrow> {}
+        | Some f \<Rightarrow> {(map (the \<circ> f) (fv_tra (Pred pred terms)), i)})"
+      unfolding Tset_def by (auto simp: fvname split: option.splits)
+    have step: "step M_Pred x =
+      (if pred = q then map (routput.Val i) (match terms v) @ [routput.Adv Tset] else [],
+       if pred = q then pred_op_r pred terms (pred_present pred terms \<pi> \<union> Tset)
+       else pred_op_r pred terms (pred_present pred terms \<pi>))"
+      using wf_Pred(1) Val unfolding Tset_def by simp
+    with wf_Pred(4) have out:
+        "out = (if pred = q then map (routput.Val i) (match terms v) @ [routput.Adv Tset] else [])"
+      and m': "M' = (if pred = q then pred_op_r pred terms (pred_present pred terms \<pi> \<union> Tset)
+                     else pred_op_r pred terms (pred_present pred terms \<pi>))" by auto
+    have pres': "pred_present pred terms \<pi>' =
+        pred_present pred terms \<pi> \<union> (if pred = q then Tset else {})"
+    proof (intro set_eqI iffI)
+      fix y assume "y \<in> pred_present pred terms \<pi>'"
+      then obtain u j w f where y: "y = (u, j)" and g: "(pred, w) \<in> r\<Gamma> \<pi>' j"
+        and mf: "Monitor.match terms w = Some f"
+        and uf: "u = map (the \<circ> f) (fv_tra (Pred pred terms))"
+        unfolding pred_present_def by auto
+      show "y \<in> pred_present pred terms \<pi> \<union> (if pred = q then Tset else {})"
+      proof (cases "(pred, w) \<in> r\<Gamma> \<pi> j")
+        case True
+        then show ?thesis unfolding y pred_present_def using mf uf by auto
+      next
+        case False
+        with g gam have ji: "j = i" and pq: "pred = q" and wv: "w = v"
+          by (auto split: if_splits)
+        show ?thesis unfolding y ji using mf uf pq wv by (auto simp: Tset_conv)
+      qed
+    next
+      fix y assume "y \<in> pred_present pred terms \<pi> \<union> (if pred = q then Tset else {})"
+      then consider "y \<in> pred_present pred terms \<pi>" | "pred = q" "y \<in> Tset"
+        by (auto split: if_splits)
+      then show "y \<in> pred_present pred terms \<pi>'"
+      proof cases
+        case 1
+        then obtain u j w f where y: "y = (u, j)" and g: "(pred, w) \<in> r\<Gamma> \<pi> j"
+          and mf: "Monitor.match terms w = Some f"
+          and uf: "u = map (the \<circ> f) (fv_tra (Pred pred terms))"
+          unfolding pred_present_def by auto
+        have "(pred, w) \<in> r\<Gamma> \<pi>' j" using g gam by auto
+        then show ?thesis unfolding y pred_present_def using mf uf by auto
+      next
+        case 2
+        then obtain f where mf: "Monitor.match terms v = Some f"
+          and y: "y = (map (the \<circ> f) (fv_tra (Pred pred terms)), i)"
+          by (auto simp: Tset_conv split: option.splits)
+        have "(pred, v) \<in> r\<Gamma> \<pi>' i" using gam 2(1) by simp
+        then show ?thesis unfolding y pred_present_def using mf by auto
+      qed
+    qed
+    have SSsplit: "\<And>\<rho>. pred_settled pred terms \<rho> =
+        {(u, j). \<exists>w f. ((pred, w), j) \<in> rsettled \<rho> \<and> Monitor.match terms w = Some f \<and>
+            u = map (the \<circ> f) (fv_tra (Pred pred terms))} \<union> pred_present pred terms \<rho>"
+      unfolding pred_settled_def pred_present_def by auto
+    have SS': "pred_settled pred terms \<pi>' =
+        pred_settled pred terms \<pi> \<union> (if pred = q then Tset else {})"
+      unfolding SSsplit st' pres' by auto
+    have Tfresh: "Tset \<inter> pred_settled pred terms \<pi> = {}" if pq: "pred = q"
+    proof (rule equals0I)
+      fix y assume "y \<in> Tset \<inter> pred_settled pred terms \<pi>"
+      then obtain u where y: "y = (u, i)" and uT: "(u, i) \<in> Tset"
+        and uS: "(u, i) \<in> pred_settled pred terms \<pi>"
+        unfolding Tset_def by auto
+      from uT obtain f where mf: "Monitor.match terms v = Some f"
+        and uf: "u = map (the \<circ> f) (fv_tra (Pred pred terms))"
+        unfolding Tset_conv by (auto split: option.splits)
+      from uS obtain w' f' where dsj: "((pred, w'), i) \<in> rsettled \<pi> \<or> (pred, w') \<in> r\<Gamma> \<pi> i"
+        and mf': "Monitor.match terms w' = Some f'"
+        and uf': "u = map (the \<circ> f') (fv_tra (Pred pred terms))"
         unfolding pred_settled_def by auto
-      have "v = w'" by (rule match_args_eq[OF vc' m m'' tup])
-      then show False using w' uns pq by simp
+      have tup: "map (the \<circ> f) (fv_tra (Pred pred terms)) = map (the \<circ> f') (fv_tra (Pred pred terms))"
+        by (metis uf uf')
+      have "v = w'" by (rule match_args_eq[OF vc' mf mf' tup])
+      then show False using dsj uns gnew pq by auto
     qed
     have vo: "rvalid_outputs (pred_settled pred terms \<pi>) (card (FV_tra (Pred pred terms))) out"
     proof (cases "pred = q")
@@ -774,17 +837,31 @@ proof (induct \<pi> M \<phi> SS VV arbitrary: x \<pi>' out M' rule: wf_rstate.in
       case True
       show ?thesis
       proof (cases "Monitor.match terms v")
-        case None then show ?thesis unfolding out using True by simp
+        case None
+        then have o: "out = [routput.Adv {}]"
+          unfolding out Tset_def using True by simp
+        show ?thesis unfolding o by simp
       next
         case (Some f)
-        show ?thesis unfolding out using True Some vals[unfolded out] pairfresh[OF Some True]
-          by (auto simp: fvname)
+        have o: "out = [routput.Val i (map (the o f) (fv_tra (Pred pred terms))), routput.Adv Tset]"
+          unfolding out Tset_def using True Some by (simp add: fvname)
+        have lf: "length (map (the o f) (fv_tra (Pred pred terms))) = card (FV_tra (Pred pred terms))"
+          by (metis distinct_card distinct_fv_tra length_map)
+        have nf: "(map (the o f) (fv_tra (Pred pred terms)), i) \<notin> pred_settled pred terms \<pi>"
+          using Tfresh[OF True] Some by (auto simp: Tset_conv)
+        show ?thesis unfolding o using lf nf Tfresh[OF True] by simp
       qed
     qed
-    have cl: "claims_of out = {}"
-      unfolding out by (simp split: if_splits)
+    have cl: "claims_of out = (if pred = q then Tset else {})"
+      unfolding out by (simp add: claims_of_append split: if_splits)
     have va: "rvalid_claims (claims_of out) (pred_settled pred terms \<pi>) (pred_settled pred terms \<pi>')"
-      unfolding cl SSeq by (rule rvalid_claims_empty)
+      unfolding cl SS' rvalid_claims_def using Tfresh by (auto split: if_splits)
+    have wf: "wf_rstate \<pi>' M' (Pred pred terms) (pred_settled pred terms \<pi>') (pred_verdicts pred terms \<pi>')"
+    proof -
+      have "M' = pred_op_r pred terms (pred_present pred terms \<pi>')"
+        unfolding m' pres' by (cases "pred = q") auto
+      then show ?thesis by (rule wf_rstate.wf_Pred[OF _ wf_Pred(2)])
+    qed
     have mono: "pred_verdicts pred terms \<pi> \<subseteq> pred_verdicts pred terms \<pi>'"
       unfolding pred_verdicts_def using gam by auto
     have oe: "{(w, j). routput.Val j w \<in> set out} = pred_verdicts pred terms \<pi>' - pred_verdicts pred terms \<pi>"
@@ -799,19 +876,20 @@ proof (induct \<pi> M \<phi> SS VV arbitrary: x \<pi>' out M' rule: wf_rstate.in
       show ?thesis
       proof (cases "Monitor.match terms v")
         case None
-        have o: "out = []" unfolding out using True None by simp
+        have vs: "{(w, j). routput.Val j w \<in> set out} = {}"
+          unfolding out using True None by auto
         have nomatch: "map (eval_trm u) terms \<noteq> v" if "FV_tra (Pred pred terms) \<subseteq> dom u" for u
           using match_NoneD[OF None vc'] that
           by (auto simp: fvname[symmetric] dest: map_eq_imp_length_eq)
         have "pred_verdicts pred terms \<pi>' = pred_verdicts pred terms \<pi>"
           using gam gnew True nomatch by (auto simp: pred_verdicts_def)
-        then show ?thesis unfolding o by simp
+        then show ?thesis unfolding vs by simp
       next
         case (Some f)
         have sd: "dom f = FV_tra (Pred pred terms)" "map (eval_trm f) terms = v"
           using match_SomeD[OF Some vc'] by (auto simp: fvname[symmetric])
-        have o: "out = [routput.Val i (map (the o f) (fv_tra (Pred pred terms)))]"
-          unfolding out using True Some by (simp add: fvname)
+        have o: "out = [routput.Val i (map (the o f) (fv_tra (Pred pred terms))), routput.Adv Tset]"
+          unfolding out Tset_def using True Some by (simp add: fvname)
         have tvar: "trm.Var x \<in> set terms" if "x \<in> FV_tra (Pred pred terms)" for x
         proof -
           from that obtain t where "t \<in> set terms" "x \<in> fv_trm t" by (auto simp: fv_tra_def)
@@ -875,52 +953,74 @@ proof (induct \<pi> M \<phi> SS VV arbitrary: x \<pi>' out M' rule: wf_rstate.in
       using wf_Pred(3) Adv by simp
     define C where "C = {(u, i). \<exists>w f. ((pred, w), i) \<in> A \<and> Monitor.match terms w = Some f \<and>
                           u = map (the \<circ> f) (fv_tra (Pred pred terms))}"
-    have step: "step M_Pred x = ([routput.Adv C], pred_op_r pred terms)"
+    have step: "step M_Pred x = ([routput.Adv (C - pred_present pred terms \<pi>)],
+                                 pred_op_r pred terms (pred_present pred terms \<pi>))"
       using wf_Pred(1) Adv unfolding C_def by simp
-    with wf_Pred(4) have out: "out = [routput.Adv C]" and m': "M' = pred_op_r pred terms" by auto
-    have wf: "wf_rstate \<pi>' M' (Pred pred terms) (pred_settled pred terms \<pi>') (pred_verdicts pred terms \<pi>')"
-      unfolding m' by (rule wf_rstate.wf_Pred[OF refl wf_Pred(2)])
+    with wf_Pred(4) have out: "out = [routput.Adv (C - pred_present pred terms \<pi>)]"
+      and m': "M' = pred_op_r pred terms (pred_present pred terms \<pi>)" by auto
     have vl: "rvalid_pin (rpin.Adv A) \<pi>" by (rule extend_rt_Some_valid[OF ext])
     have AS: "A \<inter> rsettled \<pi> = {}" using vl by simp
     note facts = extend_rt_Adv_facts[OF ext]
+    have pres': "pred_present pred terms \<pi>' = pred_present pred terms \<pi>"
+      unfolding pred_present_def facts(1) by (rule refl)
+    have wf: "wf_rstate \<pi>' M' (Pred pred terms) (pred_settled pred terms \<pi>') (pred_verdicts pred terms \<pi>')"
+      unfolding m' pres'[symmetric] by (rule wf_rstate.wf_Pred[OF refl wf_Pred(2)])
     have veq: "pred_verdicts pred terms \<pi>' = pred_verdicts pred terms \<pi>"
       unfolding pred_verdicts_def facts(1) by (rule refl)
     have SS'eq: "pred_settled pred terms \<pi>' = pred_settled pred terms \<pi> \<union> C"
-      unfolding pred_settled_def C_def facts(4) by auto
-    have fresh: "C \<inter> pred_settled pred terms \<pi> = {}"
+      unfolding pred_settled_def C_def facts(4) facts(1) by auto
+    have PS: "pred_present pred terms \<pi> \<subseteq> pred_settled pred terms \<pi>"
+      unfolding pred_present_def pred_settled_def by auto
+    have fresh: "(C - pred_present pred terms \<pi>) \<inter> pred_settled pred terms \<pi> = {}"
     proof (rule equals0I)
-      fix y assume "y \<in> C \<inter> pred_settled pred terms \<pi>"
-      then obtain u i where y: "y = (u, i)"
-        and inC: "(u, i) \<in> C" and inS: "(u, i) \<in> pred_settled pred terms \<pi>" by (cases y) auto
+      fix y assume "y \<in> (C - pred_present pred terms \<pi>) \<inter> pred_settled pred terms \<pi>"
+      then obtain u i where y: "y = (u, i)" and inC: "(u, i) \<in> C"
+        and notP: "(u, i) \<notin> pred_present pred terms \<pi>"
+        and inS: "(u, i) \<in> pred_settled pred terms \<pi>" by (cases y) auto
       from inC obtain w f where w: "((pred, w), i) \<in> A" "Monitor.match terms w = Some f"
         and uf: "u = map (the \<circ> f) (fv_tra (Pred pred terms))" unfolding C_def by auto
-      from inS obtain w' f' where w': "((pred, w'), i) \<in> rsettled \<pi>" "Monitor.match terms w' = Some f'"
+      from inS obtain w' f' where dsj: "((pred, w'), i) \<in> rsettled \<pi> \<or> (pred, w') \<in> r\<Gamma> \<pi> i"
+        and w'2: "Monitor.match terms w' = Some f'"
         and uf': "u = map (the \<circ> f') (fv_tra (Pred pred terms))" unfolding pred_settled_def by auto
-      have tup: "map (the \<circ> f) (fv_tra (Pred pred terms)) = map (the \<circ> f') (fv_tra (Pred pred terms))"
-        by (metis uf uf')
-      have "w = w'" by (rule match_args_eq[OF vc' w(2) w'(2) tup])
-      then show False using w(1) w'(1) AS by auto
+      from dsj show False
+      proof
+        assume st: "((pred, w'), i) \<in> rsettled \<pi>"
+        have tup: "map (the \<circ> f) (fv_tra (Pred pred terms)) = map (the \<circ> f') (fv_tra (Pred pred terms))"
+          by (metis uf uf')
+        have "w = w'" by (rule match_args_eq[OF vc' w(2) w'2 tup])
+        then show False using w(1) st AS by auto
+      next
+        assume "(pred, w') \<in> r\<Gamma> \<pi> i"
+        then have "(u, i) \<in> pred_present pred terms \<pi>"
+          unfolding pred_present_def using w'2 uf' by auto
+        then show False using notP by simp
+      qed
     qed
+    have cP: "C - pred_settled pred terms \<pi> = C - pred_present pred terms \<pi>"
+      using fresh PS by auto
     have vo: "rvalid_outputs (pred_settled pred terms \<pi>) (card (FV_tra (Pred pred terms))) out"
       unfolding out using fresh by simp
     have va: "rvalid_claims (claims_of out) (pred_settled pred terms \<pi>) (pred_settled pred terms \<pi>')"
-      unfolding out SS'eq using fresh by (auto simp: rvalid_claims_def)
+      unfolding out SS'eq rvalid_claims_def using fresh cP by auto
     from wf vo veq va show ?thesis unfolding out
       by (intro exI[of _ "pred_settled pred terms \<pi>'"] exI[of _ "pred_verdicts pred terms \<pi>'"]) simp
   next
     case (TS i t)
     have ext: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'"
       using wf_Pred(3) TS by simp
-    have step: "step M_Pred x = ([], pred_op_r pred terms)"
+    have step: "step M_Pred x = ([], pred_op_r pred terms (pred_present pred terms \<pi>))"
       using wf_Pred(1) TS by simp
-    with wf_Pred(4) have out: "out = []" and m': "M' = pred_op_r pred terms" by auto
-    have wf: "wf_rstate \<pi>' M' (Pred pred terms) (pred_settled pred terms \<pi>') (pred_verdicts pred terms \<pi>')"
-      unfolding m' by (rule wf_rstate.wf_Pred[OF refl wf_Pred(2)])
+    with wf_Pred(4) have out: "out = []"
+      and m': "M' = pred_op_r pred terms (pred_present pred terms \<pi>)" by auto
     note facts = extend_rt_TS_facts[OF ext]
+    have pres': "pred_present pred terms \<pi>' = pred_present pred terms \<pi>"
+      unfolding pred_present_def facts(2) by (rule refl)
+    have wf: "wf_rstate \<pi>' M' (Pred pred terms) (pred_settled pred terms \<pi>') (pred_verdicts pred terms \<pi>')"
+      unfolding m' pres'[symmetric] by (rule wf_rstate.wf_Pred[OF refl wf_Pred(2)])
     have veq: "pred_verdicts pred terms \<pi>' = pred_verdicts pred terms \<pi>"
       unfolding pred_verdicts_def facts(2) by (rule refl)
     have SSeq: "pred_settled pred terms \<pi>' = pred_settled pred terms \<pi>"
-      unfolding pred_settled_def facts(3) by (rule refl)
+      unfolding pred_settled_def facts(3) facts(2) by (rule refl)
     from wf veq SSeq show ?thesis unfolding out
       by (intro exI[of _ "pred_settled pred terms \<pi>'"] exI[of _ "pred_verdicts pred terms \<pi>'"])
          (simp add: rvalid_claims_empty)

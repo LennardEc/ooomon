@@ -25,7 +25,8 @@ text \<open>@{term "RSS \<pi> \<alpha>"} is the valuation-level reading of the t
 
 primrec RSS ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
-  "RSS \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>}"
+  "RSS \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                   (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
 | "RSS \<pi> (ExtendEq \<alpha> x t) = RSS \<pi> \<alpha>"
 | "RSS \<pi> (FilterEq \<alpha> n t1 t2) = RSS \<pi> \<alpha>"
 | "RSS \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
@@ -779,7 +780,7 @@ proof (intro set_eqI iffI)
   have fvname: "FV_tra (Pred STR '''' ts) = FV_tra (Pred p ts)" by simp
   fix q assume "q \<in> rsettled_tuples (RSS \<pi>) (Pred p ts)"
   then obtain v i where q: "q = (map (the \<circ> v) (fv_tra (Pred p ts)), i)"
-    and mem: "((p, map (eval_trm v) ts), i) \<in> rsettled \<pi>"
+    and mem: "((p, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or> (p, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
     and dom: "FV_tra (Pred p ts) \<subseteq> dom v"
     unfolding rsettled_tuples_def by auto
   have "Monitor.match ts (map (eval_trm v) ts) \<noteq> None"
@@ -802,26 +803,27 @@ proof (intro set_eqI iffI)
     fix x assume "x \<in> set (fv_tra (Pred p ts))"
     then have xf: "x \<in> FV_tra (Pred p ts)" by simp
     have "trm.Var x \<in> set ts" by (rule tvar[OF xf])
-    then have "eval_trm f (trm.Var x) = eval_trm v (trm.Var x)" using sd(2) by (metis map_eq_conv)
-    then show "(the \<circ> f) x = (the \<circ> v) x" by (simp add: comp_def)
+    then have "eval_trm f (trm.Var x) = eval_trm v (trm.Var x)"
+      using sd(2) by (fastforce simp: map_eq_conv)
+    then show "(the \<circ> f) x = (the \<circ> v) x" by simp
   qed
   show "q \<in> pred_settled p ts \<pi>"
-    unfolding pred_settled_def q using mem mf fvfeq by auto
+    unfolding q pred_settled_def using mem mf fvfeq by fastforce
 next
   have vc': "\<forall>t \<in> set ts. trm.is_Var t \<or> trm.is_Const t" using vc by blast
   have fvname: "FV_tra (Pred STR '''' ts) = FV_tra (Pred p ts)" by simp
   fix q assume "q \<in> pred_settled p ts \<pi>"
-  then obtain u i w f where q: "q = (u, i)" and mem: "((p, w), i) \<in> rsettled \<pi>"
-    and mf: "Monitor.match ts w = Some f" and u: "u = map (the \<circ> f) (fv_tra (Pred p ts))"
+  then obtain u w f i where q: "q = (u, i)"
+    and dsj: "((p, w), i) \<in> rsettled \<pi> \<or> (p, w) \<in> r\<Gamma> \<pi> i"
+    and mf: "Monitor.match ts w = Some f"
+    and uf: "u = map (the \<circ> f) (fv_tra (Pred p ts))"
     unfolding pred_settled_def by auto
   have sd: "dom f = FV_tra (Pred p ts)" "map (eval_trm f) ts = w"
     using match_SomeD[OF mf vc'] fvname by auto
-  have "((p, map (eval_trm f) ts), i) \<in> rsettled \<pi>" using mem sd(2) by simp
-  moreover have "FV_tra (Pred p ts) \<subseteq> dom f" using sd(1) by simp
-  ultimately show "q \<in> rsettled_tuples (RSS \<pi>) (Pred p ts)"
-    unfolding rsettled_tuples_def q u by auto
+  have "(f, i) \<in> RSS \<pi> (Pred p ts)" using dsj sd(2) by simp
+  then show "q \<in> rsettled_tuples (RSS \<pi>) (Pred p ts)"
+    unfolding q uf rsettled_tuples_def using sd(1) by fastforce
 qed
-
 lemma rsettled_tuples_Exists:
   "rsettled_tuples (RSS \<pi>) (Exists \<alpha>) = SSE (fv_tra \<alpha>) (rsettled_tuples (RSS \<pi>) \<alpha>)"
 proof -
