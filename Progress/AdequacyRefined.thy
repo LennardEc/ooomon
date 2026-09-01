@@ -32,7 +32,8 @@ primrec RSS ::
 | "RSS \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
 | "RSS \<pi> (Union \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
 | "RSS \<pi> (Join \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
-| "RSS \<pi> (AntiJoin \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
+| "RSS \<pi> (AntiJoin \<alpha> \<beta>) = (RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>) \<union>
+     (case \<beta> of Pred r ts \<Rightarrow> {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i} | _ \<Rightarrow> {})"
 | "RSS \<pi> (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> RSS \<pi> \<alpha>}"
 | "RSS \<pi> (Since \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
      (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
@@ -103,8 +104,26 @@ next
 next
   case (AntiJoin \<alpha> \<beta>)
   have a: "\<forall>y \<in> FV_tra \<alpha>. v y = v' y" and b: "\<forall>y \<in> FV_tra \<beta>. v y = v' y" using AntiJoin.prems(1) by auto
-  from AntiJoin.prems(2) have "(v, i) \<in> RSS \<pi> \<alpha>" "(v, i) \<in> RSS \<pi> \<beta>" by auto
-  then show ?case using AntiJoin.hyps(1)[OF a] AntiJoin.hyps(2)[OF b] by simp
+  show ?case
+  proof (cases \<beta>)
+    case (Pred r ts)
+    have eq: "map (eval_trm v') ts = map (eval_trm v) ts"
+    proof (intro map_cong refl)
+      fix t assume t: "t \<in> set ts"
+      have "\<forall>x \<in> fv_trm t. v x = v' x" using b t Pred by fastforce
+      then show "eval_trm v' t = eval_trm v t" by (metis eval_trm_cong)
+    qed
+    from AntiJoin.prems(2) consider "(v, i) \<in> RSS \<pi> \<alpha> \<and> (v, i) \<in> RSS \<pi> \<beta>"
+      | "(r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i" unfolding Pred by auto
+    then show ?thesis
+    proof cases
+      case 1
+      then show ?thesis using AntiJoin.hyps(1)[OF a] AntiJoin.hyps(2)[OF b] unfolding Pred by auto
+    next
+      case 2
+      then show ?thesis unfolding Pred by (simp add: eq)
+    qed
+  qed (use AntiJoin.prems(2) AntiJoin.hyps(1)[OF a] AntiJoin.hyps(2)[OF b] in auto)
 next
   case (Exists \<alpha>)
   have "(case_nat (Some z) v', i) \<in> RSS \<pi> \<alpha>" for z
@@ -462,20 +481,20 @@ proof -
   qed
 qed
 
-lemma rsettled_tuples_AntiJoin:
+lemma rsettled_tuples_AntiJoin_core:
   assumes fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>" and proj: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-  shows "rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>) =
-    SSA (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
+  shows "{(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+            (v, i) \<in> RSS \<pi> \<alpha> \<and> (v, i) \<in> RSS \<pi> \<beta> \<and> FV_tra \<alpha> \<subseteq> dom v}
+       = SSA (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
 proof -
-  have fva: "fv_tra (AntiJoin \<alpha> \<beta>) = fv_tra \<alpha>"
-    using sane_union_absorb[OF fv distinct_fv_tra] by simp
   have fvsub: "set (fv_tra \<beta>) \<subseteq> set (fv_tra \<alpha>)" using fv by simp
   show ?thesis
   proof (intro set_eqI iffI)
-    fix p assume "p \<in> rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>)"
+    fix p assume "p \<in> {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+        (v, i) \<in> RSS \<pi> \<alpha> \<and> (v, i) \<in> RSS \<pi> \<beta> \<and> FV_tra \<alpha> \<subseteq> dom v}"
     then obtain v i where p: "p = (map (the \<circ> v) (fv_tra \<alpha>), i)"
       and s\<alpha>: "(v, i) \<in> RSS \<pi> \<alpha>" and s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
-      unfolding rsettled_tuples_def using fva by (auto simp del: set_fv_tra)
+      by blast
     have dom\<beta>: "FV_tra \<beta> \<subseteq> dom v" using dom fv by blast
     have projeq: "proj (map (the \<circ> v) (fv_tra \<alpha>)) = map (the \<circ> v) (fv_tra \<beta>)"
       unfolding proj by (rule perm_tuple_restrict[OF fvsub])
@@ -497,9 +516,92 @@ proof -
       unfolding proj tv by (rule perm_tuple_restrict[OF fvsub])
     have s\<beta>: "(v, i) \<in> RSS \<pi> \<beta>"
       using ts\<beta> projeq by (simp add: rsettled_tuples_RSS_iff[OF dom\<beta>])
-    show "p \<in> rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>)"
-      unfolding rsettled_tuples_def p tv using fva s\<alpha> s\<beta> dom by (auto simp del: set_fv_tra)
+    show "p \<in> {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+        (v, i) \<in> RSS \<pi> \<alpha> \<and> (v, i) \<in> RSS \<pi> \<beta> \<and> FV_tra \<alpha> \<subseteq> dom v}"
+      unfolding p tv using s\<alpha> s\<beta> dom by blast
   qed
+qed
+
+lemma rsettled_tuples_AntiJoin:
+  assumes fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>" and proj: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
+      and na: "\<not> atomic_tra \<beta>"
+  shows "rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>) =
+    SSA (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>) proj"
+proof -
+  have fva: "fv_tra (AntiJoin \<alpha> \<beta>) = fv_tra \<alpha>"
+    using sane_union_absorb[OF fv distinct_fv_tra] by simp
+  have FVeq: "FV_tra (AntiJoin \<alpha> \<beta>) = FV_tra \<alpha>" using fv by auto
+  have RSSeq: "RSS \<pi> (AntiJoin \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>" using na by (cases \<beta>) auto
+  have "rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> \<beta>)
+      = {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+           (v, i) \<in> RSS \<pi> \<alpha> \<and> (v, i) \<in> RSS \<pi> \<beta> \<and> FV_tra \<alpha> \<subseteq> dom v}"
+    unfolding rsettled_tuples_def RSSeq fva FVeq by auto
+  then show ?thesis using rsettled_tuples_AntiJoin_core[OF fv proj] by simp
+qed
+
+lemma rsettled_tuples_AntiJoinAtom:
+  assumes fv: "FV_tra (Pred r ts) \<subseteq> FV_tra \<alpha>"
+      and proj: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra (Pred r ts))"
+      and n: "n = length (fv_tra \<alpha>)"
+  shows "rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> (Pred r ts)) =
+    SSAE (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) (Pred r ts)) (pred_verdicts r ts \<pi>) proj n"
+proof -
+  have fva: "fv_tra (AntiJoin \<alpha> (Pred r ts)) = fv_tra \<alpha>"
+    using sane_union_absorb[OF fv distinct_fv_tra] by simp
+  have FVeq: "FV_tra (AntiJoin \<alpha> (Pred r ts)) = FV_tra \<alpha>" using fv by auto
+  have fvsub: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra \<alpha>)" using fv by simp
+  have split: "rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> (Pred r ts))
+      = {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+           (v, i) \<in> RSS \<pi> \<alpha> \<and> (v, i) \<in> RSS \<pi> (Pred r ts) \<and> FV_tra \<alpha> \<subseteq> dom v}
+      \<union> {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+           (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i \<and> FV_tra \<alpha> \<subseteq> dom v}"
+    unfolding rsettled_tuples_def fva FVeq by auto
+  have esc: "{(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+        (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i \<and> FV_tra \<alpha> \<subseteq> dom v}
+      = ESCA (pred_verdicts r ts \<pi>) proj n"
+  proof (intro set_eqI iffI)
+    fix p assume "p \<in> {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+        (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i \<and> FV_tra \<alpha> \<subseteq> dom v}"
+    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra \<alpha>), i)"
+      and pres: "(r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i" and dm: "FV_tra \<alpha> \<subseteq> dom v" by blast
+    have dm\<beta>: "FV_tra (Pred r ts) \<subseteq> dom v" using dm fv by blast
+    have projeq: "proj (map (the \<circ> v) (fv_tra \<alpha>)) = map (the \<circ> v) (fv_tra (Pred r ts))"
+      unfolding proj by (rule perm_tuple_restrict[OF fvsub])
+    have pv: "(map (the \<circ> v) (fv_tra (Pred r ts)), i) \<in> pred_verdicts r ts \<pi>"
+      unfolding pred_verdicts_def using pres dm\<beta> by blast
+    show "p \<in> ESCA (pred_verdicts r ts \<pi>) proj n"
+      unfolding p ESCA_def using pv projeq n by auto
+  next
+    fix p assume "p \<in> ESCA (pred_verdicts r ts \<pi>) proj n"
+    then obtain t i where p: "p = (t, i)" and lt: "length t = n"
+      and pv: "(proj t, i) \<in> pred_verdicts r ts \<pi>"
+      by (cases p) (auto simp: ESCA_def)
+    from pv obtain u where tu: "proj t = map (the \<circ> u) (fv_tra (Pred r ts))"
+      and pres: "(r, map (eval_trm u) ts) \<in> r\<Gamma> \<pi> i" and dmu: "FV_tra (Pred r ts) \<subseteq> dom u"
+      unfolding pred_verdicts_def by blast
+    have lt': "length t = length (fv_tra \<alpha>)" using lt n by simp
+    obtain v where w: "map (the \<circ> v) (fv_tra \<alpha>) = t" and dm: "FV_tra \<alpha> \<subseteq> dom v"
+      using realize_tuple[OF lt'] by blast
+    have dm\<beta>: "FV_tra (Pred r ts) \<subseteq> dom v" using fv dm by blast
+    have projeq: "proj t = map (the \<circ> v) (fv_tra (Pred r ts))"
+      unfolding w[symmetric] proj by (rule perm_tuple_restrict[OF fvsub])
+    have ueq': "map (the \<circ> u) (fv_tra (Pred r ts)) = map (the \<circ> v) (fv_tra (Pred r ts))"
+      using tu projeq by simp
+    have ag: "\<forall>x \<in> FV_tra (Pred r ts). u x = v x"
+      using agree_of_map_the[OF ueq' dmu dm\<beta>] by blast
+    have ev: "map (eval_trm v) ts = map (eval_trm u) ts"
+    proof (intro map_cong refl)
+      fix t' assume t': "t' \<in> set ts"
+      have "\<forall>x \<in> fv_trm t'. v x = u x" using ag t' by fastforce
+      then show "eval_trm v t' = eval_trm u t'" by (rule eval_trm_cong)
+    qed
+    have pres': "(r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i" unfolding ev by (rule pres)
+    show "p \<in> {(map (the \<circ> v) (fv_tra \<alpha>), i) | v i.
+        (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i \<and> FV_tra \<alpha> \<subseteq> dom v}"
+      unfolding p w[symmetric] using pres' dm by blast
+  qed
+  show ?thesis
+    unfolding split esc rsettled_tuples_AntiJoin_core[OF fv proj] SSAE_def ..
 qed
 
 lemma rverdicts_Union:
@@ -1834,6 +1936,26 @@ next
   case wf_AntiJoin
   then show ?case
     using rverdicts_AntiJoin rsettled_tuples_AntiJoin by (auto simp: wf_antijoini_r_def)
+next
+  case (wf_AntiJoinAtom M M_\<alpha> M_\<beta> n dn proj v\<beta>s bufs \<pi> \<alpha> dn\<alpha> ooov\<alpha> r ts dn\<beta> ooov\<beta> attrs)
+  have fv: "FV_tra (Pred r ts) \<subseteq> FV_tra \<alpha>"
+    and proj: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra (Pred r ts))"
+    and neq: "n = length (attrs (1::2))" and at1: "attrs (1::2) = fv_tra \<alpha>"
+    using wf_AntiJoinAtom.hyps(6) unfolding wf_antijoin_atomi_r_def by simp_all
+  have n': "n = length (fv_tra \<alpha>)" using neq at1 by simp
+  have dnaeq: "dn\<alpha> = rsettled_tuples (RSS \<pi>) \<alpha>" and ooaeq: "ooov\<alpha> = rverdicts (RSS \<pi>) \<pi> \<alpha>"
+    using wf_AntiJoinAtom.hyps(3) by auto
+  have dnbeq: "dn\<beta> = rsettled_tuples (RSS \<pi>) (Pred r ts)"
+    and oobeq: "ooov\<beta> = rverdicts (RSS \<pi>) \<pi> (Pred r ts)"
+    using wf_AntiJoinAtom.hyps(5) by auto
+  have oobeq': "ooov\<beta> = pred_verdicts r ts \<pi>" unfolding oobeq by (rule rverdicts_Pred)
+  show ?case
+  proof (intro conjI)
+    show "VVA ooov\<alpha> ooov\<beta> dn\<beta> proj = rverdicts (RSS \<pi>) \<pi> (AntiJoin \<alpha> (Pred r ts))"
+      unfolding dnaeq ooaeq dnbeq oobeq rverdicts_AntiJoin[OF fv proj] ..
+    show "SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n = rsettled_tuples (RSS \<pi>) (AntiJoin \<alpha> (Pred r ts))"
+      unfolding dnaeq dnbeq oobeq' rsettled_tuples_AntiJoinAtom[OF fv proj n'] ..
+  qed
 next
   case wf_Union
   then show ?case

@@ -1293,8 +1293,9 @@ text \<open>@{thm [source] RSS_le_finest} places the family the operator network
   outside the window blocks neither of them.  The gapped trace below, once the separating
   witness, now witnesses the closure.  The future window operators release the same way, on
   @{const nreach}, so no window shape separates the artefacts any more.  What is left strict is
-  the derived channel at the negation guards, which the network never claims, and that
-  shortfall explains the design rather than embarrassing it.\<close>
+  the derived channel at negation guards with COMPOUND children; at an atomic guard the
+  anti-join now claims it, and the remaining shortfall is the provenance ceiling of the verdict
+  tokens, which explains the design rather than embarrassing it.\<close>
 
 theorem RSS_finest_ExtendEq:
   "RSS \<pi> \<alpha> = finest_rt \<pi> \<alpha> \<Longrightarrow> RSS \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> (ExtendEq \<alpha> x t)"
@@ -1701,11 +1702,12 @@ text \<open>@{thm [source] RSS_le_finest} places the implemented monitor inside 
   alike, @{const Equality}, whose
   licence the network already exhausts, @{const FilterEq} and @{const Join}, whose record
   decisions are absorbed by their children's, and @{const ExtendEq}, whose settled side the
-  operator now emits as the full cylinder over its new column.  Everywhere else the network falls short for one
-  of two reasons.  It takes none of the record channels the licence admits, at the
-  anti-join, the negated windows and now every escape-carrying constructor; and its release
-  test at the four windows is prefix shaped where the licence asks only about the reach of the
-  interval.\<close>
+  operator now emits as the full cylinder over its new column.  Everywhere else the network
+  falls short for one reason: the record channels the licence admits at the escape-carrying
+  constructors are untaken when the relevant child is compound, because verdict tokens carry
+  no provenance.  At an atomic anti-join guard the channel IS taken, and the release tests at
+  all four windows are keyed to the reach of the interval, so neither of the older sources
+  remains.\<close>
 
 lemma RSS_finest_Equality: "RSS \<pi> (Equality t1 t2) = finest_rt \<pi> (Equality t1 t2)"
   by simp
@@ -1727,27 +1729,37 @@ text \<open>The atoms are closed.  The leaf claims a fact's verdicts on arrival 
 theorem RSS_finest_Pred: "RSS \<pi> (Pred r ts) = finest_rt \<pi> (Pred r ts)"
   by simp
 
-text \<open>The anti-join.  The same trace separates the derived channel: the licence settles the
-  pair because the record already satisfies the negated side, and the network, which relays the
-  plain intersection, does not.\<close>
+text \<open>The anti-join over an ATOMIC guard is closed.  The licence settles the pair because the
+  record already satisfies the negated side, and the network now agrees: the guard is a leaf,
+  its verdict is a record decision, and the operator claims the derived channel on arrival.\<close>
 
-lemma RSS_strict_AntiJoin_rdec:
+theorem RSS_AntiJoin_atom_closed:
   "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace (AntiJoin wit_absent wit_present)"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace (AntiJoin wit_absent wit_present)"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> RSS nec_trace (AntiJoin wit_absent wit_present)"
   by (simp_all add: r\<Gamma>_nec_trace)
 
-text \<open>And the claim such an emission would make is not a pair but a SLICE.  The escape reads
-  only the negated child's variables, so one arrival decides the verdict for every extension of
-  the remaining ones at once: on the necessity trace the single event @{text "user(0)"} settles
-  the anti-join with a binary head at every valuation sending @{term "0 :: nat"} to
-  @{term "EInt 0"}, the second variable ranging freely.  One event, infinitely many settled
-  pairs, none of them claimable by the network.\<close>
+text \<open>What survives is the COMPOUND guard.  The record decides a conjunction of present atoms
+  just as well, but a compound child's verdict tokens carry no provenance, so the network
+  cannot tell a record-backed verdict from a family-assisted one and must not claim; the same
+  pair under a compound guard remains the separating witness.\<close>
+
+lemma RSS_strict_AntiJoin_compound:
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace (AntiJoin wit_absent (Join wit_present wit_present))"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace (AntiJoin wit_absent (Join wit_present wit_present))"
+  by (simp_all add: r\<Gamma>_nec_trace rdec_def)
+
+text \<open>And the claim the emission makes is not a pair but a SLICE.  The escape reads only the
+  guard's variables, so one arrival decides the verdict for every extension of the remaining
+  ones at once: on the necessity trace the single event @{text "user(0)"} settles the anti-join
+  with a binary head at every valuation sending @{term "0 :: nat"} to @{term "EInt 0"}, the
+  second variable ranging freely.  One event, infinitely many settled pairs, and with the
+  atomic-guard operator the network claims the whole cylinder in one token.\<close>
 
 lemma derived_claim_is_a_slice:
   assumes "the (v 0) = EInt 0"
   shows "(v, 0) \<in> finest_rt nec_trace
            (AntiJoin (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]) wit_present)"
-    and "(v, 0) \<notin> RSS nec_trace
+    and "(v, 0) \<in> RSS nec_trace
            (AntiJoin (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]) wit_present)"
   using assms by (simp_all add: r\<Gamma>_nec_trace)
 

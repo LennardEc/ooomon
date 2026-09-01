@@ -1,4 +1,4 @@
-theory CorrectRefined  imports BaseRefined AntiJoinRefined UnionRefined JoinRefined FilterEqRefined ExtendEqRefined
+theory CorrectRefined  imports BaseRefined AntiJoinRefined AntiJoinAtomRefined UnionRefined JoinRefined FilterEqRefined ExtendEqRefined
 EqualityRefined ExistsRefined PrevNextRefined SinceRefined UntilRefined NegTemporalRefined
 begin
 
@@ -263,7 +263,13 @@ inductive wf_rstate where
     wf_rstate \<pi> M_\<alpha> \<alpha> dn\<alpha> ooov\<alpha> \<Longrightarrow>
     wf_rstate \<pi> M_\<beta> \<beta> dn\<beta> ooov\<beta> \<Longrightarrow>
     wf_antijoini_r dn\<alpha> dn\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> dn proj attrs bufs \<Longrightarrow>
+    \<not> atomic_tra \<beta> \<Longrightarrow>
     wf_rstate \<pi> M (AntiJoin \<alpha> \<beta>) (SSA dn\<alpha> dn\<beta> proj) (VVA ooov\<alpha> ooov\<beta> dn\<beta> proj)"
+| wf_AntiJoinAtom: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (antijoin_atom_op_r n dn proj v\<beta>s bufs) \<Longrightarrow>
+    wf_rstate \<pi> M_\<alpha> \<alpha> dn\<alpha> ooov\<alpha> \<Longrightarrow>
+    wf_rstate \<pi> M_\<beta> (Pred r ts) dn\<beta> ooov\<beta> \<Longrightarrow>
+    wf_antijoin_atomi_r dn\<alpha> dn\<beta> ooov\<alpha> ooov\<beta> \<alpha> (Pred r ts) n dn proj attrs v\<beta>s bufs \<Longrightarrow>
+    wf_rstate \<pi> M (AntiJoin \<alpha> (Pred r ts)) (SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n) (VVA ooov\<alpha> ooov\<beta> dn\<beta> proj)"
 | wf_Union: "M = comp_op_r (\<lambda>k. if k = 1 then M_\<alpha> else M_\<beta>) (union_op_r dn attrs X) \<Longrightarrow>
     wf_rstate \<pi> M_\<alpha> \<alpha> dn\<alpha> ooov\<alpha> \<Longrightarrow>
     wf_rstate \<pi> M_\<beta> \<beta> dn\<beta> ooov\<beta> \<Longrightarrow>
@@ -418,6 +424,20 @@ next
   have "SSA dn\<alpha> dn\<beta> proj \<subseteq> dn\<alpha>" by (auto simp: SSA_def)
   then show ?case using pbnd_subset wf_AntiJoin.IH(1) by blast
 next
+  case (wf_AntiJoinAtom M M_\<alpha> M_\<beta> n dn proj v\<beta>s bufs \<pi> \<alpha> dn\<alpha> ooov\<alpha> r ts dn\<beta> ooov\<beta> attrs)
+  have ov: "ooov\<beta> = pred_verdicts r ts \<pi>"
+    by (rule wf_rstate.cases[OF wf_AntiJoinAtom.hyps(3)]) auto
+  have pe: "pbnd (ESCA ooov\<beta> proj n)"
+    unfolding pbnd_def
+  proof (rule exI[of _ "rlength \<pi>"], clarify)
+    fix a k assume "(a, k) \<in> ESCA ooov\<beta> proj n"
+    then have "(proj a, k) \<in> pred_verdicts r ts \<pi>" using ov by (auto simp: ESCA_def)
+    then show "k < rlength \<pi>" by (auto simp: pred_verdicts_def dest: r\<Gamma>_rlength)
+  qed
+  have "SSA dn\<alpha> dn\<beta> proj \<subseteq> dn\<alpha>" by (auto simp: SSA_def)
+  then have ps: "pbnd (SSA dn\<alpha> dn\<beta> proj)" using pbnd_subset wf_AntiJoinAtom.IH(1) by blast
+  show ?case unfolding SSAE_def by (rule pbnd_Un[OF ps pe])
+next
   case (wf_Union M M_\<alpha> M_\<beta> dn attrs X \<pi> \<alpha> dn\<alpha> ooov\<alpha> \<beta> dn\<beta> ooov\<beta>)
   have "SSU dn\<alpha> dn\<beta> attrs \<subseteq> dn\<alpha>" by (auto simp: SSU_def)
   then show ?case using pbnd_subset wf_Union.IH(1) by blast
@@ -495,6 +515,29 @@ next
     then have "(v, i) \<in> dn\<alpha>" by (auto simp: SSA_def)
     then have "length v = card (FV_tra \<alpha>)" using wf_AntiJoin.IH(1) by auto
     then show "length v = card (FV_tra (AntiJoin \<alpha> \<beta>))" using fveq by simp
+  qed
+next
+  case (wf_AntiJoinAtom M M_\<alpha> M_\<beta> n dn proj v\<beta>s bufs \<pi> \<alpha> dn\<alpha> ooov\<alpha> r ts dn\<beta> ooov\<beta> attrs)
+  have fvsub: "FV_tra (Pred r ts) \<subseteq> FV_tra \<alpha>" and neq: "n = length (attrs (1::2))"
+    and at1: "attrs (1::2) = fv_tra \<alpha>"
+    using wf_AntiJoinAtom.hyps(4) unfolding wf_antijoin_atomi_r_def by simp_all
+  have fveq: "FV_tra (AntiJoin \<alpha> (Pred r ts)) = FV_tra \<alpha>"
+    using sane_union_absorb[OF fvsub distinct_fv_tra] by simp
+  have ncard: "card (FV_tra \<alpha>) = length (attrs 1)" unfolding at1 by (simp add: distinct_card)
+  show ?case
+  proof clarify
+    fix v i assume "(v, i) \<in> SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n"
+    then consider "(v, i) \<in> dn\<alpha>" | "length v = n"
+      unfolding SSAE_def SSA_def ESCA_def by auto
+    then show "length v = card (FV_tra (AntiJoin \<alpha> (Pred r ts)))"
+    proof cases
+      case 1
+      then have "length v = card (FV_tra \<alpha>)" using wf_AntiJoinAtom.IH(1) by auto
+      then show ?thesis using fveq by simp
+    next
+      case 2
+      then show ?thesis using neq ncard fveq by simp
+    qed
   qed
 next
   case (wf_Union M M_\<alpha> M_\<beta> dn attrs X \<pi> \<alpha> dn\<alpha> ooov\<alpha> \<beta> dn\<beta> ooov\<beta>)
@@ -612,6 +655,19 @@ next
     then have "(v, i) \<in> ooov\<alpha>" by (auto simp: VVA_def ANTIJOIN_alt)
     then have "length v = card (FV_tra \<alpha>)" using wf_AntiJoin.IH(1) by auto
     then show "length v = card (FV_tra (AntiJoin \<alpha> \<beta>))" using fveq by simp
+  qed
+next
+  case (wf_AntiJoinAtom M M_\<alpha> M_\<beta> n dn proj v\<beta>s bufs \<pi> \<alpha> dn\<alpha> ooov\<alpha> r ts dn\<beta> ooov\<beta> attrs)
+  have fvsub: "FV_tra (Pred r ts) \<subseteq> FV_tra \<alpha>"
+    using wf_AntiJoinAtom.hyps(4) unfolding wf_antijoin_atomi_r_def by simp
+  have fveq: "FV_tra (AntiJoin \<alpha> (Pred r ts)) = FV_tra \<alpha>"
+    using sane_union_absorb[OF fvsub distinct_fv_tra] by simp
+  show ?case
+  proof clarify
+    fix v i assume "(v, i) \<in> VVA ooov\<alpha> ooov\<beta> dn\<beta> proj"
+    then have "(v, i) \<in> ooov\<alpha>" by (auto simp: VVA_def ANTIJOIN_alt)
+    then have "length v = card (FV_tra \<alpha>)" using wf_AntiJoinAtom.IH(1) by auto
+    then show "length v = card (FV_tra (AntiJoin \<alpha> (Pred r ts)))" using fveq by simp
   qed
 next
   case (wf_Union M M_\<alpha> M_\<beta> dn attrs X \<pi> \<alpha> dn\<alpha> ooov\<alpha> \<beta> dn\<beta> ooov\<beta>)
@@ -1036,14 +1092,14 @@ next
   have compstep: "step M x = (outI, comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') opI)"
     using comp_op_r_step_2[OF s\<alpha>' s\<beta>' sI[unfolded insq_def]] wf_AntiJoin(1) fnup by simp
   have outeq: "out = outI" and M'eq: "M' = comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') opI"
-    using wf_AntiJoin(8) compstep by auto
-  from wf_AntiJoin(3)[OF wf_AntiJoin(7) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
+    using wf_AntiJoin(9) compstep by auto
+  from wf_AntiJoin(3)[OF wf_AntiJoin(8) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
     wf\<alpha>': "wf_rstate \<pi>' M\<alpha>' \<alpha> SS\<alpha>' VV\<alpha>'" and
     vo\<alpha>: "rvalid_outputs dn\<alpha> (card (FV_tra \<alpha>)) o\<alpha>" and
     mon\<alpha>: "ooov\<alpha> \<subseteq> VV\<alpha>'" and
     vd\<alpha>: "{(v, i). routput.Val i v \<in> set o\<alpha>} = VV\<alpha>' - ooov\<alpha>" and
     vc\<alpha>: "rvalid_claims (claims_of o\<alpha>) dn\<alpha> SS\<alpha>'" by blast
-  from wf_AntiJoin(5)[OF wf_AntiJoin(7) s\<beta>] obtain SS\<beta>' VV\<beta>' where
+  from wf_AntiJoin(5)[OF wf_AntiJoin(8) s\<beta>] obtain SS\<beta>' VV\<beta>' where
     wf\<beta>': "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" and
     vo\<beta>: "rvalid_outputs dn\<beta> (card (FV_tra \<beta>)) o\<beta>" and
     mon\<beta>: "ooov\<beta> \<subseteq> VV\<beta>'" and
@@ -1091,6 +1147,7 @@ next
     show "wf_rstate \<pi>' M\<beta>' \<beta> SS\<beta>' VV\<beta>'" by (rule wf\<beta>')
     show "wf_antijoini_r SS\<alpha>' SS\<beta>' VV\<alpha>' VV\<beta>' \<alpha> \<beta> dn' proj attrs bufs'"
       using wfaj' unfolding SS\<alpha>'eq SS\<beta>'eq VV\<alpha>'eq VV\<beta>'eq .
+    show "\<not> atomic_tra \<beta>" by (rule wf_AntiJoin(7))
   qed
   have card_aj: "card (FV_tra (AntiJoin \<alpha> \<beta>)) = length (attrs 1)"
   proof -
@@ -1118,6 +1175,109 @@ next
     show "VVA ooov\<alpha> ooov\<beta> dn\<beta> proj \<subseteq> VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj" by (rule mono)
     show "{(v, i). routput.Val i v \<in> set out} = VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj - VVA ooov\<alpha> ooov\<beta> dn\<beta> proj" by (rule vd)
     show "rvalid_claims (claims_of out) (SSA dn\<alpha> dn\<beta> proj) (SSA SS\<alpha>' SS\<beta>' proj)" by (rule vc)
+  qed
+next
+  case (wf_AntiJoinAtom M M_\<alpha> M_\<beta> n dn proj v\<beta>s bufs \<pi> \<alpha> dn\<alpha> ooov\<alpha> r ts dn\<beta> ooov\<beta> attrs)
+  obtain o\<alpha> M\<alpha>' where s\<alpha>: "step M_\<alpha> x = (o\<alpha>, M\<alpha>')" by (metis surj_pair)
+  obtain o\<beta> M\<beta>' where s\<beta>: "step M_\<beta> x = (o\<beta>, M\<beta>')" by (metis surj_pair)
+  define insq :: "(2, event_data) rinput list" where "insq = rii x @ map (roi 2) o\<beta> @ map (roi 1) o\<alpha>"
+  obtain outI opI where sI: "steps (antijoin_atom_op_r n dn proj v\<beta>s bufs) insq = (outI, opI)"
+    by (metis surj_pair)
+  have s\<alpha>': "step ((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>) 1) x = (o\<alpha>, M\<alpha>')" using s\<alpha> by simp
+  have s\<beta>': "step ((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>) 2) x = (o\<beta>, M\<beta>')" using s\<beta> by simp
+  have fnup: "((\<lambda>k::2. if k = 1 then M_\<alpha> else M_\<beta>)(1 := M\<alpha>', 2 := M\<beta>')) = (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>')"
+    by (rule ext) (auto simp: fun_upd_def dest: not1_2_eq_2)
+  have compstep: "step M x = (outI, comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') opI)"
+    using comp_op_r_step_2[OF s\<alpha>' s\<beta>' sI[unfolded insq_def]] wf_AntiJoinAtom(1) fnup by simp
+  have outeq: "out = outI" and M'eq: "M' = comp_op_r (\<lambda>k::2. if k = 1 then M\<alpha>' else M\<beta>') opI"
+    using wf_AntiJoinAtom(8) compstep by auto
+  from wf_AntiJoinAtom(3)[OF wf_AntiJoinAtom(7) s\<alpha>] obtain SS\<alpha>' VV\<alpha>' where
+    wf\<alpha>': "wf_rstate \<pi>' M\<alpha>' \<alpha> SS\<alpha>' VV\<alpha>'" and
+    vo\<alpha>: "rvalid_outputs dn\<alpha> (card (FV_tra \<alpha>)) o\<alpha>" and
+    mon\<alpha>: "ooov\<alpha> \<subseteq> VV\<alpha>'" and
+    vd\<alpha>: "{(v, i). routput.Val i v \<in> set o\<alpha>} = VV\<alpha>' - ooov\<alpha>" and
+    vc\<alpha>: "rvalid_claims (claims_of o\<alpha>) dn\<alpha> SS\<alpha>'" by blast
+  from wf_AntiJoinAtom(5)[OF wf_AntiJoinAtom(7) s\<beta>] obtain SS\<beta>' VV\<beta>' where
+    wf\<beta>': "wf_rstate \<pi>' M\<beta>' (Pred r ts) SS\<beta>' VV\<beta>'" and
+    vo\<beta>: "rvalid_outputs dn\<beta> (card (FV_tra (Pred r ts))) o\<beta>" and
+    mon\<beta>: "ooov\<beta> \<subseteq> VV\<beta>'" and
+    vd\<beta>: "{(v, i). routput.Val i v \<in> set o\<beta>} = VV\<beta>' - ooov\<beta>" and
+    vc\<beta>: "rvalid_claims (claims_of o\<beta>) dn\<beta> SS\<beta>'" by blast
+  have dn1: "dn 1 = dn\<alpha>" and dn2: "dn 2 = dn\<beta>" and attrs1: "attrs 1 = fv_tra \<alpha>"
+    and attrs2: "attrs 2 = fv_tra (Pred r ts)" and fv_sub: "FV_tra (Pred r ts) \<subseteq> FV_tra \<alpha>"
+    using wf_AntiJoinAtom(6) unfolding wf_antijoin_atomi_r_def by simp_all
+  have card\<alpha>: "card (FV_tra \<alpha>) = length (attrs 1)" unfolding attrs1 by (simp add: distinct_card)
+  have card\<beta>: "card (FV_tra (Pred r ts)) = length (attrs 2)"
+    unfolding attrs2 by (metis distinct_card distinct_fv_tra set_fv_tra)
+  have v2: "rvalid_inputs dn attrs (map (roi 2) o\<beta>)"
+    by (rule rvalid_outputs_rvalid_inputs[OF vo\<beta>]) (rule dn2[symmetric], rule card\<beta>)
+  have v1: "rvalid_inputs dn attrs (map (roi 1) o\<alpha>)"
+    by (rule rvalid_outputs_rvalid_inputs[OF vo\<alpha>]) (rule dn1[symmetric], rule card\<alpha>)
+  have loc1: "rin_D dn (map (roi 2) o\<beta>) 1 = dn 1" by (rule rin_D_map_roi_other) simp
+  have v1': "rvalid_inputs (rin_D dn (map (roi 2) o\<beta>)) attrs (map (roi 1) o\<alpha>)"
+  proof -
+    have "rvalid_inputs (rin_D dn (map (roi 2) o\<beta>)) attrs (map (roi 1) o\<alpha>) = rvalid_inputs dn attrs (map (roi 1) o\<alpha>)"
+      by (rule rvalid_inputs_map_roi_cong) (rule loc1)
+    then show ?thesis using v1 by simp
+  qed
+  have vinsq: "rvalid_inputs dn attrs insq"
+    unfolding insq_def by (simp add: rvalid_inputs_append v2 v1')
+  note ajall = antijoin_atom_op_r_steps[OF wf_AntiJoinAtom(6) vinsq sI]
+  note ajVO = ajall[THEN conjunct1]
+  note ajState = ajall[THEN conjunct2, THEN conjunct1]
+  note ajVD = ajall[THEN conjunct2, THEN conjunct2, THEN conjunct1]
+  note ajClaim = ajall[THEN conjunct2, THEN conjunct2, THEN conjunct2]
+  have inA1: "InA 1 insq = claims_of o\<alpha>" and inA2: "InA 2 insq = claims_of o\<beta>"
+    and inV1: "InV 1 insq = {(v, i). routput.Val i v \<in> set o\<alpha>}"
+    and inV2: "InV 2 insq = {(v, i). routput.Val i v \<in> set o\<beta>}"
+    unfolding insq_def by simp_all
+  have SS\<alpha>'eq: "dn\<alpha> \<union> InA 1 insq = SS\<alpha>'" using vc\<alpha> unfolding rvalid_claims_def inA1 by auto
+  have SS\<beta>'eq: "dn\<beta> \<union> InA 2 insq = SS\<beta>'" using vc\<beta> unfolding rvalid_claims_def inA2 by auto
+  have VV\<alpha>'eq: "ooov\<alpha> \<union> InV 1 insq = VV\<alpha>'" using vd\<alpha> mon\<alpha> unfolding inV1 by auto
+  have VV\<beta>'eq: "ooov\<beta> \<union> InV 2 insq = VV\<beta>'" using vd\<beta> mon\<beta> unfolding inV2 by auto
+  from ajState obtain dn' v\<beta>s' bufs' where opI_eq: "opI = antijoin_atom_op_r n dn' proj v\<beta>s' bufs'"
+    and wfaj': "wf_antijoin_atomi_r (dn\<alpha> \<union> InA 1 insq) (dn\<beta> \<union> InA 2 insq)
+          (ooov\<alpha> \<union> InV 1 insq) (ooov\<beta> \<union> InV 2 insq) \<alpha> (Pred r ts) n dn' proj attrs v\<beta>s' bufs'" by blast
+  have wfstate: "wf_rstate \<pi>' M' (AntiJoin \<alpha> (Pred r ts)) (SSAE SS\<alpha>' SS\<beta>' VV\<beta>' proj n)
+                   (VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj)"
+  proof (rule wf_rstate.wf_AntiJoinAtom)
+    show "M' = comp_op_r (\<lambda>k. if k = 1 then M\<alpha>' else M\<beta>') (antijoin_atom_op_r n dn' proj v\<beta>s' bufs')"
+      using M'eq opI_eq by simp
+    show "wf_rstate \<pi>' M\<alpha>' \<alpha> SS\<alpha>' VV\<alpha>'" by (rule wf\<alpha>')
+    show "wf_rstate \<pi>' M\<beta>' (Pred r ts) SS\<beta>' VV\<beta>'" by (rule wf\<beta>')
+    show "wf_antijoin_atomi_r SS\<alpha>' SS\<beta>' VV\<alpha>' VV\<beta>' \<alpha> (Pred r ts) n dn' proj attrs v\<beta>s' bufs'"
+      using wfaj' unfolding SS\<alpha>'eq SS\<beta>'eq VV\<alpha>'eq VV\<beta>'eq .
+  qed
+  have card_aj: "card (FV_tra (AntiJoin \<alpha> (Pred r ts))) = length (attrs 1)"
+  proof -
+    have "fv_tra (AntiJoin \<alpha> (Pred r ts)) = fv_tra \<alpha>" using fv_sub by (simp add: sane_union_absorb)
+    then show ?thesis unfolding attrs1 by (simp add: distinct_card)
+  qed
+  have vo: "rvalid_outputs (SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n) (card (FV_tra (AntiJoin \<alpha> (Pred r ts)))) out"
+    using ajVO outeq card_aj by simp
+  have valdisj\<beta>: "{(v, i). routput.Val i v \<in> set o\<beta>} \<inter> dn\<beta> = {}"
+    by (rule rvalid_outputs_Val_disjoint[OF vo\<beta>])
+  have VV\<beta>'_alt: "VV\<beta>' = ooov\<beta> \<union> {(v, i). routput.Val i v \<in> set o\<beta>}" using VV\<beta>'eq inV2 by simp
+  have dn\<beta>sub: "dn\<beta> \<subseteq> SS\<beta>'" using vc\<beta> unfolding rvalid_claims_def by simp
+  have mono: "VVA ooov\<alpha> ooov\<beta> dn\<beta> proj \<subseteq> VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj"
+    unfolding VVA_def ANTIJOIN_alt VV\<beta>'_alt using mon\<alpha> dn\<beta>sub valdisj\<beta> by auto
+  have fresh\<alpha>: "{(v, i). routput.Val i v \<in> set o\<alpha>} \<inter> ooov\<alpha> = {}" using vd\<alpha> by auto
+  have old\<alpha>: "ooov\<alpha> - InV 1 insq = ooov\<alpha>" using fresh\<alpha> unfolding inV1 by auto
+  have vd: "{(v, i). routput.Val i v \<in> set out} = VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj - VVA ooov\<alpha> ooov\<beta> dn\<beta> proj"
+    using ajVD outeq old\<alpha> VV\<alpha>'eq VV\<beta>'eq SS\<beta>'eq by simp
+  have vc: "rvalid_claims (claims_of out) (SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n) (SSAE SS\<alpha>' SS\<beta>' VV\<beta>' proj n)"
+    using ajClaim outeq SS\<alpha>'eq SS\<beta>'eq VV\<beta>'eq by simp
+  show ?case
+  proof (rule exI[of _ "SSAE SS\<alpha>' SS\<beta>' VV\<beta>' proj n"], rule exI[of _ "VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj"], intro conjI)
+    show "wf_rstate \<pi>' M' (AntiJoin \<alpha> (Pred r ts)) (SSAE SS\<alpha>' SS\<beta>' VV\<beta>' proj n) (VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj)"
+      by (rule wfstate)
+    show "rvalid_outputs (SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n) (card (FV_tra (AntiJoin \<alpha> (Pred r ts)))) out"
+      by (rule vo)
+    show "VVA ooov\<alpha> ooov\<beta> dn\<beta> proj \<subseteq> VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj" by (rule mono)
+    show "{(v, i). routput.Val i v \<in> set out} = VVA VV\<alpha>' VV\<beta>' SS\<beta>' proj - VVA ooov\<alpha> ooov\<beta> dn\<beta> proj"
+      by (rule vd)
+    show "rvalid_claims (claims_of out) (SSAE dn\<alpha> dn\<beta> ooov\<beta> proj n) (SSAE SS\<alpha>' SS\<beta>' VV\<beta>' proj n)"
+      by (rule vc)
   qed
 next
   case (wf_Union M M_\<alpha> M_\<beta> dn attrs X \<pi> \<alpha> dn\<alpha> ooov\<alpha> \<beta> dn\<beta> ooov\<beta>)

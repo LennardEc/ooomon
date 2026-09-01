@@ -117,6 +117,8 @@ lemma RSS_NegSince_coherent_u:
 theorem coherent_rt_RSS: "coherent_rt \<pi> (RSS \<pi>)"
   unfolding coherent_rt_def
 proof (intro conjI allI, goal_cases)
+  case (7 \<alpha> \<beta>) show ?case by (cases \<beta>) auto
+next
   case (11 \<alpha> I \<beta>) show ?case by (auto simp: nreach_past_def)
 next
   case (12 \<alpha> I \<beta>) show ?case by (auto simp: nreach_past_def)
@@ -136,9 +138,11 @@ corollary RSS_le_finest: "RSS \<pi> \<phi> \<subseteq> finest_rt \<pi> \<phi>"
   by (rule coherent_rt_le_finest[OF coherent_rt_RSS])
 
 text \<open>The containment is not an equality, and what remains of the gap is a single family of
-  sources, catalogued and witnessed in RefinedExamples: the network takes none of the record
-  channels the licence admits at the escape-carrying constructors, the anti-join and the negated
-  windows among them.  The window-shaped sources are closed.  All four window operators now
+  sources, catalogued and witnessed in RefinedExamples: the record channels the licence admits
+  at the escape-carrying constructors when the relevant child is COMPOUND.  At an atomic guard
+  the anti-join now takes its channel: the leaf's verdicts are record decisions, so the operator
+  claims the full cylinder over each guard verdict, and the two former anti-join witnesses have
+  become memberships.  The window-shaped sources are closed.  All four window operators
   release on the reach of the interval, the same question the licence asks, so a gap outside a
   window blocks neither artefact.  The leaf claims a fact's verdicts on arrival as well as on
   settlement, and the @{const ExtendEq} operator emits the full cylinder over its new column, so
@@ -200,7 +204,7 @@ lemma rupper_rempty [simp]: "rupper rempty k = \<infinity>"
   unfolding rupper_def by (simp add: Option.these_def)
 
 lemma RSS_rempty [simp]: "RSS rempty \<alpha> = {}"
-  by (induct \<alpha>) auto
+  by (induct \<alpha>) (auto split: tra.splits)
 
 lemma ooomon_rt_rempty: "\<not> ooomon_rt (RSS rempty) rempty v i \<alpha>"
   by (induct \<alpha> arbitrary: v i) (auto split: nat.splits)
@@ -321,7 +325,9 @@ fun build_r :: "tra \<Rightarrow> event_data rpoperator" where
        (join_op_r (\<lambda>_. {}) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
 | "build_r (AntiJoin \<alpha> \<beta>) =
      comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
-       (antijoin_op_r (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
+       (if atomic_tra \<beta>
+        then antijoin_atom_op_r (length (fv_tra \<alpha>)) (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) {} (\<lambda>_. Map.empty)
+        else antijoin_op_r (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
 | "build_r (Prev I \<beta>) =
      comp_op_r (\<lambda>k::1. build_r \<beta>) (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} [])"
 | "build_r (Next I \<beta>) =
@@ -377,6 +383,7 @@ lemmas wf_Pred = wf_rstate.wf_Pred
   and wf_Union = wf_rstate.wf_Union
   and wf_Join = wf_rstate.wf_Join
   and wf_AntiJoin = wf_rstate.wf_AntiJoin
+  and wf_AntiJoinAtom = wf_rstate.wf_AntiJoinAtom
   and wf_Exists = wf_rstate.wf_Exists
   and wf_Next = wf_rstate.wf_Next
   and wf_Prev = wf_rstate.wf_Prev
@@ -458,14 +465,32 @@ next
     and sub: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>" by auto
   from IH\<alpha> obtain SS\<alpha> VV\<alpha> where wf\<alpha>: "wf_rstate rempty (build_r \<alpha>) \<alpha> SS\<alpha> VV\<alpha>" by blast
   from IH\<beta> obtain SS\<beta> VV\<beta> where wf\<beta>: "wf_rstate rempty (build_r \<beta>) \<beta> SS\<beta> VV\<beta>" by blast
-  have mEq: "build_r (AntiJoin \<alpha> \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
-      (antijoin_op_r (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))" by simp
-  have side: "wf_antijoini_r {} {} {} {} \<alpha> \<beta>
-      (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)
-      (\<lambda>_. Map.empty)"
-    using sub by (auto simp: wf_antijoini_r_def)
   show ?case
-    using wf_AntiJoin[OF mEq build_r_child_empty[OF wf\<alpha>] build_r_child_empty[OF wf\<beta>] side] by blast
+  proof (cases "atomic_tra \<beta>")
+    case True
+    then obtain r ts where \<beta>eq: "\<beta> = Pred r ts" by (cases \<beta>) auto
+    have mEq: "build_r (AntiJoin \<alpha> (Pred r ts)) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r (Pred r ts))
+        (antijoin_atom_op_r (length (fv_tra \<alpha>)) (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra (Pred r ts))) {} (\<lambda>_. Map.empty))"
+      by simp
+    have side: "wf_antijoin_atomi_r {} {} {} {} \<alpha> (Pred r ts) (length (fv_tra \<alpha>))
+        (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra (Pred r ts)))
+        (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra (Pred r ts)) {} (\<lambda>_. Map.empty)"
+      using sub \<beta>eq by (auto simp: wf_antijoin_atomi_r_def)
+    show ?thesis
+      using wf_AntiJoinAtom[OF mEq build_r_child_empty[OF wf\<alpha>]
+          build_r_child_empty[OF wf\<beta>[unfolded \<beta>eq]] side] \<beta>eq by blast
+  next
+    case False
+    have mEq: "build_r (AntiJoin \<alpha> \<beta>) = comp_op_r (\<lambda>k. if k = 1 then build_r \<alpha> else build_r \<beta>)
+        (antijoin_op_r (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>_. Map.empty))"
+      using False by simp
+    have side: "wf_antijoini_r {} {} {} {} \<alpha> \<beta>
+        (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)
+        (\<lambda>_. Map.empty)"
+      using sub by (auto simp: wf_antijoini_r_def)
+    show ?thesis
+      using wf_AntiJoin[OF mEq build_r_child_empty[OF wf\<alpha>] build_r_child_empty[OF wf\<beta>] side False] by blast
+  qed
 next
   case (8 \<alpha>)
   then have IH\<alpha>: "\<exists>SS VV. wf_rstate rempty (build_r \<alpha>) \<alpha> SS VV" by auto
