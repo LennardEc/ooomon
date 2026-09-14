@@ -5678,6 +5678,23 @@ text \<open>\<^bold>\<open>An alpha verdict at an UNDECIDED point leaves the ver
   carrier rather than of the mode, which is the cleanest evidence yet that the settled-set design
   pays off identically in both directions.\<close>
 
+lemma RNEGSINCE_alpha_fresh_eq:
+  assumes nc: "i \<notin> D"
+  shows "RNEGSINCE I obs attrs D (insert (a, i) A) B = RNEGSINCE I obs attrs D A B"
+proof -
+  have "absent D (insert (a, i) A) = absent D A"
+  proof (rule absent_stable_fresh[symmetric])
+    show "A \<subseteq> insert (a, i) A" by blast
+    show "\<And>b k. (b, k) \<in> insert (a, i) A - A \<Longrightarrow> k \<notin> D" using nc by blast
+  qed
+  thus ?thesis unfolding RNEGSINCE_eq_SINCE by simp
+qed
+
+lemma RNEGSINCE_alpha_fresh_delta:
+  assumes nc: "i \<notin> D"
+  shows "RNEGSINCE I obs attrs D (insert (a, i) A) B - RNEGSINCE I obs attrs D A B = {}"
+  unfolding RNEGSINCE_alpha_fresh_eq[OF nc] by simp
+
 lemma RNEGUNTIL_alpha_fresh_eq:
   assumes nc: "i \<notin> D"
   shows "RNEGUNTIL I obs attrs D (insert (a, i) A) B = RNEGUNTIL I obs attrs D A B"

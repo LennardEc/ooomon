@@ -802,32 +802,16 @@ qed
 
 section \<open>Fixed-set citation for \<^const>\<open>RNEGUNTIL\<close>, and the guard that is not one\<close>
 
-text \<open>The \<^const>\<open>RNEGUNTIL\<close> twins of \<open>RNEGSINCE_delta_eq_NEGSINCE_delta\<close> and
-  \<open>RNEGSINCE_alpha_fresh_eq\<close>.  Both are the Past proofs with the operator name changed; the
-  base equation \<open>RNEGUNTIL_eq_NEGUNTIL_rsynth\<close> already exists in \<open>NegTemporal\<close>.\<close>
+text \<open>The \<^const>\<open>RNEGUNTIL\<close> twin of \<open>RNEGSINCE_delta_eq_NEGSINCE_delta\<close>; the
+  base equation \<open>RNEGUNTIL_eq_NEGUNTIL_rsynth\<close> already exists in \<open>NegTemporal\<close>.
+  The \<open>alpha_fresh\<close> pair that used to be restated here is inherited from
+  \<open>NegTemporal\<close>, where both modes now sit together.\<close>
 
 lemma RNEGUNTIL_delta_eq_NEGUNTIL_delta:
   "RNEGUNTIL I obs attrs (set_of t) A B' - RNEGUNTIL I obs attrs (set_of t) A B
    = NEGUNTIL I obs attrs (Suc (tps_top t)) (synth t A) B'
      - NEGUNTIL I obs attrs (Suc (tps_top t)) (synth t A) B"
   unfolding RNEGUNTIL_eq_NEGUNTIL_rsynth ..
-
-lemma RNEGUNTIL_alpha_fresh_eq:
-  assumes nc: "i \<notin> D"
-  shows "RNEGUNTIL I obs attrs D (insert (a, i) A) B = RNEGUNTIL I obs attrs D A B"
-proof -
-  have "absent D (insert (a, i) A) = absent D A"
-  proof (rule absent_stable_fresh[symmetric])
-    show "A \<subseteq> insert (a, i) A" by blast
-    show "\<And>b k. (b, k) \<in> insert (a, i) A - A \<Longrightarrow> k \<notin> D" using nc by blast
-  qed
-  thus ?thesis unfolding RNEGUNTIL_eq_UNTIL by simp
-qed
-
-lemma RNEGUNTIL_alpha_fresh_delta:
-  assumes nc: "i \<notin> D"
-  shows "RNEGUNTIL I obs attrs D (insert (a, i) A) B - RNEGUNTIL I obs attrs D A B = {}"
-  unfolding RNEGUNTIL_alpha_fresh_eq[OF nc] by simp
 
 text \<open>\<^bold>\<open>The endpoint guard inside \<^const>\<open>insert_neg_beta_fut\<close> is redundant, and
   saying so once removes a case split from every lemma below.\<close>  The prefix needs
@@ -3454,8 +3438,8 @@ next
     by fastforce
   have outM: "out = out_v @ o_r" "M = M_r"
     using "2.prems"(4) sv Mv sr unfolding steps_Cons by (auto simp: split_beta)
-  have pinh: "pinned_dn dn obs" and pint: "pinned_ins dn obs is" using "2.prems"(6) by simp_all
-  note IH = 2(1)[OF conjI[OF wf' max''] vis vts sr "2.prems"(5) pint]
+  have pint: "pinned_ins dn obs is" using "2.prems"(6) by simp
+  note IH = 2(1)[OF conjI[OF wf' max''] vis vts sr "2.prems"(5) pint "2.prems"(7)]
   from IH have ann_r: "announced o_r \<union> until_set dn obs I
       = until_set (final_dn dn is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (until_set dn obs I)
@@ -4044,35 +4028,41 @@ next
     using "4.prems"(1) by simp
   have wfobs4: "wf_obs_seq obs" using wf4[unfolded rwf_negi_gc_Future_unfold] by blast
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
-  from "4.prems"(3) have hulllit: "\<forall>p < hull_of (tps_insert_range lo hi (dn k)).
-      \<exists>u. find (inside_tp p) obs = Some (Literal p u)" and vts': "valid_ts ?dn2 obs is"
+  from "4.prems"(3) have rnglit: "\<forall>p \<in> {lo ..< hi}.
+      \<exists>u. find (inside_tp p) obs = Some (Literal p u)" and vts': "valid_ts obs is"
     by simp_all
-  have le: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (tps_insert_range lo hi (dn k))"
-  proof (cases "k = 1")
-    case True
-    have b1: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (?dn2 1)" by (rule min.cobounded1)
-    have e1: "hull_of (?dn2 1) = hull_of (tps_insert_range lo hi (dn k))" using True by simp
-    show ?thesis using b1 e1 by simp
-  next
-    case False
-    hence k2: "k = 2" by (rule not1_2_eq_2)
-    have b2: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (?dn2 2)" by (rule min.cobounded2)
-    have e2: "hull_of (?dn2 2) = hull_of (tps_insert_range lo hi (dn k))" using k2 by simp
-    show ?thesis using b2 e2 by simp
+  text \<open>The claim's own range is literal-covered by \<^const>\<open>valid_ts\<close>, and everything the
+    two channels had already decided is literal-covered by the threaded set-form invariant.  No
+    floor is consulted.\<close>
+  have complS': "\<forall>p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2).
+      \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+  proof
+    fix p assume pm: "p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2)"
+    show "\<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+    proof (cases "p \<in> {lo ..< hi}")
+      case True
+      thus ?thesis using rnglit by blast
+    next
+      case False
+      have "p \<in> set_of (dn 1) \<union> set_of (dn 2)" using pm False by (auto split: if_splits)
+      thus ?thesis using "4.prems"(7) by blast
+    qed
   qed
   have complC: "\<forall>p < min (hull_of (?dn2 1)) (hull_of (?dn2 2)).
       \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
   proof (intro allI impI)
     fix p assume pm: "p < min (hull_of (?dn2 1)) (hull_of (?dn2 2))"
-    have "p < hull_of (tps_insert_range lo hi (dn k))" using pm le by linarith
-    thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using hulllit by blast
+    have "p < hull_of (?dn2 1)" using pm by simp
+    hence "covered (?dn2 1) p" by (rule covered_hull)
+    hence "p \<in> set_of (?dn2 1)" unfolding covered_def .
+    thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using complS' by blast
   qed
   have dnfin: "final_dn dn (Cmp k lo hi # is) = final_dn ?dn2 is" by simp
   have valset: "{(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)} = {(w, m). Val 1 m w \<in> set is}"
                "{(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)} = {(w, m). Val 2 m w \<in> set is}"
     by auto
   have obsafter: "obs_after obs (Cmp k lo hi # is) = obs_after obs is" by simp
-  have pinh: "pinned_dn dn obs" and pint: "pinned_ins ?dn2 obs is" using "4.prems"(6) by simp_all
+  have pint: "pinned_ins ?dn2 obs is" using "4.prems"(6) by simp
   text \<open>The claim grows one channel's completed set and leaves the other alone, so the completed
     set of the whole operator only grows.  Both subcases need it, and it is the SAME fact in both:
     \<^const>\<open>until_ok\<close> is monotone in each channel separately, and the claim's channel is

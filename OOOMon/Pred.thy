@@ -4,7 +4,7 @@ begin
 
 text \<open>The predicate leaf.  Its completed set IS the trace's, so it must relay a claim verbatim;
   swallowing one would leave every ancestor unable to decide anything.  It is stateless, so there
-  is no buffer and no GC question.  The operator itself is defined in StepOk, where it is
+  is no buffer and no GC question.  The operator itself is defined below, where it is
   used to state the obligations.\<close>
 
 section \<open>The leaf, forced by the obligations\<close>

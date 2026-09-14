@@ -377,8 +377,8 @@ lemma equality_op_state:
     Everything it depends on is proven:
       the wire            comp_op, step_rcomp_op_1, step_comp_op_2   (Correct)
       the invariant       wf_state, 8 constructors                      (Correct)
-      the obligation      step_ok, step_ok_trans, step_ok_Nil         (StepOk)
-      monotonicity        oooverdicts_mono(_list), compl_set_mono(_list)  (StepOk)
+      the obligation      step_ok, step_ok_trans, step_ok_Nil         (Spec.thy)
+      monotonicity        oooverdicts_mono(_list), compl_set_mono(_list)  (Spec.thy)
       per operator        <op>_op_step_ok / _state_steps                (per-operator theories)
 *)
 

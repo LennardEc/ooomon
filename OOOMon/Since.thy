@@ -6,7 +6,7 @@
     insert_beta / insert_time plumbing and the clean_up_temporal garbage collector are
     frontier-parametric: they take a bare frontier time-point and read time only through
     approximate_ts on the observation sequence, never a watermark and never an Adv event.
-    Temporal.thy is already in this session (ObsCover imports it), so none of THAT machinery
+    Temporal.thy is already in this session (PrevNext imports it), so none of THAT machinery
     is restated -- it is used as it stands.
 
     Exactly two things change.
@@ -10604,8 +10604,7 @@ proof -
 qed
 
 lemma since_op_step_TS:
-  assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
-      and frm:    "fr = min wm_\<alpha> wm_\<beta> - 1"
+  assumes wf:     "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
       and tpc:    "min wm_\<alpha> wm_\<beta> \<le> tp"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -10614,7 +10613,7 @@ lemma since_op_step_TS:
       and compl:  "\<forall>p < min wm_\<alpha> wm_\<beta>. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
       and st:     "step (since_op dn proj I obs attrs back_index sats_seqs) (TS tp ts) = (out, M)"
   shows "\<exists>sats_seqs' vals. M = since_op dn proj I (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
-     wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I (insert_into_obsseq tp ts obs) (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
+     wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I (insert_into_obsseq tp ts obs) (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
      sats_maximal proj ooov\<alpha> sats_seqs' \<and>
      out = vals @ range_claim (newly_since dn obs dn (insert_into_obsseq tp ts obs) I) \<and>
      set vals = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
@@ -10627,10 +10626,10 @@ proof -
     using sm by (auto simp: sats_maximal_def)
   have pseqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj ooov\<alpha> \<beta>_key sats"
     using sm by (auto simp: sats_maximal_def)
-  have exB: "\<And>p. p < fr \<Longrightarrow> snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
+  have exB: "\<And>p. p < min wm_\<alpha> wm_\<beta> - 1 \<Longrightarrow> snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
   proof -
-    fix p assume pfr: "p < fr"
-    have "fr \<le> min wm_\<alpha> wm_\<beta>" unfolding frm by (rule diff_le_self)
+    fix p assume pfr: "p < min wm_\<alpha> wm_\<beta> - 1"
+    have "min wm_\<alpha> wm_\<beta> - 1 \<le> min wm_\<alpha> wm_\<beta>" by (rule diff_le_self)
     hence "p < min wm_\<alpha> wm_\<beta>" using pfr by linarith
     thus "snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
       by (rule compl_imp_exact[OF compl])
@@ -10647,11 +10646,11 @@ proof -
     and Meq: "M = since_op dn proj I obs' attrs back_index ss'"
     using st stu by auto
   have e: "ss' = fst (insert_time Temporal.Past tp obs' I back_index sats_seqs)" using it by simp
-  have wfmid: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs attrs back_index ss'"
+  have wfmid: "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs attrs back_index ss'"
     unfolding e by (rule wf_sincei'_insert_time[OF wf obs'_def notlit tslo tshi wfobs exB seqmax pseqmax])
-  have ag: "\<And>n. alive_tp fr I obs' n = alive_tp fr I obs n"
-    unfolding obs'_def by (rule alive_tp_compl_stable_pred[OF wfobs notlit tslo tshi compl frm])
-  have wf': "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs' attrs back_index ss'"
+  have ag: "\<And>n. alive_tp (min wm_\<alpha> wm_\<beta> - 1) I obs' n = alive_tp (min wm_\<alpha> wm_\<beta> - 1) I obs n"
+    unfolding obs'_def by (rule alive_tp_compl_stable_pred[OF wfobs notlit tslo tshi compl refl])
+  have wf': "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs' attrs back_index ss'"
     by (rule wf_sincei'_obs_ref_syncD[OF wfmid ag])
   have smpair: "(\<forall>\<alpha>_key inner pseq \<beta>_key sats. ss' \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> active_seq_maximal proj ooov\<alpha> \<beta>_key sats)
               \<and> (\<forall>\<alpha>_key inner pseq \<beta>_key sats. ss' \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj ooov\<alpha> \<beta>_key sats)"
@@ -10678,7 +10677,7 @@ proof -
     thus "\<exists>t. find (inside_tp p) obs' = Some (Literal p t)" by blast
   qed
   have pack: "\<exists>sats_seqs' vals. M = since_op dn proj I obs' attrs back_index sats_seqs' \<and>
-     wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs' attrs back_index sats_seqs' \<and>
+     wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs' attrs back_index sats_seqs' \<and>
      sats_maximal proj ooov\<alpha> sats_seqs' \<and>
      out = vals @ range_claim (newly_since dn obs dn obs' I) \<and>
      set vals = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
@@ -10827,9 +10826,9 @@ next
   obtain o_r M_r where sr: "steps (since_op dn proj I obs attrs bi' ss') is = (o_r, M_r)" by fastforce
   have outM: "out = out_v @ o_r" "M = M_r"
     using "2.prems"(4) sv Mv sr unfolding steps_Cons by (auto simp: split_beta)
-  have vts: "valid_ts dn obs is" using "2.prems"(3) by simp
-  have pinh: "pinned_dn dn obs" and pint: "pinned_ins dn obs is" using "2.prems"(6) by simp_all
-  note IH = 2(1)[OF conjI[OF wf' max'] vis vts sr "2.prems"(5) pint]
+  have vts: "valid_ts obs is" using "2.prems"(3) by simp
+  have pint: "pinned_ins dn obs is" using "2.prems"(6) by simp
+  note IH = 2(1)[OF conjI[OF wf' max'] vis vts sr "2.prems"(5) pint "2.prems"(7)]
   from IH have ann_r: "announced o_r \<union> since_set dn obs I
       = since_set (final_dn dn is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (since_set dn obs I)
@@ -11272,29 +11271,33 @@ next
   obtain o_r M_r where sr: "steps (since_op ?dn2 proj I obs attrs bi_c ss_c) is = (o_r, M_r)" by fastforce
   have outM: "out = out_c @ o_r" "M = M_r"
     using "4.prems"(4) sc Mc sr unfolding steps_Cons by (auto simp: split_beta)
-  text \<open>The floor after the claim is at or below the floor of the channel the claim touched, so
-    the literal coverage demanded by \<^const>\<open>valid_ts\<close> covers it.\<close>
-  have le: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (tps_insert_range lo hi (dn k))"
-  proof (cases "k = 1")
-    case True
-    have b1: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (?dn2 1)" by (rule min.cobounded1)
-    have e1: "hull_of (?dn2 1) = hull_of (tps_insert_range lo hi (dn k))" using True by simp
-    show ?thesis using b1 e1 by simp
-  next
-    case False
-    hence k2: "k = 2" by (rule not1_2_eq_2)
-    have b2: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (?dn2 2)" by (rule min.cobounded2)
-    have e2: "hull_of (?dn2 2) = hull_of (tps_insert_range lo hi (dn k))" using k2 by simp
-    show ?thesis using b2 e2 by simp
+  text \<open>The claim's own range is literal-covered by \<^const>\<open>valid_ts\<close>, and everything the
+    two channels had already decided is literal-covered by the threaded set-form invariant.  Their
+    union is what the claim leaves decided, so the invariant survives and the floor-shaped
+    coverage the step lemma wants follows from it.  No floor is consulted here.\<close>
+  have complS': "\<forall>p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2). \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+  proof
+    fix p assume pm: "p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2)"
+    show "\<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+    proof (cases "p \<in> {lo ..< hi}")
+      case True
+      thus ?thesis using rnglit by blast
+    next
+      case False
+      have "p \<in> set_of (dn 1) \<union> set_of (dn 2)" using pm False by (auto split: if_splits)
+      thus ?thesis using "4.prems"(7) by blast
+    qed
   qed
   have complC: "\<forall>p < min (hull_of (?dn2 1)) (hull_of (?dn2 2)). \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
   proof (intro allI impI)
     fix p assume pm: "p < min (hull_of (?dn2 1)) (hull_of (?dn2 2))"
-    have "p < hull_of (tps_insert_range lo hi (dn k))" using pm le by linarith
-    thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using hulllit by blast
+    have "p < hull_of (?dn2 1)" using pm by simp
+    hence "covered (?dn2 1) p" by (rule covered_hull)
+    hence "p \<in> set_of (?dn2 1)" unfolding covered_def .
+    thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using complS' by blast
   qed
-  have pinh: "pinned_dn dn obs" and pint: "pinned_ins ?dn2 obs is" using "4.prems"(6) by simp_all
-  note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint]
+  have pint: "pinned_ins ?dn2 obs is" using "4.prems"(6) by simp
+  note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS']
   from IH have ann_r: "announced o_r \<union> since_set ?dn2 obs I
       = since_set (final_dn ?dn2 is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (since_set ?dn2 obs I)

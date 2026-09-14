@@ -1299,6 +1299,11 @@ text \<open>The completed set is the progress, full stop.  The prefix is a deriv
 definition rhull :: "'a rtrace \<Rightarrow> nat" where
   "rhull \<pi> = (LEAST n. n \<notin> dset \<pi>)"
 
+text \<open>\<^bold>\<open>No consumer.\<close>  \<^const>\<open>rhull\<close> is kept deliberately: it is the only place in
+  this session where the recoverability claim made in the design note above is actually written
+  down as a function, so deleting it would leave that note asserting a property with nothing
+  behind it.  It is a design claim, not dead code awaiting removal.\<close>
+
 text \<open>The timestamp BOUNDS a time-point can still take, given what the trace records: the
   largest timestamp known at or before it, and the smallest known at or after it.  Transferred
   verbatim from the refined development -- they read only \<^const>\<open>r\<tau>\<close> and

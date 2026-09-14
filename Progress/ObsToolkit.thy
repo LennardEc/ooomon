@@ -2,13 +2,23 @@ theory ObsToolkit
   imports Base
 begin
 
-section \<open>Pure observation-sequence toolkit, copied verbatim from the frozen stack\<close>
+section \<open>Pure observation-sequence toolkit, transcribed from the OOOMon stack\<close>
 
-text \<open>Every item below is a proven lemma from the frozen Temporal.thy / Since.thy /
-  TemporalSpecial.thy, restated over \<open>ObservationSequence\<close> notions only
-  (plus the mode datatype), so the refined star can use the observation sequence without
-  importing the frozen trace stack.  One patch: \<open>tp_qualifies_contig\<close> cites the
-  ObservationSequence copy \<open>approximate_ts_mono_wf\<close> of the mono lemma.\<close>
+text \<open>Every item below is a lemma of the OOOMon session's Temporal.thy / Since.thy, restated
+  over \<open>ObservationSequence\<close> notions only (plus the mode datatype), so this session can
+  use the observation sequence without importing the OOOMon trace stack.
+
+  \<^bold>\<open>The source was never frozen, and this copy has since diverged.\<close>  It predates
+  commit \<open>f7102fc\<close>, which rewrote 244 lines of Temporal.thy.  The known differences are
+  recorded in \<open>CROSS_SESSION_MANIFEST.md\<close> at the repository root and are deliberate, not
+  drift to be resynced: resyncing would falsify TemporalRefined.  The patch originally noted here
+  stands: \<open>tp_qualifies_contig\<close> cites the ObservationSequence copy
+  \<open>approximate_ts_mono_wf\<close> of the mono lemma.
+
+  \<open>TemporalSpecial.thy\<close>, named in the original header, no longer exists in either session;
+  its \<open>special_certain\<close> survives below, its \<open>special_target\<close> has been removed as
+  unreachable, and its nearest OOOMon survivor is \<open>tgt\<close> (OOOMon/PrevNext.thy), which is
+  bool-indexed rather than mode-indexed.\<close>
 
 definition obs_cover :: "tp \<Rightarrow> obs_seq \<Rightarrow> obs" where
   "obs_cover j obs = the (find (inside_tp j) obs)"
@@ -563,9 +573,6 @@ proof -
 qed
 
 datatype Temporal = Future | Past
-
-definition special_target :: "Temporal \<Rightarrow> tp \<Rightarrow> tp" where
-  "special_target mode tp = (if mode = Temporal.Past then tp + 1 else tp - 1)"
 
 definition special_certain :: "Temporal \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> bool" where
   "special_certain mode I obs tp =

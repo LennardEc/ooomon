@@ -5,7 +5,8 @@ begin
 text \<open>The trace-generic half of the refined-progress development, relocated below Base so
   that the trace layer and the operators can use it.  Everything here is polymorphic in the
   fact type and mentions neither the formula language nor the monitor.  The instance-specific
-  half (the semantics, coherence, the witnesses) remains in RefinedProgress.\<close>
+  half (the semantics, coherence, the witnesses) lives in RefinedTruth.thy (coherent_rt,
+  finest_rt, ooomon_rt_sound_complete) and Base.thy (ooomon_rt).\<close>
 
 section \<open>A trace whose completeness is a set\<close>
 

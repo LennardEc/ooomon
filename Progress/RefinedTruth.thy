@@ -1,5 +1,5 @@
 theory RefinedTruth
-  imports BaseRefined
+  imports Base
 begin
 
 section \<open>Environment agreement: partial maps versus de Bruijn environments\<close>
@@ -2388,6 +2388,107 @@ proof
 next
   show "(\<Union>T \<in> {T. coherent_rt \<pi> T}. T \<phi>) \<subseteq> finest_rt \<pi> \<phi>"
     using coherent_rt_le_finest by blast
+qed
+
+section \<open>Reading a coherent family off a time-point settledness map\<close>
+
+text \<open>A time-point settledness map induces a coherent family.  This lives here rather than with
+  the examples because the Chapter 2 bridge is its only other consumer, and routing that bridge
+  through the whole example development just to reach one structural lemma made the probe depend
+  on four theories it uses nothing else from.\<close>
+
+theorem tp_coherent_coherent_rt:
+  assumes c: "tp_coherent \<pi> D"
+  shows "coherent_rt \<pi> (tp_settled D)"
+proof -
+  note c' = c[unfolded tp_coherent_def tp_complete_def]
+  note P   = c'[THEN conjunct1, rule_format]
+  note EQ  = c'[THEN conjunct2, THEN conjunct1, rule_format]
+  note XE  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note FE  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note UN  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note JO  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note AJ  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note EXI = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note PV  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note NX  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note SI  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note NS  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note UT  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1, rule_format]
+  note NU  = c'[THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, rule_format]
+  show ?thesis
+    unfolding coherent_rt_def tp_settled_def
+  proof (intro conjI allI subsetI, goal_cases)
+    case (1 r ts y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 1 have mem: "i \<in> D (Pred r ts)" by simp
+    show ?case unfolding y using P[OF mem] by simp
+  next
+    case (2 t1 t2 y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 2 have mem: "i \<in> D (Equality t1 t2)" by simp
+    show ?case unfolding y using EQ[OF mem] by simp
+  next
+    case (3 a xv t y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 3 have mem: "i \<in> D (ExtendEq a xv t)" by simp
+    show ?case unfolding y using XE[OF mem] by simp
+  next
+    case (4 a n t1 t2 y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 4 have mem: "i \<in> D (FilterEq a n t1 t2)" by simp
+    show ?case unfolding y using FE[OF mem] by simp
+  next
+    case (5 a b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 5 have mem: "i \<in> D (tra.Union a b)" by simp
+    show ?case unfolding y using UN[OF mem] by simp
+  next
+    case (6 a b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 6 have mem: "i \<in> D (Join a b)" by simp
+    show ?case unfolding y using JO[OF mem] by simp
+  next
+    case (7 a b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 7 have mem: "i \<in> D (AntiJoin a b)" by simp
+    show ?case unfolding y using AJ[OF mem] by simp
+  next
+    case (8 a y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 8 have mem: "i \<in> D (Exists a)" by simp
+    show ?case unfolding y using EXI[OF mem] by simp
+  next
+    case (9 Iv b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 9 have mem: "i \<in> D (Prev Iv b)" by simp
+    show ?case unfolding y using PV[OF mem] by simp
+  next
+    case (10 Iv b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 10 have mem: "i \<in> D (Next Iv b)" by simp
+    show ?case unfolding y using NX[OF mem] by simp
+  next
+    case (11 a Iv b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 11 have mem: "i \<in> D (Since a Iv b)" by simp
+    show ?case unfolding y using SI[OF mem] by simp
+  next
+    case (12 a Iv b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 12 have mem: "i \<in> D (NegSince a Iv b)" by simp
+    show ?case unfolding y using NS[OF mem] by simp
+  next
+    case (13 a Iv b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 13 have mem: "i \<in> D (Until a Iv b)" by simp
+    show ?case unfolding y using UT[OF mem] by simp
+  next
+    case (14 a Iv b y)
+    obtain vv i where y: "y = (vv, i)" by (cases y)
+    with 14 have mem: "i \<in> D (NegUntil a Iv b)" by simp
+    show ?case unfolding y using NU[OF mem] by simp
+  qed
 qed
 
 end

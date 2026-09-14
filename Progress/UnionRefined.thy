@@ -167,7 +167,12 @@ lemma UNION_insert_right:
   "UNION attrs A (insert x B) = insert (map_prod (perm_tuple (attrs 2) (attrs 1)) id x) (UNION attrs A B)"
   by (auto simp: UNION_def)
 
-lemma UNION_empty[simp]: "UNION attrs {} {} = {}"
+text \<open>Named \<open>_both\<close> because the OOOMon session's \<open>UNION_empty\<close> is a DIFFERENT
+  and stronger pair of equations over the same constant; see \<open>CROSS_SESSION_MANIFEST.md\<close>.
+  The two sessions run deliberately different accumulator kits, insert-shaped here and
+  union-shaped there, so the names must not collide if a shared base is ever extracted.\<close>
+
+lemma UNION_empty_both[simp]: "UNION attrs {} {} = {}"
   by (simp add: UNION_def)
 
 section \<open>The completion capstone: state evolution\<close>

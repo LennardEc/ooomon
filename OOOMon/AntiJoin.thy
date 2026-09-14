@@ -6,7 +6,7 @@
     time-point below i withheld the verdict at i.  Here it is membership, so the verdict is
     available as soon as i itself is complete.
 
-    Two obligations from StepOk.step_ok dictate the two halves of the state:
+    Two obligations from step_ok (Spec.thy) dictate the two halves of the state:
 
       the verdict obligation  needs a buffer of alpha-tuples still awaiting a decision,
                               which is bufs, exactly as before;

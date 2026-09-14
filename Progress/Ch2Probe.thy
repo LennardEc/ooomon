@@ -1,5 +1,5 @@
 theory Ch2Probe
-  imports RefinedExamples
+  imports RefinedTruth
 begin
 
 section \<open>The Chapter 2 correspondence\<close>

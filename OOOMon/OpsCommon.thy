@@ -3,7 +3,7 @@
     Everything here is used by more than one operator: the announced-set lemmas, the completion
     predicate, the ooomon congruence behind every spec-level verdict law, and the buffer/JOIN
     helpers behind the two binary operators.  Each operator then lives in its own theory
-    (FilterEq, ExtendEq, ..., Join, AntiJoinCorrectRange) importing this one.
+    (FilterEq, ExtendEq, ..., Join, AntiJoin) importing this one.
 *)
 
 theory OpsCommon

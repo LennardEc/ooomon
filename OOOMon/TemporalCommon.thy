@@ -36,7 +36,7 @@ definition tp_fails :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow
 
 section \<open>Announcing a set that is not tied to one claim's range\<close>
 
-text \<open>\<^const>\<open>joint_claim\<close> (StepOk) tests the delta against the range the CALLER passes,
+text \<open>\<^const>\<open>joint_claim\<close> (Spec.thy) tests the delta against the range the CALLER passes,
   not against any incoming claim, so it collapses a contiguous delta to a single
   \<^const>\<open>oCmp\<close> whenever the caller offers the delta's own convex hull.  That is exactly
   what a temporal operator wants: the prefix tier -- everything below the joint floor, which the old
@@ -257,11 +257,11 @@ definition pinned_dn :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightar
 
 fun pinned_ins :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" where
   "pinned_ins dn obs [] = pinned_dn dn obs"
-| "pinned_ins dn obs (Val k i v # is) = (pinned_dn dn obs \<and> pinned_ins dn obs is)"
+| "pinned_ins dn obs (Val k i v # is) = pinned_ins dn obs is"
 | "pinned_ins dn obs (TS tp ts # is) =
      (pinned_dn dn obs \<and> pinned_ins dn (insert_into_obsseq tp ts obs) is)"
 | "pinned_ins dn obs (Cmp k lo hi # is) =
-     (pinned_dn dn obs \<and> pinned_ins (dn(k := tps_insert_range lo hi (dn k))) obs is)"
+     pinned_ins (dn(k := tps_insert_range lo hi (dn k))) obs is"
 
 lemma pinned_dn_dset:
   assumes refl: "obs_reflects \<pi> obs"

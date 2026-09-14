@@ -13288,8 +13288,8 @@ next
     thus ?thesis using "2.prems"(6) False by auto
   qed
   have fin2': "finite (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)" using fin2 by simp
-  have pinh: "pinned_dn dn obs" and pint: "pinned_ins dn obs is" using "2.prems"(8) by simp_all
-  note IH = 2(1)[OF conjI[OF wf' max'] vis vts sr "2.prems"(5) len\<beta>' fin2' pint]
+  have pint: "pinned_ins dn obs is" using "2.prems"(8) by simp
+  note IH = 2(1)[OF conjI[OF wf' max'] vis vts sr "2.prems"(5) len\<beta>' fin2' pint "2.prems"(9)]
   from IH have ann_r: "announced o_r \<union> until_set dn obs I
       = until_set (final_dn dn is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (until_set dn obs I)
@@ -13852,28 +13852,34 @@ next
   obtain o_r M_r where sr: "steps (until_op ?dn2 proj I obs attrs bi_c ss_c) is = (o_r, M_r)" by fastforce
   have outM: "out = out_c @ o_r" "M = M_r"
     using "4.prems"(4) sc Mc sr unfolding steps_Cons by (auto simp: split_beta)
-  have le: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (tps_insert_range lo hi (dn k))"
-  proof (cases "k = 1")
-    case True
-    have b1: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (?dn2 1)" by (rule min.cobounded1)
-    have e1: "hull_of (?dn2 1) = hull_of (tps_insert_range lo hi (dn k))" using True by simp
-    show ?thesis using b1 e1 by simp
-  next
-    case False
-    hence k2: "k = 2" by (rule not1_2_eq_2)
-    have b2: "min (hull_of (?dn2 1)) (hull_of (?dn2 2)) \<le> hull_of (?dn2 2)" by (rule min.cobounded2)
-    have e2: "hull_of (?dn2 2) = hull_of (tps_insert_range lo hi (dn k))" using k2 by simp
-    show ?thesis using b2 e2 by simp
+  text \<open>The claim's own range is literal-covered by \<^const>\<open>valid_ts\<close>, and everything the
+    two channels had already decided is literal-covered by the threaded set-form invariant.  No
+    floor is consulted.\<close>
+  have complS': "\<forall>p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2).
+      \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+  proof
+    fix p assume pm: "p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2)"
+    show "\<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+    proof (cases "p \<in> {lo ..< hi}")
+      case True
+      thus ?thesis using rnglit by blast
+    next
+      case False
+      have "p \<in> set_of (dn 1) \<union> set_of (dn 2)" using pm False by (auto split: if_splits)
+      thus ?thesis using "4.prems"(9) by blast
+    qed
   qed
   have complC: "\<forall>p < min (hull_of (?dn2 1)) (hull_of (?dn2 2)).
       \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
   proof (intro allI impI)
     fix p assume pm: "p < min (hull_of (?dn2 1)) (hull_of (?dn2 2))"
-    have "p < hull_of (tps_insert_range lo hi (dn k))" using pm le by linarith
-    thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using hulllit by blast
+    have "p < hull_of (?dn2 1)" using pm by simp
+    hence "covered (?dn2 1) p" by (rule covered_hull)
+    hence "p \<in> set_of (?dn2 1)" unfolding covered_def .
+    thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using complS' by blast
   qed
-  have pinh: "pinned_dn dn obs" and pint: "pinned_ins ?dn2 obs is" using "4.prems"(8) by simp_all
-  note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC "4.prems"(6) fin4 pint]
+  have pint: "pinned_ins ?dn2 obs is" using "4.prems"(8) by simp
+  note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC "4.prems"(6) fin4 pint complS']
   from IH have ann_r: "announced o_r \<union> until_set ?dn2 obs I
       = until_set (final_dn ?dn2 is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (until_set ?dn2 obs I)

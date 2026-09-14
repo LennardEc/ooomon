@@ -1,3 +1,9 @@
+(*  Theory naming, since it is not self-explanatory:
+      XRefined   the refined counterpart of OOOMon's X  (BaseRefined, SinceRefined, ...)
+      RefinedX   part of the refined development itself, with no OOOMon counterpart
+                 (RefinedCore, RefinedTruth, RefinedExamples)
+    The two word orders therefore mean opposite things, and the dependency runs
+    RefinedCore -> Base -> BaseRefined, so "Refined" first is the ANCESTOR here.  *)
 session Progress = MFODL_Monitor_Optimized +
   sessions
     "List-Index"
