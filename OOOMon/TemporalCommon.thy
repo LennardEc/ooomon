@@ -520,4 +520,101 @@ proof (rule inj_onI)
   finally show "x = y" using x y ij by simp
 qed
 
+section \<open>The shape the four binary temporal invariants share\<close>
+
+text \<open>\<open>wf_since\<close>, \<open>wf_until\<close>, \<open>wf_NegSince\<close> and
+  \<open>wf_NegUntil\<close> each carry the same four conjuncts beside their own core and their own
+  maximality conjunct.  Two couple the channel map to the children's completed sets, and two say the
+  observation sequence is well formed and reflects the trace.  Not one of them mentions the operator,
+  its polarity or its mode, which is exactly why they factor: they describe the CARRIER the four
+  operators share, not anything a particular operator computes.\<close>
+
+definition wf_temporal_shape ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
+   (2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> bool" where
+  "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<longleftrightarrow>
+     set_of (dn 1) = compl_set \<pi> \<alpha> \<and>
+     set_of (dn 2) = compl_set \<pi> \<beta> \<and>
+     obs_reflects \<pi> obs \<and>
+     wf_obs_seq obs"
+
+lemma wf_temporal_shapeD_dn:
+  "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<Longrightarrow>
+     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
+  unfolding wf_temporal_shape_def by blast
+
+lemma wf_temporal_shapeD_obs:
+  "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<Longrightarrow>
+     obs_reflects \<pi> obs \<and> wf_obs_seq obs"
+  unfolding wf_temporal_shape_def by blast
+
+text \<open>The literal coverage below the joint floor, and it is a consequence of the shape alone.
+  A point below the floor is covered on the alpha channel, hence lies in that child's completed set,
+  hence in \<^const>\<open>dset\<close>, hence carries a timestamp, which
+  \<^const>\<open>obs_reflects\<close> turns into the \<^const>\<open>Literal\<close> the collector
+  asks for.  The four operators used to prove this separately, with only the two destructors
+  renamed.\<close>
+
+lemma wf_temporal_shape_compl:
+  assumes wf: "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
+  shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+proof (intro allI impI)
+  fix p assume pm: "p < min (hull_of (dn 1)) (hull_of (dn 2))"
+  have "p < hull_of (dn 1)" using pm by simp
+  hence cov: "covered (dn 1) p" by (rule covered_hull)
+  have pin: "p \<in> set_of (dn 1)" using cov unfolding covered_def .
+  have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" using wf_temporal_shapeD_dn[OF wf] by blast
+  have "p \<in> compl_set \<pi> \<alpha>" using pin unfolding d1 .
+  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
+  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
+  have "find (inside_tp p) obs = Some (Literal p t)"
+    using t wf_temporal_shapeD_obs[OF wf] unfolding obs_reflects_def by blast
+  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
+qed
+
+text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>
+  Every time-point either channel has decided lies in that child's completed set, hence is dated and
+  appears as a literal.  This is the hypothesis that lets a batch theorem cross a completion claim
+  without asking where the floor moved.\<close>
+
+lemma wf_temporal_shape_complS:
+  assumes wf: "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
+  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+proof
+  fix p assume pm: "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
+  have d: "set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
+    using wf_temporal_shapeD_dn[OF wf] by blast
+  have "p \<in> compl_set \<pi> \<alpha> \<or> p \<in> compl_set \<pi> \<beta>" using pm d by blast
+  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
+  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
+  have "find (inside_tp p) obs = Some (Literal p t)"
+    using t wf_temporal_shapeD_obs[OF wf] unfolding obs_reflects_def by blast
+  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
+qed
+
+text \<open>\<^bold>\<open>And the pinnedness hypothesis, derived the same way.\<close>  Same three steps,
+  with \<^const>\<open>obs_reflects\<close> read on the BOUNDS clause rather than on the
+  \<^const>\<open>Literal\<close> clauses.  This is the fact \<open>valid_ts\<close> does NOT carry: it
+  demands literals only below the floor a claim produces, and a claim landing above a gap dates
+  nothing there.\<close>
+
+lemma wf_temporal_shape_pinned:
+  assumes wf: "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
+  shows "pinned_dn dn obs"
+proof (rule pinned_dn_dset)
+  show "obs_reflects \<pi> obs" using wf_temporal_shapeD_obs[OF wf] by blast
+  fix k :: 2
+  show "set_of (dn k) \<subseteq> dset \<pi>"
+  proof (cases "k = 1")
+    case True
+    have "set_of (dn 1) = compl_set \<pi> \<alpha>" using wf_temporal_shapeD_dn[OF wf] by blast
+    thus ?thesis unfolding True using compl_set_subset_dset by blast
+  next
+    case False
+    hence k2: "k = 2" by (rule not1_2_eq_2)
+    have "set_of (dn 2) = compl_set \<pi> \<beta>" using wf_temporal_shapeD_dn[OF wf] by blast
+    thus ?thesis unfolding k2 using compl_set_subset_dset by blast
+  qed
+qed
+
 end

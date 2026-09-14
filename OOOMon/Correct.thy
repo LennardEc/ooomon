@@ -1517,7 +1517,7 @@ next
   have wfobs': "wf_obs_seq (obs_after obs ins)" using core''[unfolded wf_sincei'_def] by blast
   have smf': "sats_maximal proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
   have wf': "wf_since \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_since_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
+    unfolding wf_since_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Since \<alpha> I \<beta>)"
@@ -1777,7 +1777,7 @@ next
     thus ?thesis unfolding A .
   qed
   have wf': "wf_until \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_until_def using core'' fin1 fin2 obsref' wfobs' smf' fin' by blast
+    unfolding wf_until_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' fin' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Until \<alpha> I \<beta>)"
@@ -2028,7 +2028,7 @@ next
                 (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
     using smf unfolding A .
   have wf': "wf_NegSince \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_NegSince_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
+    unfolding wf_NegSince_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (NegSince \<alpha> I \<beta>)"
@@ -2276,7 +2276,7 @@ next
                 (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
     using smf unfolding A .
   have wf': "wf_NegUntil \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_NegUntil_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
+    unfolding wf_NegUntil_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (NegUntil \<alpha> I \<beta>)"

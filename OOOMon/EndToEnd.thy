@@ -175,7 +175,7 @@ proof -
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule wf_sincei'_empty[OF fv]) simp_all
   show ?thesis
-    unfolding wf_since_def
+    unfolding wf_since_def wf_temporal_shape_def
     using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
 qed
 
@@ -213,7 +213,7 @@ proof -
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule rwf_negi_gc_empty[OF fv]) simp_all
   show ?thesis
-    unfolding wf_NegSince_def
+    unfolding wf_NegSince_def wf_temporal_shape_def
     using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
 qed
 
@@ -252,7 +252,7 @@ proof -
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule rwf_negi_gc_empty_fut[OF fv]) simp_all
   show ?thesis
-    unfolding wf_NegUntil_def
+    unfolding wf_NegUntil_def wf_temporal_shape_def
     using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
 qed
 
@@ -293,7 +293,7 @@ proof -
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule wf_untili_gc_empty[OF fv]) simp_all
   show ?thesis
-    unfolding wf_until_def
+    unfolding wf_until_def wf_temporal_shape_def
     using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
 qed
 

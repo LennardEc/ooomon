@@ -12708,10 +12708,7 @@ definition wf_until ::
                   (hull_of (dn 1)) (hull_of (dn 2))
                   (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta>
                   (\<lambda>k. hull_of (dn k)) proj I obs attrs back_index sats \<and>
-     set_of (dn 1) = compl_set \<pi> \<alpha> \<and>
-     set_of (dn 2) = compl_set \<pi> \<beta> \<and>
-     obs_reflects \<pi> obs \<and>
-     wf_obs_seq obs \<and>
+     wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<and>
      sats_maximal_fut proj (oooverdicts \<pi> \<alpha>) sats \<and>
      finite (oooverdicts \<pi> \<alpha>)"
 
@@ -12723,15 +12720,20 @@ lemma wf_untilD_core:
                 (\<lambda>k. hull_of (dn k)) proj I obs attrs back_index sats"
   unfolding wf_until_def by simp
 
+lemma wf_untilD_shape:
+  "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
+     wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
+  unfolding wf_until_def by blast
+
 lemma wf_untilD_dn:
   "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-  unfolding wf_until_def by simp
+  unfolding wf_until_def using wf_temporal_shapeD_dn by blast
 
 lemma wf_untilD_obs:
   "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      obs_reflects \<pi> obs \<and> wf_obs_seq obs"
-  unfolding wf_until_def by simp
+  unfolding wf_until_def using wf_temporal_shapeD_obs by blast
 
 lemma wf_untilD_sats:
   "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
@@ -13969,36 +13971,14 @@ text \<open>\<^bold>\<open>The literal coverage below the floor is DERIVED, not 
 lemma wf_until_compl:
   assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
   shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-proof (intro allI impI)
-  fix p assume pm: "p < min (hull_of (dn 1)) (hull_of (dn 2))"
-  have "p < hull_of (dn 1)" using pm by simp
-  hence cov: "covered (dn 1) p" by (rule covered_hull)
-  have pin: "p \<in> set_of (dn 1)" using cov unfolding covered_def .
-  have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" using wf_untilD_dn[OF wf] by blast
-  have "p \<in> compl_set \<pi> \<alpha>" using pin unfolding d1 .
-  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
-  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
-  have "find (inside_tp p) obs = Some (Literal p t)"
-    using t wf_untilD_obs[OF wf] unfolding obs_reflects_def by blast
-  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
-qed
+  by (rule wf_temporal_shape_compl[OF wf_untilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>\<close>
 
 lemma wf_until_complS:
   assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
   shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-proof
-  fix p assume pm: "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
-  have d: "set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_untilD_dn[OF wf] by blast
-  have "p \<in> compl_set \<pi> \<alpha> \<or> p \<in> compl_set \<pi> \<beta>" using pm d by blast
-  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
-  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
-  have "find (inside_tp p) obs = Some (Literal p t)"
-    using t wf_untilD_obs[OF wf] unfolding obs_reflects_def by blast
-  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
-qed
+  by (rule wf_temporal_shape_complS[OF wf_untilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem is derived the same way.\<close>
   Same three steps -- a decided time-point is in a child's completed set, hence in
@@ -14009,21 +13989,7 @@ text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem is
 lemma wf_until_pinned:
   assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
   shows "pinned_dn dn obs"
-proof (rule pinned_dn_dset)
-  show "obs_reflects \<pi> obs" using wf_untilD_obs[OF wf] by blast
-  fix k :: 2
-  show "set_of (dn k) \<subseteq> dset \<pi>"
-  proof (cases "k = 1")
-    case True
-    have "set_of (dn 1) = compl_set \<pi> \<alpha>" using wf_untilD_dn[OF wf] by blast
-    thus ?thesis unfolding True using compl_set_subset_dset by blast
-  next
-    case False
-    hence k2: "k = 2" by (rule not1_2_eq_2)
-    have "set_of (dn 2) = compl_set \<pi> \<beta>" using wf_untilD_dn[OF wf] by blast
-    thus ?thesis unfolding k2 using compl_set_subset_dset by blast
-  qed
-qed
+  by (rule wf_temporal_shape_pinned[OF wf_untilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>The bridge, at the swapped argument positions.\<close>  \<^const>\<open>tp_fails\<close>
   and \<^const>\<open>ufail\<close> are the SAME formula read on two carriers, so the third clause of

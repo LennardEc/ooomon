@@ -4399,10 +4399,7 @@ definition wf_NegUntil ::
      rwf_negi_gc Temporal.Future
        (wm_until_op I obs (min (hull_of (dn 1)) (hull_of (dn 2))) - 1) dn
        (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> proj I obs attrs back_index sats \<and>
-     set_of (dn 1) = compl_set \<pi> \<alpha> \<and>
-     set_of (dn 2) = compl_set \<pi> \<beta> \<and>
-     obs_reflects \<pi> obs \<and>
-     wf_obs_seq obs \<and>
+     wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<and>
      sats_maximal_fut proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
 
 lemma wf_NegUntilD_core:
@@ -4412,15 +4409,20 @@ lemma wf_NegUntilD_core:
      (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta> proj I obs attrs back_index sats"
   unfolding wf_NegUntil_def by simp
 
+lemma wf_NegUntilD_shape:
+  "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
+     wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
+  unfolding wf_NegUntil_def by blast
+
 lemma wf_NegUntilD_dn:
   "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-  unfolding wf_NegUntil_def by simp
+  unfolding wf_NegUntil_def using wf_temporal_shapeD_dn by blast
 
 lemma wf_NegUntilD_obs:
   "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      obs_reflects \<pi> obs \<and> wf_obs_seq obs"
-  unfolding wf_NegUntil_def by simp
+  unfolding wf_NegUntil_def using wf_temporal_shapeD_obs by blast
 
 lemma wf_NegUntilD_sats:
   "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
@@ -4434,36 +4436,14 @@ lemma wf_NegUntilD_sats:
 lemma wf_NegUntil_compl:
   assumes wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
   shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-proof (intro allI impI)
-  fix p assume pm: "p < min (hull_of (dn 1)) (hull_of (dn 2))"
-  have "p < hull_of (dn 1)" using pm by simp
-  hence cov: "covered (dn 1) p" by (rule covered_hull)
-  have pin: "p \<in> set_of (dn 1)" using cov unfolding covered_def .
-  have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" using wf_NegUntilD_dn[OF wf] by blast
-  have "p \<in> compl_set \<pi> \<alpha>" using pin unfolding d1 .
-  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
-  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
-  have "find (inside_tp p) obs = Some (Literal p t)"
-    using t wf_NegUntilD_obs[OF wf] unfolding obs_reflects_def by blast
-  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
-qed
+  by (rule wf_temporal_shape_compl[OF wf_NegUntilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>\<close>
 
 lemma wf_NegUntil_complS:
   assumes wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
   shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-proof
-  fix p assume pm: "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
-  have d: "set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_NegUntilD_dn[OF wf] by blast
-  have "p \<in> compl_set \<pi> \<alpha> \<or> p \<in> compl_set \<pi> \<beta>" using pm d by blast
-  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
-  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
-  have "find (inside_tp p) obs = Some (Literal p t)"
-    using t wf_NegUntilD_obs[OF wf] unfolding obs_reflects_def by blast
-  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
-qed
+  by (rule wf_temporal_shape_complS[OF wf_NegUntilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem, derived the same way.\<close>
   The copy of \<open>wf_until_pinned\<close>  (Until.thy), with the destructors renamed: a decided
@@ -4474,21 +4454,7 @@ text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem, d
 lemma wf_NegUntil_pinned:
   assumes wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
   shows "pinned_dn dn obs"
-proof (rule pinned_dn_dset)
-  show "obs_reflects \<pi> obs" using wf_NegUntilD_obs[OF wf] by blast
-  fix k :: 2
-  show "set_of (dn k) \<subseteq> dset \<pi>"
-  proof (cases "k = 1")
-    case True
-    have "set_of (dn 1) = compl_set \<pi> \<alpha>" using wf_NegUntilD_dn[OF wf] by blast
-    thus ?thesis unfolding True using compl_set_subset_dset by blast
-  next
-    case False
-    hence k2: "k = 2" by (rule not1_2_eq_2)
-    have "set_of (dn 2) = compl_set \<pi> \<beta>" using wf_NegUntilD_dn[OF wf] by blast
-    thus ?thesis unfolding k2 using compl_set_subset_dset by blast
-  qed
-qed
+  by (rule wf_temporal_shape_pinned[OF wf_NegUntilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>The bridge, and it is the positive one with the constructor renamed.\<close>  The
   \<^const>\<open>NegUntil\<close> clause of \<^const>\<open>compl_set\<close> is character-identical to the
