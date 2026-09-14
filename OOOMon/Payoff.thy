@@ -1138,9 +1138,11 @@ text \<open>The counterfactual above is conditional on \<open>compl_set \<pi> \<
   removes the condition by replaying the PRE-CAMPAIGN definition here and comparing.  Ten clauses
   of \<open>compl_setPRE\<close> below are character-identical to the installed
   \<^const>\<open>compl_set\<close>; the four temporal ones were \<open>{}\<close>.  The pre-campaign
-  \<^const>\<open>ooomon\<close> was character-identical to the installed one, so \<open>monPRE\<close>
-  below, which differs from \<^const>\<open>ooomon\<close> only by reading \<open>compl_setPRE\<close> at
-  the three gated positions, reconstructs the pre-campaign semantics exactly.\<close>
+  \<^const>\<open>ooomon\<close> was character-identical to the then-installed one; the later
+  heard-of rework of the Equality clause postdates the campaign and is independent of the
+  gated positions, so \<open>monPRE\<close> below, which replays the campaign-era clauses and
+  differs from them only by reading \<open>compl_setPRE\<close> at the three gated positions,
+  still reconstructs the pre-campaign semantics exactly.\<close>
 
 primrec compl_setPRE :: "(Formula.name \<times> 'a list) rtrace \<Rightarrow> tra \<Rightarrow> nat set" where
   "compl_setPRE \<pi> (Pred _ _) = dset \<pi>"

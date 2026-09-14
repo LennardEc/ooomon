@@ -245,9 +245,26 @@ qed
 
 section \<open>The semantics\<close>
 
+text \<open>A time-point is HEARD OF once the trace has content at or above it: some fact, or some
+  timestamp.  Unlike the length of the underlying list, this is determined by the observations
+  alone, so it is preserved and computed by the token stream.  It is downward closed by
+  construction, and a dated time-point is heard of in particular.\<close>
+
+definition known :: "'a rtrace \<Rightarrow> nat \<Rightarrow> bool" where
+  "known \<pi> i \<longleftrightarrow> (\<exists>j \<ge> i. r\<Gamma> \<pi> j \<noteq> {} \<or> r\<tau> \<pi> j \<noteq> None)"
+
+lemma known_antimono: "known \<pi> j \<Longrightarrow> i \<le> j \<Longrightarrow> known \<pi> i"
+  unfolding known_def by (meson order_trans)
+
+lemma dated_known: "r\<tau> \<pi> i \<noteq> None \<Longrightarrow> known \<pi> i"
+  unfolding known_def by blast
+
+lemma known_rempty [simp]: "\<not> known rempty i"
+  unfolding known_def by simp
+
 primrec ooomon :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
   "ooomon \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
-| "ooomon \<pi> v i (Equality t1 t2) = (r\<tau> \<pi> i \<noteq> None \<and> eval_trm v t1 = eval_trm v t2)"
+| "ooomon \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> eval_trm v t1 = eval_trm v t2)"
 | "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
 | "ooomon \<pi> v i (FilterEq \<alpha> neg t1 t2) =
      (ooomon \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
@@ -1018,11 +1035,11 @@ next
   show ?case
   proof (intro conjI impI)
     assume "ooomon \<pi> v i (Equality t1 t2)"
-    thus "ooomon \<pi>' v i (Equality t1 t2)"
-      using ext unfolding extends_def by (cases ev) (auto split: if_splits)
+    thus "ooomon \<pi>' v i (Equality t1 t2)" using known_extends[OF ext] by auto
   next
     assume "i \<in> compl_set \<pi> (Equality t1 t2)" and "ooomon \<pi>' v i (Equality t1 t2)"
-    thus "ooomon \<pi> v i (Equality t1 t2)" using extends_\<tau>_frozen[OF ext] by simp
+    thus "ooomon \<pi> v i (Equality t1 t2)"
+      using dated_known[OF dset_complete_has_ts] by auto
   qed
 next
   case (ExtendEq \<alpha> x t) thus ?case by auto
@@ -1747,9 +1764,10 @@ next
       using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
     have e2: "eval_trm m t2 = Formula.eval_trm v t2"
       using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    text \<open>A completed time-point has a timestamp: that is the one thing Equality needs from the
-      trace, and it is a property of \<^const>\<open>dset\<close> alone.\<close>
-    have "r\<tau> \<pi> i \<noteq> None" using s by (simp add: dset_complete_has_ts)
+    text \<open>A completed time-point has a timestamp and is in particular heard of: that is the one
+      thing Equality needs from the trace, and it is a property of \<^const>\<open>dset\<close> alone.\<close>
+    have d: "i \<in> dset \<pi>" using s by simp
+    have "known \<pi> i" using dated_known[OF dset_complete_has_ts[OF d]] .
     thus "ooomon \<pi> m i (Equality t1 t2)" using sat e1 e2 by (auto simp: ooosat_def)
   qed
 next

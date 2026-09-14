@@ -51,7 +51,7 @@ text \<open>One clause per covered constructor, each matching the corresponding
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
-| "build (Equality t1 t2) = equality_op t1 t2"
+| "build (Equality t1 t2) = equality_op t1 t2 0"
 | "build (FilterEq \<alpha> neg t1 t2) =
      comp_op (\<lambda>_ :: 1. build \<alpha>) (filtereq_op (fv_tra \<alpha>) neg t1 t2)"
 | "build (ExtendEq \<alpha> x t) =

@@ -35,27 +35,48 @@ lemma map_eval_Equality_vc:
 
 section \<open>The operator\<close>
 
-text \<open>A leaf driven by timestamps rather than facts: its verdicts depend on the timestamp map
-  alone, so a fact or a completion disturbs nothing and a timestamp decides exactly its own
-  time-point.  Stateless, hence no GC.\<close>
+text \<open>A leaf driven by heard-of time-points rather than by timestamps: its verdicts depend only
+  on which time-points the trace has content at or above, so the operator keeps a single
+  high-water mark and any token bearing a time-point releases every verdict up to it.  The
+  timestamp value itself is never read.  One \<open>nat\<close> of state, no GC.\<close>
 
-primcorec equality_op :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> event_data poperator" where
-  "equality_op t1 t2 = Op (\<lambda>ev. case ev of
-       pVal q i v \<Rightarrow> ([], equality_op t1 t2)
-     | pTS i t \<Rightarrow> ((if Formula.is_Const t1 \<and> Formula.is_Const t2
-                     then (if eq_ok t1 t2 then [oVal i []] else [])
-                     else [oVal i [get_val t1 t2]]), equality_op t1 t2)
-     | pCmp lo hi \<Rightarrow> ([oCmp lo hi], equality_op t1 t2))"
+definition eq_batch :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> event_data output list" where
+  "eq_batch t1 t2 n m = (if Formula.is_Const t1 \<and> Formula.is_Const t2
+     then (if eq_ok t1 t2 then map (\<lambda>j. oVal j []) [n ..< m] else [])
+     else map (\<lambda>j. oVal j [get_val t1 t2]) [n ..< m])"
+
+primcorec equality_op :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> event_data poperator" where
+  "equality_op t1 t2 n = Op (\<lambda>ev. case ev of
+       pVal q i v \<Rightarrow> (eq_batch t1 t2 n (Suc i), equality_op t1 t2 (max n (Suc i)))
+     | pTS i t \<Rightarrow> (eq_batch t1 t2 n (Suc i), equality_op t1 t2 (max n (Suc i)))
+     | pCmp lo hi \<Rightarrow> ([oCmp lo hi], equality_op t1 t2 n))"
 
 lemma equality_op_Cmp:
-  "step (equality_op t1 t2) (pCmp lo hi) = ([oCmp lo hi], equality_op t1 t2)"
+  "step (equality_op t1 t2 n) (pCmp lo hi) = ([oCmp lo hi], equality_op t1 t2 n)"
   by simp
+
+lemma set_eq_batch:
+  "{(w, j). oVal j w \<in> set (eq_batch t1 t2 n m)} =
+   (if Formula.is_Const t1 \<and> Formula.is_Const t2
+    then (if eq_ok t1 t2 then {([], j) | j. n \<le> j \<and> j < m} else {})
+    else {([get_val t1 t2], j) | j. n \<le> j \<and> j < m})"
+  unfolding eq_batch_def by (auto split: if_splits)
+
+lemma announced_map_oVal [simp]: "announced (map (\<lambda>j. oVal j w) xs) = {}"
+  by (induction xs) auto
+
+lemma announced_eq_batch [simp]: "announced (eq_batch t1 t2 n m) = {}"
+  unfolding eq_batch_def by auto
+
+lemma valid_outputs_map_oVal:
+  "\<forall>j \<in> set xs. j \<notin> D \<Longrightarrow> length w = k \<Longrightarrow> valid_outputs D k (map (\<lambda>j. oVal j w) xs)"
+  by (induction xs) auto
 
 section \<open>Completion\<close>
 
 lemma equality_op_completion:
   assumes "extends (pCmp lo hi) \<pi> \<pi>'"
-  shows "completion_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pCmp lo hi))) (Equality t1 t2)"
+  shows "completion_ok \<pi> \<pi>' (fst (step (equality_op t1 t2 n) (pCmp lo hi))) (Equality t1 t2)"
 proof -
   from assms have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
     and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" unfolding extends_def by auto
@@ -65,27 +86,27 @@ qed
 section \<open>Verdicts and step_ok in full\<close>
 
 lemma oooverdicts_Equality_cong:
-  assumes "\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j"
+  assumes "\<forall>j. known \<pi>' j = known \<pi> j"
   shows "oooverdicts \<pi>' (Equality t1 t2) = oooverdicts \<pi> (Equality t1 t2)"
   unfolding oooverdicts_def using assms by simp
 
 lemma oooverdicts_Equality_cc:
   assumes cc: "Formula.is_Const t1" "Formula.is_Const t2"
   shows "oooverdicts \<pi> (Equality t1 t2) =
-         (if eq_ok t1 t2 then {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None} else {})"
+         (if eq_ok t1 t2 then {([] :: event_data list, j) | j. known \<pi> j} else {})"
 proof (cases "eq_ok t1 t2")
   case True
   have fv: "fv_tra (Equality t1 t2) = []" using cc by simp
   have ev: "eval_trm w t1 = eval_trm w t2" for w
     using eq_ok_eval[OF cc] True by simp
-  have "oooverdicts \<pi> (Equality t1 t2) = {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None}"
+  have "oooverdicts \<pi> (Equality t1 t2) = {([] :: event_data list, j) | j. known \<pi> j}"
   proof (intro equalityI subsetI)
     fix x assume "x \<in> oooverdicts \<pi> (Equality t1 t2)"
-    thus "x \<in> {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None}"
+    thus "x \<in> {([] :: event_data list, j) | j. known \<pi> j}"
       unfolding oooverdicts_def using fv by auto
   next
-    fix x assume "x \<in> {([] :: event_data list, j) | j. r\<tau> \<pi> j \<noteq> None}"
-    then obtain j where x: "x = ([], j)" and t: "r\<tau> \<pi> j \<noteq> None" by auto
+    fix x assume "x \<in> {([] :: event_data list, j) | j. known \<pi> j}"
+    then obtain j where x: "x = ([], j)" and t: "known \<pi> j" by auto
     have "ooomon \<pi> Map.empty j (Equality t1 t2)" using t ev by simp
     moreover have "FV_tra (Equality t1 t2) \<subseteq> dom Map.empty" using fv by simp
     ultimately show "x \<in> oooverdicts \<pi> (Equality t1 t2)"
@@ -103,7 +124,7 @@ qed
 
 lemma oooverdicts_Equality_vc:
   assumes wf: "wf_tra (Equality t1 t2)" and nc: "\<not> (Formula.is_Const t1 \<and> Formula.is_Const t2)"
-  shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. r\<tau> \<pi> j \<noteq> None}"
+  shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. known \<pi> j}"
 proof -
   have ev: "eval_trm (\<lambda>_. Some (get_val t1 t2)) t1 = eval_trm (\<lambda>_. Some (get_val t1 t2)) t2"
     using wf nc by (cases t1; cases t2) (auto simp: get_val_def)

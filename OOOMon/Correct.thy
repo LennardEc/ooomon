@@ -51,7 +51,7 @@ inductive wf_state ::
      (\<forall>t \<in> set ts. Formula.is_Var t \<or> Formula.is_Const t) \<Longrightarrow>
      wf_state \<pi> M (Pred p ts)"
 | rwf_Equality:
-    "M = equality_op t1 t2 \<Longrightarrow> wf_tra (Equality t1 t2) \<Longrightarrow>
+    "M = equality_op t1 t2 n \<Longrightarrow> (\<forall>j. known \<pi> j = (j < n)) \<Longrightarrow> wf_tra (Equality t1 t2) \<Longrightarrow>
      wf_state \<pi> M (Equality t1 t2)"
 | rwf_FilterEq:
     "M = comp_op (\<lambda>_ :: 1. M\<^sub>\<alpha>) (filtereq_op attrs neg t1 t2) \<Longrightarrow>
@@ -363,7 +363,10 @@ text \<open>The leaves are stateless: whatever the input, the operator that come
 lemma pred_op_state: "snd (step (pred_op p ts) ev) = pred_op p ts"
   by (cases ev) simp_all
 
-lemma equality_op_state: "snd (step (equality_op t1 t2) ev) = equality_op t1 t2"
+lemma equality_op_state:
+  "snd (step (equality_op t1 t2 n) ev) =
+   equality_op t1 t2 (case ev of pCmp lo hi \<Rightarrow> n | pVal q i v \<Rightarrow> max n (Suc i)
+                                | pTS i t \<Rightarrow> max n (Suc i))"
   by (cases ev) simp_all
 
 (*  The step theorem of the range development, and the batch theorem derived from it.
