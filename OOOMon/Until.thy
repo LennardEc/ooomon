@@ -7312,7 +7312,7 @@ proof (rule ccontr)
     using in\<alpha>s per\<alpha> by (metis (no_types, lifting) image_eqI set_map)
   have inThe: "((\<alpha>, bsC), (inC, clean_up_pseq_fut_pos f_tp pseq))
         \<in> set (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-    using inSome by auto (smt (verit) image_iff inSome list.set_map mem_Collect_eq option.sel)
+    using inSome by (rule the_filter_Some_mem)
   hence "\<alpha> \<in> fst ` set (map (\<lambda>((a,_),x). (a, x))
         (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
     by (force simp: image_iff)

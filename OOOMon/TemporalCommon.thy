@@ -617,4 +617,12 @@ proof (rule pinned_dn_dset)
   qed
 qed
 
+text \<open>A pure list fact about the \<open>map the o filter (\<noteq> None)\<close> idiom the
+  clean-up functions are written in.  \<open>Since\<close>, \<open>Until\<close> and the negated pair
+  each rebuilt it inline, which is why the same one-line justification appeared three times.\<close>
+
+lemma the_filter_Some_mem:
+  "Some y \<in> set xs \<Longrightarrow> y \<in> set (map the (filter (\<lambda>i. i \<noteq> None) xs))"
+  by (induct xs) auto
+
 end
