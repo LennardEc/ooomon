@@ -4650,9 +4650,8 @@ proof -
   hence "Some ((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
     using ain by force
   hence inm3: "Some ((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))" by simp
-  have "((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set ?m3" using inm3 by auto
-     (smt (verit) \<open>Some ((\<alpha>, \<beta>s'), inner', clean_up_pseq f_tp I obs pseq) \<in> set (map (\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow> let psC = clean_up_pseq f_tp I obs ps; (bsC, inC) = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> a back_index) inn in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), inC, psC)) (back_index_all_\<alpha> back_index))\<close>
-        image_set mem_Collect_eq option.sel setcompr_eq_image)
+  have "((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set ?m3"
+    using inm3 by (rule the_Some_mem)
   hence "(\<alpha>, \<beta>s') \<in> set (map fst ?m3)" by force
   thus ?thesis using bi by force
 qed

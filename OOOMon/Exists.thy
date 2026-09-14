@@ -71,10 +71,22 @@ lemma shift_fvs_sane_union[simp]:
   "shift_fvs (sane_union xs ys) = sane_union (shift_fvs xs) (shift_fvs ys)"
   by (simp add: sane_union_def)
 
+text \<open>The shift is injective on the entries it keeps, which is exactly the side condition
+  \<^const>\<open>remdups\<close> commutation asks for, so the step is one \<open>map_remdups_inj\<close>.\<close>
+
 lemma shift_fvs_remdups: "shift_fvs (remdups xs) = remdups (shift_fvs xs)"
-  unfolding shift_fvs_def
-  by (auto simp: remdups_filter[symmetric] map_remdups_inj inj_on_def)
-     (smt (verit) Suc_pred inj_on_def map_remdups_inj mem_Collect_eq set_filter)
+proof -
+  have inj: "inj_on (\<lambda>x. x - 1) (set (filter (\<lambda>x. 0 < x) xs))"
+    by (auto simp: inj_on_def)
+  have "shift_fvs (remdups xs) = map (\<lambda>x. x - 1) (filter (\<lambda>x. 0 < x) (remdups xs))"
+    by (simp add: shift_fvs_def)
+  also have "\<dots> = map (\<lambda>x. x - 1) (remdups (filter (\<lambda>x. 0 < x) xs))"
+    unfolding remdups_filter ..
+  also have "\<dots> = remdups (map (\<lambda>x. x - 1) (filter (\<lambda>x. 0 < x) xs))"
+    by (rule map_remdups_inj[OF inj])
+  also have "\<dots> = remdups (shift_fvs xs)" by (simp add: shift_fvs_def)
+  finally show ?thesis .
+qed
 
 lemma shift_fvs_sane_remdups[simp]:
   "shift_fvs (sane_remdups xs) = sane_remdups (shift_fvs xs)"

@@ -834,7 +834,11 @@ lemma enum_2': "(enum :: 2 list) = [2, 1]"
   by (auto simp: enum_bit0_def list_eq_iff_nth_eq numeral_eq_Suc less_Suc_eq one_bit0_def zero_bit0_def Abs_bit0'_def, metis bit0.of_nat_eq card_bit0 card_num1 mod_self mult.commute nat_mult_1 of_nat_numeral)
 
 lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
-  by (cases x, auto, smt (verit, best) of_int_0 of_int_1)
+proof (cases x, goal_cases)
+  case (1 z)
+  then have "z = 0 \<or> z = 1" by auto
+  then show ?case using 1 by auto
+qed
 
 lemma exhaust_2': "x = 1 \<or> (x :: 2) = 2"
   using exhaust_2 by force

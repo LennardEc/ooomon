@@ -438,7 +438,11 @@ lemma enum_2': "(enum :: 2 list) = [2, 1]"
 
 
 lemma exhaust_2: "x = 0 \<or> (x :: 2) = 1"
-  by (cases x, auto, smt (verit, best) of_int_0 of_int_1)
+proof (cases x, goal_cases)
+  case (1 z)
+  then have "z = 0 \<or> z = 1" by auto
+  then show ?case using 1 by auto
+qed
 
 
 lemma exhaust_2': "x = 1 \<or> (x :: 2) = 2"

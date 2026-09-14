@@ -42,20 +42,30 @@ lemma fold_join_keys_cong: "xys = xys' \<Longrightarrow> acc = acc' \<Longrighta
  fold (join_keys m) xys acc = fold (join_keys m') xys' acc'"
   by (induction xys arbitrary: xys' acc acc') (auto split: option.splits)
 
+text \<open>\<open>x\<close> is absent from the key list, so no entry of \<open>zip a v\<close> carries it as a
+  key and the two filter predicates agree on EVERY entry.  The three lemmas below are then a single
+  \<open>filter_cong\<close> apart, which is what their \<open>smt\<close> calls each reconstructed.\<close>
+
+lemma join_filter_drop_absent:
+  "x \<notin> set a \<Longrightarrow>
+   filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)
+ = filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)"
+  by (intro filter_cong[OF refl]) (auto simp: in_set_zip)
+
 lemma with_some_acc: "distinct a \<Longrightarrow>  x \<notin> set xs \<Longrightarrow> distinct xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
 fold (join_keys (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [y])
 = fold (join_keys (map_of (filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [y])"
-  by (smt (verit, ccfv_threshold) filter_cong in_set_zip nth_mem split_beta)
+  by (simp add: join_filter_drop_absent)
 
 lemma without_some_acc:  "distinct a \<Longrightarrow>  x \<notin> set xs \<Longrightarrow> distinct xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
 fold (join_keys (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [])
 = fold (join_keys (map_of (filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)))) (zip xs ys) (Some [])"
-  by (smt (verit, ccfv_threshold) filter_cong in_set_zip nth_mem split_beta)
+  by (simp add: join_filter_drop_absent)
 
 lemma fold_dangling_same_acc:  "distinct a \<Longrightarrow> x \<notin> set xs \<Longrightarrow> distinct xs \<Longrightarrow> x \<notin> set a \<Longrightarrow>
 fold (join_keys (map_of (filter (\<lambda>(xa, v). xa = x \<or> xa \<in> set xs) (zip a v)))) (zip xs ys) acc
 = fold (join_keys (map_of (filter (\<lambda>(xa, v). xa \<in> set xs) (zip a v)))) (zip xs ys) acc"
-  by (smt (verit, best) filter_cong in_set_zip nth_mem split_beta)
+  by (simp add: join_filter_drop_absent)
 
 lemma fold_join_keys_some_acc: "fold (join_keys m) xys (Some (zs @ zs')) = Some z \<Longrightarrow> 
   \<exists>z'. fold (join_keys m) xys (Some zs) = Some z' \<and> z = z' @ zs'"
