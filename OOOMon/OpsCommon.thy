@@ -57,7 +57,19 @@ next
 next
   case (Exists \<alpha>)
   then show ?case
-    by (auto simp: Ball_def fvi_Suc, smt (verit, best) nat.case_eq_if nat.collapse, smt (verit, best) nat.case_eq_if nat.collapse)
+  proof -
+    have shift: "ooomon \<pi> (case_nat z w) j \<alpha> = ooomon \<pi> (case_nat z w') j \<alpha>"
+      if "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> w x = w' x"
+      for z w w' j
+      using that by (intro Exists.hyps) (auto split: nat.splits)
+    have prem: "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> v x = v' x"
+      using Exists.prems by (simp add: Ball_def fvi_Suc)
+    have prem': "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> v' x = v x"
+      using prem by auto
+    show ?thesis
+      using shift[OF prem] shift[OF prem']
+      by (auto simp: Ball_def fvi_Suc)
+  qed
 qed (auto 19 0 split: nat.splits)
 
 section \<open>A joint-completion claim announces no verdicts\<close>

@@ -272,9 +272,48 @@ next
 next
   case (Exists \<alpha>)
   then show ?case
-    by (auto simp: Ball_def fvi_Suc, smt (verit, best) nat.case_eq_if nat.collapse,
-        smt (verit, best) nat.case_eq_if nat.collapse)
+  proof -
+    have shift: "ooomon_rt S \<pi> (case_nat z w) j \<alpha> = ooomon_rt S \<pi> (case_nat z w') j \<alpha>"
+      if "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> w x = w' x"
+      for z w w' j
+      using that by (intro Exists.hyps) (auto split: nat.splits)
+    have prem: "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> v x = v' x"
+      using Exists.prems by (simp add: Ball_def fvi_Suc)
+    have prem': "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> v' x = v x"
+      using prem by auto
+    show ?thesis
+      using shift[OF prem] shift[OF prem']
+      by (auto simp: Ball_def fvi_Suc)
+  qed
 qed (auto 19 0 split: nat.splits)
+
+text \<open>Transferring a monitor judgement along an agreement on the free variables.  These
+  retire the four solver calls at the Join sites below; the shape is the one already proven in
+  the OOOMonitor session's Join.\<close>
+
+lemma upds_restrict_agree:
+  assumes P:  "[fv_tra \<alpha> [\<mapsto>] map (the \<circ> v') (fv_tra \<alpha>)] = W |` set (fv_tra \<alpha>)"
+      and dom: "FV_tra \<alpha> \<subseteq> dom v'"
+  shows "\<forall>x \<in> FV_tra \<alpha>. W x = v' x"
+proof
+  fix x assume x: "x \<in> FV_tra \<alpha>"
+  then have xs: "x \<in> set (fv_tra \<alpha>)" by (simp add: set_fv_tra)
+  have "(W |` set (fv_tra \<alpha>)) x = ((Some \<circ> (the \<circ> v')) |` set (fv_tra \<alpha>)) x"
+    using P unfolding map_upds_map_conv by simp
+  then have "W x = Some (the (v' x))" using xs by simp
+  moreover have "v' x \<noteq> None" using dom x by (auto simp: domIff subset_eq)
+  ultimately show "W x = v' x" by (simp add: option.collapse)
+qed
+
+lemma ooomon_rt_agree_transfer:
+  "ooomon_rt (RSS \<pi>) \<pi> v' i \<alpha> \<Longrightarrow> \<forall>x \<in> FV_tra \<alpha>. w x = v' x \<Longrightarrow>
+   ooomon_rt (RSS \<pi>) \<pi> w i \<alpha>"
+  using ooomon_rt_cong[OF RSS_fv_settled] by blast
+
+lemma RSS_agree_transfer:
+  "(v', i) \<in> RSS \<pi> \<alpha> \<Longrightarrow> \<forall>x \<in> FV_tra \<alpha>. w x = v' x \<Longrightarrow> (w, i) \<in> RSS \<pi> \<alpha>"
+  using RSS_cong by blast
+
 
 subsection \<open>The valuation-to-tuple bridge\<close>
 
@@ -435,13 +474,11 @@ proof -
     have u_eq: "map (the \<circ> ?v) (fv_tra (Join \<alpha> \<beta>)) = u" using len by (simp add: map_upds_map_same)
     have dom: "FV_tra (Join \<alpha> \<beta>) \<subseteq> dom ?v" using len by auto
     have mona: "ooomon_rt (RSS \<pi>) \<pi> ?v i \<alpha>"
-      using mona' Pa va_eq doma'
-      by (smt (verit, ccfv_SIG) comp_apply domD ooomon_rt_cong[OF RSS_fv_settled] option.sel
-          restrict_in set_fv_tra subsetD map_upds_map_conv)
+      by (rule ooomon_rt_agree_transfer[OF mona'
+            upds_restrict_agree[OF Pa[unfolded va_eq] doma']])
     have monb: "ooomon_rt (RSS \<pi>) \<pi> ?v i \<beta>"
-      using monb' Pb wb_eq domb'
-      by (smt (verit, ccfv_SIG) comp_apply domD ooomon_rt_cong[OF RSS_fv_settled] option.sel
-          restrict_in set_fv_tra subsetD map_upds_map_conv)
+      by (rule ooomon_rt_agree_transfer[OF monb'
+            upds_restrict_agree[OF Pb[unfolded wb_eq] domb']])
     show "p \<in> rverdicts (RSS \<pi>) \<pi> (Join \<alpha> \<beta>)"
       unfolding rverdicts_def p using u_eq mona monb dom
       by (metis (mono_tags, lifting) mem_Collect_eq ooomon_rt.simps(6))
@@ -477,13 +514,11 @@ proof -
     have u_eq: "map (the \<circ> ?v) (fv_tra (Join \<alpha> \<beta>)) = u" using len by (simp add: map_upds_map_same)
     have dom: "FV_tra (Join \<alpha> \<beta>) \<subseteq> dom ?v" using len by auto
     have mona: "(?v, i) \<in> RSS \<pi> \<alpha>"
-      using mona' Pa va_eq doma'
-      by (smt (verit, ccfv_SIG) comp_apply domD RSS_cong option.sel
-          restrict_in set_fv_tra subsetD map_upds_map_conv)
+      by (rule RSS_agree_transfer[OF mona'
+            upds_restrict_agree[OF Pa[unfolded va_eq] doma']])
     have monb: "(?v, i) \<in> RSS \<pi> \<beta>"
-      using monb' Pb wb_eq domb'
-      by (smt (verit, ccfv_SIG) comp_apply domD RSS_cong option.sel
-          restrict_in set_fv_tra subsetD map_upds_map_conv)
+      by (rule RSS_agree_transfer[OF monb'
+            upds_restrict_agree[OF Pb[unfolded wb_eq] domb']])
     show "p \<in> rsettled_tuples (RSS \<pi>) (Join \<alpha> \<beta>)"
       unfolding rsettled_tuples_def p using u_eq mona monb dom
       by (metis (mono_tags, lifting) mem_Collect_eq RSS.simps(6) IntI)
@@ -883,6 +918,22 @@ proof -
          (use monVu uVu domE in \<open>simp_all\<close>)
   qed
 qed
+lemma case_nat_dom_agree:
+  assumes dom: "FV_tra \<alpha> \<subseteq> dom v"
+  shows "\<forall>x \<in> FV_tra \<alpha>. case_nat (Some (the (v 0))) (\<lambda>n. v (Suc n)) x = v x"
+proof
+  fix x assume x: "x \<in> FV_tra \<alpha>"
+  show "case_nat (Some (the (v 0))) (\<lambda>n. v (Suc n)) x = v x"
+  proof (cases x)
+    case 0
+    have "v 0 \<noteq> None" using x dom unfolding 0 by (auto simp: subset_eq domIff)
+    then show ?thesis unfolding 0 by (simp add: option.collapse)
+  next
+    case (Suc k)
+    then show ?thesis by simp
+  qed
+qed
+
 lemma rverdicts_Exists:
   "rverdicts (RSS \<pi>) \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (rverdicts (RSS \<pi>) \<pi> \<alpha>)"
 proof (rule set_eqI, rule iffI)
@@ -924,8 +975,7 @@ next
   have dom': "FV_tra (Exists \<alpha>) \<subseteq> dom ?v'"
     using dom by (auto simp: fvi_Suc subset_eq domIff)
   have mon': "ooomon_rt (RSS \<pi>) \<pi> (case_nat (Some (the (v 0))) ?v') i \<alpha>"
-    using mon dom by (smt (verit) domIff nat.case_eq_if nat.collapse ooomon_rt_cong[OF RSS_fv_settled]
-        option.collapse set_fv_tra subset_eq)
+    using ooomon_rt_cong[OF RSS_fv_settled case_nat_dom_agree[OF dom]] mon by simp
   have monE: "ooomon_rt (RSS \<pi>) \<pi> ?v' i (Exists \<alpha>)"
     using mon' by auto
   show "p \<in> rverdicts (RSS \<pi>) \<pi> (Exists \<alpha>)"

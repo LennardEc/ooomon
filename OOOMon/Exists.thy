@@ -302,6 +302,22 @@ qed
 
 section \<open>Spec-level verdict law\<close>
 
+lemma case_nat_dom_agree:
+  assumes dom: "FV_tra \<alpha> \<subseteq> dom v"
+  shows "\<forall>x \<in> FV_tra \<alpha>. case_nat (Some (the (v 0))) (\<lambda>n. v (Suc n)) x = v x"
+proof
+  fix x assume x: "x \<in> FV_tra \<alpha>"
+  show "case_nat (Some (the (v 0))) (\<lambda>n. v (Suc n)) x = v x"
+  proof (cases x)
+    case 0
+    have "v 0 \<noteq> None" using x dom unfolding 0 by (auto simp: subset_eq domIff)
+    then show ?thesis unfolding 0 by (simp add: option.collapse)
+  next
+    case (Suc k)
+    then show ?thesis by simp
+  qed
+qed
+
 lemma oooverdicts_Exists:
   "oooverdicts \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
 proof (rule set_eqI, rule iffI)
@@ -343,8 +359,7 @@ next
   have dom': "FV_tra (Exists \<alpha>) \<subseteq> dom ?v'"
     using dom by (auto simp: fvi_Suc subset_eq domIff)
   have mon': "ooomon \<pi> (case_nat (Some (the (v 0))) ?v') i \<alpha>"
-    using ooomon dom by (smt (verit) domIff nat.case_eq_if nat.collapse ooomon_cong
-        option.collapse set_fv_tra subset_eq)
+    using ooomon_cong[OF case_nat_dom_agree[OF dom]] ooomon by simp
   have monE: "ooomon \<pi> ?v' i (Exists \<alpha>)"
     using mon' by auto
   show "p \<in> oooverdicts \<pi> (Exists \<alpha>)"

@@ -331,6 +331,29 @@ qed
 
 section \<open>Spec-level verdict law\<close>
 
+text \<open>The congruence step the two \<open>smt\<close> calls below were reconstructing: a
+  \<^const>\<open>map_upds\<close> valuation restricted to a subformula's free variables IS that
+  subformula's own witness, so \<open>ooomon_cong\<close> applies.  Stated once here
+  rather than rebuilt at each site.\<close>
+
+lemma ooomon_agree_transfer:
+  "ooomon \<pi> v' i \<alpha> \<Longrightarrow> \<forall>x \<in> FV_tra \<alpha>. w x = v' x \<Longrightarrow> ooomon \<pi> w i \<alpha>"
+  using ooomon_cong by blast
+
+lemma upds_restrict_agree:
+  assumes P:  "[fv_tra \<alpha> [\<mapsto>] map (the \<circ> v') (fv_tra \<alpha>)] = W |` set (fv_tra \<alpha>)"
+      and dom: "FV_tra \<alpha> \<subseteq> dom v'"
+  shows "\<forall>x \<in> FV_tra \<alpha>. W x = v' x"
+proof
+  fix x assume x: "x \<in> FV_tra \<alpha>"
+  then have xs: "x \<in> set (fv_tra \<alpha>)" by simp
+  have "(W |` set (fv_tra \<alpha>)) x = ((Some \<circ> (the \<circ> v')) |` set (fv_tra \<alpha>)) x"
+    using P unfolding map_upds_map_conv by simp
+  then have "W x = Some (the (v' x))" using xs by simp
+  moreover have "v' x \<noteq> None" using dom x by (auto simp: domIff subset_eq)
+  ultimately show "W x = v' x" by (simp add: option.collapse)
+qed
+
 lemma oooverdicts_Join:
   "oooverdicts \<pi> (Join \<alpha> \<beta>) = JOIN (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
 proof (rule set_eqI, rule iffI)
@@ -362,11 +385,11 @@ next
   have dom: "FV_tra (Join \<alpha> \<beta>) \<subseteq> dom ?v"
     using len by auto
   have mona: "ooomon \<pi> ?v i \<alpha>"
-    using mona' Pa va_eq doma'
-    by (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD map_upds_map_conv)
+    by (rule ooomon_agree_transfer[OF mona'
+          upds_restrict_agree[OF Pa[unfolded va_eq] doma']])
   have monb: "ooomon \<pi> ?v i \<beta>"
-    using monb' Pb wb_eq domb'
-    by (smt (verit, ccfv_SIG) comp_apply domD ooomon_cong option.sel restrict_in set_fv_tra subsetD map_upds_map_conv)
+    by (rule ooomon_agree_transfer[OF monb'
+          upds_restrict_agree[OF Pb[unfolded wb_eq] domb']])
   show "p \<in> oooverdicts \<pi> (Join \<alpha> \<beta>)"
     unfolding oooverdicts_def p
     using u_eq mona monb dom by (metis (mono_tags, lifting) mem_Collect_eq ooomon.simps(6))
