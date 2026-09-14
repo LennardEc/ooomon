@@ -2491,4 +2491,70 @@ proof -
   qed
 qed
 
+section \<open>The semantic frontier\<close>
+
+text \<open>The licence is bounded above by a semantic object that none of its conditions may
+  mention: the set of pairs on which every completion of the trace agrees.  Settledness means
+  finality, finality means that no consistent future can flip the verdict, and the completions
+  are the consistent futures.  The definition quantifies over completions and is therefore
+  stated in exactly the vocabulary the coherence conditions were designed to avoid; it is the
+  yardstick, not the rulebook.\<close>
+
+definition frontier_rt ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
+  "frontier_rt \<pi> \<alpha> =
+     {(m, i). \<forall>\<sigma> \<sigma>' v v'. rembed \<pi> \<sigma> \<longrightarrow> rembed \<pi> \<sigma>' \<longrightarrow>
+        env_agree (FV_tra \<alpha>) m v \<longrightarrow> env_agree (FV_tra \<alpha>) m v' \<longrightarrow>
+        (ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v' i \<alpha>)}"
+
+text \<open>Every coherent family lies inside the frontier, and the proof is the correctness theorem
+  applied twice.  If any completion satisfies the claimed pair, completeness turns the
+  satisfaction into a monitor verdict, and soundness pushes the verdict into every other
+  completion; claimed therefore means completion-invariant.  The completion quantifier is thus
+  discharged once, here, and no admission proof ever meets it again.\<close>
+
+theorem coherent_rt_le_frontier:
+  assumes coh: "coherent_rt \<pi> S"
+  shows "S \<alpha> \<subseteq> frontier_rt \<pi> \<alpha>"
+proof (rule subsetI)
+  fix p assume p: "p \<in> S \<alpha>"
+  obtain m i where mi: "p = (m, i)" by (cases p) auto
+  have agree: "ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v' i \<alpha>"
+    if e: "rembed \<pi> \<sigma>" and e': "rembed \<pi> \<sigma>'"
+      and a: "env_agree (FV_tra \<alpha>) m v" and a': "env_agree (FV_tra \<alpha>) m v'"
+    for \<sigma> \<sigma>' v v'
+  proof
+    assume "ooosat \<sigma> v i \<alpha>"
+    hence "ooomon_rt S \<pi> m i \<alpha>"
+      using p[unfolded mi] e coh a by (rule ooomon_rt_complete)
+    thus "ooosat \<sigma>' v' i \<alpha>" using e' coh a' by (rule ooomon_rt_sound)
+  next
+    assume "ooosat \<sigma>' v' i \<alpha>"
+    hence "ooomon_rt S \<pi> m i \<alpha>"
+      using p[unfolded mi] e' coh a' by (rule ooomon_rt_complete)
+    thus "ooosat \<sigma> v i \<alpha>" using e coh a by (rule ooomon_rt_sound)
+  qed
+  show "p \<in> frontier_rt \<pi> \<alpha>" unfolding mi frontier_rt_def using agree by blast
+qed
+
+corollary finest_rt_le_frontier: "finest_rt \<pi> \<alpha> \<subseteq> frontier_rt \<pi> \<alpha>"
+  by (rule coherent_rt_le_frontier[OF coherent_rt_finest])
+
+text \<open>The containment is strict, and the separation is finality by logic rather than by the
+  trace.  A reflexive equality is satisfied at every time-point of every completion, dated or
+  not, heard of or not, so the frontier contains its pairs everywhere; the licence demands a
+  time-stamp.  The three tops of the development line up with three costs: the frontier is
+  where soundness ends, @{const finest_rt} is where the trace vocabulary ends, and the family a
+  network achieves is bounded further by what its tokens can say.\<close>
+
+theorem frontier_beyond_finest:
+  assumes undated: "r\<tau> \<pi> i = None"
+  shows "(m, i) \<in> frontier_rt \<pi> (Equality t t)"
+    and "(m, i) \<notin> finest_rt \<pi> (Equality t t)"
+proof -
+  show "(m, i) \<in> frontier_rt \<pi> (Equality t t)"
+    unfolding frontier_rt_def by (simp add: ooosat_def)
+  show "(m, i) \<notin> finest_rt \<pi> (Equality t t)" using undated by simp
+qed
+
 end

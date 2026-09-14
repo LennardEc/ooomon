@@ -1813,4 +1813,147 @@ proof -
   show "\<not> rpos nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
     by simp
 qed
+section \<open>The semantic frontier, witnessed\<close>
+
+text \<open>Two witnesses place the frontier of RefinedTruth against the licence.  The first shows
+  that the frontier is not compositional: excluded middle over the server predicate is decided
+  at the node by every completion while both children stay disputed, so no bound stated one
+  constructor at a time can generate the frontier, and the licence's local shape is not a
+  stylistic choice.  The second shows that the frontier alone is not a sufficient discipline:
+  a family bounded pointwise by the frontier can claim a pair whose verdict the monitor cannot
+  deliver, because delivery runs through the guards beneath, and the guards read the children's
+  claims.  The frontier bounds the soundness of claims; the child-shaped conditions carry the
+  delivery half of the theorem.\<close>
+
+lemma FV_frontier_fmls [simp]:
+  "FV_tra wit_absent = {0}"
+  "FV_tra (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent) = {0}"
+  by (auto simp: sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
+
+text \<open>Excluded middle over the server atom, in the fragment: the disjunction of the predicate
+  and its negation through an anti-join with a reflexive guard.  On the necessity trace the
+  server fact is neither present nor settled at time-point 0, so the two exhibited completions
+  disagree on both children, yet no completion can disagree on the node.\<close>
+
+theorem frontier_lem_node:
+  "(m, i) \<in> frontier_rt nec_trace
+     (tra.Union wit_absent (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent))"
+  unfolding frontier_rt_def by (auto simp: ooosat_def)
+
+theorem frontier_lem_left:
+  assumes key: "the (m 0) = EInt 0"
+  shows "(m, 0) \<notin> frontier_rt nec_trace wit_absent"
+proof
+  assume mem: "(m, 0) \<in> frontier_rt nec_trace wit_absent"
+  have ag: "env_agree (FV_tra wit_absent) m [EInt 0]"
+    unfolding env_agree_def by (simp add: key)
+  have "ooosat nec_sigma [EInt 0] 0 wit_absent \<longleftrightarrow> ooosat wit_sigma [EInt 0] 0 wit_absent"
+    using mem rembed_nec_sigma rembed_nec_wit_sigma ag
+    unfolding frontier_rt_def by blast
+  thus False by (simp add: ooosat_def \<Gamma>_nec_sigma \<Gamma>_wit_sigma)
+qed
+
+theorem frontier_lem_right:
+  assumes key: "the (m 0) = EInt 0"
+  shows "(m, 0) \<notin> frontier_rt nec_trace
+           (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+proof
+  assume mem: "(m, 0) \<in> frontier_rt nec_trace
+                  (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+  have ag: "env_agree (FV_tra (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent))
+              m [EInt 0]"
+    unfolding env_agree_def by (simp add: key)
+  have "ooosat nec_sigma [EInt 0] 0
+          (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent) \<longleftrightarrow>
+        ooosat wit_sigma [EInt 0] 0
+          (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+    using mem rembed_nec_sigma rembed_nec_wit_sigma ag
+    unfolding frontier_rt_def by blast
+  thus False by (simp add: ooosat_def \<Gamma>_nec_sigma \<Gamma>_wit_sigma)
+qed
+
+text \<open>The delivery witness.  On the witness trace the server fact is settled and absent, so
+  the anti-join with the reflexive guard is true in every completion, and the pair sits in the
+  frontier.  The family that claims exactly this pair and nothing else is therefore bounded by
+  the frontier, and the claimed verdict is true; the monitor is nonetheless silent, because the
+  guard reads the family at the negated child and finds nothing.  Coherence correctly rejects
+  the family, and the rejection is the content of the child-shaped conditions.\<close>
+
+definition delivery_S :: "event_data settled" where
+  "delivery_S \<psi> =
+     (if \<psi> = AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent
+      then {((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)} else {})"
+
+lemma delivery_verdict_true:
+  assumes emb: "rembed wit_trace \<sigma>" and v0: "v ! 0 = EInt 0"
+  shows "ooosat \<sigma> v 0 (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+proof -
+  have "(STR ''server'', [EInt 0]) \<notin> \<Gamma> \<sigma> 0"
+  proof
+    assume "(STR ''server'', [EInt 0]) \<in> \<Gamma> \<sigma> 0"
+    moreover have "((STR ''server'', [EInt 0]), 0) \<in> rsettled wit_trace"
+      by (simp add: rsettled_wit_trace)
+    ultimately have "(STR ''server'', [EInt 0]) \<in> r\<Gamma> wit_trace 0"
+      using emb unfolding rembed_def by blast
+    thus False by (simp add: r\<Gamma>_wit_trace)
+  qed
+  thus ?thesis using v0 by (simp add: ooosat_def)
+qed
+
+theorem delivery_S_le_frontier: "delivery_S \<psi> \<subseteq> frontier_rt wit_trace \<psi>"
+proof (rule subsetI)
+  fix p assume "p \<in> delivery_S \<psi>"
+  then have psi: "\<psi> = AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent"
+    and p: "p = ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)"
+    by (auto simp: delivery_S_def split: if_splits)
+  have agree: "ooosat \<sigma> v 0 \<psi> \<longleftrightarrow> ooosat \<sigma>' v' 0 \<psi>"
+    if e: "rembed wit_trace \<sigma>" and e': "rembed wit_trace \<sigma>'"
+      and a: "env_agree (FV_tra \<psi>) (\<lambda>_. Some (EInt 0)) v"
+      and a': "env_agree (FV_tra \<psi>) (\<lambda>_. Some (EInt 0)) v'"
+    for \<sigma> \<sigma>' v v'
+  proof -
+    from a have "v ! 0 = EInt 0" by (simp add: psi env_agree_def)
+    moreover from a' have "v' ! 0 = EInt 0" by (simp add: psi env_agree_def)
+    ultimately show ?thesis
+      using delivery_verdict_true[OF e] delivery_verdict_true[OF e'] by (simp add: psi)
+  qed
+  show "p \<in> frontier_rt wit_trace \<psi>"
+    unfolding p frontier_rt_def using agree by blast
+qed
+
+theorem delivery_undeliverable:
+  "\<not> ooomon_rt delivery_S wit_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+       (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+  by (simp add: delivery_S_def)
+
+theorem delivery_S_incoherent: "\<not> coherent_rt wit_trace delivery_S"
+proof
+  assume coh: "coherent_rt wit_trace delivery_S"
+  have mem: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+       \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+    by (simp add: delivery_S_def)
+  show False
+    using coh_AntiJoin[OF coh mem] by (auto simp: delivery_S_def r\<Gamma>_wit_trace)
+qed
+
+corollary frontier_bound_not_sufficient:
+  "delivery_S \<psi> \<subseteq> frontier_rt wit_trace \<psi>"
+  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+     \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+  "ooosat wit_sigma [EInt 0] 0 (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+  "\<not> ooomon_rt delivery_S wit_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+       (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+proof -
+  show "delivery_S \<psi> \<subseteq> frontier_rt wit_trace \<psi>" by (rule delivery_S_le_frontier)
+  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+     \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+    by (simp add: delivery_S_def)
+  show "ooosat wit_sigma [EInt 0] 0
+          (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+    by (rule delivery_verdict_true[OF rembed_wit_sigma]) simp
+  show "\<not> ooomon_rt delivery_S wit_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+       (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+    by (rule delivery_undeliverable)
+qed
+
 end
