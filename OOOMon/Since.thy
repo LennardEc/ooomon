@@ -10771,10 +10771,11 @@ lemma since_op_steps:
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats_seqs
    \<and> sats_maximal proj ooov\<alpha> sats_seqs \<Longrightarrow>
    valid_inputs dn attrs is \<Longrightarrow>
-   valid_ts dn obs is \<Longrightarrow>
+   valid_ts obs is \<Longrightarrow>
    steps (since_op dn proj I obs attrs back_index sats_seqs) is = (out, M) \<Longrightarrow>
    (\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
    pinned_ins dn obs is \<Longrightarrow>
+   (\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
    announced out \<union> since_set dn obs I
      = since_set (final_dn dn is) (obs_after obs is) I \<and>
    valid_outputs (since_set dn obs I) (length (sane_union (attrs 1) (attrs 2))) out \<and>
@@ -11033,14 +11034,26 @@ next
   have sm3: "sats_maximal proj ooov\<alpha> sats_seqs" using "3.prems"(1) by simp
   from wfs3[unfolded wf_sincei'_def] have wfobs: "wf_obs_seq obs" by blast
   from "3.prems"(2) have vis: "valid_inputs dn attrs is" by simp
-  from "3.prems"(3) have tpc: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> tp"
-    and notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
+  from "3.prems"(3) have notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
     and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> t"
     and tshi: "enat t \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-    and vts': "valid_ts dn obs' is" by (simp_all add: obs'_def)
+    and vts': "valid_ts obs' is" by (simp_all add: obs'_def)
+  have tpc: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> tp"
+  proof (rule ccontr)
+    assume "\<not> min (hull_of (dn 1)) (hull_of (dn 2)) \<le> tp"
+    hence "tp < hull_of (dn 1)" by simp
+    hence "covered (dn 1) tp" by (rule covered_hull)
+    hence "tp \<in> set_of (dn 1) \<union> set_of (dn 2)" unfolding covered_def by blast
+    then obtain u where fu: "find (inside_tp tp) obs = Some (Literal tp u)"
+      using "3.prems"(7) by blast
+    have "obs ! (find_index_obs tp compare_tp obs) = Literal tp u"
+      using fu wf_obs_seq_find[OF wfobs, of tp] find_index_obs_cover[OF wfobs, of tp] by simp
+    thus False using notlit by blast
+  qed
+
   obtain out_t M_t where sv: "step (since_op dn proj I obs attrs back_index sats_seqs) (TS tp t) = (out_t, M_t)"
     by fastforce
-  from since_op_step_TS[OF wfs3 refl tpc notlit tslo tshi sm3 "3.prems"(5) sv, folded obs'_def]
+  from since_op_step_TS[OF wfs3 tpc notlit tslo tshi sm3 "3.prems"(5) sv, folded obs'_def]
   obtain ss_t vals_t where Mt: "M_t = since_op dn proj I obs' attrs back_index ss_t"
     and wf': "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
         ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs' obs' attrs back_index ss_t"
@@ -11055,7 +11068,18 @@ next
     using "3.prems"(4) sv Mt sr unfolding steps_Cons by (auto simp: split_beta)
   have pinh: "pinned_dn dn obs" and pint: "pinned_ins dn obs' is"
     using "3.prems"(6) by (simp_all add: obs'_def)
-  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS pint]
+  text \<open>A literal already standing at a decided time-point survives the insertion, whatever
+    time-point the new stamp lands on, so the set-form coverage carries over verbatim.\<close>
+  have complS': "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>u. find (inside_tp p) obs' = Some (Literal p u)"
+  proof
+    fix p assume "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
+    then obtain u where lp: "find (inside_tp p) obs = Some (Literal p u)"
+      using "3.prems"(7) by blast
+    have "find (inside_tp p) obs' = Some (Literal p u)"
+      unfolding obs'_def by (rule insert_preserves_lit_cover_gen[OF wfobs notlit tslo tshi lp])
+    thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
+  qed
+  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS pint complS']
   from IH have ann_r: "announced o_r \<union> since_set dn obs' I
       = since_set (final_dn dn is) (obs_after obs' is) I" by blast
   from IH have leg_r: "valid_outputs (since_set dn obs' I)
@@ -11235,8 +11259,8 @@ next
     using "4.prems"(1) by simp
   have sm4: "sats_maximal proj ooov\<alpha> sats_seqs" using "4.prems"(1) by simp
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
-  from "4.prems"(3) have hulllit: "\<forall>p < hull_of (tps_insert_range lo hi (dn k)). \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
-    and vts': "valid_ts ?dn2 obs is" by simp_all
+  from "4.prems"(3) have rnglit: "\<forall>p \<in> {lo ..< hi}. \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+    and vts': "valid_ts obs is" by simp_all
   obtain out_c M_c where sc: "step (since_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi) = (out_c, M_c)"
     by fastforce
   from since_op_step_Cmp[OF wfs4 sm4 order_refl refl sc]
@@ -11372,6 +11396,26 @@ proof (intro allI impI)
   thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
 qed
 
+text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>  Every
+  time-point either channel has decided lies in that child's completed set, hence in
+  \<^const>\<open>dset\<close>, hence is dated and appears as a literal.  This is the hypothesis that
+  lets the batch theorem cross a completion claim without asking where the floor moved.\<close>
+
+lemma wf_since_complS:
+  assumes wf: "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
+  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+proof
+  fix p assume pm: "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
+  have d: "set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
+    using wf_sinceD_dn[OF wf] by blast
+  have "p \<in> compl_set \<pi> \<alpha> \<or> p \<in> compl_set \<pi> \<beta>" using pm d by blast
+  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
+  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
+  have "find (inside_tp p) obs = Some (Literal p t)"
+    using t wf_sinceD_obs[OF wf] unfolding obs_reflects_def by blast
+  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
+qed
+
 text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem is derived the same way.\<close>
   Same three steps -- a decided time-point is in a child's completed set, hence in
   \<^const>\<open>dset\<close>, hence dated -- with \<^const>\<open>obs_reflects\<close> read on the BOUNDS
@@ -11462,7 +11506,7 @@ theorem since_op_step_ok:
   assumes wf:      "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
       and steps:   "steps (since_op dn proj I obs attrs back_index sats) is = (out, M)"
       and legal:   "valid_inputs dn attrs is"
-      and legalts: "valid_ts dn obs is"
+      and legalts: "valid_ts obs is"
       and merge1:  "{(v, i). Val (1 :: 2) i v \<in> set is} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
       and merge2:  "{(v, i). Val (2 :: 2) i v \<in> set is} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
       and mono1:   "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
@@ -11483,7 +11527,8 @@ proof -
     using wf_sinceD_dn[OF wf] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
-  note batch = since_op_steps[OF conjI[OF core sm] legal legalts steps wf_since_compl[OF wf] pin]
+  note batch = since_op_steps[OF conjI[OF core sm] legal legalts steps wf_since_compl[OF wf] pin
+                               wf_since_complS[OF wf]]
   have unio: "announced out \<union> since_set dn obs I
             = since_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (since_set dn obs I)

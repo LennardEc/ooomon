@@ -6990,6 +6990,42 @@ next
   qed
 qed
 
+text \<open>The same literal stability as \<open>insert_preserves_lit_cover\<close>, without the
+  \<open>tp \<noteq> 0\<close> side condition.  Only the membership step needed that restriction, and
+  \<^const>\<open>insert_into_obsseq\<close> keeps a separate branch for the first time-point which
+  \<open>insert_mem_preserve\<close> covers, so a literal elsewhere survives ANY legal insertion.\<close>
+
+lemma insert_preserves_lit_cover_gen:
+  assumes wf: "wf_obs_seq obs"
+    and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
+    and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
+    and tshi: "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
+    and lit_p: "find (inside_tp p) obs = Some (Literal p tsp)"
+  shows "find (inside_tp p) (insert_into_obsseq tp ts obs) = Some (Literal p tsp)"
+proof -
+  let ?obs' = "insert_into_obsseq tp ts obs"
+  have wf': "wf_obs_seq ?obs'" by (rule wf_obs_seq_insert_into_obsseq[OF wf notlit tslo tshi])
+  have memp: "Literal p tsp \<in> set obs" using lit_p by (metis find_Some_iff nth_mem)
+  have insp: "inside_tp p (Literal p tsp)" by simp
+  let ?i = "find_index_obs tp compare_tp obs"
+  have il: "?i < length obs" and instp: "inside_tp tp (obs ! ?i)" using find_index_obs_inside[OF wf] by auto
+  have memi: "obs ! ?i \<in> set obs" using il by simp
+  have pne: "p \<noteq> tp"
+  proof
+    assume eq: "p = tp"
+    have itp: "inside_tp tp (Literal p tsp)" using insp eq by simp
+    have "obs ! ?i = Literal p tsp" by (rule cover_entry_unique[OF wf memi memp instp itp])
+    thus False using notlit eq by auto
+  qed
+  have notin: "\<not> inside_tp tp (Literal p tsp)" using pne by simp
+  have memp': "Literal p tsp \<in> set ?obs'" by (rule insert_mem_preserve[OF wf memp notin])
+  have fp': "find (inside_tp p) ?obs' = Some (obs_cover p ?obs')" by (rule wf_obs_seq_find[OF wf'])
+  have covmem: "obs_cover p ?obs' \<in> set ?obs'" using fp' by (metis find_Some_iff nth_mem)
+  have covins: "inside_tp p (obs_cover p ?obs')" using fp' by (metis find_Some_iff)
+  have "obs_cover p ?obs' = Literal p tsp" by (rule cover_entry_unique[OF wf' covmem memp' covins insp])
+  thus ?thesis using fp' by simp
+qed
+
 lemma insert_frag_pre:
   assumes wf: "wf_obs_seq obs"
       and cvI: "obs_cover tp obs = Interval a x b y \<and> a < tp \<or> obs_cover tp obs = InfInterval a x \<and> a < tp"

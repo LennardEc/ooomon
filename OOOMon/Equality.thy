@@ -135,70 +135,97 @@ proof -
     unfolding oooverdicts_def by (auto simp: m ev) (metis domI ev m subset_eq)
 qed
 
-lemma equality_op_step_ok_TS:
-  assumes ext: "extends (pTS i t) \<pi> \<pi>'" and wf: "wf_tra (Equality t1 t2)"
-  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pTS i t))) (Equality t1 t2)"
+text \<open>The shared argument for the two token kinds that move the high-water mark.  The invariant
+  couples the mark to the heard-of predicate, so the batch is exactly the verdict delta, its
+  time-points are all fresh against the announced-complete set, and the announced set of the
+  batch is empty.\<close>
+
+lemma equality_op_step_ok_tp:
+  assumes wf: "wf_tra (Equality t1 t2)"
+      and inv: "\<forall>j. known \<pi> j = (j < n)"
+      and kd: "\<forall>j. known \<pi>' j = (known \<pi> j \<or> j \<le> i)"
+      and ds: "dset \<pi>' = dset \<pi>"
+  shows "step_ok \<pi> \<pi>' (eq_batch t1 t2 n (Suc i)) (Equality t1 t2)"
 proof -
-  from ext have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
-    and dset: "dset \<pi>' = dset \<pi>" and none: "r\<tau> \<pi> i = None"
-    and fresh: "i \<notin> dset \<pi>"
-    unfolding extends_def by auto
-  have vd: "{(w, j). oVal j w \<in> set (fst (step (equality_op t1 t2) (pTS i t)))}
+  have nd: "\<And>j. n \<le> j \<Longrightarrow> j \<notin> dset \<pi>"
+  proof -
+    fix j assume "n \<le> j"
+    hence "\<not> known \<pi> j" using inv by simp
+    thus "j \<notin> dset \<pi>" using dated_known[OF dset_complete_has_ts] by blast
+  qed
+  have kd': "\<And>j. known \<pi>' j = (known \<pi> j \<or> j \<le> i)" using kd by blast
+  have inv': "\<And>j. known \<pi> j = (j < n)" using inv by blast
+  have delta: "\<And>j. (known \<pi>' j \<and> \<not> known \<pi> j) = (n \<le> j \<and> j < Suc i)"
+    by (auto simp: kd' inv' less_Suc_eq_le)
+  have vd: "{(w, j). oVal j w \<in> set (eq_batch t1 t2 n (Suc i))}
           = oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)"
   proof (cases "Formula.is_Const t1 \<and> Formula.is_Const t2")
     case True
-    thus ?thesis using tau none
-      by (auto simp: oooverdicts_Equality_cc split: if_splits)
+    note cc = oooverdicts_Equality_cc[OF True[THEN conjunct1] True[THEN conjunct2]]
+    show ?thesis
+    proof (cases "eq_ok t1 t2")
+      case eq: True
+      have "oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)
+          = {([] :: event_data list, j) | j. n \<le> j \<and> j < Suc i}"
+        unfolding cc by (force simp: kd' inv' less_Suc_eq_le eq)
+      thus ?thesis using True eq by (simp add: set_eq_batch)
+    next
+      case eq: False
+      show ?thesis using True eq by (simp add: set_eq_batch cc)
+    qed
   next
     case False
-    thus ?thesis using tau none wf
-      by (auto simp: oooverdicts_Equality_vc)
+    note vc = oooverdicts_Equality_vc[OF wf False]
+    have "oooverdicts \<pi>' (Equality t1 t2) - oooverdicts \<pi> (Equality t1 t2)
+        = {([get_val t1 t2], j) | j. n \<le> j \<and> j < Suc i}"
+      unfolding vc by (force simp: kd' inv' less_Suc_eq_le)
+    thus ?thesis using False by (auto simp add: set_eq_batch)
   qed
-  have cp: "announced (fst (step (equality_op t1 t2) (pTS i t)))
+  have cp: "announced (eq_batch t1 t2 n (Suc i))
           = compl_set \<pi>' (Equality t1 t2) - compl_set \<pi> (Equality t1 t2)"
-    using dset by (cases "Formula.is_Const t1 \<and> Formula.is_Const t2") simp_all
+    using ds by simp
   have lg: "valid_outputs (compl_set \<pi> (Equality t1 t2)) (length (fv_tra (Equality t1 t2)))
-              (fst (step (equality_op t1 t2) (pTS i t)))"
+              (eq_batch t1 t2 n (Suc i))"
   proof (cases "Formula.is_Const t1 \<and> Formula.is_Const t2")
-    case True thus ?thesis using fresh by simp
+    case True
+    thus ?thesis using nd unfolding eq_batch_def
+      by (auto simp del: upt_Suc intro!: valid_outputs_map_oVal)
   next
     case False
     have "length (fv_tra (Equality t1 t2)) = Suc 0" by (rule fv_len_Equality_vc[OF wf False])
-    thus ?thesis using False fresh by simp
+    thus ?thesis using nd False unfolding eq_batch_def
+      by (auto simp del: upt_Suc intro!: valid_outputs_map_oVal)
   qed
   show ?thesis unfolding step_ok_def using vd cp lg by blast
 qed
 
-lemma equality_op_step_ok_Cmp:
-  assumes ext: "extends (pCmp lo hi) \<pi> \<pi>'"
-  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pCmp lo hi))) (Equality t1 t2)"
-proof -
-  from ext have tau: "\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" and d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
-    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" and le: "lo \<le> hi"
-    unfolding extends_def by auto
-  show ?thesis unfolding step_ok_def
-    using oooverdicts_Equality_cong[OF tau] d fresh le by auto
-qed
-
-lemma equality_op_step_ok_Val:
-  assumes ext: "extends (pVal q i v) \<pi> \<pi>'"
-  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) (pVal q i v))) (Equality t1 t2)"
-proof -
-  from ext have tau: "\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" and d: "dset \<pi>' = dset \<pi>"
-    unfolding extends_def by auto
-  show ?thesis unfolding step_ok_def
-    using oooverdicts_Equality_cong[OF tau] d by simp
-qed
-
 theorem equality_op_step_ok:
   assumes ext: "extends ev \<pi> \<pi>'" and wf: "wf_tra (Equality t1 t2)"
-  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2) ev)) (Equality t1 t2)"
+      and inv: "\<forall>j. known \<pi> j = (j < n)"
+  shows "step_ok \<pi> \<pi>' (fst (step (equality_op t1 t2 n) ev)) (Equality t1 t2)"
 proof (cases ev)
-  case (pVal q i v) thus ?thesis using equality_op_step_ok_Val[OF ext[unfolded pVal]] by simp
+  case (pVal q i v)
+  have ds: "dset \<pi>' = dset \<pi>" using ext unfolding pVal extends_def by auto
+  have kd: "\<forall>j. known \<pi>' j = (known \<pi> j \<or> j \<le> i)"
+    using known_pVal[OF ext[unfolded pVal]] by blast
+  show ?thesis unfolding pVal
+    using equality_op_step_ok_tp[OF wf inv kd ds] by simp
 next
-  case (pTS i t) thus ?thesis using equality_op_step_ok_TS[OF ext[unfolded pTS] wf] by simp
+  case (pTS i t)
+  have ds: "dset \<pi>' = dset \<pi>" using ext unfolding pTS extends_def by auto
+  have kd: "\<forall>j. known \<pi>' j = (known \<pi> j \<or> j \<le> i)"
+    using known_pTS[OF ext[unfolded pTS]] by blast
+  show ?thesis unfolding pTS
+    using equality_op_step_ok_tp[OF wf inv kd ds] by simp
 next
-  case (pCmp lo hi) thus ?thesis using equality_op_step_ok_Cmp[OF ext[unfolded pCmp]] by simp
+  case (pCmp lo hi)
+  have kk: "\<forall>j. known \<pi>' j = known \<pi> j"
+    using known_pCmp[OF ext[unfolded pCmp]] by blast
+  from ext have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
+    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" and le: "lo \<le> hi"
+    unfolding pCmp extends_def by auto
+  show ?thesis unfolding pCmp step_ok_def
+    using oooverdicts_Equality_cong[OF kk] d fresh le by auto
 qed
 
 end

@@ -414,6 +414,76 @@ text \<open>A fact can only newly appear at a time-point that was not complete, 
 lemma extends_\<Gamma>_mono: "extends ev \<pi> \<pi>' \<Longrightarrow> r\<Gamma> \<pi> j \<subseteq> r\<Gamma> \<pi>' j"
   unfolding extends_def by (cases ev) (auto split: if_splits)
 
+text \<open>How one token moves the heard-of predicate: a fact or a timestamp at \<open>i\<close> makes
+  everything up to \<open>i\<close> heard of, and a completion moves nothing, since its validity already
+  demands the completed stretch dated.\<close>
+
+lemma known_pVal:
+  assumes "extends (pVal p i v) \<pi> \<pi>'"
+  shows "known \<pi>' j \<longleftrightarrow> known \<pi> j \<or> j \<le> i"
+proof -
+  from assms have T: "\<And>k. r\<tau> \<pi>' k = r\<tau> \<pi> k"
+    and G: "\<And>k. r\<Gamma> \<pi>' k = (if k = i then insert (p, v) (r\<Gamma> \<pi> k) else r\<Gamma> \<pi> k)"
+    unfolding extends_def by auto
+  show ?thesis
+  proof
+    assume "known \<pi>' j"
+    then obtain k where k: "k \<ge> j" "r\<Gamma> \<pi>' k \<noteq> {} \<or> r\<tau> \<pi>' k \<noteq> None"
+      unfolding known_def by blast
+    thus "known \<pi> j \<or> j \<le> i"
+      unfolding known_def using T G by (cases "k = i") auto
+  next
+    assume "known \<pi> j \<or> j \<le> i"
+    thus "known \<pi>' j"
+    proof
+      assume "known \<pi> j"
+      then obtain k where "k \<ge> j" "r\<Gamma> \<pi> k \<noteq> {} \<or> r\<tau> \<pi> k \<noteq> None"
+        unfolding known_def by blast
+      thus ?thesis unfolding known_def using T G by (intro exI[of _ k]) auto
+    next
+      assume "j \<le> i"
+      thus ?thesis unfolding known_def using G by (intro exI[of _ i]) auto
+    qed
+  qed
+qed
+
+lemma known_pTS:
+  assumes "extends (pTS i t) \<pi> \<pi>'"
+  shows "known \<pi>' j \<longleftrightarrow> known \<pi> j \<or> j \<le> i"
+proof -
+  from assms have G: "\<And>k. r\<Gamma> \<pi>' k = r\<Gamma> \<pi> k"
+    and T: "\<And>k. r\<tau> \<pi>' k = (if k = i then Some t else r\<tau> \<pi> k)"
+    unfolding extends_def by auto
+  show ?thesis
+  proof
+    assume "known \<pi>' j"
+    then obtain k where k: "k \<ge> j" "r\<Gamma> \<pi>' k \<noteq> {} \<or> r\<tau> \<pi>' k \<noteq> None"
+      unfolding known_def by blast
+    thus "known \<pi> j \<or> j \<le> i"
+      unfolding known_def using T G by (cases "k = i") auto
+  next
+    assume "known \<pi> j \<or> j \<le> i"
+    thus "known \<pi>' j"
+    proof
+      assume "known \<pi> j"
+      then obtain k where "k \<ge> j" "r\<Gamma> \<pi> k \<noteq> {} \<or> r\<tau> \<pi> k \<noteq> None"
+        unfolding known_def by blast
+      thus ?thesis unfolding known_def using T G by (intro exI[of _ k]) auto
+    next
+      assume "j \<le> i"
+      thus ?thesis unfolding known_def using T by (intro exI[of _ i]) auto
+    qed
+  qed
+qed
+
+lemma known_pCmp:
+  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
+  shows "known \<pi>' j \<longleftrightarrow> known \<pi> j"
+  using assms unfolding known_def extends_def by auto
+
+lemma known_extends: "extends ev \<pi> \<pi>' \<Longrightarrow> known \<pi> j \<Longrightarrow> known \<pi>' j"
+  by (cases ev) (auto simp: known_pVal known_pTS known_pCmp)
+
 
 section \<open>The obligations of one step\<close>
 

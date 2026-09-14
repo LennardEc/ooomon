@@ -403,18 +403,17 @@ text \<open>\<^bold>\<open>Timestamp legality on the range wire.\<close>  The tw
   discharges it from \<open>set_of (dn k) = compl_set \<pi> child\<close> together with
   \<^const>\<open>obs_reflects\<close>, never from the token stream alone.\<close>
 
-fun valid_ts :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" where
-  "valid_ts dn obs [] = True"
-| "valid_ts dn obs (Val k i v # is) = valid_ts dn obs is"
-| "valid_ts dn obs (TS tp ts # is) =
-     (min (hull_of (dn 1)) (hull_of (dn 2)) \<le> tp \<and>
-      (\<forall>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t) \<and>
+fun valid_ts :: "obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" where
+  "valid_ts obs [] = True"
+| "valid_ts obs (Val k i v # is) = valid_ts obs is"
+| "valid_ts obs (TS tp ts # is) =
+     ((\<forall>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t) \<and>
       fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts \<and>
       enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<and>
-      valid_ts dn (insert_into_obsseq tp ts obs) is)"
-| "valid_ts dn obs (Cmp k lo hi # is) =
-     ((\<forall>p < hull_of (tps_insert_range lo hi (dn k)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<and>
-      valid_ts (dn(k := tps_insert_range lo hi (dn k))) obs is)"
+      valid_ts (insert_into_obsseq tp ts obs) is)"
+| "valid_ts obs (Cmp k lo hi # is) =
+     ((\<forall>p \<in> {lo ..< hi}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<and>
+      valid_ts obs is)"
 
 text \<open>\<^bold>\<open>Discharging the two obligations for a RELAYED batch.\<close>  The wire hands this
   operator its own broadcast first and the children's batches after, and a relayed batch never
@@ -446,10 +445,9 @@ qed
 
 lemma valid_ts_no_TS:
   assumes obsref: "obs_reflects \<pi> obs"
-      and dnsub:  "\<And>k. set_of (dn k) \<subseteq> dset \<pi>"
       and cmpsub: "\<And>k lo hi. Cmp k lo hi \<in> set ins \<Longrightarrow> {lo ..< hi} \<subseteq> dset \<pi>"
       and nts:    "\<forall>y \<in> set ins. \<not> is_TS y"
-  shows "valid_ts dn obs ins"
+  shows "valid_ts obs ins"
 proof -
   have lit: "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" if p: "p \<in> dset \<pi>" for p
   proof -
@@ -458,56 +456,40 @@ proof -
       using t obsref unfolding obs_reflects_def by blast
     thus ?thesis by blast
   qed
-  show ?thesis using dnsub cmpsub nts
-  proof (induct ins arbitrary: dn)
+  show ?thesis using cmpsub nts
+  proof (induct ins)
     case Nil
     show ?case by simp
   next
     case (Cons x xs)
-    have ntsx: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems(3) by simp
+    have ntsx: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems(2) by simp
     have cmpx: "{lo' ..< hi'} \<subseteq> dset \<pi>" if "Cmp k' lo' hi' \<in> set xs" for k' lo' hi'
-    proof (rule Cons.prems(2)[of k' lo' hi'])
+    proof (rule Cons.prems(1)[of k' lo' hi'])
       show "Cmp k' lo' hi' \<in> set (x # xs)" using that by simp
     qed
     show ?case
     proof (cases x)
       case (Val k i v)
-      have "valid_ts dn obs xs" by (rule Cons.hyps[OF Cons.prems(1) cmpx ntsx])
+      have "valid_ts obs xs" by (rule Cons.hyps[OF cmpx ntsx])
       thus ?thesis unfolding Val by simp
     next
       case (TS j u)
       have "is_TS x" unfolding TS by simp
-      thus ?thesis using Cons.prems(3) by simp
+      thus ?thesis using Cons.prems(2) by simp
     next
       case (Cmp k lo hi)
       have rng: "{lo ..< hi} \<subseteq> dset \<pi>"
-      proof (rule Cons.prems(2)[of k lo hi])
+      proof (rule Cons.prems(1)[of k lo hi])
         show "Cmp k lo hi \<in> set (x # xs)" unfolding Cmp by simp
       qed
-      have sub': "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') \<subseteq> dset \<pi>" for k'
-      proof (cases "k' = k")
-        case True
-        have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k) \<union> {lo ..< hi}"
-          using True by simp
-        thus ?thesis using Cons.prems(1)[of k] rng by blast
-      next
-        case False
-        have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k')"
-          using False by simp
-        thus ?thesis using Cons.prems(1)[of k'] by blast
-      qed
-      have hcov: "\<forall>p < hull_of (tps_insert_range lo hi (dn k)).
-                    \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-      proof (intro allI impI)
-        fix p assume "p < hull_of (tps_insert_range lo hi (dn k))"
-        hence "covered (tps_insert_range lo hi (dn k)) p" by (rule covered_hull)
-        hence pin: "p \<in> set_of (tps_insert_range lo hi (dn k))" unfolding covered_def .
-        have "p \<in> dset \<pi>" using pin sub'[of k] by auto
+      have rcov: "\<forall>p \<in> {lo ..< hi}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+      proof
+        fix p assume "p \<in> {lo ..< hi}"
+        hence "p \<in> dset \<pi>" using rng by blast
         thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by (rule lit)
       qed
-      have tail: "valid_ts (dn(k := tps_insert_range lo hi (dn k))) obs xs"
-        by (rule Cons.hyps[OF sub' cmpx ntsx])
-      show ?thesis unfolding Cmp using hcov tail by simp
+      have tail: "valid_ts obs xs" by (rule Cons.hyps[OF cmpx ntsx])
+      show ?thesis unfolding Cmp using rcov tail by simp
     qed
   qed
 qed

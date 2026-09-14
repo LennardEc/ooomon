@@ -13211,12 +13211,13 @@ lemma until_op_steps:
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs attrs back_index sats_seqs
    \<and> sats_maximal_fut proj ooov\<alpha> sats_seqs \<Longrightarrow>
    valid_inputs dn attrs is \<Longrightarrow>
-   valid_ts dn obs is \<Longrightarrow>
+   valid_ts obs is \<Longrightarrow>
    steps (until_op dn proj I obs attrs back_index sats_seqs) is = (out, M) \<Longrightarrow>
    (\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
    (\<forall>(v, j) \<in> ooov\<beta>. length v = length (attrs 2)) \<Longrightarrow>
    finite ooov\<alpha> \<Longrightarrow>
    pinned_ins dn obs is \<Longrightarrow>
+   (\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
    announced out \<union> until_set dn obs I
      = until_set (final_dn dn is) (obs_after obs is) I \<and>
    valid_outputs (until_set dn obs I) (length (sane_union (attrs 1) (attrs 2))) out \<and>
@@ -13276,7 +13277,7 @@ next
   obtain o_r M_r where sr: "steps (until_op dn proj I obs attrs bi' ss') is = (o_r, M_r)" by fastforce
   have outM: "out = out_v @ o_r" "M = M_r"
     using "2.prems"(4) sv Mv sr unfolding steps_Cons by (auto simp: split_beta)
-  have vts: "valid_ts dn obs is" using "2.prems"(3) by simp
+  have vts: "valid_ts obs is" using "2.prems"(3) by simp
   have len\<beta>': "\<forall>(w, j) \<in> (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>). length w = length (attrs 2)"
   proof (cases "k = 1")
     case True thus ?thesis using "2.prems"(6) by simp
@@ -13496,11 +13497,23 @@ next
   have wfobs: "wf_obs_seq obs" using wfs3[unfolded wf_untili_gc_def] by blast
   have wmle: "wm_until_op I obs ?L \<le> ?L" by (rule wm_until_op_le_arg[OF wfobs])
   from "3.prems"(2) have vis: "valid_inputs dn attrs is" by simp
-  from "3.prems"(3) have tpc: "?L \<le> tp"
-    and notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
+  from "3.prems"(3) have notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
     and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> t"
     and tshi: "enat t \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
-    and vts': "valid_ts dn obs' is" by (simp_all add: obs'_def)
+    and vts': "valid_ts obs' is" by (simp_all add: obs'_def)
+  have tpc: "?L \<le> tp"
+  proof (rule ccontr)
+    assume "\<not> ?L \<le> tp"
+    hence "tp < hull_of (dn 1)" by simp
+    hence "covered (dn 1) tp" by (rule covered_hull)
+    hence "tp \<in> set_of (dn 1) \<union> set_of (dn 2)" unfolding covered_def by blast
+    then obtain u where fu: "find (inside_tp tp) obs = Some (Literal tp u)"
+      using "3.prems"(9) by blast
+    have "obs ! (find_index_obs tp compare_tp obs) = Literal tp u"
+      using fu wf_obs_seq_find[OF wfobs, of tp] find_index_obs_cover[OF wfobs, of tp] by simp
+    thus False using notlit by blast
+  qed
+
   text \<open>The three exactness side conditions the Future insert lemma takes.  All three say the
     same thing in different places: below the joint floor every time-point carries a
     \<^const>\<open>Literal\<close>, so \<^const>\<open>approximate_ts\<close> there is a POINT rather than a
@@ -13625,7 +13638,18 @@ next
   qed
   have pinh: "pinned_dn dn obs" and pint: "pinned_ins dn obs' is"
     using "3.prems"(8) by (simp_all add: obs'_def)
-  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS "3.prems"(6) fin3 pint]
+  text \<open>A literal already standing at a decided time-point survives the insertion, whatever
+    time-point the new stamp lands on, so the set-form coverage carries over verbatim.\<close>
+  have complS': "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>u. find (inside_tp p) obs' = Some (Literal p u)"
+  proof
+    fix p assume "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
+    then obtain u where lp: "find (inside_tp p) obs = Some (Literal p u)"
+      using "3.prems"(9) by blast
+    have "find (inside_tp p) obs' = Some (Literal p u)"
+      unfolding obs'_def by (rule insert_preserves_lit_cover_gen[OF wfobs notlit tslo tshi lp])
+    thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
+  qed
+  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS "3.prems"(6) fin3 pint complS']
   from IH have ann_r: "announced o_r \<union> until_set dn obs' I
       = until_set (final_dn dn is) (obs_after obs' is) I" by blast
   from IH have leg_r: "valid_outputs (until_set dn obs' I)
@@ -13813,9 +13837,9 @@ next
   have sm4: "sats_maximal_fut proj ooov\<alpha> sats_seqs" using "4.prems"(1) by simp
   have fin4: "finite ooov\<alpha>" using "4.prems"(7) by simp
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
-  from "4.prems"(3) have hulllit: "\<forall>p < hull_of (tps_insert_range lo hi (dn k)).
+  from "4.prems"(3) have rnglit: "\<forall>p \<in> {lo ..< hi}.
       \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
-    and vts': "valid_ts ?dn2 obs is" by simp_all
+    and vts': "valid_ts obs is" by simp_all
   obtain out_c M_c where sc: "step (until_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi) = (out_c, M_c)"
     by fastforce
   from until_op_step_Cmp[OF wfs4 sm4 refl sc]
@@ -13953,6 +13977,23 @@ proof (intro allI impI)
   thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
 qed
 
+text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>\<close>
+
+lemma wf_until_complS:
+  assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
+  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+proof
+  fix p assume pm: "p \<in> set_of (dn 1) \<union> set_of (dn 2)"
+  have d: "set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
+    using wf_untilD_dn[OF wf] by blast
+  have "p \<in> compl_set \<pi> \<alpha> \<or> p \<in> compl_set \<pi> \<beta>" using pm d by blast
+  hence "p \<in> dset \<pi>" using compl_set_subset_dset by blast
+  then obtain t where t: "r\<tau> \<pi> p = Some t" using dset_complete_has_ts by auto
+  have "find (inside_tp p) obs = Some (Literal p t)"
+    using t wf_untilD_obs[OF wf] unfolding obs_reflects_def by blast
+  thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
+qed
+
 text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem is derived the same way.\<close>
   Same three steps -- a decided time-point is in a child's completed set, hence in
   \<^const>\<open>dset\<close>, hence dated -- with \<^const>\<open>obs_reflects\<close> read on the BOUNDS
@@ -14052,7 +14093,7 @@ theorem until_op_step_ok:
   assumes wf:      "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
       and steps:   "steps (until_op dn proj I obs attrs back_index sats) is = (out, M)"
       and legal:   "valid_inputs dn attrs is"
-      and legalts: "valid_ts dn obs is"
+      and legalts: "valid_ts obs is"
       and merge1:  "{(v, i). Val (1 :: 2) i v \<in> set is} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
       and merge2:  "{(v, i). Val (2 :: 2) i v \<in> set is} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
       and mono1:   "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
@@ -14083,7 +14124,7 @@ proof -
     thus "length w = length (attrs 2)" unfolding a2 .
   qed
   note batch = until_op_steps[OF conjI[OF core sm] legal legalts steps
-                                  wf_until_compl[OF wf] len\<beta> fin pin]
+                                  wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf]]
   have unio: "announced out \<union> until_set dn obs I
             = until_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (until_set dn obs I)

@@ -463,19 +463,40 @@ proof (induct \<pi> M \<phi> arbitrary: ev \<pi>' out M' rule: wf_state.induct)
       unfolding outeq by (rule pred_op_step_ok[OF rwf_Pred.prems(1) vars])
   qed
 next
-  case (rwf_Equality M t1 t2 \<pi>)
-  have Meq: "M = equality_op t1 t2" by (rule rwf_Equality.hyps(1))
-  have wf: "wf_tra (Equality t1 t2)" by (rule rwf_Equality.hyps(2))
-  have M'eq: "M' = equality_op t1 t2"
-    using rwf_Equality.prems(2) unfolding Meq using equality_op_state[of t1 t2 ev] by (metis snd_conv)
-  have outeq: "out = fst (step (equality_op t1 t2) ev)"
+  case (rwf_Equality M t1 t2 n \<pi>)
+  have Meq: "M = equality_op t1 t2 n" by (rule rwf_Equality.hyps(1))
+  have inv: "\<forall>j. known \<pi> j = (j < n)" by (rule rwf_Equality.hyps(2))
+  have wf: "wf_tra (Equality t1 t2)" by (rule rwf_Equality.hyps(3))
+  define n' where "n' = (case ev of pCmp lo hi \<Rightarrow> n | pVal q i v \<Rightarrow> max n (Suc i)
+                                   | pTS i t \<Rightarrow> max n (Suc i))"
+  have M'0: "M' = snd (step (equality_op t1 t2 n) ev)"
+    using rwf_Equality.prems(2) unfolding Meq by (metis snd_conv)
+  have M'eq: "M' = equality_op t1 t2 n'"
+    unfolding M'0 n'_def by (cases ev) simp_all
+  have outeq: "out = fst (step (equality_op t1 t2 n) ev)"
     using rwf_Equality.prems(2) unfolding Meq by (metis fst_conv)
+  have inv': "\<forall>j. known \<pi>' j = (j < n')"
+  proof (cases ev)
+    case (pVal q i v)
+    show ?thesis unfolding n'_def pVal
+      by (simp add: known_pVal[OF rwf_Equality.prems(1)[unfolded pVal]] inv
+                    less_max_iff_disj less_Suc_eq_le)
+  next
+    case (pTS i t)
+    show ?thesis unfolding n'_def pTS
+      by (simp add: known_pTS[OF rwf_Equality.prems(1)[unfolded pTS]] inv
+                    less_max_iff_disj less_Suc_eq_le)
+  next
+    case (pCmp lo hi)
+    show ?thesis unfolding n'_def pCmp
+      by (simp add: known_pCmp[OF rwf_Equality.prems(1)[unfolded pCmp]] inv)
+  qed
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Equality t1 t2)"
-      by (rule wf_state.rwf_Equality[OF M'eq wf])
+      by (rule wf_state.rwf_Equality[OF M'eq inv' wf])
     show "step_ok \<pi> \<pi>' out (Equality t1 t2)"
-      unfolding outeq by (rule equality_op_step_ok[OF rwf_Equality.prems(1) wf])
+      unfolding outeq by (rule equality_op_step_ok[OF rwf_Equality.prems(1) wf inv])
   qed
 next
   case (rwf_FilterEq M M\<^sub>\<alpha> attrs neg t1 t2 \<pi> \<alpha>)
@@ -1392,7 +1413,7 @@ next
     later timestamp could release a verdict inside a set this operator has already announced.  It
     is discharged from exactly the same facts, plus \<open>wf_since_pinned\<close> for the head of a
     timestamp batch.\<close>
-  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts dn obs ins
+  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
     case (pVal p j0 w)
@@ -1404,8 +1425,8 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
@@ -1440,12 +1461,10 @@ next
       hence "i \<in> dset \<pi>" using compl_set_subset_dset by blast
       thus False using notd by simp
     qed
-    have flo: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
-      using not_covered_ge_hull[OF nc1] min.cobounded1 order_trans by blast
-    have vtrel: "valid_ts dn (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse using flo cond vtrel by simp
+    have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
+      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
@@ -1461,19 +1480,20 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pCmp by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
-  have legalts: "valid_ts dn obs ins" using key by blast
+  have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   text \<open>Preservation.  The batch theorem delivers the state, the core invariant at the new
     frontier and the maximality conjunct in one go; the two channel batches complete the children's
     verdict sets, which is what turns its operator-level arguments into specification sets.\<close>
-  note batch = since_op_steps[OF conjI[OF core sm] legal legalts os wf_since_compl[OF wf] pin]
+  note batch = since_op_steps[OF conjI[OF core sm] legal legalts os wf_since_compl[OF wf] pin
+                               wf_since_complS[OF wf]]
   from batch obtain bi' ss' where
         opeq: "op' = since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "wf_sincei' (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
@@ -1644,7 +1664,7 @@ next
     sequence.  So the two no-timestamp branches are \<open>pinned_ins_no_TS\<close> off the facts
     \<open>valid_ts_no_TS\<close> already consumes, and the timestamp branch is
     \<open>wf_until_pinned\<close> for the head plus the relayed tail.\<close>
-  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts dn obs ins
+  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
     case (pVal p j0 w)
@@ -1656,8 +1676,8 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
@@ -1690,12 +1710,10 @@ next
       hence "i \<in> dset \<pi>" using compl_set_subset_dset by blast
       thus False using notd by simp
     qed
-    have flo: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
-      using not_covered_ge_hull[OF nc1] min.cobounded1 order_trans by blast
-    have vtrel: "valid_ts dn (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse using flo cond vtrel by simp
+    have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
+      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
@@ -1711,14 +1729,14 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pCmp by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
-  have legalts: "valid_ts dn obs ins" using key by blast
+  have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   have len\<beta>: "\<forall>(w, j) \<in> oooverdicts \<pi> \<beta>. length w = length (attrs 2)"
   proof (intro ballI, clarify)
@@ -1727,7 +1745,7 @@ next
     thus "length w = length (attrs 2)" unfolding a2 .
   qed
   note batch = until_op_steps[OF conjI[OF core sm] legal legalts os
-                                  wf_until_compl[OF wf] len\<beta> fin pin]
+                                  wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf]]
   from batch obtain bi' ss' where
         opeq: "op' = until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "wf_untili_gc (wm_until_op I (obs_after obs ins)
@@ -1909,7 +1927,7 @@ next
       thus ?thesis using ann1 by blast
     qed
   qed
-  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts dn obs ins
+  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
     case (pVal p j0 w)
@@ -1921,8 +1939,8 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
@@ -1955,12 +1973,10 @@ next
       hence "i \<in> dset \<pi>" using compl_set_subset_dset by blast
       thus False using notd by simp
     qed
-    have flo: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
-      using not_covered_ge_hull[OF nc1] min.cobounded1 order_trans by blast
-    have vtrel: "valid_ts dn (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse using flo cond vtrel by simp
+    have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
+      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
@@ -1976,17 +1992,17 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pCmp by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
-  have legalts: "valid_ts dn obs ins" using key by blast
+  have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   note batch = neg_since_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_NegSince_compl[OF wf] pin]
+                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf]]
   from batch obtain bi' ss' where
         opeq: "op' = neg_since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "rwf_negi_gc Temporal.Past
@@ -2156,7 +2172,7 @@ next
       thus ?thesis using ann1 by blast
     qed
   qed
-  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts dn obs ins
+  have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
     case (pVal p j0 w)
@@ -2168,8 +2184,8 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
@@ -2202,12 +2218,10 @@ next
       hence "i \<in> dset \<pi>" using compl_set_subset_dset by blast
       thus False using notd by simp
     qed
-    have flo: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
-      using not_covered_ge_hull[OF nc1] min.cobounded1 order_trans by blast
-    have vtrel: "valid_ts dn (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse using flo cond vtrel by simp
+    have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
+      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
@@ -2223,17 +2237,17 @@ next
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
     have inse: "ins = rel" unfolding ins_def pCmp by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
-    have vt: "valid_ts dn obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 dnsub relCmp nts])
+    have vt: "valid_ts obs ins"
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
-  have legalts: "valid_ts dn obs ins" using key by blast
+  have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   note batch = neg_until_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_NegUntil_compl[OF wf] pin]
+                 wf_NegUntil_compl[OF wf] pin wf_NegUntil_complS[OF wf]]
   from batch obtain bi' ss' where
         opeq: "op' = neg_until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "rwf_negi_gc Temporal.Future
