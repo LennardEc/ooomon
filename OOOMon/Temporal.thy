@@ -97,8 +97,8 @@ definition "active_beta proj ooov\<alpha> ooov\<beta> I obs v i \<longleftrighta
 definition "wf_Sat_pre mode proj ooov\<alpha> ooov\<beta> v s \<longleftrightarrow>
     lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
     (if mode = Temporal.Past
-     then seq s \<ge> lowest_tp s \<and> lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s
-     else seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_out s) \<and>
+     then lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s
+     else lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_out s) \<and>
     (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and>
     (\<forall>i \<in> {lowest_tp s + 1..highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
     (if mode = Temporal.Past
