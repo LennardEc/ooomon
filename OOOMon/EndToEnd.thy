@@ -458,6 +458,100 @@ corollary monitor_correct_range_rempty:
   shows "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi> \<phi>"
   using monitor_correct_range[OF wf leg run] by simp
 
+text \<open>The three facts a running monitor is usually asked for, stated where they belong: between
+  an ARBITRARY pair of observations rather than from the empty one.  Each is a consequence of
+  @{thm [source] monitor_correct_range}, whose right-hand side names only the two observations
+  and the formula, so none of them needs an induction of its own.  The \<^const>\<open>rempty\<close> forms at
+  the end of this file are their specialisations.\<close>
+
+text \<open>(1) Output is append-only.  No invariant appears, because none is needed: this is a fact
+  about \<^const>\<open>steps\<close> and holds of ANY operator, correct or not.  It is the plumbing half of
+  "no verdict is retracted" and carries none of the meaning.\<close>
+
+corollary steps_output_append_only:
+  assumes run:  "steps M xs = (out, M1)"
+      and run': "steps M (xs @ ys) = (out', M2)"
+  shows "\<exists>w. out' = out @ w"
+proof -
+  obtain w M3 where s: "steps M1 ys = (w, M3)" by (cases "steps M1 ys") auto
+  have "steps M (xs @ ys) = (out @ w, M3)"
+    using run s by (simp add: steps_append)
+  thus ?thesis using run' by auto
+qed
+
+text \<open>(2) Verdicts accumulate, in resumable form.  An operator state carries no record of what
+  it has already emitted, so "everything emitted so far" is not expressible from a mid-run state;
+  it has to be carried as a hypothesis.  Doing so is what generalises the statement away from
+  \<^const>\<open>rempty\<close>, which is simply the case where nothing has been emitted and
+  @{thm [source] oooverdicts_rempty} discharges the hypothesis.  The content is the specification's
+  own monotonicity: the batch emits the difference, and the difference closes the gap exactly.\<close>
+
+corollary monitor_verdicts_accumulate:
+  assumes wf:  "wf_state \<pi> M \<phi>"
+      and acc: "{(v, i). oVal i v \<in> set as} = oooverdicts \<pi> \<phi>"
+      and ext: "extends_list evs \<pi> \<pi>'"
+      and run: "steps M evs = (out, M')"
+  shows "{(v, i). oVal i v \<in> set (as @ out)} = oooverdicts \<pi>' \<phi>"
+proof -
+  have d: "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>"
+    by (rule monitor_correct_range[OF wf ext run])
+  have m: "oooverdicts \<pi> \<phi> \<subseteq> oooverdicts \<pi>' \<phi>"
+    by (rule oooverdicts_mono_list[OF ext])
+  have "{(v, i). oVal i v \<in> set (as @ out)}
+        = {(v, i). oVal i v \<in> set as} \<union> {(v, i). oVal i v \<in> set out}"
+    by auto
+  also have "... = oooverdicts \<pi> \<phi> \<union> (oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>)"
+    unfolding acc d ..
+  also have "... = oooverdicts \<pi>' \<phi>" using m by blast
+  finally show ?thesis .
+qed
+
+text \<open>(3) Consecutive batches partition the new verdicts.  This is the statement a chain
+  \<open>\<pi> \<rightarrow> \<pi>' \<rightarrow> \<pi>''\<close> actually needs, and it is stronger than a stability inclusion: nothing is
+  emitted twice across the two batches, and together they emit precisely what the composite step
+  owes.  Because the obligations telescope, no three-point statement has to be proved separately;
+  it falls out of the two-point one applied twice.\<close>
+
+corollary monitor_batches_partition:
+  assumes wf: "wf_state \<pi> M \<phi>"
+      and e1: "extends_list xs \<pi> \<pi>'"
+      and e2: "extends_list ys \<pi>' \<pi>''"
+      and r1: "steps M xs = (out, M')"
+      and r2: "steps M' ys = (out', M'')"
+  shows "{(v, i). oVal i v \<in> set out} \<inter> {(v, i). oVal i v \<in> set out'} = {}"
+    and "{(v, i). oVal i v \<in> set out} \<union> {(v, i). oVal i v \<in> set out'}
+           = oooverdicts \<pi>'' \<phi> - oooverdicts \<pi> \<phi>"
+proof -
+  have wf': "wf_state \<pi>' M' \<phi>" using steps_correct[OF wf e1 r1] by blast
+  have d1: "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>"
+    by (rule monitor_correct_range[OF wf e1 r1])
+  have d2: "{(v, i). oVal i v \<in> set out'} = oooverdicts \<pi>'' \<phi> - oooverdicts \<pi>' \<phi>"
+    by (rule monitor_correct_range[OF wf' e2 r2])
+  have m1: "oooverdicts \<pi> \<phi> \<subseteq> oooverdicts \<pi>' \<phi>"
+    by (rule oooverdicts_mono_list[OF e1])
+  have m2: "oooverdicts \<pi>' \<phi> \<subseteq> oooverdicts \<pi>'' \<phi>"
+    by (rule oooverdicts_mono_list[OF e2])
+  show "{(v, i). oVal i v \<in> set out} \<inter> {(v, i). oVal i v \<in> set out'} = {}"
+    unfolding d1 d2 by blast
+  show "{(v, i). oVal i v \<in> set out} \<union> {(v, i). oVal i v \<in> set out'}
+          = oooverdicts \<pi>'' \<phi> - oooverdicts \<pi> \<phi>"
+    unfolding d1 d2 using m1 m2 by blast
+qed
+
+text \<open>(4) The route is immaterial.  Two states that are both well formed at the same observation
+  emit the same verdicts on reaching the same later observation, however their inputs were ordered
+  or interleaved, and even if the two states are not the same state.  The hypothesis is that both
+  runs reach \<open>\<pi>'\<close>, not that one input is a permutation of the other: a progress claim requires the
+  time-stamps it covers to be recorded already, so permuting a legal sequence can make it
+  illegal.\<close>
+
+corollary monitor_route_insensitive:
+  assumes wfM: "wf_state \<pi> M \<phi>" and wfN: "wf_state \<pi> N \<phi>"
+      and e1: "extends_list xs \<pi> \<pi>'" and e2: "extends_list ys \<pi> \<pi>'"
+      and r1: "steps M xs = (out, M')" and r2: "steps N ys = (out', N')"
+  shows "{(v, i). oVal i v \<in> set out} = {(v, i). oVal i v \<in> set out'}"
+  using monitor_correct_range[OF wfM e1 r1] monitor_correct_range[OF wfN e2 r2] by simp
+
 section \<open>Sound and complete against satisfaction\<close>
 
 text \<open>The two statements the development exists to make.  Soundness is unconditional: anything the
