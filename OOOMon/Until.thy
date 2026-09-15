@@ -69,7 +69,7 @@ lemma until_seq:
   by (auto simp: UNTIL_def SEQ_fut_def)
 
 lemma wf_Sat_Future_imp_pre:
-  "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<Longrightarrow> wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s"
+  "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<Longrightarrow> wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s"
   by (simp add: wf_Sat_Future_def)
 
 lemma tp_qualifies_contig_fut:
@@ -452,7 +452,7 @@ lemma low_get_pseq_Future_le: "low (get_pseq Temporal.Future tp pseq) \<le> tp"
   by (simp add: get_pseq_def)
 
 lemma wf_Sat_pre_Future_unfold:
-  "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<longleftrightarrow>
+  "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s \<longleftrightarrow>
    lowest_tp s \<le> highest_tp s \<and> lowest_out s \<le> highest_out s \<and>
    seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and>
    highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_out s \<and>
@@ -462,7 +462,7 @@ lemma wf_Sat_pre_Future_unfold:
   by (auto simp: wf_Sat_pre_def)
 
 lemma wf_Sat_pre_imp_wf_fut:
-  assumes "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s"
+  assumes "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s"
       and "{lowest_out s .. highest_out s} =
             {i. \<exists>j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
                     \<and> tp_qualifies I obs i j}"
@@ -511,7 +511,7 @@ proof -
     thus "?S \<le> q" by (rule get_pseq_run_complete_fut[where proj=proj and v=v, OF inv dist])
   qed
   have ext: "\<forall>k\<in>{?S..<i}. (proj v, k) \<in> ooov\<alpha>" using alpha by auto
-  have pre: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> (insert (v,i) ooov\<beta>) v lone"
+  have pre: "wf_Sat_pre Temporal.Future proj ooov\<alpha> (insert (v,i) ooov\<beta>) v lone"
     unfolding lone_eq wf_Sat_pre_Future_unfold Sat.sel
     using Si lohi Slo loi Shi hii ext by auto
   have out: "{lowest_out lone .. highest_out lone} =
@@ -1027,8 +1027,10 @@ proof -
        and tabh: "lowest_tp a \<le> highest_tp b"
     from eoka obtain a1 b1 a2 b2 :: nat where
         apx1: "qual_band_fut I obs (lowest_tp a) (Ranges.Range (seq a) (highest_tp a)) = Ranges.Range a1 b1"
-      and loa: "lowest_out a = max a1 (seq a)"
+      and loa0: "lowest_out a = a1"
       unfolding sat_endpoints_ok_fut_def by blast
+    have loa: "lowest_out a = max a1 (seq a)"
+      using qual_band_fut_bounds(1)[OF apx1] loa0 by (simp add: max.absorb1)
     have lt\<beta>: "(v, lowest_tp a) \<in> ooov\<beta>"
      and run: "\<forall>i\<in>{seq a..<lowest_tp a}. (proj v, i) \<in> ooov\<alpha>"
      and seqlo: "seq a \<le> lowest_out a"
@@ -1403,7 +1405,7 @@ lemma wf_Sat_imp_LO_fut:
   shows "lowest_out s = max a1 (seq s)"
 proof -
   let ?lt = "lowest_tp s" and ?ht = "highest_tp s" and ?lo = "lowest_out s" and ?ho = "highest_out s"
-  have pre: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sat_Future_def)
+  have pre: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sat_Future_def)
   from pre have P: "?lt \<le> ?ht" "?lo \<le> ?ho" "seq s \<le> ?ht" "?lo \<le> ?lt" "(v, ?lt) \<in> ooov\<beta>"
       "\<forall>i\<in>{seq s..<?lt}. (proj v, i) \<in> ooov\<alpha>" "seq s \<le> ?lo"
     by (auto simp: wf_Sat_pre_Future_unfold)
@@ -1472,11 +1474,16 @@ lemma eok_highest_out_mono_fut:
 proof -
   from eok_a obtain a1 b1 a2 b2 :: nat where
       ra: "qual_band_fut I obs (highest_tp a) (Ranges.Range (seq a) (highest_tp a)) = Ranges.Range a2 b2"
-    and hoa: "highest_out a = min b2 (highest_tp a)" unfolding sat_endpoints_ok_fut_def by blast
+    and hoa0: "highest_out a = b2" unfolding sat_endpoints_ok_fut_def by blast
+  have hoa: "highest_out a = min b2 (highest_tp a)"
+    using qual_band_fut_bounds(2)[OF ra] hoa0 by (simp add: min.absorb1)
   from eok_b obtain a1' b1' a2' b2' :: nat where
       rb: "qual_band_fut I obs (highest_tp b) (Ranges.Range (seq b) (highest_tp b)) = Ranges.Range a2' b2'"
-    and hob: "highest_out b = min b2' (highest_tp b)" and a2'ho: "a2' \<le> highest_out b"
+    and hob0: "highest_out b = b2'"
     unfolding sat_endpoints_ok_fut_def by blast
+  have hob: "highest_out b = min b2' (highest_tp b)"
+    using qual_band_fut_bounds(2)[OF rb] hob0 by (simp add: min.absorb1)
+  have a2'ho: "a2' \<le> highest_out b" using qual_band_fut_le[OF rb] hob0 by simp
   note mwf = approximate_ts_mono_wf[OF wfobs]
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF ra] .
   have b2mem: "in_range b2 (qual_band_fut I obs (highest_tp a) (Ranges.Range (seq a) (highest_tp a)))"
@@ -1581,11 +1588,16 @@ proof -
   qed
   from eoke0 obtain a1 b1 a2x b2x :: nat where
       e0a: "qual_band_fut I obs (lowest_tp e0) (Ranges.Range (seq e0) (highest_tp e0)) = Ranges.Range a1 b1"
-    and e0lo: "lowest_out e0 = max a1 (seq e0)" unfolding sat_endpoints_ok_fut_def by blast
+    and e0pl: "lowest_out e0 = a1" unfolding sat_endpoints_ok_fut_def by blast
+  have e0lo: "lowest_out e0 = max a1 (seq e0)"
+    using qual_band_fut_bounds(1)[OF e0a] e0pl by (simp add: max.absorb1)
   from eoke1 obtain a1y b1y a2 b2 :: nat where
       e1a: "qual_band_fut I obs (highest_tp e1) (Ranges.Range (seq e1) (highest_tp e1)) = Ranges.Range a2 b2"
-    and e1ho: "highest_out e1 = min b2 (highest_tp e1)" and e1a2: "a2 \<le> highest_out e1"
+    and e1pl: "highest_out e1 = b2"
     unfolding sat_endpoints_ok_fut_def by blast
+  have e1ho: "highest_out e1 = min b2 (highest_tp e1)"
+    using qual_band_fut_bounds(2)[OF e1a] e1pl by (simp add: min.absorb1)
+  have e1a2: "a2 \<le> highest_out e1" using qual_band_fut_le[OF e1a] e1pl by simp
   have a2b2: "a2 \<le> b2" using qual_band_fut_le[OF e1a] .
   have a1b1: "a1 \<le> b1" using qual_band_fut_le[OF e0a] .
   have seqe0: "seq ?cc \<le> seq e0" using chain_merge_contains_fut[OF e0in] by blast
@@ -1632,10 +1644,14 @@ proof -
     using qual_band_fut_in_range[OF wfobs] a1mem by (auto simp: in_range_def)
   have lo_e0_eq: "lowest_out e0 = a1" using e0lo a1ge by simp
   have lo_b1cc: "lowest_out ?cc \<le> b1cc" using lo_e0 lo_e0_eq a1b1 b1_le by linarith
-  have lo_cc: "lowest_out ?cc = max a1cc (seq ?cc)"
+  have lo_cc': "lowest_out ?cc = max a1cc (seq ?cc)"
     by (rule wf_Sat_imp_LO_fut[OF wfobs cc_wf aplcc lo_b1cc])
+  have lo_cc: "lowest_out ?cc = a1cc"
+    using lo_cc' qual_band_fut_bounds(1)[OF aplcc] by (simp add: max.absorb1)
+  have ho_cc2: "highest_out ?cc = b2cc"
+    using ho_cc qual_band_fut_bounds(2)[OF aphcc] by (simp add: min.absorb1)
   show ?thesis unfolding sat_endpoints_ok_fut_def
-    using aplcc aphcc lo_cc ho_cc a2_cc by blast
+    using aplcc aphcc lo_cc ho_cc2 by blast
 qed
 
 lemma merge_sat_run_covered_upper_fut:
@@ -1686,8 +1702,8 @@ lemma wf_Sat_insert_beta_off_region_fut:
       and off: "tp < lowest_tp s \<or> highest_tp s < tp"
   shows "wf_Sat Temporal.Future proj I obs ooov\<alpha> (insert (v, tp) ooov\<beta>) v s"
 proof -
-  have pre: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (rule wf_Sat_Future_imp_pre)
-  have pre': "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> (insert (v, tp) ooov\<beta>) v s"
+  have pre: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s" using wf by (rule wf_Sat_Future_imp_pre)
+  have pre': "wf_Sat_pre Temporal.Future proj ooov\<alpha> (insert (v, tp) ooov\<beta>) v s"
     using pre by (auto simp: wf_Sat_pre_def)
   have seq_eq: "\<And>i j. lowest_tp s \<le> j \<Longrightarrow> j \<le> highest_tp s \<Longrightarrow>
       ((v,i,j) \<in> SEQ_fut proj ooov\<alpha> (insert (v,tp) ooov\<beta>)) = ((v,i,j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta>)"
@@ -1714,9 +1730,9 @@ lemma wf_Sat_insert_beta_in_region_fut:
 proof -
   let ?\<beta>' = "insert (v, tp) ooov\<beta>"
   let ?R = "\<lambda>\<beta>. {i. \<exists>j. (v,i,j) \<in> SEQ_fut proj ooov\<alpha> \<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s \<and> tp_qualifies I obs i j}"
-  from wf have pre: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" by (rule wf_Sat_Future_imp_pre)
+  from wf have pre: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s" by (rule wf_Sat_Future_imp_pre)
   from wf have sub: "region_subsumes_fut proj I obs ooov\<alpha> v s" by (simp add: wf_Sat_Future_def)
-  have pre': "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ?\<beta>' v s"
+  have pre': "wf_Sat_pre Temporal.Future proj ooov\<alpha> ?\<beta>' v s"
     using pre by (auto simp: wf_Sat_pre_Future_unfold)
   from wf have out: "{lowest_out s..highest_out s} = ?R ooov\<beta>" by (simp add: wf_Sat_Future_def)
   have RR: "?R ?\<beta>' = ?R ooov\<beta>"
@@ -1870,7 +1886,7 @@ proof -
   have fS: "seq ?cc = ?S" by (rule chain_merge_seq_fut)
   have fLO: "lowest_out ?cc = ?LO" by (rule chain_merge_lowest_out_fut)
   have fHO: "highest_out ?cc = ?HO" by (rule chain_merge_highest_out_fut)
-  have wfp: "\<And>e. e \<in> insert sat (set xs) \<Longrightarrow> wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> B v e"
+  have wfp: "\<And>e. e \<in> insert sat (set xs) \<Longrightarrow> wf_Sat_pre Temporal.Future proj ooov\<alpha> B v e"
     using wf_sat wf_xs wf_Sat_Future_imp_pre by blast
   have eb: "\<And>e. e \<in> insert sat (set xs) \<Longrightarrow>
        lowest_tp e \<le> highest_tp e \<and> lowest_out e \<le> highest_out e \<and>
@@ -1898,7 +1914,7 @@ proof -
       from is_connected_FutureD'[OF ex(1) ex(2) es(1) es(2) this] show ?thesis by auto
     qed
   qed
-  have pre: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> B v ?cc"
+  have pre: "wf_Sat_pre Temporal.Future proj ooov\<alpha> B v ?cc"
     unfolding wf_Sat_pre_Future_unfold fL fH fS fLO fHO
   proof (intro conjI)
     show "?L \<le> ?H"
@@ -2476,13 +2492,18 @@ proof -
   from eok obtain a1 b1 a2 b2 where
        apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
    and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-   and lo_eq: "lowest_out sat = max a1 (seq sat)"
-   and ho_eq: "highest_out sat = min b2 ?ht"
-   and a2ho: "a2 \<le> highest_out sat"
+   and lo_pl: "lowest_out sat = a1"
+   and ho_pl: "highest_out sat = b2"
     by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   define R where "R \<equiv> low (get_pseq Temporal.Future ?lt pseq')"
   have a1lo: "a1 \<le> lowest_out sat" using lo_eq by simp
-  have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+  have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
   from preo have P:
       "?lt \<le> ?ht" "lowest_out sat \<le> highest_out sat"
       "seq sat \<le> ?ht" "lowest_out sat \<le> ?lt" "highest_out sat \<le> ?ht" "seq sat \<le> lowest_out sat"
@@ -2640,7 +2661,7 @@ proof -
     show "a1' \<le> q \<and> q \<le> highest_out sat"
       using bound[OF t1 t2 t3 ir run] by simp
   qed
-  have pre': "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha>' ooov\<beta> v ?res"
+  have pre': "wf_Sat_pre Temporal.Future proj ooov\<alpha>' ooov\<beta> v ?res"
     unfolding wf_Sat_pre_Future_unfold Sat.sel
   proof (intro conjI)
     show "?lt \<le> ?ht" by (rule P(1))
@@ -2675,13 +2696,18 @@ proof -
   from eok obtain a1 b1 a2 b2 where
        apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
    and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-   and lo_eq: "lowest_out sat = max a1 (seq sat)"
-   and ho_eq: "highest_out sat = min b2 ?ht"
-   and a2ho: "a2 \<le> highest_out sat"
+   and lo_pl: "lowest_out sat = a1"
+   and ho_pl: "highest_out sat = b2"
     by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   define R where "R \<equiv> low (get_pseq Temporal.Future ?lt pseq')"
   have a1lo: "a1 \<le> lowest_out sat" using lo_eq by simp
-  have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+  have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
   from preo have P:
       "?lt \<le> ?ht" "lowest_out sat \<le> highest_out sat" "seq sat \<le> ?ht"
       "lowest_out sat \<le> ?lt" "highest_out sat \<le> ?ht" "seq sat \<le> lowest_out sat"
@@ -2720,7 +2746,7 @@ proof -
   have maxa1'R: "max a1' R = a1'" using a1'R by simp
   have eokres: "sat_endpoints_ok_fut I obs (Sat ?lt ?ht R a1' (highest_out sat))"
     unfolding sat_endpoints_ok_fut_def Sat.sel
-    using apl' aph' maxa1'R ho_eq a2'ho by auto
+    using apl' aph' maxa1'R ho_pl a2'ho by auto
   thus ?thesis using res_eq s'eq by simp
 qed
 
@@ -2745,13 +2771,18 @@ proof -
   from eok obtain a1 b1 a2 b2 where
        apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
    and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-   and lo_eq: "lowest_out sat = max a1 (seq sat)"
-   and ho_eq: "highest_out sat = min b2 ?ht"
-   and a2ho: "a2 \<le> highest_out sat"
+   and lo_pl: "lowest_out sat = a1"
+   and ho_pl: "highest_out sat = b2"
     by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   define R where "R \<equiv> low (get_pseq Temporal.Future ?lt pseq')"
   have a1lo: "a1 \<le> lowest_out sat" using lo_eq by simp
-  have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+  have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
   from preo have P:
       "?lt \<le> ?ht" "lowest_out sat \<le> highest_out sat" "seq sat \<le> ?ht"
       "lowest_out sat \<le> ?lt" "highest_out sat \<le> ?ht" "seq sat \<le> lowest_out sat"
@@ -2837,13 +2868,18 @@ proof -
   from eok obtain a1 b1 a2 b2 where
        apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
    and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-   and lo_eq: "lowest_out sat = max a1 (seq sat)"
-   and ho_eq: "highest_out sat = min b2 ?ht"
-   and a2ho: "a2 \<le> highest_out sat"
+   and lo_pl: "lowest_out sat = a1"
+   and ho_pl: "highest_out sat = b2"
     by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   define R where "R \<equiv> low (get_pseq Temporal.Future ?lt pseq')"
   have a1lo: "a1 \<le> lowest_out sat" using lo_eq by simp
-  have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+  have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
   from preo have P:
       "?lt \<le> ?ht" "lowest_out sat \<le> highest_out sat" "seq sat \<le> ?ht"
       "lowest_out sat \<le> ?lt" "highest_out sat \<le> ?ht" "seq sat \<le> lowest_out sat"
@@ -2895,7 +2931,7 @@ proof -
     have maxa1'R: "max a1' R = lowest_out sat" using a1'eq a1'R by simp
     have "sat_endpoints_ok_fut I obs ?s'"
       unfolding sat_endpoints_ok_fut_def s'eq Sat.sel
-      using apl' aph' ho_eq a2'ho maxa1'R by auto
+      using apl' aph' ho_pl a2'ho a1'eq by auto
     thus ?thesis unfolding lets using False by simp
   qed
 qed
@@ -5850,11 +5886,16 @@ proof -
   from eok obtain a1 b1 a2 b2 where
         apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
     and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-    and lo_eq: "lowest_out sat = max a1 (seq sat)"
-    and ho_eq: "highest_out sat = min b2 ?ht"
-    and a2ho: "a2 \<le> highest_out sat"
+    and lo_pl: "lowest_out sat = a1"
+    and ho_pl: "highest_out sat = b2"
     using eok by (auto simp: sat_endpoints_ok_fut_def)
-  have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
+  have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
   from preo have ltht: "?lt \<le> ?ht" and loho: "lowest_out sat \<le> highest_out sat"
     and seqht: "seq sat \<le> ?ht" and lolt: "lowest_out sat \<le> ?lt" and htho: "highest_out sat \<le> ?ht"
     and seqlo: "seq sat \<le> lowest_out sat" and blt\<beta>: "(v, ?lt) \<in> ooov\<beta>" and bht\<beta>: "(v, ?ht) \<in> ooov\<beta>"
@@ -6025,7 +6066,7 @@ proof -
        and ir: "tp_qualifies I obs' q tp" and run: "\<forall>k\<in>{q ..< tp}. (proj v, k) \<in> ooov\<alpha>"
     show "a1' \<le> q \<and> q \<le> b2'" using bound[OF t1 t2 t3 ir run] by simp
   qed
-  have pre': "wf_Sat_pre Temporal.Future proj I obs' ooov\<alpha> ooov\<beta> v ?res"
+  have pre': "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v ?res"
     unfolding wf_Sat_pre_Future_unfold Sat.sel
   proof (intro conjI)
     show "?lt \<le> ?ht" by (rule ltht)
@@ -6060,10 +6101,15 @@ proof -
   from eok obtain a1 b1 a2 b2 where
         apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
     and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-    and lo_eq: "lowest_out sat = max a1 (seq sat)"
-    and ho_eq: "highest_out sat = min b2 ?ht"
-    and a2ho: "a2 \<le> highest_out sat"
+    and lo_pl: "lowest_out sat = a1"
+    and ho_pl: "highest_out sat = b2"
     using eok by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
   have ab1: "a1 \<le> b1" using qual_band_fut_le[OF apl] .
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF aph] .
@@ -6142,12 +6188,17 @@ next
   from eok obtain a1 b1 a2 b2 where
         apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
     and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-    and lo_eq: "lowest_out sat = max a1 (seq sat)"
-    and ho_eq: "highest_out sat = min b2 ?ht"
-    and a2ho: "a2 \<le> highest_out sat"
+    and lo_pl: "lowest_out sat = a1"
+    and ho_pl: "highest_out sat = b2"
     using eok by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
-  have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+  have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
   from preo have loho: "lowest_out sat \<le> highest_out sat" and seqlo: "seq sat \<le> lowest_out sat"
     and htho: "highest_out sat \<le> ?ht"
     by (auto simp: wf_Sat_pre_Future_unfold)
@@ -6245,10 +6296,15 @@ next
   from eok obtain a1 b1 a2 b2 where
         apl: "qual_band_fut I obs ?lt (Ranges.Range (seq sat) ?ht) = Ranges.Range a1 b1"
     and aph: "qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht) = Ranges.Range a2 b2"
-    and lo_eq: "lowest_out sat = max a1 (seq sat)"
-    and ho_eq: "highest_out sat = min b2 ?ht"
-    and a2ho: "a2 \<le> highest_out sat"
+    and lo_pl: "lowest_out sat = a1"
+    and ho_pl: "highest_out sat = b2"
     using eok by (auto simp: sat_endpoints_ok_fut_def)
+  have lo_eq: "lowest_out sat = max a1 (seq sat)"
+    using qual_band_fut_bounds(1)[OF apl] lo_pl by (simp add: max.absorb1)
+  have ho_eq: "highest_out sat = min b2 ?ht"
+    using qual_band_fut_bounds(2)[OF aph] ho_pl by (simp add: min.absorb1)
+  have a2ho: "a2 \<le> highest_out sat"
+    using qual_band_fut_le[OF aph] ho_pl by simp
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
   have ab2: "a2 \<le> b2" using qual_band_fut_le[OF aph] .
   have a2m: "in_range a2 (qual_band_fut I obs ?ht (Ranges.Range (seq sat) ?ht))" using aph ab2 by (simp add: in_range_def)
@@ -6280,7 +6336,7 @@ next
   moreover have rid: "fst (update_sat Temporal.Future sat (qual_band_fut I obs' ?lt (Ranges.Range (seq sat) ?ht))
                                                (qual_band_fut I obs' ?ht (Ranges.Range (seq sat) ?ht))) = sat"
   proof -
-    have preo: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
+    have preo: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v sat" using old by (rule wf_Sat_Future_imp_pre)
     from preo have loho: "lowest_out sat \<le> highest_out sat" and htho: "highest_out sat \<le> ?ht"
       and seqlo: "seq sat \<le> lowest_out sat"
       by (auto simp: wf_Sat_pre_Future_unfold)
@@ -10769,7 +10825,7 @@ proof -
     fix s assume "s \<in> set (map (\<lambda>sat. pseq_fn_sat Temporal.Future sat pseq') (active sats))"
     then obtain s0 where s0: "s0 \<in> set (active sats)" and seqs: "s = pseq_fn_sat Temporal.Future s0 pseq'" by auto
     have wfs0: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s0" using wf s0 by (auto simp: wf_Sats_live_Future_def)
-    have pre: "wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s0" using wfs0 by (simp add: wf_Sat_Future_def)
+    have pre: "wf_Sat_pre Temporal.Future proj ooov\<alpha> ooov\<beta> v s0" using wfs0 by (simp add: wf_Sat_Future_def)
     have run: "\<forall>k\<in>{seq s0 ..< lowest_tp s0}. (proj v, k) \<in> ooov\<alpha>" using pre by (simp add: wf_Sat_pre_Future_unfold)
     show "seq s = 0 \<or> (proj v, seq s - 1) \<notin> ooov\<alpha>'"
       using seqs pseq_fn_sat_seqmax_fut[where proj=proj and v=v, OF inv' dist' sub run] by simp

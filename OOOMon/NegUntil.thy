@@ -1330,7 +1330,7 @@ proof -
       and ea: "a = ranti_pseq_fn_sat_fut mval a0 pseq ta'" by auto
     have wfs: "wf_Sat Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v a0"
       using wf a0 unfolding wf_Sats_live_Future_def by blast
-    have pre: "wf_Sat_pre Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v a0"
+    have pre: "wf_Sat_pre Temporal.Future proj (absent (set_of ta) ooov\<alpha>) ooov\<beta> v a0"
       using wfs by (rule wf_Sat_Future_imp_pre)
     have bm: "seq a0 \<le> lowest_tp a0" using pre by (auto simp: wf_Sat_pre_def)
     have smx: "seq a0 = 0 \<or> (proj v, seq a0 - 1) \<notin> absent (set_of ta) ooov\<alpha>"
@@ -1980,7 +1980,7 @@ proof -
     then obtain s0 where s0: "s0 \<in> set (active sats)"
       and es: "s = ranti_pseq_fn_sat_fut mval s0 pseq ta'" by auto
     have wfs0: "wf_Sat Temporal.Future proj I obs ?A ooov\<beta> v s0" using s0 wf by (simp add: wf_Sats_live_Future_def)
-    have pre0: "wf_Sat_pre Temporal.Future proj I obs ?A ooov\<beta> v s0"
+    have pre0: "wf_Sat_pre Temporal.Future proj ?A ooov\<beta> v s0"
       using wfs0 by (rule wf_Sat_Future_imp_pre)
     have b0: "seq s0 \<le> lowest_out s0 \<and> lowest_out s0 \<le> highest_out s0
                 \<and> highest_out s0 \<le> highest_tp s0"
