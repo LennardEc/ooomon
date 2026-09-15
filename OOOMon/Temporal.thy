@@ -176,13 +176,9 @@ definition live_tp :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Ri
 definition live_verdicts :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> ('a list \<times> tp) set" where
   "live_verdicts m I obs V = {(v, tp) \<in> V. live_tp m I obs tp}"
 
-definition alive_tp where
-  "alive_tp fr I obs tp \<longleftrightarrow>
-     \<not> (tp < fr \<and> enat (fst (approximate_ts tp obs)) + right I < enat (fst (approximate_ts fr obs)))"
+definition alive_act where "alive_act fr I obs s \<longleftrightarrow> live_tp fr I obs (highest_tp s)"
 
-definition alive_act where "alive_act fr I obs s \<longleftrightarrow> alive_tp fr I obs (highest_tp s)"
-
-definition alive_park where "alive_park fr I obs s \<longleftrightarrow> alive_tp fr I obs (beta_tp s)"
+definition alive_park where "alive_park fr I obs s \<longleftrightarrow> live_tp fr I obs (beta_tp s)"
 
 definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
   (\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
@@ -325,8 +321,6 @@ lemma live_tp_zero: "live_tp 0 I obs n"
 lemma live_verdicts_zero: "live_verdicts 0 I obs V = V"
   by (auto simp: live_verdicts_def live_tp_def)
 
-lemma alive_tp_zero: "alive_tp 0 I obs n"
-  by (simp add: alive_tp_def)
 
 lemma wf_Sats_live_zero_collapse:
   "wf_Sats_live mode 0 proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
@@ -344,10 +338,9 @@ next
 qed
 
 text \<open>The liveness vocabulary of the merged tier, shared by both directions and by the range
-  and prefix developments.  \<open>alive_tp\<close> and \<open>live_tp\<close> are the same test.\<close>
+  and prefix developments.  \<open>live_tp\<close> is the ONE liveness test; the record-level
+  \<open>alive_act\<close>/\<open>alive_park\<close> read it at a record's endpoints.\<close>
 
-lemma live_tp_eq_alive_tp: "live_tp m I obs n = alive_tp m I obs n"
-  by (simp add: live_tp_def alive_tp_def)
 
 lemma live_tp_antimono:
   assumes wf: "wf_obs_seq obs" and le: "m \<le> m'" and L: "live_tp m' I obs n"
@@ -6558,7 +6551,7 @@ proof -
                       in \<not> (tp < f_tp \<and> enat tp_ts + right I < enat f_ts)) (active sats) \<noteq> []
       \<or> filter (\<lambda>sat. let tp = beta_tp sat; (tp_ts, _) = approximate_ts tp obs; (f_ts, _) = approximate_ts f_tp obs
                       in \<not> (tp < f_tp \<and> enat tp_ts + right I < enat f_ts)) (parked sats) \<noteq> []"
-    using assms by (auto simp: filter_empty_conv alive_act_def alive_park_def alive_tp_def case_prod_beta Let_def)
+    using assms by (auto simp: filter_empty_conv alive_act_def alive_park_def live_tp_def case_prod_beta Let_def)
   thus ?thesis by (auto simp: clean_up_sats_def Let_def case_prod_beta)
 qed
 

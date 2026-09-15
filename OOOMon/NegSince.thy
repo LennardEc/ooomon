@@ -2195,12 +2195,12 @@ proof -
         assume "\<exists>s\<in>set (active sats_b). j \<in> {lowest_tp s..highest_tp s}"
         then obtain s where s: "s \<in> set (active sats_b)" and js: "j \<le> highest_tp s" by auto
         have "live_tp m' I obs (highest_tp s)" using live_tp_upward[OF wfobs js aj_new] .
-        thus ?thesis using s by (auto simp: alive_act_def live_tp_eq_alive_tp)
+        thus ?thesis using s by (auto simp: alive_act_def)
       next
         assume "\<exists>s\<in>set (parked sats_b). beta_tp s = j"
         then obtain s where s: "s \<in> set (parked sats_b)" and bs: "beta_tp s = j" by auto
         have "live_tp m' I obs (beta_tp s)" using bs aj_new by simp
-        thus ?thesis using s by (auto simp: alive_park_def live_tp_eq_alive_tp)
+        thus ?thesis using s by (auto simp: alive_park_def)
       qed
       from clean_up_sats_alive_survives[OF alive_sat] obtain sats_b' where
         cs: "clean_up_sats Temporal.Past m' I obs b sats_b = Some (b, sats_b')" by blast

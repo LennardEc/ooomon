@@ -591,17 +591,17 @@ proof -
   show ?thesis by (simp add: neg_comp_res_def Let_def A P)
 qed
 
-lemma alive_tp_mono_obs:
+lemma live_tp_mono_obs:
   assumes wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
       and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
       and exJ:    "\<And>j. j < fr \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
       and exFr:   "0 < fr \<Longrightarrow> snd (approximate_ts fr obs) = enat (fst (approximate_ts fr obs))"
-      and alive:  "alive_tp fr I obs j"
-  shows "alive_tp fr I (insert_into_obsseq tp ts obs) j"
+      and alive:  "live_tp fr I obs j"
+  shows "live_tp fr I (insert_into_obsseq tp ts obs) j"
 proof (cases "j < fr")
-  case False thus ?thesis unfolding alive_tp_def by simp
+  case False thus ?thesis unfolding live_tp_def by simp
 next
   case True
   have frpos: "0 < fr" using True by simp
@@ -611,8 +611,8 @@ next
   have ffr: "approximate_ts fr ?obs' = approximate_ts fr obs"
     by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exFr[OF frpos]])
   from alive True have "enat (fst (approximate_ts fr obs)) \<le> enat (fst (approximate_ts j obs)) + right I"
-    unfolding alive_tp_def by simp
-  thus ?thesis unfolding alive_tp_def using True fj ffr by simp
+    unfolding live_tp_def by simp
+  thus ?thesis unfolding live_tp_def using True fj ffr by simp
 qed
 
 lemma live_tp_obs_insert_eq:
@@ -625,14 +625,14 @@ lemma live_tp_obs_insert_eq:
   shows "live_tp fr I (insert_into_obsseq tp ts obs) j = live_tp fr I obs j"
 proof
   assume A: "live_tp fr I (insert_into_obsseq tp ts obs) j"
-  have "alive_tp fr I obs j"
-    by (rule alive_tp_antimono_obs[OF wfobs notlit tslo tshi exJ A[unfolded live_tp_eq_alive_tp]])
-  thus "live_tp fr I obs j" by (simp add: live_tp_eq_alive_tp)
+  have "live_tp fr I obs j"
+    by (rule live_tp_antimono_obs[OF wfobs notlit tslo tshi exJ A])
+  thus "live_tp fr I obs j" by simp
 next
   assume A: "live_tp fr I obs j"
-  have "alive_tp fr I (insert_into_obsseq tp ts obs) j"
-    by (rule alive_tp_mono_obs[OF wfobs notlit tslo tshi exJ exFr A[unfolded live_tp_eq_alive_tp]])
-  thus "live_tp fr I (insert_into_obsseq tp ts obs) j" by (simp add: live_tp_eq_alive_tp)
+  have "live_tp fr I (insert_into_obsseq tp ts obs) j"
+    by (rule live_tp_mono_obs[OF wfobs notlit tslo tshi exJ exFr A])
+  thus "live_tp fr I (insert_into_obsseq tp ts obs) j" by simp
 qed
 
 section \<open>PART II: the NegSince state machine\<close>
@@ -1236,11 +1236,11 @@ proof -
        (\<exists>e\<in>set ?kept \<union> set ?unparked \<union> set ?updated. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
     using update_time_union_cover_live[OF wfobs wf obs' notlit tslo tshi pseqmax inv' dist'] by blast
   have aaliveIn: "\<forall>s\<in>set (active sats). alive_act m I obs s"
-    using wf by (simp add: wf_Sats_live_Past_def alive_act_def live_tp_eq_alive_tp)
+    using wf by (simp add: wf_Sats_live_Past_def alive_act_def)
   have paliveIn: "\<forall>s\<in>set (parked sats). alive_park m I obs s"
-    using wf by (simp add: wf_Sats_live_Past_def alive_park_def live_tp_eq_alive_tp)
+    using wf by (simp add: wf_Sats_live_Past_def alive_park_def)
   have pieces_alive: "\<forall>s\<in>set ?kept \<union> set (?unparked @ ?updated). live_tp m I obs (highest_tp s)"
-    using update_sats_time_pieces_alive[OF aaliveIn paliveIn] by (simp add: alive_act_def live_tp_eq_alive_tp)
+    using update_sats_time_pieces_alive[OF aaliveIn paliveIn] by (simp add: alive_act_def)
   have coverH: "\<And>Css'. cl_inv proj I obs' ooov\<alpha> ooov\<beta> v Css' \<Longrightarrow> \<Union> (set Css') = set ?kept \<union> set (?unparked @ ?updated) \<Longrightarrow>
        (\<forall>S\<in>set Css'. \<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> ooov\<beta>
            \<longrightarrow> tp_qualifies I obs' j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e))"
@@ -1411,14 +1411,14 @@ proof -
   proof
     fix s assume "s \<in> set ?new_active"
     hence "alive_act m I obs s" using outalive result_eq by simp
-    hence "live_tp m I obs (highest_tp s)" by (simp add: alive_act_def live_tp_eq_alive_tp)
+    hence "live_tp m I obs (highest_tp s)" by (simp add: alive_act_def)
     thus "live_tp m I obs' (highest_tp s)" unfolding obs' using live_tp_obs_insert_eq[OF wfobs notlit tslo tshi exJ exFr] by simp
   qed
   have a11: "\<forall>s\<in>set ?stillparked. live_tp m I obs' (beta_tp s)"
   proof
     fix s assume "s \<in> set ?stillparked"
     hence "alive_park m I obs s" using outalive result_eq by simp
-    hence "live_tp m I obs (beta_tp s)" by (simp add: alive_park_def live_tp_eq_alive_tp)
+    hence "live_tp m I obs (beta_tp s)" by (simp add: alive_park_def)
     thus "live_tp m I obs' (beta_tp s)" unfolding obs' using live_tp_obs_insert_eq[OF wfobs notlit tslo tshi exJ exFr] by simp
   qed
   show ?thesis unfolding result_eq
@@ -9165,11 +9165,11 @@ proof -
        (\<exists>e\<in>set ?kept \<union> set ?unparked \<union> set ?updated. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
     using update_time_union_cover_extend[OF wfobs wf inv sub inv_i' dist_i'] by blast
   have aaliveIn: "\<forall>s\<in>set (active (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)))). alive_act m I obs s"
-    using wf by (auto simp: wf_Sats_live_Past_def alive_act_def live_tp_eq_alive_tp ranti_pseq_fn_sat_geom)
+    using wf by (auto simp: wf_Sats_live_Past_def alive_act_def ranti_pseq_fn_sat_geom)
   have paliveIn: "\<forall>s\<in>set (parked (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)))). alive_park m I obs s"
-    using wf by (auto simp: wf_Sats_live_Past_def alive_park_def live_tp_eq_alive_tp ranti_pseq_fn_seq_geom)
+    using wf by (auto simp: wf_Sats_live_Past_def alive_park_def ranti_pseq_fn_seq_geom)
   have pieces_alive: "\<forall>s\<in>set ?kept \<union> set (?unparked @ ?updated). live_tp m I obs (highest_tp s)"
-    using update_sats_time_pieces_alive[OF aaliveIn paliveIn] by (simp add: alive_act_def live_tp_eq_alive_tp)
+    using update_sats_time_pieces_alive[OF aaliveIn paliveIn] by (simp add: alive_act_def)
   have coverH: "\<And>Css'. cl_inv proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v Css' \<Longrightarrow> \<Union> (set Css') = set ?kept \<union> set (?unparked @ ?updated) \<Longrightarrow>
        (\<forall>S\<in>set Css'. \<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj (absent (set_of ta') ooov\<alpha>) ooov\<beta>
            \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e))"
@@ -9353,9 +9353,9 @@ proof -
        \<and> (\<forall>s\<in>set (parked (fst (update_sats_time Temporal.Past (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats))) obs I))). alive_park m I obs s)"
     by (rule update_sats_time_all_alive[OF aaliveIn paliveIn])
   have a10: "\<forall>s\<in>set ?new_active. live_tp m I obs (highest_tp s)"
-    using outalive result_eq by (simp add: alive_act_def live_tp_eq_alive_tp)
+    using outalive result_eq by (simp add: alive_act_def)
   have a11: "\<forall>s\<in>set ?stillparked. live_tp m I obs (beta_tp s)"
-    using outalive result_eq by (simp add: alive_park_def live_tp_eq_alive_tp)
+    using outalive result_eq by (simp add: alive_park_def)
   show ?thesis unfolding result_eq
     by (simp only: wf_Sats_live_Past_def Sats.sel)
        (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule a10 | rule a11))
