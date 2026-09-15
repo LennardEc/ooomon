@@ -60,11 +60,11 @@ proof -
   finally show ?thesis .
 qed
 
-lemma clean_up_sats_preserves_wf_Sats_live_Past:
+lemma clean_up_sats_preserves_wf_Sats_Past:
   assumes wf: "wf_obs_seq obs" and le: "m \<le> m'"
-      and wfS: "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wfS: "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and cu: "clean_up_sats Temporal.Past m' I obs v sats = Some (v, sats')"
-  shows "wf_Sats_live Temporal.Past m' proj I obs ooov\<alpha> ooov\<beta> v sats'"
+  shows "wf_Sats Temporal.Past m' proj I obs ooov\<alpha> ooov\<beta> v sats'"
 proof -
   have c1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
    and c2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
@@ -74,18 +74,18 @@ proof -
    and c6: "\<forall>s\<in>set (parked sats). \<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>"
    and c7: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>"
    and c9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>"
-    using wfS unfolding wf_Sats_live_Past_def by simp_all
+    using wfS unfolding wf_Sats_Past_def by simp_all
   have c8: "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
      (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
       then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
       else \<exists>s\<in>set (parked sats). beta_tp s = j)"
-    by (rule wfS[unfolded wf_Sats_live_Past_def, THEN conjunct2, THEN conjunct2, THEN conjunct2,
+    by (rule wfS[unfolded wf_Sats_Past_def, THEN conjunct2, THEN conjunct2, THEN conjunct2,
                  THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1])
   have actL: "active sats' = filter (\<lambda>s. live_tp m' I obs (highest_tp s)) (active sats)"
     by (rule clean_up_sats_Past_active_list[OF cu])
   have parkL: "parked sats' = filter (\<lambda>s. live_tp m' I obs (beta_tp s)) (parked sats)"
     by (rule clean_up_sats_Past_parked_list[OF cu])
-  show ?thesis unfolding wf_Sats_live_Past_def
+  show ?thesis unfolding wf_Sats_Past_def
   proof (intro conjI)
     show "\<forall>s\<in>set (active sats'). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       using c1 actL by auto
@@ -148,10 +148,10 @@ qed
 
 lemma clean_up_inner_mapping_preserves_live:
   assumes cu: "clean_up_inner_mapping Temporal.Past m' I obs \<beta>s mapping = (\<beta>s', inner')"
-      and wf: "\<And>b sats. mapping b = Some sats \<Longrightarrow> wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b sats"
+      and wf: "\<And>b sats. mapping b = Some sats \<Longrightarrow> wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b sats"
       and le: "m \<le> m'" and wfobs: "wf_obs_seq obs"
       and lk: "inner' b' = Some sats'"
-  shows "wf_Sats_live Temporal.Past m' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
+  shows "wf_Sats Temporal.Past m' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
 proof -
   have inner'_eq: "inner' = map_of (map the (filter (\<lambda>i. i \<noteq> None)
        (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats Temporal.Past m' I obs b sats) \<beta>s)))"
@@ -170,25 +170,25 @@ proof -
     with someb have cus: "clean_up_sats Temporal.Past m' I obs b sats = Some (b', sats')" by simp
     have bb: "b' = b" using clean_up_sats_subset[OF cus] by simp
     with Some have "mapping b' = Some sats" by simp
-    hence wfold: "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b' sats" by (rule wf)
+    hence wfold: "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b' sats" by (rule wf)
     from bb cus have cus': "clean_up_sats Temporal.Past m' I obs b' sats = Some (b', sats')" by simp
-    show ?thesis by (rule clean_up_sats_preserves_wf_Sats_live_Past[OF wfobs le wfold cus'])
+    show ?thesis by (rule clean_up_sats_preserves_wf_Sats_Past[OF wfobs le wfold cus'])
   qed
 qed
 
-lemma clean_up_temporal_preserves_wf_Sats_live_Past:
+lemma clean_up_temporal_preserves_wf_Sats_Past:
   assumes cu: "clean_up_temporal Temporal.Past m' I obs back_index sats_seqs = (back_index', sats_seqs')"
       and wf: "\<And>\<alpha> inner pseq b sats. sats_seqs \<alpha> = Some (inner, pseq) \<Longrightarrow> inner b = Some sats
-                  \<Longrightarrow> wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b sats"
+                  \<Longrightarrow> wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b sats"
       and le: "m \<le> m'" and wfobs: "wf_obs_seq obs"
       and lk: "sats_seqs' \<alpha> = Some (inner', pseq')" and lkb: "inner' b' = Some sats'"
-  shows "wf_Sats_live Temporal.Past m' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
+  shows "wf_Sats Temporal.Past m' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
 proof -
   from clean_up_temporal_mapping_lookup[OF cu lk] obtain inner pseq \<beta>s' where
     mp: "sats_seqs \<alpha> = Some (inner, pseq)"
     and ci: "(\<beta>s', inner') = clean_up_inner_mapping Temporal.Past m' I obs (back_index_all_\<beta> \<alpha> back_index) inner"
     by blast
-  have wfinner: "\<And>b sats. inner b = Some sats \<Longrightarrow> wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b sats"
+  have wfinner: "\<And>b sats. inner b = Some sats \<Longrightarrow> wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> b sats"
     using wf mp by blast
   show ?thesis
     by (rule clean_up_inner_mapping_preserves_live[OF ci[symmetric] wfinner le wfobs lkb])
@@ -209,7 +209,7 @@ definition "wf_negi_gc mode m wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> 
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live mode m proj I obs (absent_below wm_\<alpha> ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+                    wf_Sats mode m proj I obs (absent_below wm_\<alpha> ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -290,22 +290,22 @@ proof -
   qed
 qed
 
-lemma clean_up_temporal_preserves_wf_Sats_live_Future:
+lemma clean_up_temporal_preserves_wf_Sats_Future:
   assumes cu: "clean_up_temporal_fut_reach m' I obs back_index sats_seqs = (back_index', sats_seqs')"
       and wf: "\<And>\<alpha> inner pseq b sats. sats_seqs \<alpha> = Some (inner, pseq) \<Longrightarrow> inner b = Some sats
-                  \<Longrightarrow> wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> b sats"
+                  \<Longrightarrow> wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> b sats"
       and le: "m \<le> m'" and wfobs: "wf_obs_seq obs"
       and lk: "sats_seqs' \<alpha> = Some (inner', pseq')" and lkb: "inner' b' = Some sats'"
-  shows "wf_Sats_live Temporal.Future m' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
+  shows "wf_Sats Temporal.Future m' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
 proof -
   from clean_up_temporal_mapping_lookup_fut[OF cu lk] obtain inner pseq \<beta>s' where
     mp: "sats_seqs \<alpha> = Some (inner, pseq)"
     and ci: "(\<beta>s', inner') = clean_up_inner_mapping Temporal.Future m' I obs (back_index_all_\<beta> \<alpha> back_index) inner"
     by blast
-  have wfinner: "\<And>b sats. inner b = Some sats \<Longrightarrow> wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> b sats"
+  have wfinner: "\<And>b sats. inner b = Some sats \<Longrightarrow> wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> b sats"
     using wf mp by blast
   show ?thesis
-    by (rule clean_up_inner_mapping_preserves_wf_Sats_live_Future[OF ci[symmetric] wfinner le wfobs lkb])
+    by (rule clean_up_inner_mapping_preserves_wf_Sats_Future[OF ci[symmetric] wfinner le wfobs lkb])
 qed
 
 lemma clean_up_temporal_back_index_dom_fut:
@@ -846,15 +846,15 @@ proof -
 qed
 
 lemma update_time_parked_ready_live:
-  assumes wf:    "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:    "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and inv':  "set pseq' = {k. (proj v, k) \<in> ooov\<alpha>}"
       and dist': "distinct pseq'"
       and pmax:  "parked_seq_maximal proj ooov\<alpha> v sats"
   shows "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta> \<and> sequence s = up (get_pseq Temporal.Past (beta_tp s) pseq')"
 proof
   fix s assume sin: "s \<in> set (parked sats)"
-  have b: "(v, beta_tp s) \<in> ooov\<beta>" using wf sin by (simp add: wf_Sats_live_Past_def)
-  have run: "\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>" using wf sin by (simp add: wf_Sats_live_Past_def)
+  have b: "(v, beta_tp s) \<in> ooov\<beta>" using wf sin by (simp add: wf_Sats_Past_def)
+  have run: "\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>" using wf sin by (simp add: wf_Sats_Past_def)
   have tpS: "beta_tp s \<le> sequence s" and mx: "(proj v, sequence s + 1) \<notin> ooov\<alpha>"
     using pmax sin by (simp_all add: parked_seq_maximal_def)
   have run': "\<forall>k. beta_tp s < k \<and> k \<le> sequence s \<longrightarrow> (proj v, k) \<in> ooov\<alpha>" using run by auto
@@ -873,20 +873,20 @@ proof
 qed
 
 lemma update_time_sats_parked_wf_live:
-  assumes wf:    "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:    "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and pmax:  "parked_seq_maximal proj ooov\<alpha> v sats"
   shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I))
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I)). \<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>)
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I)). (v, beta_tp s) \<in> ooov\<beta>)"
 proof -
-  have pC3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_live_Past_def)
-  have pC8: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_live_Past_def)
+  have pC3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_Past_def)
+  have pC8: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_Past_def)
   have C3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Past (parked sats) [] [] [] obs' I))"
     by (rule sorted_parked_still[OF pC3])
   have ready: "\<forall>s\<in>set (parked sats). beta_tp s \<le> sequence s \<and> (\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>)"
   proof
     fix s assume sin: "s \<in> set (parked sats)"
-    have "\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>" using wf sin by (simp add: wf_Sats_live_Past_def)
+    have "\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>" using wf sin by (simp add: wf_Sats_Past_def)
     moreover have "beta_tp s \<le> sequence s" using pmax sin by (simp add: parked_seq_maximal_def)
     ultimately show "beta_tp s \<le> sequence s \<and> (\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>)" by blast
   qed
@@ -899,7 +899,7 @@ qed
 
 lemma update_time_sats_kept_wf_live:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -910,11 +910,11 @@ lemma update_time_sats_kept_wf_live:
        \<and> \<not> overlap (fst (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I)) Temporal.Past
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I)). sat_endpoints_ok I obs' s)"
 proof -
-  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC4: "\<not> overlap (active sats) Temporal.Past" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_live_Past_def)
+  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_Past_def)
+  have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_Past_def)
+  have aC4: "\<not> overlap (active sats) Temporal.Past" using wf by (simp add: wf_Sats_Past_def)
+  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_Past_def)
+  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_Past_def)
   have aSM: "\<forall>s\<in>set (active sats). (proj v, seq s + 1) \<notin> ooov\<alpha>" using amax by (simp add: active_seq_maximal_def)
   have sats0wf: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok I obs s
                   \<and> (\<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>) \<and> (proj v, seq s + 1) \<notin> ooov\<alpha>"
@@ -946,7 +946,7 @@ qed
 
 lemma update_time_sats_updates_wf_live:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -959,9 +959,9 @@ lemma update_time_sats_updates_wf_live:
                @ fst (snd (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I))).
            wf_Sat Temporal.Past proj I obs' ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok I obs' s"
 proof -
-  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_live_Past_def)
+  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_Past_def)
+  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_Past_def)
+  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_Past_def)
   have aSM: "\<forall>s\<in>set (active sats). (proj v, seq s + 1) \<notin> ooov\<alpha>" using amax by (simp add: active_seq_maximal_def)
   have sats0wf: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok I obs s
                   \<and> (\<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>) \<and> (proj v, seq s + 1) \<notin> ooov\<alpha>"
@@ -1004,7 +1004,7 @@ qed
 
 lemma update_time_union_cover_live:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -1029,7 +1029,7 @@ proof (intro allI impI)
   have wfobs': "wf_obs_seq obs'"
     unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
   have triv: "(v, j, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)" using bj livej by (auto simp: SEQ_def live_verdicts_def)
-  from wf[unfolded wf_Sats_live_Past_def] have C5: "\<forall>i' j'. (v, i', j') \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
+  from wf[unfolded wf_Sats_Past_def] have C5: "\<forall>i' j'. (v, i', j') \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
       (if \<exists>i''. (v, i'', j') \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j' i''
        then \<exists>s\<in>set (active sats). j' \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j')" by blast
@@ -1174,7 +1174,7 @@ proof -
 qed
 
 lemma wf_Sats_update_sats_time_live:
-  assumes wf:     "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:     "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -1186,7 +1186,7 @@ lemma wf_Sats_update_sats_time_live:
       and dist':  "distinct pseq'"
       and exJ:    "\<And>j. j < m \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
       and exFr:   "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
-  shows "wf_Sats_live Temporal.Past m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Past sats obs' I))"
+  shows "wf_Sats Temporal.Past m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Past sats obs' I))"
 proof -
   let ?kept = "fst (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I)"
   let ?updated = "fst (snd (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I))"
@@ -1212,7 +1212,7 @@ proof -
   have uwf: "\<forall>s\<in>set (?unparked @ ?updated). wf_Sat Temporal.Past proj I obs' ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok I obs' s"
     using update_time_sats_updates_wf_live[OF wfobs wf obs' notlit tslo tshi seqmax pseqmax inv' dist'] by blast
   have src_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
-    using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
   have ku_reg: "\<forall>s\<in>set ?kept \<union> set ?updated. \<exists>a\<in>set (active sats). lowest_tp s = lowest_tp a \<and> highest_tp s = highest_tp a"
   proof
     fix s assume "s \<in> set ?kept \<union> set ?updated"
@@ -1236,9 +1236,9 @@ proof -
        (\<exists>e\<in>set ?kept \<union> set ?unparked \<union> set ?updated. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
     using update_time_union_cover_live[OF wfobs wf obs' notlit tslo tshi pseqmax inv' dist'] by blast
   have aaliveIn: "\<forall>s\<in>set (active sats). alive_act m I obs s"
-    using wf by (simp add: wf_Sats_live_Past_def alive_act_def)
+    using wf by (simp add: wf_Sats_Past_def alive_act_def)
   have paliveIn: "\<forall>s\<in>set (parked sats). alive_park m I obs s"
-    using wf by (simp add: wf_Sats_live_Past_def alive_park_def)
+    using wf by (simp add: wf_Sats_Past_def alive_park_def)
   have pieces_alive: "\<forall>s\<in>set ?kept \<union> set (?unparked @ ?updated). live_tp m I obs (highest_tp s)"
     using update_sats_time_pieces_alive[OF aaliveIn paliveIn] by (simp add: alive_act_def)
   have coverH: "\<And>Css'. cl_inv proj I obs' ooov\<alpha> ooov\<beta> v Css' \<Longrightarrow> \<Union> (set Css') = set ?kept \<union> set (?unparked @ ?updated) \<Longrightarrow>
@@ -1302,7 +1302,7 @@ proof -
     and a4: "\<not> overlap ?new_active Temporal.Past"
     and a6: "\<forall>s\<in>set ?new_active. sat_endpoints_ok I obs' s"
     using fold_preserves_active_wf[where ooov\<alpha> = ooov\<alpha>, OF Sobs' kc1 kc2 kc4 kc6 uwf nopart coverH] by blast+
-  from wf[unfolded wf_Sats_live_Past_def] have C5in: "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
+  from wf[unfolded wf_Sats_Past_def] have C5in: "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
       (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
        then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j)" by blast
@@ -1372,7 +1372,7 @@ proof -
     qed
   qed
   have act_live: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>"
-    using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
   have ku_live: "\<forall>s\<in>set ?kept \<union> set ?updated. \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>"
   proof
     fix s assume "s \<in> set ?kept \<union> set ?updated"
@@ -1380,7 +1380,7 @@ proof -
       and seqe: "s = (if new_output a (qual_band I obs' (lowest_tp a) (Ranges.Range (lowest_tp a) (seq a))) \<or> new_output a (qual_band I obs' (highest_tp a) (Ranges.Range (lowest_tp a) (seq a)))
                      then fst (update_sat Temporal.Past a (qual_band I obs' (lowest_tp a) (Ranges.Range (lowest_tp a) (seq a))) (qual_band I obs' (highest_tp a) (Ranges.Range (lowest_tp a) (seq a)))) else a)"
       using split_active_set[of "active sats" "[]" "[]" "[]" obs' I] by auto
-    have alt: "lowest_tp a \<le> lowest_out a" using a wf by (auto simp: wf_Sats_live_Past_def wf_Sat_def wf_Sat_pre_def)
+    have alt: "lowest_tp a \<le> lowest_out a" using a wf by (auto simp: wf_Sats_Past_def wf_Sat_def wf_Sat_pre_def)
     have "lowest_tp s = lowest_tp a \<and> lowest_out s \<le> lowest_out a"
       using seqe alt by (auto simp: update_sat_def Let_def split: if_splits prod.split Ranges.split)
     thus "\<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>" using a act_live by force
@@ -1422,12 +1422,12 @@ proof -
     thus "live_tp m I obs' (beta_tp s)" unfolding obs' using live_tp_obs_insert_eq[OF wfobs notlit tslo tshi exJ exFr] by simp
   qed
   show ?thesis unfolding result_eq
-    by (simp only: wf_Sats_live_Past_def Sats.sel lvbridge)
+    by (simp only: wf_Sats_Past_def Sats.sel lvbridge)
        (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule a10 | rule a11))
 qed
 
 lemma neg_reanti_idem_live:
-  assumes wf:   "wf_Sats_live Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:   "wf_Sats Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax: "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax: "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and inv:  "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -1437,14 +1437,14 @@ proof -
   have A: "map (\<lambda>s. anti_pseq_fn_sat Temporal.Past s pseq (wm_\<alpha> - 1)) (active sats) = active sats"
   proof (rule map_idI)
     fix s assume s: "s \<in> set (active sats)"
-    have wfs: "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s" using wf s unfolding wf_Sats_live_Past_def by blast
+    have wfs: "wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s" using wf s unfolding wf_Sats_Past_def by blast
     have sm: "(proj v, seq s + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>" using amax s unfolding active_seq_maximal_def by blast
     show "anti_pseq_fn_sat Temporal.Past s pseq (wm_\<alpha> - 1) = s" by (rule anti_pseq_fn_sat_idem[OF wfs sm inv])
   qed
   have P: "map (\<lambda>sv. anti_pseq_fn_seq Temporal.Past sv pseq (wm_\<alpha> - 1)) (parked sats) = parked sats"
   proof (rule map_idI)
     fix sv assume sv: "sv \<in> set (parked sats)"
-    have run: "\<forall>k\<in>{beta_tp sv + 1 .. sequence sv}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf sv unfolding wf_Sats_live_Past_def by blast
+    have run: "\<forall>k\<in>{beta_tp sv + 1 .. sequence sv}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf sv unfolding wf_Sats_Past_def by blast
     have bm: "beta_tp sv \<le> sequence sv" using pmax sv unfolding parked_seq_maximal_def by blast
     have sm: "(proj v, sequence sv + 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>" using pmax sv unfolding parked_seq_maximal_def by blast
     show "anti_pseq_fn_seq Temporal.Past sv pseq (wm_\<alpha> - 1) = sv" by (rule anti_pseq_fn_seq_idem[where proj=proj and v=v and wm_\<alpha>=wm_\<alpha> and ooov\<alpha>=ooov\<alpha>, OF run bm sm inv])
@@ -1452,8 +1452,8 @@ proof -
   show ?thesis using A P by (cases sats) simp
 qed
 
-lemma wf_Sats_live_Past_neg_comp_res:
-  assumes wf:     "wf_Sats_live Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Past_neg_comp_res:
+  assumes wf:     "wf_Sats Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax:   "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax:   "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and inv:    "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -1464,7 +1464,7 @@ lemma wf_Sats_live_Past_neg_comp_res:
       and tshi:   "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
       and exJ:    "\<And>j. j < m \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
       and exFr:   "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
-  shows "wf_Sats_live Temporal.Past m proj I obs' (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Past m proj I obs' (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v
            (fst (neg_comp_res Temporal.Past tp sats obs' I pseq (wm_\<alpha> - 1)))"
 proof -
   have nc: "neg_comp_res Temporal.Past tp sats obs' I pseq (wm_\<alpha> - 1) = update_sats_time Temporal.Past sats obs' I"
@@ -1479,7 +1479,7 @@ proof -
 qed
 
 lemma neg_comp_res_live_eq_update:
- assumes wf:     "wf_Sats_live Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+ assumes wf:     "wf_Sats Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax:   "active_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax:   "parked_seq_maximal proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
@@ -1638,12 +1638,12 @@ proof -
 qed
 
 lemma active_out_imp_seq_gc:
-  assumes wf: "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf: "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and s:  "s \<in> set (active sats)"
       and m1: "lowest_out s \<le> mm" and m2: "mm \<le> highest_out s"
   shows "\<exists>j. (v, mm, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j mm"
 proof -
-  from wf[unfolded wf_Sats_live_Past_def] s have wfs: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" by blast
+  from wf[unfolded wf_Sats_Past_def] s have wfs: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" by blast
   have "{lowest_out s..highest_out s} =
         {i. \<exists>j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s \<and> tp_qualifies I obs j i}"
     using wfs by (simp add: wf_Sat_def)
@@ -1651,12 +1651,12 @@ proof -
 qed
 
 lemma seq_imp_active_out_gc:
-  assumes wf:  "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and seq: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)"
       and ir:  "tp_qualifies I obs j mm"
   shows "\<exists>s\<in>set (active sats). lowest_out s \<le> mm \<and> mm \<le> highest_out s"
 proof -
-  from wf[unfolded wf_Sats_live_Past_def]
+  from wf[unfolded wf_Sats_Past_def]
   have cov: "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
       (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
        then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
@@ -1666,7 +1666,7 @@ proof -
   have "\<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}"
     using cov[rule_format, OF seq] act by simp
   then obtain s where s: "s \<in> set (active sats)" and jin: "j \<in> {lowest_tp s..highest_tp s}" by blast
-  from wf[unfolded wf_Sats_live_Past_def] s have wfs: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" by blast
+  from wf[unfolded wf_Sats_Past_def] s have wfs: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" by blast
   have seqf: "(v, mm, j) \<in> SEQ proj ooov\<alpha> ooov\<beta>" using seq by (auto simp: SEQ_def live_verdicts_def)
   have outeq: "{lowest_out s..highest_out s} =
         {i. \<exists>j'. (v, i, j') \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j' \<and> j' \<le> highest_tp s \<and> tp_qualifies I obs j' i}"
@@ -1678,7 +1678,7 @@ proof -
 qed
 
 lemma update_sats_time_snd_lb:
- assumes wf:     "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+ assumes wf:     "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -1763,7 +1763,7 @@ proof (rule ccontr)
     proof
       assume "s \<in> set upd"
       with ku_reg obtain a where a: "a \<in> set (active sats)" and alo: "lowest_tp s = lowest_tp a" and ahi: "highest_tp s = highest_tp a" by blast
-      have wfa: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v a" using a wf by (simp add: wf_Sats_live_Past_def)
+      have wfa: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v a" using a wf by (simp add: wf_Sats_Past_def)
       have rega: "{lowest_out a..highest_out a} = {i. \<exists>j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> lowest_tp a \<le> j \<and> j \<le> highest_tp a \<and> tp_qualifies I obs j i}"
         using wfa by (simp add: wf_Sat_def)
       have "mm \<in> {lowest_out a..highest_out a}" using jseq jlo jhi jqual rega alo ahi by auto
@@ -1774,8 +1774,8 @@ proof (rule ccontr)
       have jeq: "j = lowest_tp s" using jlo jhi pt by simp
       obtain p where p: "p \<in> set (parked sats)" and pb: "lowest_tp s = beta_tp p"
         using sU split_passive_unparked_beta[of "parked sats" "[]" "[]" "[]" obs' I] sp by auto
-      have plive: "live_tp m I obs (beta_tp p)" using p wf by (simp add: wf_Sats_live_Past_def)
-      have pbeta: "(v, beta_tp p) \<in> ooov\<beta>" using p wf by (simp add: wf_Sats_live_Past_def)
+      have plive: "live_tp m I obs (beta_tp p)" using p wf by (simp add: wf_Sats_Past_def)
+      have pbeta: "(v, beta_tp p) \<in> ooov\<beta>" using p wf by (simp add: wf_Sats_Past_def)
       have jlive': "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using plive pbeta jeq pb by (simp add: live_verdicts_def)
       have jseqlive: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)"
         using jseq jlive' by (auto simp: SEQ_def live_verdicts_def)
@@ -1787,7 +1787,7 @@ proof (rule ccontr)
 qed
 
 lemma update_time_out_gc:
-  assumes wf:     "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:     "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -1804,7 +1804,7 @@ lemma update_time_out_gc:
          - {mm. \<exists>j. (v, mm, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j mm}"
 proof -
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
-  have wf': "wf_Sats_live Temporal.Past m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Past sats obs' I))"
+  have wf': "wf_Sats Temporal.Past m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Past sats obs' I))"
     by (rule wf_Sats_update_sats_time_live[OF wf obs' wfobs notlit tslo tshi seqmax pseqmax inv' dist' exJ exFr])
   have lvbridge: "live_verdicts m I obs' ooov\<beta> = live_verdicts m I obs ooov\<beta>"
     unfolding obs' live_verdicts_def using live_tp_obs_insert_eq[OF wfobs notlit tslo tshi exJ exFr] by auto
@@ -1841,7 +1841,7 @@ proof -
   have act_bounds: "\<forall>s\<in>set (active sats). lowest_tp s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> seq s"
   proof
     fix s assume "s \<in> set (active sats)"
-    hence "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Past_def)
+    hence "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_Past_def)
     thus "lowest_tp s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> seq s" by (auto simp: wf_Sat_Past_unfold)
   qed
   have upd_sub: "(\<Union>s\<in>set upd. {lowest_out s..highest_out s}) \<subseteq> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s}) \<union> set out'"
@@ -2144,13 +2144,13 @@ proof
   thus False using ov_emp by (simp add: in_range_def)
 qed
 
-lemma wf_Sats_live_Past_insert_neg_beta_in_sats:
-  assumes wf:       "wf_Sats_live Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Past_insert_neg_beta_in_sats:
+  assumes wf:       "wf_Sats Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and pseq_inv: "set pseq = {j. (proj v, j) \<in> ooov\<alpha>}"
       and pseq_dst: "distinct pseq"
       and wfobs:    "wf_obs_seq obs"
       and livei:    "live_tp m I obs i"
-  shows "wf_Sats_live Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) v
+  shows "wf_Sats Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) v
            (fst (insert_neg_beta_in_sats sats Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1))))"
 proof -
   let ?\<beta>' = "insert (v, i) ooov\<beta>"
@@ -2158,19 +2158,19 @@ proof -
   obtain res ov where cs: "compute_neg_sat Temporal.Past i I obs ?send = (res, ov)"
     by (cases "compute_neg_sat Temporal.Past i I obs ?send") auto
   have wf_act: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Past_def)
-  have sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_live_Past_def)
-  have sorted_p: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_live_Past_def)
-  have nov: "\<not> overlap (active sats) Temporal.Past" using wf by (simp add: wf_Sats_live_Past_def)
-  have park_beta\<beta>_base: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
+  have sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_Past_def)
+  have sorted_p: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_Past_def)
+  have nov: "\<not> overlap (active sats) Temporal.Past" using wf by (simp add: wf_Sats_Past_def)
+  have park_beta\<beta>_base: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_Past_def)
   have park_beta\<beta>': "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ?\<beta>'" using park_beta\<beta>_base by blast
-  have aalive: "\<forall>s\<in>set (active sats). live_tp m I obs (highest_tp s)" using wf by (simp add: wf_Sats_live_Past_def)
-  have palive: "\<forall>s\<in>set (parked sats). live_tp m I obs (beta_tp s)" using wf by (simp add: wf_Sats_live_Past_def)
+  have aalive: "\<forall>s\<in>set (active sats). live_tp m I obs (highest_tp s)" using wf by (simp add: wf_Sats_Past_def)
+  have palive: "\<forall>s\<in>set (parked sats). live_tp m I obs (beta_tp s)" using wf by (simp add: wf_Sats_Past_def)
   have c6_base: "\<forall>i' j. (v,i',j) \<in> SEQ proj (absent_below wm_\<alpha> ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
        (if \<exists>k. (v,k,j) \<in> SEQ proj (absent_below wm_\<alpha> ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j k
         then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
         else \<exists>s\<in>set (parked sats). beta_tp s = j)"
-    using wf by (simp add: wf_Sats_live_Past_def) (metis atLeastAtMost_iff)
+    using wf by (simp add: wf_Sats_Past_def) (metis atLeastAtMost_iff)
   have lvins: "live_verdicts m I obs ?\<beta>' = insert (v,i) (live_verdicts m I obs ooov\<beta>)"
     using livei by (auto simp: live_verdicts_def)
   have wf_act': "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ?\<beta>' v s"
@@ -2269,9 +2269,9 @@ proof -
           qed
         qed
       qed
-      have eok_act': "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_live_Past_def)
+      have eok_act': "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_Past_def)
       have run_park': "\<forall>s\<in>set (parked sats). \<forall>k\<in>{beta_tp s + 1..sequence s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
-        using wf by (simp add: wf_Sats_live_Past_def)
+        using wf by (simp add: wf_Sats_Past_def)
       have run_seqval: "\<forall>k\<in>{beta_tp seq_val + 1..sequence seq_val}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
         using alpha_run by (simp add: seq_eq)
       have c_run: "\<forall>s\<in>set ?parked'. \<forall>k\<in>{beta_tp s + 1..sequence s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
@@ -2279,11 +2279,11 @@ proof -
       have c8_inl: "\<forall>s\<in>set ?parked'. (v, beta_tp s) \<in> ?\<beta>'"
         using park_beta\<beta>' set_parked'_eq beta_seq by auto
       have c9inl: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
-        using wf by (simp add: wf_Sats_live_Past_def)
+        using wf by (simp add: wf_Sats_Past_def)
       have palive': "\<forall>s\<in>set ?parked'. live_tp m I obs (beta_tp s)"
         using palive livei beta_seq set_parked'_eq by auto
       show ?thesis
-        unfolding result_eq wf_Sats_live_Past_def Sats.sel
+        unfolding result_eq wf_Sats_Past_def Sats.sel
         using wf_act' sorted_tp c3 nov eok_act' c_run c8_inl c6 c9inl aalive palive' by blast
     qed
   next
@@ -2306,9 +2306,9 @@ proof -
       have loi: "i \<le> lo" and hiS: "hi \<le> ?send" using qual_band_in_range[OF wfobs] lomem himem by (auto simp: in_range_def)
       show ?thesis unfolding sat_endpoints_ok_def lone_shape Sat.sel using qb ov_R loi hiS lohi by auto
     qed
-    have eok_act'': "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_live_Past_def)
-    have run_park'': "\<forall>s\<in>set (parked sats). \<forall>k\<in>{beta_tp s + 1..sequence s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf by (simp add: wf_Sats_live_Past_def)
-    have live_act: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf by (simp add: wf_Sats_live_Past_def)
+    have eok_act'': "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_Past_def)
+    have run_park'': "\<forall>s\<in>set (parked sats). \<forall>k\<in>{beta_tp s + 1..sequence s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf by (simp add: wf_Sats_Past_def)
+    have live_act: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf by (simp add: wf_Sats_Past_def)
     have live_lone: "\<forall>k\<in>{lowest_tp lone + 1 .. lowest_out lone}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
     proof -
       have ho_seq: "lowest_out lone \<le> ?send" using wf_lone' lone_shape by (auto simp: wf_Sat_def wf_Sat_pre_def)
@@ -2402,7 +2402,7 @@ proof -
       have aalive': "\<forall>s\<in>set (sort_key highest_tp (active sats @ [lone])). live_tp m I obs (highest_tp s)"
         using aalive livei lone_ht set_act'_eq by auto
       show ?thesis
-        unfolding result_eq inner_eq wf_Sats_live_Past_def Sats.sel
+        unfolding result_eq inner_eq wf_Sats_Past_def Sats.sel
         using c1 c2 sorted_p c4 c_eok run_park'' park_beta\<beta>' c6 c9no aalive' palive by blast
     next
       case False
@@ -2647,17 +2647,17 @@ proof -
           by (auto dest!: set_zip_rightD set_takeWhileD set_dropWhile_subset[THEN subsetD])
       qed
       show ?thesis
-        unfolding result_eq inner_eq wf_Sats_live_Past_def Sats.sel
+        unfolding result_eq inner_eq wf_Sats_Past_def Sats.sel
         using c1 c2 sorted_p c4 c_eok run_park'' park_beta\<beta>' c6 c9mrg aalive'' palive by blast
     qed
   qed
 qed
 
-lemma wf_Sats_live_Past_cong:
+lemma wf_Sats_Past_cong:
   assumes a: "\<forall>j. ((proj v, j) \<in> ooov\<alpha>') = ((proj v, j) \<in> ooov\<alpha>)"
       and b: "\<forall>j. ((v, j) \<in> ooov\<beta>') = ((v, j) \<in> ooov\<beta>)"
-  shows "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
-  using a b by (simp add: wf_Sats_live_Past_def wf_Sat_pre_def wf_Sat_def active_beta_def SEQ_def region_subsumes_def live_verdicts_def)
+  shows "wf_Sats Temporal.Past m proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  using a b by (simp add: wf_Sats_Past_def wf_Sat_pre_def wf_Sat_def active_beta_def SEQ_def region_subsumes_def live_verdicts_def)
 
 lemma compute_neg_sat_Inr_newreach:
   assumes cs: "compute_neg_sat Temporal.Past i I obs (get_anti_sequence Temporal.Past pseq i (wm_\<alpha> - 1)) = (Inr lone, ov)"
@@ -2681,7 +2681,7 @@ qed
 
 lemma insert_neg_beta_in_sats_out_gc:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Past m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
       and dist:  "distinct pseq"
       and exFr:  "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
@@ -2722,7 +2722,7 @@ proof -
       by (rule compute_neg_sat_Inr_wf_Sat[where proj = proj and v = v, OF csInr wfobs setf])
     have lonef: "lowest_tp lone \<le> lowest_out lone \<and> lowest_out lone \<le> highest_out lone \<and> highest_out lone \<le> seq lone"
       using wfl by (auto simp: wf_Sat_Past_unfold)
-    from wf[unfolded wf_Sats_live_Past_def]
+    from wf[unfolded wf_Sats_Past_def]
     have wfa: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and srt: "sorted_wrt (\<lambda>a b. highest_tp a < lowest_tp b) (active sats)"
       and nov: "\<not> overlap (active sats) Temporal.Past" by blast+
@@ -2814,9 +2814,9 @@ proof -
   thus ?thesis by (simp only: D_def)
 qed
 
-lemma wf_Sats_live_Past_empty_no_liveb:
+lemma wf_Sats_Past_empty_no_liveb:
   assumes "\<not> (\<exists>j. (v, j) \<in> ooov\<beta> \<and> live_tp m I obs j)"
-  shows "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v (Sats [] [])"
+  shows "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v (Sats [] [])"
 proof -
   have noseq: "\<not> (\<exists>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>))"
   proof (rule notI)
@@ -2826,7 +2826,7 @@ proof -
     moreover have "(v, j) \<in> ooov\<beta>" using ij by (auto simp: SEQ_def live_verdicts_def)
     ultimately show False using assms by blast
   qed
-  show ?thesis using noseq by (auto simp: wf_Sats_live_Past_def)
+  show ?thesis using noseq by (auto simp: wf_Sats_Past_def)
 qed
 
 lemma compute_neg_sat_Inr_seqmax:
@@ -3090,11 +3090,11 @@ proof -
   thus ?thesis using rov sat by simp
 qed
 
-lemma wf_Sats_live_Future_cong:
+lemma wf_Sats_Future_cong:
   assumes a: "\<forall>j. ((proj v, j) \<in> ooov\<alpha>') = ((proj v, j) \<in> ooov\<alpha>)"
       and b: "\<forall>j. ((v, j) \<in> ooov\<beta>') = ((v, j) \<in> ooov\<beta>)"
-  shows "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
-  using a b by (simp add: wf_Sats_live_Future_def wf_Sat_pre_def wf_Sat_Future_def SEQ_fut_def region_subsumes_fut_def)
+  shows "wf_Sats Temporal.Future m proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  using a b by (simp add: wf_Sats_Future_def wf_Sat_pre_def wf_Sat_Future_def SEQ_fut_def region_subsumes_fut_def)
 
 lemma compute_neg_sat_Inr_endpoints_fut:
   assumes cs: "compute_neg_sat Temporal.Future i I obs send = (Inr lone, ov)"
@@ -3204,14 +3204,14 @@ proof -
   thus ?thesis using e jle by blast
 qed
 
-lemma wf_Sats_live_Future_insert_neg_beta_in_sats:
-  assumes wf: "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Future_insert_neg_beta_in_sats:
+  assumes wf: "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and wfobs: "wf_obs_seq obs"
       and mi: "m \<le> i"
       and run_abs: "\<forall>k\<in>{send..<i}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>"
       and send_i: "send \<le> i"
       and send_lb: "\<And>mm. (v, mm, i) \<in> SEQ_fut proj (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) \<Longrightarrow> tp_qualifies I obs mm i \<Longrightarrow> send \<le> mm"
-  shows "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) v
+  shows "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v, i) ooov\<beta>) v
            (fst (insert_neg_beta_in_sats sats Temporal.Future i I obs send))"
 proof -
   let ?\<beta>' = "insert (v, i) ooov\<beta>"
@@ -3220,22 +3220,22 @@ proof -
   let ?B' = "{(b, j). (b, j) \<in> ?\<beta>' \<and> m \<le> j}"
   obtain res ov where cs: "compute_neg_sat Temporal.Future i I obs send = (res, ov)"
     by (cases "compute_neg_sat Temporal.Future i I obs send") auto
-  have wf_act: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ?A ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Future_def)
-  have sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_live_Future_def)
-  have sorted_p: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_live_Future_def)
-  have nov: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_live_Future_def)
-  have eok_act: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s" using wf by (simp add: wf_Sats_live_Future_def)
-  have run_park: "\<forall>s\<in>set (parked sats). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ?A" using wf by (simp add: wf_Sats_live_Future_def)
-  have park_beta: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_live_Future_def)
+  have wf_act: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ?A ooov\<beta> v s" using wf by (simp add: wf_Sats_Future_def)
+  have sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_Future_def)
+  have sorted_p: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_Future_def)
+  have nov: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_Future_def)
+  have eok_act: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s" using wf by (simp add: wf_Sats_Future_def)
+  have run_park: "\<forall>s\<in>set (parked sats). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ?A" using wf by (simp add: wf_Sats_Future_def)
+  have park_beta: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_Future_def)
   have park_beta': "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ?\<beta>'" using park_beta by blast
-  have c9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ?A" using wf by (simp add: wf_Sats_live_Future_def)
-  have hact: "\<forall>s\<in>set (active sats). m \<le> highest_tp s" using wf by (simp add: wf_Sats_live_Future_def)
-  have bpark: "\<forall>s\<in>set (parked sats). m \<le> beta_tp s" using wf by (simp add: wf_Sats_live_Future_def)
+  have c9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ?A" using wf by (simp add: wf_Sats_Future_def)
+  have hact: "\<forall>s\<in>set (active sats). m \<le> highest_tp s" using wf by (simp add: wf_Sats_Future_def)
+  have bpark: "\<forall>s\<in>set (parked sats). m \<le> beta_tp s" using wf by (simp add: wf_Sats_Future_def)
   have c6_base: "\<forall>i' j. (v,i',j) \<in> SEQ_fut proj ?A ?B \<longrightarrow>
        (if \<exists>k. (v,k,j) \<in> SEQ_fut proj ?A ?B \<and> tp_qualifies I obs k j
         then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
         else \<exists>s\<in>set (parked sats). beta_tp s = j)"
-    using wf by (simp add: wf_Sats_live_Future_def) (meson atLeastAtMost_iff)
+    using wf by (simp add: wf_Sats_Future_def) (meson atLeastAtMost_iff)
   have wf_act': "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ?A ?\<beta>' v s"
     using wf_act wf_Sat_insert_beta_any_fut by blast
   have seq_eq_off: "\<And>i' j. j \<noteq> i \<Longrightarrow> ((v,i',j) \<in> SEQ_fut proj ?A ?B') = ((v,i',j) \<in> SEQ_fut proj ?A ?B)"
@@ -3336,7 +3336,7 @@ proof -
       have c11: "\<forall>s\<in>set ?parked'. m \<le> beta_tp s"
         using bpark set_parked'_eq beta_seq mi by auto
       show ?thesis
-        unfolding result_eq wf_Sats_live_Future_def Sats.sel
+        unfolding result_eq wf_Sats_Future_def Sats.sel
         using wf_act' sorted_tp c3 nov eok_act c_run c8_inl c6 c9 hact c11 by blast
     qed
   next
@@ -3453,7 +3453,7 @@ proof -
       have cc10: "\<forall>s\<in>set (sort_key highest_tp (active sats @ [lone])). m \<le> highest_tp s"
         using hact set_act'_eq lone_ht mi by auto
       show ?thesis
-        unfolding result_eq inner_eq wf_Sats_live_Future_def Sats.sel
+        unfolding result_eq inner_eq wf_Sats_Future_def Sats.sel
         using c1 c2 sorted_p c4 c_eok run_park park_beta' cc8 cc9 cc10 bpark by blast
     next
       case False
@@ -3695,7 +3695,7 @@ proof -
           by (auto dest!: set_zip_rightD set_takeWhileD set_dropWhile_subset[THEN subsetD])
       qed
       show ?thesis
-        unfolding result_eq inner_eq wf_Sats_live_Future_def Sats.sel
+        unfolding result_eq inner_eq wf_Sats_Future_def Sats.sel
         using c1 c2 sorted_p c4 c_eok run_park park_beta' cc8 cc9 cc10 bpark by blast
     qed
   qed
@@ -4066,9 +4066,9 @@ proof -
   finally show ?thesis .
 qed
 
-lemma wf_Sats_live_Future_empty_no_liveb:
+lemma wf_Sats_Future_empty_no_liveb:
   assumes "\<not> (\<exists>j. (v, j) \<in> ooov\<beta> \<and> m \<le> j)"
-  shows "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v (Sats [] [])"
+  shows "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v (Sats [] [])"
 proof -
   have noseq: "\<not> (\<exists>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j})"
   proof (rule notI)
@@ -4077,7 +4077,7 @@ proof -
     hence "(v, j) \<in> ooov\<beta> \<and> m \<le> j" by (auto simp: SEQ_fut_def)
     thus False using assms by blast
   qed
-  show ?thesis using noseq by (auto simp: wf_Sats_live_Future_def)
+  show ?thesis using noseq by (auto simp: wf_Sats_Future_def)
 qed
 
 lemma negbeta_delta_eq_fut:
@@ -4163,12 +4163,12 @@ proof -
 qed
 
 lemma active_out_imp_seq_gc_fut:
-  assumes wf: "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf: "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and s:  "s \<in> set (active sats)"
       and m1: "lowest_out s \<le> mm" and m2: "mm \<le> highest_out s"
   shows "\<exists>j. (v, mm, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs mm j"
 proof -
-  from wf[unfolded wf_Sats_live_Future_def] s have wfs: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" by blast
+  from wf[unfolded wf_Sats_Future_def] s have wfs: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" by blast
   have "{lowest_out s..highest_out s} =
         {i. \<exists>j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
                 \<and> tp_qualifies I obs i j}"
@@ -4177,12 +4177,12 @@ proof -
 qed
 
 lemma seq_imp_active_out_gc_fut:
-  assumes wf:  "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and seq: "(v, mm, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j}"
       and ir:  "tp_qualifies I obs mm j"
   shows "\<exists>s\<in>set (active sats). lowest_out s \<le> mm \<and> mm \<le> highest_out s"
 proof -
-  from wf[unfolded wf_Sats_live_Future_def]
+  from wf[unfolded wf_Sats_Future_def]
   have cov: "\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
       (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i' j
        then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
@@ -4192,7 +4192,7 @@ proof -
   have "\<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}"
     using cov[rule_format, OF seq] act by simp
   then obtain s where s: "s \<in> set (active sats)" and jin: "j \<in> {lowest_tp s..highest_tp s}" by blast
-  from wf[unfolded wf_Sats_live_Future_def] s have wfs: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" by blast
+  from wf[unfolded wf_Sats_Future_def] s have wfs: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" by blast
   have seqf: "(v, mm, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta>" using seq by (auto simp: SEQ_fut_def)
   have outeq: "{lowest_out s..highest_out s} =
         {i. \<exists>j'. (v, i, j') \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j' \<and> j' \<le> highest_tp s
@@ -4253,11 +4253,11 @@ proof -
 qed
 
 lemma neg_beta_cell_wf_reachfut:
-  assumes wfsats0: "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats0"
+  assumes wfsats0: "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats0"
       and pinv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> (m \<le> k \<or> \<not>(\<exists>j. (proj v, j) \<in> ooov\<alpha> \<and> k < j \<and> j < m))}"
       and wfobs: "wf_obs_seq obs"
       and mi: "m \<le> i"
-  shows "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v,i) ooov\<beta>) v
+  shows "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v,i) ooov\<beta>) v
            (fst (insert_neg_beta_in_sats sats0 Temporal.Future i I obs
                   (if wm_\<alpha> < i then i else get_anti_sequence Temporal.Future pseq i (wm_\<alpha> - 1))))"
 proof -
@@ -4315,9 +4315,9 @@ proof -
       thus ?thesis unfolding walk_def using False by simp
     qed
   qed
-  have "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v,i) ooov\<beta>) v
+  have "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) (insert (v,i) ooov\<beta>) v
           (fst (insert_neg_beta_in_sats sats0 Temporal.Future i I obs walk))"
-    by (rule wf_Sats_live_Future_insert_neg_beta_in_sats[OF wfsats0 wfobs mi run_abs walk_le send_lb])
+    by (rule wf_Sats_Future_insert_neg_beta_in_sats[OF wfsats0 wfobs mi run_abs walk_le send_lb])
   thus ?thesis unfolding walk_def by simp
 qed
 
@@ -4377,7 +4377,7 @@ qed
 
 lemma insert_neg_beta_in_sats_out_reachfut:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and pinv:  "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> (m \<le> k \<or> \<not> (\<exists>j. (proj v, j) \<in> ooov\<alpha> \<and> k < j \<and> j < m))}"
       and dist:  "distinct pseq"
       and frontierP: "\<And>mm. tp_qualifies I obs mm i \<Longrightarrow> m \<le> mm"
@@ -4421,7 +4421,7 @@ proof -
       by (rule compute_neg_sat_Inr_wf_Sat_Future[where proj=proj and v=v and ooov\<alpha>=Ar, OF csInr wfobs invAr wpos])
     have lonef: "seq lone \<le> lowest_out lone \<and> lowest_out lone \<le> highest_out lone \<and> highest_out lone \<le> highest_tp lone"
       using wfl by (auto simp: wf_Sat_Future_unfold)
-    from wf[unfolded wf_Sats_live_Future_def]
+    from wf[unfolded wf_Sats_Future_def]
     have wfa: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s"
       and srt: "sorted_wrt (\<lambda>a b. highest_tp a < lowest_tp b) (active sats)"
       and nov: "\<not> overlap (active sats) Temporal.Future" by blast+
@@ -4530,7 +4530,7 @@ qed
 
 lemma update_time_union_cover_fut_live:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -4554,7 +4554,7 @@ proof (intro allI impI)
     unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
   have bj: "(v, j) \<in> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j}" using seq by (auto simp: SEQ_fut_def)
   have triv: "(v, j, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j}" using bj by (auto simp: SEQ_fut_def)
-  from wf[unfolded wf_Sats_live_Future_def] have C5: "\<forall>i' j'. (v, i', j') \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
+  from wf[unfolded wf_Sats_Future_def] have C5: "\<forall>i' j'. (v, i', j') \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
       (if \<exists>i''. (v, i'', j') \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i'' j'
        then \<exists>s\<in>set (active sats). j' \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j')" by blast
@@ -4593,7 +4593,7 @@ qed
 
 lemma update_time_sats_kept_wf_fut_live:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -4604,11 +4604,11 @@ lemma update_time_sats_kept_wf_fut_live:
        \<and> \<not> overlap (fst (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I)) Temporal.Future
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I)). sat_endpoints_ok_fut I obs' s)"
 proof -
-  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Future_def)
-  have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_live_Future_def)
-  have aC4: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_live_Future_def)
-  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s" using wf by (simp add: wf_Sats_live_Future_def)
-  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_live_Future_def)
+  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_Future_def)
+  have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_Future_def)
+  have aC4: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_Future_def)
+  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s" using wf by (simp add: wf_Sats_Future_def)
+  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_Future_def)
   have aSM: "\<forall>s\<in>set (active sats). seq s = 0 \<or> (proj v, seq s - 1) \<notin> ooov\<alpha>" using amax by (simp add: active_seq_maximal_fut_def)
   have sats0wf: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok_fut I obs s
                   \<and> (\<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and> (seq s = 0 \<or> (proj v, seq s - 1) \<notin> ooov\<alpha>)"
@@ -4640,7 +4640,7 @@ qed
 
 lemma update_time_sats_updates_wf_fut_live:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -4653,9 +4653,9 @@ lemma update_time_sats_updates_wf_fut_live:
                @ fst (snd (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I))).
            wf_Sat Temporal.Future proj I obs' ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok_fut I obs' s"
 proof -
-  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Future_def)
-  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s" using wf by (simp add: wf_Sats_live_Future_def)
-  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_live_Future_def)
+  have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_Future_def)
+  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s" using wf by (simp add: wf_Sats_Future_def)
+  have aC9: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_Future_def)
   have aSM: "\<forall>s\<in>set (active sats). seq s = 0 \<or> (proj v, seq s - 1) \<notin> ooov\<alpha>" using amax by (simp add: active_seq_maximal_fut_def)
   have sats0wf: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok_fut I obs s
                   \<and> (\<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and> (seq s = 0 \<or> (proj v, seq s - 1) \<notin> ooov\<alpha>)"
@@ -4707,7 +4707,7 @@ qed
 
 lemma update_sats_time_frontier_fut:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -4795,8 +4795,8 @@ proof -
   show ?thesis using result_eq act park by simp
 qed
 
-lemma wf_Sats_live_Future_update_sats_time:
-  assumes wf:     "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+lemma wf_Sats_Future_update_sats_time:
+  assumes wf:     "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -4808,7 +4808,7 @@ lemma wf_Sats_live_Future_update_sats_time:
       and dist':  "distinct pseq'"
       and afr:    "\<forall>s\<in>set (active sats). m \<le> highest_tp s"
       and pfr:    "\<forall>s\<in>set (parked sats). m \<le> beta_tp s"
-  shows "wf_Sats_live Temporal.Future m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Future sats obs' I))"
+  shows "wf_Sats Temporal.Future m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Future sats obs' I))"
 proof -
   let ?kept = "fst (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I)"
   let ?updated = "fst (snd (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I))"
@@ -4832,7 +4832,7 @@ proof -
   have uwf: "\<forall>s\<in>set (?unparked @ ?updated). wf_Sat Temporal.Future proj I obs' ooov\<alpha> ooov\<beta> v s \<and> sat_endpoints_ok_fut I obs' s"
     using update_time_sats_updates_wf_fut_live[OF wfobs wf obs' notlit tslo tshi seqmax pseqmax inv' dist'] by blast
   have src_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have ku_reg: "\<forall>s\<in>set ?kept \<union> set ?updated. \<exists>a\<in>set (active sats). lowest_tp s = lowest_tp a \<and> highest_tp s = highest_tp a"
   proof
     fix s assume "s \<in> set ?kept \<union> set ?updated"
@@ -4941,7 +4941,7 @@ proof -
     and a4: "\<not> overlap ?new_active Temporal.Future"
     and a6: "\<forall>s\<in>set ?new_active. sat_endpoints_ok_fut I obs' s"
     using fold_preserves_active_wf_fut[where ooov\<alpha> = ooov\<alpha>, OF Sobs' kc1 kc2 kc4 kc6 uwf nopart coverH] by blast+
-  from wf[unfolded wf_Sats_live_Future_def] have C5in: "\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
+  from wf[unfolded wf_Sats_Future_def] have C5in: "\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
       (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i' j
        then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j)" by blast
@@ -5007,7 +5007,7 @@ proof -
     qed
   qed
   have act_live: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have ku_live: "\<forall>s\<in>set ?kept \<union> set ?updated. \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>"
   proof
     fix s assume "s \<in> set ?kept \<union> set ?updated"
@@ -5015,7 +5015,7 @@ proof -
       and seqe: "s = (if new_output_fut a (qual_band_fut I obs' (lowest_tp a) (Ranges.Range (seq a) (highest_tp a))) \<or> new_output_fut a (qual_band_fut I obs' (highest_tp a) (Ranges.Range (seq a) (highest_tp a)))
                      then fst (update_sat Temporal.Future a (qual_band_fut I obs' (lowest_tp a) (Ranges.Range (seq a) (highest_tp a))) (qual_band_fut I obs' (highest_tp a) (Ranges.Range (seq a) (highest_tp a)))) else a)"
       using split_active_set_fut[of "active sats" "[]" "[]" "[]" obs' I] by auto
-    have aho: "highest_out a \<le> highest_tp a" using a wf by (auto simp: wf_Sats_live_Future_def wf_Sat_Future_def wf_Sat_pre_def)
+    have aho: "highest_out a \<le> highest_tp a" using a wf by (auto simp: wf_Sats_Future_def wf_Sat_Future_def wf_Sat_pre_def)
     have "highest_tp s = highest_tp a \<and> highest_out a \<le> highest_out s"
       using seqe aho by (auto simp: update_sat_def Let_def split: if_splits prod.split Ranges.split)
     thus "\<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>" using a act_live by force
@@ -5045,7 +5045,7 @@ proof -
   have C10: "\<forall>s\<in>set ?new_active. m \<le> highest_tp s" using frontier result_eq by simp
   have C11: "\<forall>s\<in>set ?stillparked. m \<le> beta_tp s" using frontier result_eq by simp
   show ?thesis unfolding result_eq
-    by (simp only: wf_Sats_live_Future_def Sats.sel)
+    by (simp only: wf_Sats_Future_def Sats.sel)
        (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule C10 | rule C11))
 qed
 
@@ -5210,7 +5210,7 @@ proof -
 qed
 
 lemma neg_reanti_idem_live_opseq_fut:
-  assumes wf:  "wf_Sats_live Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Future m proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v sats"
       and amax: "active_seq_maximal_fut proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and pmax: "parked_seq_maximal_fut proj (absent_below wm_\<alpha> ooov\<alpha>) v sats"
       and rinv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> (m \<le> k \<or> \<not> (\<exists>j. (proj v, j) \<in> ooov\<alpha> \<and> k < j \<and> j < m))}"
@@ -5221,7 +5221,7 @@ proof -
   have A: "map (\<lambda>s. anti_pseq_fn_sat_fut m wm_\<alpha> s pseq) (active sats) = active sats"
   proof (rule map_idI)
     fix s assume s: "s \<in> set (active sats)"
-    have wfs: "wf_Sat Temporal.Future proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s" using wf s unfolding wf_Sats_live_Future_def by blast
+    have wfs: "wf_Sat Temporal.Future proj I obs (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s" using wf s unfolding wf_Sats_Future_def by blast
     have pre: "wf_Sat_pre Temporal.Future proj (absent_below wm_\<alpha> ooov\<alpha>) ooov\<beta> v s" using wfs by (rule wf_Sat_Future_imp_pre)
     have run: "\<forall>k\<in>{seq s ..< lowest_tp s}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using pre by (simp add: wf_Sat_pre_def)
     have bm: "seq s \<le> lowest_tp s" using pre by (auto simp: wf_Sat_pre_def)
@@ -5231,10 +5231,10 @@ proof -
   have P: "map (\<lambda>sv. anti_pseq_fn_seq_fut wm_\<alpha> sv pseq) (parked sats) = parked sats"
   proof (rule map_idI)
     fix sv assume sv: "sv \<in> set (parked sats)"
-    have run: "\<forall>k\<in>{sequence sv ..< beta_tp sv}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf sv unfolding wf_Sats_live_Future_def by blast
+    have run: "\<forall>k\<in>{sequence sv ..< beta_tp sv}. (proj v, k) \<in> absent_below wm_\<alpha> ooov\<alpha>" using wf sv unfolding wf_Sats_Future_def by blast
     have bm: "sequence sv \<le> beta_tp sv" using pmax sv unfolding parked_seq_maximal_fut_def by blast
     have sm: "sequence sv = 0 \<or> (proj v, sequence sv - 1) \<notin> absent_below wm_\<alpha> ooov\<alpha>" using pmax sv unfolding parked_seq_maximal_fut_def by blast
-    have manchor: "m \<le> beta_tp sv" using wf sv unfolding wf_Sats_live_Future_def by blast
+    have manchor: "m \<le> beta_tp sv" using wf sv unfolding wf_Sats_Future_def by blast
     show "anti_pseq_fn_seq_fut wm_\<alpha> sv pseq = sv" by (rule anti_pseq_fn_seq_idem_live_fut[where proj=proj and v=v, OF run bm sm rinv manchor])
   qed
   show ?thesis using A P by (cases sats) simp
@@ -5243,7 +5243,7 @@ qed
 
 
 lemma update_time_out_gc_fut:
-  assumes wf:     "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
+  assumes wf:     "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -5261,10 +5261,10 @@ lemma update_time_out_gc_fut:
          - {mm. \<exists>j. (v, mm, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs mm j}"
 proof -
   have Sobs': "wf_obs_seq obs'" unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
-  have afr: "\<forall>s\<in>set (active sats). m \<le> highest_tp s" using wf by (simp add: wf_Sats_live_Future_def)
-  have pfr: "\<forall>s\<in>set (parked sats). m \<le> beta_tp s" using wf by (simp add: wf_Sats_live_Future_def)
-  have wf': "wf_Sats_live Temporal.Future m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Future sats obs' I))"
-    by (rule wf_Sats_live_Future_update_sats_time[OF wf obs' wfobs notlit tslo tshi amax pmax inv' dist' afr pfr])
+  have afr: "\<forall>s\<in>set (active sats). m \<le> highest_tp s" using wf by (simp add: wf_Sats_Future_def)
+  have pfr: "\<forall>s\<in>set (parked sats). m \<le> beta_tp s" using wf by (simp add: wf_Sats_Future_def)
+  have wf': "wf_Sats Temporal.Future m proj I obs' ooov\<alpha> ooov\<beta> v (fst (update_sats_time Temporal.Future sats obs' I))"
+    by (rule wf_Sats_Future_update_sats_time[OF wf obs' wfobs notlit tslo tshi amax pmax inv' dist' afr pfr])
   obtain prk unp out where sp: "split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I = (prk, unp, out)"
     by (cases "split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I") auto
   obtain kept upd out' where sa: "split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I = (kept, upd, out')"
@@ -5296,7 +5296,7 @@ proof -
   have act_bounds: "\<forall>s\<in>set (active sats). seq s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> highest_tp s"
   proof
     fix s assume "s \<in> set (active sats)"
-    hence "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_live_Future_def)
+    hence "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using wf by (simp add: wf_Sats_Future_def)
     thus "seq s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s \<and> highest_out s \<le> highest_tp s" by (auto simp: wf_Sat_Future_unfold)
   qed
   have upd_sub: "(\<Union>s\<in>set upd. {lowest_out s..highest_out s}) \<subseteq> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s}) \<union> set out'"
@@ -5410,7 +5410,7 @@ proof -
                 using split_active_set_fut[of "active sats" "[]" "[]" "[]" obs' I] by auto
               have alo: "lowest_tp s0 = lowest_tp a" and ahi: "highest_tp s0 = highest_tp a"
                 using seqa by (auto simp: update_sat_geom split: if_splits)
-              have wfa: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v a" using a wf by (simp add: wf_Sats_live_Future_def)
+              have wfa: "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v a" using a wf by (simp add: wf_Sats_Future_def)
               have rega: "{lowest_out a..highest_out a} =
                   {i. \<exists>j'. (v, i, j') \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp a \<le> j' \<and> j' \<le> highest_tp a \<and> tp_qualifies I obs i j'}"
                 using wfa by (simp add: wf_Sat_Future_def)
@@ -6623,7 +6623,7 @@ definition "wf_negi mode dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> proj I o
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
       Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats mode proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+                    wf_Sats mode 0 proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
       | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov_\<beta> \<or> proj \<beta>_key \<noteq> \<alpha>_key) \<and>
       \<alpha>_key \<in> fst ` set back_index \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov_\<alpha>})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index)"
@@ -6652,7 +6652,7 @@ definition "rwf_negi_gc mode m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> pr
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+                    wf_Sats mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -7384,12 +7384,12 @@ qed
 
 text \<open>The timestamp branch, at the level the invariant consumes it.  The absence argument is the
   same set on both sides -- only \<open>obs\<close> moves -- so this is
-  \<open>wf_Sats_live_Past_neg_comp_res\<close> cited at the widened channel, with the break list swapped for
+  \<open>wf_Sats_Past_neg_comp_res\<close> cited at the widened channel, with the break list swapped for
   the full one by \<open>neg_comp_res_pseq_cong\<close>.  That is the prefix \<open>_gc\<close> proof
   verbatim in structure; only the two set identities are new.\<close>
 
-lemma wf_Sats_live_Past_rneg_comp_res_gc:
-  assumes wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Past_rneg_comp_res_gc:
+  assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and amax:    "active_seq_maximal proj (absent (set_of ta) ooov\<alpha>) v sats"
       and pmax:    "parked_seq_maximal proj (absent (set_of ta) ooov\<alpha>) v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
@@ -7402,7 +7402,7 @@ lemma wf_Sats_live_Past_rneg_comp_res_gc:
       and tshi:    "enat tsv \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
       and exJ:     "\<And>j. j < m \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
       and exFr:    "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
-  shows "wf_Sats_live Temporal.Past m proj I obs' (absent (set_of ta) ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Past m proj I obs' (absent (set_of ta) ooov\<alpha>) ooov\<beta> v
            (fst (rneg_comp_res sats obs' I pseq ta))"
 proof -
   define B where "B = synth ta ooov\<alpha>"
@@ -7442,20 +7442,20 @@ proof -
   qed
   show ?thesis
     unfolding abs eq
-    by (rule wf_Sats_live_Past_neg_comp_res[OF wf[unfolded abs] amax[unfolded abs] pmax[unfolded abs]
+    by (rule wf_Sats_Past_neg_comp_res[OF wf[unfolded abs] amax[unfolded abs] pmax[unfolded abs]
              setB obs' wfobs notlit tslo tshi exJ exFr])
 qed
 
 text \<open>The beta-arrival branch, same route: the run endpoint the fork computes is the prefix run
-  endpoint at the widened channel, so \<open>wf_Sats_live_Past_insert_neg_beta_in_sats\<close> applies as it
+  endpoint at the widened channel, so \<open>wf_Sats_Past_insert_neg_beta_in_sats\<close> applies as it
   stands.\<close>
 
-lemma wf_Sats_live_Past_insert_neg_beta_in_sats_gc:
-  assumes wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Past_insert_neg_beta_in_sats_gc:
+  assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {j. (proj v, j) \<in> ooov\<alpha> \<and> live_tp m I obs j}"
       and wfobs:   "wf_obs_seq obs"
       and livei:   "live_tp m I obs i"
-  shows "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) (insert (v, i) ooov\<beta>) v
+  shows "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) (insert (v, i) ooov\<beta>) v
            (fst (insert_neg_beta_in_sats sats Temporal.Past i I obs (rget_anti_sequence pseq ta i)))"
 proof -
   define B where "B = synth ta ooov\<alpha>"
@@ -7478,7 +7478,7 @@ proof -
     by (rule get_anti_sequence_Past_set_above_cong[OF above])
   show ?thesis
     unfolding abs sendeq
-    by (rule wf_Sats_live_Past_insert_neg_beta_in_sats[OF wf[unfolded abs] setB distB wfobs livei])
+    by (rule wf_Sats_Past_insert_neg_beta_in_sats[OF wf[unfolded abs] setB distB wfobs livei])
 qed
 
 section \<open>The invariant is preserved by the timestamp branch\<close>
@@ -7488,7 +7488,7 @@ text \<open>\<^bold>\<open>The range twin of \<open>wf_negi_gc_neg_compute_resul
   \<open>f\<close> conjuncts are gone because \<^const>\<open>rwf_negi_gc\<close> has no watermark map, the
   bookkeeping goes through the fork's own \<open>dom\<close>/\<open>lookup\<close> pair, and the ONE place
   the absence argument is consumed -- the per-beta call -- goes through
-  \<open>wf_Sats_live_Past_rneg_comp_res_gc\<close> instead of its prefix ancestor.  Everything else is
+  \<open>wf_Sats_Past_rneg_comp_res_gc\<close> instead of its prefix ancestor.  Everything else is
   mapping algebra that never looks at the absent set, which is why re-proving it is transcription
   rather than reasoning.\<close>
 
@@ -7525,7 +7525,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -7535,7 +7535,7 @@ proof -
   have PK': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs' i})
@@ -7546,7 +7546,7 @@ proof -
     show "case ?ss' \<alpha>_key of
         Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs' i})
@@ -7567,7 +7567,7 @@ proof -
         using Some by (cases a) auto
       have vkey: "distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})"
@@ -7589,7 +7589,7 @@ proof -
         using pseqlive liveq by simp
       have innerc: "case inn \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True"
       proof (cases "\<beta>_key \<in> set (back_index_all_\<beta> \<alpha>_key back_index)")
         case True
@@ -7598,7 +7598,7 @@ proof -
         have iv: "inn \<beta>_key = Some (fst (rneg_comp_res sats0 obs' I pseq (dn (1 :: 2))))"
           unfolding inn_def using True issome by (simp add: map_of_zip_map)
         have \<beta>in: "\<beta>_key \<in> fst ` ooov\<beta>" and p\<beta>: "\<alpha>_key = proj \<beta>_key"
-          and wfs: "wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
+          and wfs: "wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
                       ooov\<beta> \<beta>_key sats0"
           using vkey issome by (auto split: option.splits)
         have sm: "active_seq_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats0"
@@ -7606,14 +7606,14 @@ proof -
         have pm: "parked_seq_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats0"
           by (rule pseqmax[rule_format, OF sq issome])
         have aal: "\<forall>s\<in>set (active sats0). live_tp m I obs (highest_tp s)"
-          using wfs by (simp add: wf_Sats_live_Past_def)
+          using wfs by (simp add: wf_Sats_Past_def)
         have pal: "\<forall>s\<in>set (parked sats0). live_tp m I obs (beta_tp s)"
-          using wfs by (simp add: wf_Sats_live_Past_def)
+          using wfs by (simp add: wf_Sats_Past_def)
         have iv2: "set pseq = {k. (proj \<beta>_key, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
           using pseqlive p\<beta> by simp
-        have wfnew: "wf_Sats_live Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
+        have wfnew: "wf_Sats Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
                        ooov\<beta> \<beta>_key (fst (rneg_comp_res sats0 obs' I pseq (dn (1 :: 2))))"
-          by (rule wf_Sats_live_Past_rneg_comp_res_gc[OF wfs sm pm iv2 aal pal obs' Sobs
+          by (rule wf_Sats_Past_rneg_comp_res_gc[OF wfs sm pm iv2 aal pal obs' Sobs
                      notlit tslo tshi exJ exFr])
         show ?thesis unfolding iv using \<beta>in p\<beta> wfnew by simp
       next
@@ -7623,7 +7623,7 @@ proof -
       qed
       have "distinct pseq \<and> (case inn \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs' (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inn
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs' i})"
@@ -7769,7 +7769,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-           wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
+           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
          \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
          \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ooov\<alpha> \<and> live_tp m I obs ia})
@@ -7787,7 +7787,7 @@ proof -
   have SATS': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-           wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
+           wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set ?bi'
          \<and> set (back_index_all_\<beta> \<alpha>_key ?bi') = dom inner
          \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ?\<alpha>' \<and> live_tp m I obs ia})
@@ -7799,7 +7799,7 @@ proof -
     show "case ?ss' \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-           wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
+           wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set ?bi'
          \<and> set (back_index_all_\<beta> \<alpha>_key ?bi') = dom inner
          \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ?\<alpha>' \<and> live_tp m I obs ia})
@@ -7844,7 +7844,7 @@ proof -
         from hk Some p True
         have old_v: "distinct pseq \<and> (case inner \<beta>_key of
             Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> v = proj \<beta>_key \<and>
-              wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
+              wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
           | None \<Rightarrow> True) \<and> v \<in> fst ` set back_index
             \<and> set (back_index_all_\<beta> v back_index) = dom inner
             \<and> (set pseq = {ia. (v, ia) \<in> ooov\<alpha> \<and> live_tp m I obs ia})"
@@ -7941,7 +7941,7 @@ text \<open>\<^bold>\<open>The guard question, answered by proof rather than by 
   three prefix leaves in which \<open>le : wm\<^sub>\<alpha> \<le> i\<close> is CONSUMED
   (\<open>anti_pseq_fn_sat_extend_maximal\<close>, \<open>_sat_extend_run\<close>, \<open>_seq_extend_run\<close>),
   restated with \<open>set_of ta \<subseteq> set_of ta'\<close> in its place.  They go through, so the two
-  directions inside \<open>wf_Sats_live Temporal.Past\<close> do NOT conflict under monotone growth: every clause
+  directions inside \<open>wf_Sats Temporal.Past\<close> do NOT conflict under monotone growth: every clause
   that merely CONTAINS the absence set rides on \<open>absent_mono_D\<close>, and the clauses that pull
   the other way are precisely the ones the recomputation exists to repair, which need the
   break-list/ceiling correspondence and not the frontier shape.
@@ -8344,16 +8344,16 @@ lemma ranti_pseq_fn_seq_geom:
 text \<open>\<^bold>\<open>The two maximality predicates, re-established at the WIDENED set.\<close>  This is the
   packaged form the \<open>_extend\<close> chain consumes, and it is the answer the coordinator asked for:
   the recomputation restores maximality against the grown absence set, so nothing in
-  \<open>wf_Sats_live Temporal.Past\<close> that mentions the absence set positively obstructs the
+  \<open>wf_Sats Temporal.Past\<close> that mentions the absence set positively obstructs the
   generalisation.  What is NOT here, and is the honest remainder, is the OUTPUT-EXACTNESS half of
   \<^const>\<open>wf_Sat\<close> at \<^const>\<open>Temporal.Past\<close> together with
-  \<open>region_subsumes\<close> and the coverage clause of \<open>wf_Sats_live Temporal.Past\<close>: those are
+  \<open>region_subsumes\<close> and the coverage clause of \<open>wf_Sats Temporal.Past\<close>: those are
   antitone, they are what \<open>update_sats_time\<close> repairs by EMITTING, and they are the content of
   \<open>update_time_sats_kept_wf_extend\<close> / \<open>_updates_wf_extend\<close> /
   \<open>update_time_union_cover_extend\<close>.\<close>
 
 lemma anti_seq_maximal_extend:
-  assumes wf:  "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub: "set_of ta \<subseteq> set_of ta'"
   shows "active_seq_maximal proj (absent (set_of ta') ooov\<alpha>) v
@@ -8365,7 +8365,7 @@ lemma anti_seq_maximal_extend:
 proof (intro conjI)
   have wfact: "\<forall>s\<in>set (active sats).
                  wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
   show "active_seq_maximal proj (absent (set_of ta') ooov\<alpha>) v
           (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats))
                 (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)))"
@@ -8399,11 +8399,11 @@ qed
 
 text \<open>And the run conditions of \<^const>\<open>wf_Sat_pre\<close>, at the widened set, for the whole
   recomputed state.  With \<open>anti_seq_maximal_extend\<close> these are every conjunct of
-  \<open>wf_Sats_live Temporal.Past\<close> that reads the absence set POSITIVELY; the antitone conjuncts are
+  \<open>wf_Sats Temporal.Past\<close> that reads the absence set POSITIVELY; the antitone conjuncts are
   the remainder named above.\<close>
 
 lemma anti_runs_extend:
-  assumes wf:  "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub: "set_of ta \<subseteq> set_of ta'"
   shows "(\<forall>s'\<in>set (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)).
@@ -8414,7 +8414,7 @@ lemma anti_runs_extend:
 proof -
   have wfact: "\<forall>s\<in>set (active sats).
                  wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
   have A: "\<forall>s'\<in>set (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)).
              \<forall>k \<in> {highest_tp s' + 1 .. seq s'}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
   proof (rule ballI)
@@ -8878,7 +8878,7 @@ text \<open>\<^bold>\<open>The first \<open>smt\<close> replacement.\<close>  Th
   becomes one \<open>rule\<close>.\<close>
 
 lemma update_time_parked_ready_extend:
-  assumes wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
@@ -8886,7 +8886,7 @@ lemma update_time_parked_ready_extend:
            \<and> sequence (ranti_pseq_fn_seq sv pseq ta') = up (get_pseq Temporal.Past (beta_tp sv) pseq_i')"
 proof
   fix sv assume svin: "sv \<in> set (parked sats)"
-  have b: "(v, beta_tp sv) \<in> ooov\<beta>" using wf svin by (simp add: wf_Sats_live_Past_def)
+  have b: "(v, beta_tp sv) \<in> ooov\<beta>" using wf svin by (simp add: wf_Sats_Past_def)
   have run_i: "\<forall>k\<in>{beta_tp sv + 1 .. sequence (ranti_pseq_fn_seq sv pseq ta')}.
                  (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
     by (rule ranti_pseq_fn_seq_extend_run
@@ -8928,14 +8928,14 @@ text \<open>\<^bold>\<open>The second \<open>smt\<close> replacement.\<close>  T
   lemma's three premises in order, so \<open>rule\<close> serves.\<close>
 
 lemma update_time_sats_parked_wf_extend:
-  assumes wf:  "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
   shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Past (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)) [] [] [] obs I))
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Past (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)) [] [] [] obs I)). \<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>)
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Past (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)) [] [] [] obs I)). (v, beta_tp s) \<in> ooov\<beta>)"
 proof -
   have pC3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)"
-    using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
   have psort: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats))"
     using pC3 by (simp add: sorted_wrt_map ranti_pseq_fn_seq_geom)
   have pready: "\<forall>s\<in>set (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)). beta_tp s \<le> sequence s \<and> (\<forall>k\<in>{beta_tp s + 1 .. sequence s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>)"
@@ -8957,7 +8957,7 @@ proof -
   proof
     fix s assume "s \<in> set (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats))"
     then obtain sv where sv: "sv \<in> set (parked sats)" and es: "s = ranti_pseq_fn_seq sv pseq ta'" by auto
-    have "(v, beta_tp sv) \<in> ooov\<beta>" using wf sv by (simp add: wf_Sats_live_Past_def)
+    have "(v, beta_tp sv) \<in> ooov\<beta>" using wf sv by (simp add: wf_Sats_Past_def)
     thus "(v, beta_tp s) \<in> ooov\<beta>" unfolding es by (simp add: ranti_pseq_fn_seq_geom)
   qed
   show ?thesis
@@ -8966,7 +8966,7 @@ qed
 
 lemma update_time_sats_kept_wf_extend:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:   "set_of ta \<subseteq> set_of ta'"
   shows "(\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I)). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s)
@@ -8975,10 +8975,10 @@ lemma update_time_sats_kept_wf_extend:
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I)). sat_endpoints_ok I obs s)"
 proof -
   have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Past_def)
-  have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC4: "\<not> overlap (active sats) Temporal.Past" using wf by (simp add: wf_Sats_live_Past_def)
-  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
+  have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)" using wf by (simp add: wf_Sats_Past_def)
+  have aC4: "\<not> overlap (active sats) Temporal.Past" using wf by (simp add: wf_Sats_Past_def)
+  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_Past_def)
   have sats0wf: "\<forall>s0\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s0 \<and> sat_endpoints_ok I obs s0"
     using aC1 aC6 by blast
   have kept_wf: "\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I)). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s"
@@ -9005,7 +9005,7 @@ qed
 
 lemma update_time_sats_updates_wf_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
@@ -9013,8 +9013,8 @@ lemma update_time_sats_updates_wf_extend:
   shows "\<forall>s\<in>set (fst (snd (split_on_opt_time_passive Temporal.Past (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)) [] [] [] obs I)) @ fst (snd (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I))). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s \<and> sat_endpoints_ok I obs s"
 proof -
   have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Past_def)
-  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
+  have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok I obs s" using wf by (simp add: wf_Sats_Past_def)
   have sats0wf: "\<forall>s0\<in>set (active sats). wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s0 \<and> sat_endpoints_ok I obs s0"
     using aC1 aC6 by blast
   have updated_wf: "\<forall>s\<in>set (fst (snd (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I))). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s"
@@ -9037,7 +9037,7 @@ proof -
   show ?thesis using updated_wf updated_eok unparked_wf unparked_eok by auto
 qed
 
-text \<open>The coverage obligation -- the antitone conjunct of \<open>wf_Sats_live Temporal.Past\<close>, and the one
+text \<open>The coverage obligation -- the antitone conjunct of \<open>wf_Sats Temporal.Past\<close>, and the one
   the recomputation exists to repair.  Its prefix ancestor declares the frontier hypothesis and never
   uses it: the trivial triple \<open>(v, j, j)\<close> has an empty window, so it lies in
   \<^const>\<open>SEQ\<close> at ANY alpha set, and the stored coverage is then read off the OLD invariant.
@@ -9047,7 +9047,7 @@ text \<open>The coverage obligation -- the antitone conjunct of \<open>wf_Sats_l
 
 lemma update_time_union_cover_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
@@ -9058,7 +9058,7 @@ proof (intro allI impI)
   fix j q assume seqL: "(v, q, j) \<in> SEQ proj (absent (set_of ta') ooov\<alpha>) (live_verdicts m I obs ooov\<beta>)" and ir: "tp_qualifies I obs j q"
   have bjL: "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using seqL by (auto simp: SEQ_def)
   have triv: "(v, j, j) \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>)" using bjL by (auto simp: SEQ_def)
-  from wf[unfolded wf_Sats_live_Past_def] have C5: "\<forall>i' j'. (v,i',j') \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
+  from wf[unfolded wf_Sats_Past_def] have C5: "\<forall>i' j'. (v,i',j') \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
       (if \<exists>i''. (v,i'',j') \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j' i''
        then \<exists>s\<in>set (active sats). j' \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j')" by blast
@@ -9105,7 +9105,7 @@ proof (intro allI impI)
 qed
 
 text \<open>\<^bold>\<open>The assembly, and the end of the \<open>_extend\<close> chain.\<close>  Every conjunct of
-  \<open>wf_Sats_live Temporal.Past\<close> at the WIDENED set, for the whole recomputed state.  Two of the
+  \<open>wf_Sats Temporal.Past\<close> at the WIDENED set, for the whole recomputed state.  Two of the
   frontier uses live here rather than in the leaves, and both are pure monotonicity:
   \<open>noi_w\<close> lifts an old \<^const>\<open>SEQ\<close> triple to the new absence set, and
   \<open>act_live_i\<close> lifts the lowest-out run.  Both become \<open>absent_mono_D\<close>, and the
@@ -9114,12 +9114,12 @@ text \<open>\<^bold>\<open>The assembly, and the end of the \<open>_extend\<clos
 
 lemma wf_Sats_update_sats_time_live_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
-  shows "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Past m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
            (fst (update_sats_time Temporal.Past (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats))) obs I))"
 proof -
   let ?kept = "fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I)"
@@ -9145,7 +9145,7 @@ proof -
   have uwf: "\<forall>s\<in>set (?unparked @ ?updated). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s \<and> sat_endpoints_ok I obs s"
     using update_time_sats_updates_wf_extend[OF wfobs wf inv sub inv_i' dist_i'] by blast
   have src_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats))"
-    using wf by (simp add: wf_Sats_live_Past_def sorted_wrt_map ranti_pseq_fn_sat_geom)
+    using wf by (simp add: wf_Sats_Past_def sorted_wrt_map ranti_pseq_fn_sat_geom)
   have ku_reg: "\<forall>s\<in>set ?kept \<union> set ?updated. \<exists>a\<in>set (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)). lowest_tp s = lowest_tp a \<and> highest_tp s = highest_tp a"
   proof
     fix s assume "s \<in> set ?kept \<union> set ?updated"
@@ -9176,9 +9176,9 @@ proof -
        (\<exists>e\<in>set ?kept \<union> set ?unparked \<union> set ?updated. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
     using update_time_union_cover_extend[OF wfobs wf inv sub inv_i' dist_i'] by blast
   have aaliveIn: "\<forall>s\<in>set (active (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)))). alive_act m I obs s"
-    using wf by (auto simp: wf_Sats_live_Past_def alive_act_def ranti_pseq_fn_sat_geom)
+    using wf by (auto simp: wf_Sats_Past_def alive_act_def ranti_pseq_fn_sat_geom)
   have paliveIn: "\<forall>s\<in>set (parked (Sats (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq sv pseq ta') (parked sats)))). alive_park m I obs s"
-    using wf by (auto simp: wf_Sats_live_Past_def alive_park_def ranti_pseq_fn_seq_geom)
+    using wf by (auto simp: wf_Sats_Past_def alive_park_def ranti_pseq_fn_seq_geom)
   have pieces_alive: "\<forall>s\<in>set ?kept \<union> set (?unparked @ ?updated). live_tp m I obs (highest_tp s)"
     using update_sats_time_pieces_alive[OF aaliveIn paliveIn] by (simp add: alive_act_def)
   have coverH: "\<And>Css'. cl_inv proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v Css' \<Longrightarrow> \<Union> (set Css') = set ?kept \<union> set (?unparked @ ?updated) \<Longrightarrow>
@@ -9251,7 +9251,7 @@ proof -
     have livej: "live_tp m I obs j" using seqij by (auto simp: SEQ_def live_verdicts_def)
     have bjL: "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using seqij by (auto simp: SEQ_def)
     have triv_w: "(v, j, j) \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>)" using bjL by (auto simp: SEQ_def)
-    from wf[unfolded wf_Sats_live_Past_def] have C5in: "\<forall>ia j'. (v,ia,j') \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
+    from wf[unfolded wf_Sats_Past_def] have C5in: "\<forall>ia j'. (v,ia,j') \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
         (if \<exists>i''. (v,i'',j') \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j' i''
          then \<exists>s\<in>set (active sats). j' \<in> {lowest_tp s..highest_tp s}
          else \<exists>s\<in>set (parked sats). beta_tp s = j')" by blast
@@ -9316,7 +9316,7 @@ proof -
     qed
   qed
   have act_live: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> absent (set_of ta) ooov\<alpha>"
-    using wf by (simp add: wf_Sats_live_Past_def)
+    using wf by (simp add: wf_Sats_Past_def)
   have act_live_i: "\<forall>s\<in>set (active sats). \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
     using act_live monoA by blast
   have ku_live: "\<forall>s\<in>set ?kept \<union> set ?updated. \<forall>k\<in>{lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
@@ -9334,7 +9334,7 @@ proof -
                                                         (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))
                     else e)" by blast
     from ein obtain a where ain: "a \<in> set (active sats)" and ea: "e = ranti_pseq_fn_sat a pseq ta'" by auto
-    have alt: "lowest_tp a \<le> lowest_out a" using ain wf by (auto simp: wf_Sats_live_Past_def wf_Sat_def wf_Sat_pre_def)
+    have alt: "lowest_tp a \<le> lowest_out a" using ain wf by (auto simp: wf_Sats_Past_def wf_Sat_def wf_Sat_pre_def)
     have geomE: "lowest_tp e = lowest_tp a \<and> lowest_out e = lowest_out a" using ea by (simp add: ranti_pseq_fn_sat_geom)
     have "lowest_tp s = lowest_tp e \<and> lowest_out s \<le> lowest_out e"
       using seqe geomE alt by (auto simp: update_sat_def Let_def split: if_splits prod.split Ranges.split)
@@ -9368,7 +9368,7 @@ proof -
   have a11: "\<forall>s\<in>set ?stillparked. live_tp m I obs (beta_tp s)"
     using outalive result_eq by (simp add: alive_park_def)
   show ?thesis unfolding result_eq
-    by (simp only: wf_Sats_live_Past_def Sats.sel)
+    by (simp only: wf_Sats_Past_def Sats.sel)
        (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule a10 | rule a11))
 qed
 
@@ -9406,14 +9406,14 @@ lemma rneg_comp_res_gaps_cong:
   shows "rneg_comp_res sats obs I pseq ta = rneg_comp_res sats obs I pseq2 ta"
   unfolding rneg_comp_res_def by (rule neg_comp_res_pseq_cong[OF assms])
 
-lemma wf_Sats_live_Past_rneg_comp_res_extend:
-  assumes wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Past_rneg_comp_res_extend:
+  assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and wfobs:   "wf_obs_seq obs"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
-  shows "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Past m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
            (fst (rneg_comp_res sats obs I pseq ta'))"
 proof -
   have nc: "rneg_comp_res sats obs I pseq ta'
@@ -9425,14 +9425,14 @@ proof -
     by (rule wf_Sats_update_sats_time_live_extend[OF wfobs wf inv sub inv_i' dist_i'])
 qed
 
-lemma wf_Sats_live_Past_rneg_comp_res_extend_gc:
-  assumes wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+lemma wf_Sats_Past_rneg_comp_res_extend_gc:
+  assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and invlive: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
       and aalive:  "\<forall>s\<in>set (active sats). live_tp m I obs (highest_tp s)"
       and palive:  "\<forall>s\<in>set (parked sats). live_tp m I obs (beta_tp s)"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and wfobs:   "wf_obs_seq obs"
-  shows "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Past m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
            (fst (rneg_comp_res sats obs I pseq ta'))"
 proof -
   define pseq_full where "pseq_full = sorted_list_of_set {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -9473,7 +9473,7 @@ proof -
     unfolding pi'_def by (rule set_absent_list)
   have dist_i': "distinct pi'" unfolding pi'_def by (rule distinct_absent_list)
   show ?thesis unfolding eq
-    by (rule wf_Sats_live_Past_rneg_comp_res_extend[OF wf setf sub wfobs inv_i' dist_i'])
+    by (rule wf_Sats_Past_rneg_comp_res_extend[OF wf setf sub wfobs inv_i' dist_i'])
 qed
 
 text \<open>\<^bold>\<open>And the invariant itself, across the alpha claim.\<close>  The transcription of
@@ -9507,7 +9507,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -9517,7 +9517,7 @@ proof -
   have PK': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -9528,7 +9528,7 @@ proof -
     show "case ?ss' \<alpha>_key of
         Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -9547,7 +9547,7 @@ proof -
         using Some by (cases a) auto
       have vkey: "distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})"
@@ -9567,7 +9567,7 @@ proof -
         by (auto simp: inn_def map_of_zip_map dom_def split: if_splits)
       have innerc: "case inn \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True"
       proof (cases "\<beta>_key \<in> set (back_index_all_\<beta> \<alpha>_key back_index)")
         case True
@@ -9576,18 +9576,18 @@ proof -
         have iv: "inn \<beta>_key = Some (fst (rneg_comp_res sats0 obs I pseq (dn' (1 :: 2))))"
           unfolding inn_def using True issome by (simp add: map_of_zip_map)
         have \<beta>in: "\<beta>_key \<in> fst ` ooov\<beta>" and p\<beta>: "\<alpha>_key = proj \<beta>_key"
-          and wfs: "wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
+          and wfs: "wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
                       ooov\<beta> \<beta>_key sats0"
           using vkey issome by (auto split: option.splits)
         have aal: "\<forall>s\<in>set (active sats0). live_tp m I obs (highest_tp s)"
-          using wfs by (simp add: wf_Sats_live_Past_def)
+          using wfs by (simp add: wf_Sats_Past_def)
         have pal: "\<forall>s\<in>set (parked sats0). live_tp m I obs (beta_tp s)"
-          using wfs by (simp add: wf_Sats_live_Past_def)
+          using wfs by (simp add: wf_Sats_Past_def)
         have iv2: "set pseq = {k. (proj \<beta>_key, k) \<in> ooov\<alpha> \<and> live_tp m I obs k}"
           using pseqlive p\<beta> by simp
-        have wfnew: "wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>)
+        have wfnew: "wf_Sats Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>)
                        ooov\<beta> \<beta>_key (fst (rneg_comp_res sats0 obs I pseq (dn' (1 :: 2))))"
-          by (rule wf_Sats_live_Past_rneg_comp_res_extend_gc[OF wfs iv2 aal pal sub Sobs])
+          by (rule wf_Sats_Past_rneg_comp_res_extend_gc[OF wfs iv2 aal pal sub Sobs])
         show ?thesis unfolding iv using \<beta>in p\<beta> wfnew by simp
       next
         case False
@@ -9596,7 +9596,7 @@ proof -
       qed
       have "distinct pseq \<and> (case inn \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inn
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})"
@@ -9645,7 +9645,7 @@ section \<open>Beta-arrival preservation: the invariant across a beta verdict\<c
 text \<open>The transcription of \<open>wf_negi_gc_insert_neg_beta\<close>.  The absence set does not move at
   all here -- a beta verdict changes the BETA set -- so there is no redirect to spend and no
   monotonicity step; the whole proof is mapping bookkeeping plus one appeal to
-  \<open>wf_Sats_live_Past_insert_neg_beta_in_sats_gc\<close>, which has been available since the fixed-set
+  \<open>wf_Sats_Past_insert_neg_beta_in_sats_gc\<close>, which has been available since the fixed-set
   round.  The prefix's frontier premises \<open>wm\<^sub>\<beta> \<le> i\<close> and \<open>m \<le> wm\<^sub>\<beta>\<close>
   become the wire's own freshness fact on channel 2 plus the GC floor, exactly as in
   \<open>rwf_negi_gc_rinsert_neg_alpha\<close>, and again the range form is the weaker requirement: it asks
@@ -9677,7 +9677,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -9695,7 +9695,7 @@ proof -
   have PK': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ?\<beta>' \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats
+          wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set ?bi'
         \<and> set (back_index_all_\<beta> \<alpha>_key ?bi') = dom inner
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -9707,7 +9707,7 @@ proof -
     show "case ?ss' \<alpha>_key of
         Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ?\<beta>' \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats
+            wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set ?bi'
           \<and> set (back_index_all_\<beta> \<alpha>_key ?bi') = dom inner
           \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
@@ -9729,21 +9729,21 @@ proof -
         obtain inner pseq where p: "p = (inner, pseq)" by (cases p)
         with Some ss have ssv: "?ss' \<alpha>_key = Some (inner, pseq)" by simp
         from hk Some p have d: "distinct pseq"
-          and ic: "case inner \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats | None \<Rightarrow> True"
+          and ic: "case inner \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats | None \<Rightarrow> True"
           and ak: "\<alpha>_key \<in> fst ` set back_index" and dm: "set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner"
           and sp: "set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}" by (auto split: option.splits)
-        have ic': "case inner \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ?\<beta>' \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats | None \<Rightarrow> True"
+        have ic': "case inner \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ?\<beta>' \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats | None \<Rightarrow> True"
         proof (cases "inner \<beta>_key")
           case None thus ?thesis by simp
         next
           case (Some sats)
           with ic have bk: "\<beta>_key \<in> fst ` ooov\<beta>" and pe: "\<alpha>_key = proj \<beta>_key"
-            and wfs: "wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats" by auto
+            and wfs: "wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats" by auto
           have bkv: "\<beta>_key \<noteq> v" using pe False by metis
-          have wfs': "wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats"
+          have wfs': "wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats"
           proof -
-            have eq: "wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats = wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats"
-              using bkv by (intro wf_Sats_live_Past_cong) auto
+            have eq: "wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats = wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats"
+              using bkv by (intro wf_Sats_Past_cong) auto
             show ?thesis using wfs eq by simp
           qed
           show ?thesis using Some bk pe wfs' by auto
@@ -9774,10 +9774,10 @@ proof -
             thus False using None by auto
           qed
         qed
-        have wf_empty: "wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> v (Sats [] [])"
-          using nolv by (auto simp: wf_Sats_live_Past_def SEQ_def live_verdicts_def)
-        have hwf: "wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' v ?sats'"
-          by (rule wf_Sats_live_Past_insert_neg_beta_in_sats_gc[OF wf_empty pinv Sobs livei])
+        have wf_empty: "wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> v (Sats [] [])"
+          using nolv by (auto simp: wf_Sats_Past_def SEQ_def live_verdicts_def)
+        have hwf: "wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' v ?sats'"
+          by (rule wf_Sats_Past_insert_neg_beta_in_sats_gc[OF wf_empty pinv Sobs livei])
         have dom_eq: "set (back_index_all_\<beta> (proj v) ?bi') = dom ((Map.empty)(v \<mapsto> ?sats'))"
         proof -
           have "back_index_all_\<beta> (proj v) back_index = []"
@@ -9805,10 +9805,10 @@ proof -
           using Some p by (auto simp: insert_neg_beta_def Let_def case_prod_beta split: prod.splits)
         note hkv = PKin[rule_format, of "proj v" v]
         from hkv Some p True have dpseq: "distinct pseq"
-          and icv: "case inner_map v of Some sats \<Rightarrow> v \<in> fst ` ooov\<beta> \<and> proj v = proj v \<and> wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> v sats | None \<Rightarrow> True"
+          and icv: "case inner_map v of Some sats \<Rightarrow> v \<in> fst ` ooov\<beta> \<and> proj v = proj v \<and> wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> v sats | None \<Rightarrow> True"
           and dmv: "set (back_index_all_\<beta> (proj v) back_index) = dom inner_map"
           and spv: "set pseq = {i. (proj v, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}" by (auto split: option.splits)
-        have wf_sats0: "wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> v ?sats0"
+        have wf_sats0: "wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> v ?sats0"
         proof (cases "inner_map v")
           case None
           have nolv: "\<And>j. (v, j) \<in> ooov\<beta> \<Longrightarrow> \<not> live_tp m I obs j"
@@ -9822,14 +9822,14 @@ proof -
               thus False using iv2 None by simp
             qed
           qed
-          show ?thesis using None nolv by (auto simp: wf_Sats_live_Past_def SEQ_def live_verdicts_def)
+          show ?thesis using None nolv by (auto simp: wf_Sats_Past_def SEQ_def live_verdicts_def)
         next
-          case (Some sats) hence "wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> v sats" using icv by simp
+          case (Some sats) hence "wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> v sats" using icv by simp
           thus ?thesis using Some by simp
         qed
         have pinv: "set pseq = {j. (proj v, j) \<in> ooov\<alpha> \<and> live_tp m I obs j}" using spv by simp
-        have hwf: "wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' v ?sats'"
-          by (rule wf_Sats_live_Past_insert_neg_beta_in_sats_gc[OF wf_sats0 pinv Sobs livei])
+        have hwf: "wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' v ?sats'"
+          by (rule wf_Sats_Past_insert_neg_beta_in_sats_gc[OF wf_sats0 pinv Sobs livei])
         have dom_eq: "set (back_index_all_\<beta> (proj v) ?bi') = dom (inner_map(v \<mapsto> ?sats'))"
           using b\<beta>eq dmv by simp
         show ?thesis
@@ -9839,18 +9839,18 @@ proof -
         next
           case False
           have inb: "(inner_map(v \<mapsto> ?sats')) \<beta>_key = inner_map \<beta>_key" using False by simp
-          from hk Some p True have icb: "case inner_map \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> proj v = proj \<beta>_key \<and> wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats | None \<Rightarrow> True" by (auto split: option.splits)
-          have icb': "case inner_map \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ?\<beta>' \<and> proj v = proj \<beta>_key \<and> wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats | None \<Rightarrow> True"
+          from hk Some p True have icb: "case inner_map \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> proj v = proj \<beta>_key \<and> wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats | None \<Rightarrow> True" by (auto split: option.splits)
+          have icb': "case inner_map \<beta>_key of Some sats \<Rightarrow> \<beta>_key \<in> fst ` ?\<beta>' \<and> proj v = proj \<beta>_key \<and> wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats | None \<Rightarrow> True"
           proof (cases "inner_map \<beta>_key")
             case None thus ?thesis by simp
           next
             case (Some sats)
             with icb have bk: "\<beta>_key \<in> fst ` ooov\<beta>" and pe: "proj v = proj \<beta>_key"
-              and wfs: "wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats" by auto
-            have wfs': "wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats"
+              and wfs: "wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats" by auto
+            have wfs': "wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats"
             proof -
-              have eq: "wf_Sats_live Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats = wf_Sats_live Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats"
-                using False by (intro wf_Sats_live_Past_cong) auto
+              have eq: "wf_Sats Temporal.Past m proj I obs ?A ?\<beta>' \<beta>_key sats = wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats"
+                using False by (intro wf_Sats_Past_cong) auto
               show ?thesis using wfs eq by simp
             qed
             show ?thesis using Some bk pe wfs' by auto
@@ -9928,7 +9928,7 @@ text \<open>The port of \<open>neg_comp_res_extend_seqmax\<close>, and the first
   \<open>obs\<close> stands still) and the timestamp branch (where it does not).\<close>
 
 lemma rneg_comp_res_extend_seqmax:
-  assumes wf:      "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
@@ -9947,7 +9947,7 @@ proof -
     hence "s \<in> set (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats))" by simp
     then obtain a where ain: "a \<in> set (active sats)" and es: "s = ranti_pseq_fn_sat a pseq ta'" by auto
     have wfa: "wf_Sat Temporal.Past proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v a"
-      using wf ain by (simp add: wf_Sats_live_Past_def)
+      using wf ain by (simp add: wf_Sats_Past_def)
     show "(proj v, seq s + 1) \<notin> absent (set_of ta') ooov\<alpha>"
       unfolding es by (rule ranti_pseq_fn_sat_extend_maximal[OF wfa inv sub])
   qed
@@ -9970,7 +9970,7 @@ text \<open>The two instances the operator branches need.  The claim branch wide
   costs nothing beyond supplying \<^const>\<open>absent_list\<close> for the enumerated absent set.\<close>
 
 lemma rneg_comp_res_seqmax_claim:
-  assumes wf:  "wf_Sats_live Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub: "set_of ta \<subseteq> set_of ta'"
   shows "active_seq_maximal proj (absent (set_of ta') ooov\<alpha>) v (fst (rneg_comp_res sats obsX I pseq ta'))
@@ -10441,7 +10441,7 @@ section \<open>The \<open>sub\<close>-free and \<open>mlew\<close>-free plumbing
 
 text \<open>\<^bold>\<open>The parked half takes neither hypothesis, and that is a real difference from its
   ancestor rather than an omission.\<close>  The prefix \<open>update_time_parked_ready_extend_fut\<close>
-  consumes \<open>manchor : m \<le> beta_tp sv\<close>, read out of \<open>wf_Sats_live Temporal.Future\<close>, in
+  consumes \<open>manchor : m \<le> beta_tp sv\<close>, read out of \<open>wf_Sats Temporal.Future\<close>, in
   order to reach \<open>neg_beta_run_absent_reachaware_fut\<close>: on the prefix wire the break list is
   the GC'd one, so the run below the anchor is only sound above the collection floor.  On the range
   wire the run is read off \<open>rget_anti_sequence_fut_no_break\<close> outright and the floor never
@@ -10449,7 +10449,7 @@ text \<open>\<^bold>\<open>The parked half takes neither hypothesis, and that is
   \<open>inv\<close>.  So \<open>manchor\<close> is dropped here, not carried and ignored.\<close>
 
 lemma update_time_parked_ready_extend_fut:
-  assumes wf:      "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:      "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
@@ -10458,7 +10458,7 @@ lemma update_time_parked_ready_extend_fut:
                = low (get_pseq Temporal.Future (beta_tp sv) pseq_i')"
 proof
   fix sv assume svin: "sv \<in> set (parked sats)"
-  have b: "(v, beta_tp sv) \<in> ooov\<beta>" using wf svin by (simp add: wf_Sats_live_Future_def)
+  have b: "(v, beta_tp sv) \<in> ooov\<beta>" using wf svin by (simp add: wf_Sats_Future_def)
   have run_i: "\<forall>k\<in>{sequence (ranti_pseq_fn_seq_fut sv pseq ta') ..< beta_tp sv}.
                  (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
     by (rule ranti_pseq_fn_seq_fut_extend_run
@@ -10496,16 +10496,16 @@ proof
 qed
 
 lemma update_time_sats_parked_wf_fut_extend:
-  assumes wf:  "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+  assumes wf:  "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv: "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
   shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Future (map (\<lambda>sv. ranti_pseq_fn_seq_fut sv pseq ta') (parked sats)) [] [] [] obs I))
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future (map (\<lambda>sv. ranti_pseq_fn_seq_fut sv pseq ta') (parked sats)) [] [] [] obs I)). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>)
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future (map (\<lambda>sv. ranti_pseq_fn_seq_fut sv pseq ta') (parked sats)) [] [] [] obs I)). (v, beta_tp s) \<in> ooov\<beta>)"
 proof -
   have pC3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have pC8: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have psort: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (map (\<lambda>sv. ranti_pseq_fn_seq_fut sv pseq ta') (parked sats))"
     using pC3 by (simp add: sorted_wrt_map ranti_pseq_fn_seq_fut_geom)
   have pready: "\<forall>s\<in>set (map (\<lambda>sv. ranti_pseq_fn_seq_fut sv pseq ta') (parked sats)). sequence s \<le> beta_tp s \<and> (\<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>)"
@@ -10535,7 +10535,7 @@ section \<open>The active half: kept, updated, and the coverage obligation\<clos
 
 lemma update_time_sats_kept_wf_fut_extend:
   assumes wfobs: "wf_obs_seq obs"
-      and wf:    "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:    "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and amax:  "active_seq_maximal_fut proj (absent (set_of ta) ooov\<alpha>) v sats"
       and inv:   "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:   "set_of ta \<subseteq> set_of ta'"
@@ -10546,12 +10546,12 @@ lemma update_time_sats_kept_wf_fut_extend:
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_active Temporal.Future (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats)) [] [] [] obs I)). sat_endpoints_ok_fut I obs s)"
 proof -
   have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have aC2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
-    using wf by (simp add: wf_Sats_live_Future_def)
-  have aC4: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
+  have aC4: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_Future_def)
   have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have aSM: "\<forall>s\<in>set (active sats). seq s = 0 \<or> (proj v, seq s - 1) \<notin> absent (set_of ta) ooov\<alpha>"
     using amax by (simp add: active_seq_maximal_fut_def)
   have sats0wf: "\<forall>s0\<in>set (active sats). wf_Sat Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s0 \<and> sat_endpoints_ok_fut I obs s0 \<and> (seq s0 = 0 \<or> (proj v, seq s0 - 1) \<notin> absent (set_of ta) ooov\<alpha>)"
@@ -10581,7 +10581,7 @@ qed
 
 lemma update_time_sats_updates_wf_fut_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and amax:    "active_seq_maximal_fut proj (absent (set_of ta) ooov\<alpha>) v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
@@ -10593,9 +10593,9 @@ lemma update_time_sats_updates_wf_fut_extend:
            wf_Sat Temporal.Future proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s \<and> sat_endpoints_ok_fut I obs s"
 proof -
   have aC1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have aC6: "\<forall>s\<in>set (active sats). sat_endpoints_ok_fut I obs s"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have aSM: "\<forall>s\<in>set (active sats). seq s = 0 \<or> (proj v, seq s - 1) \<notin> absent (set_of ta) ooov\<alpha>"
     using amax by (simp add: active_seq_maximal_fut_def)
   have sats0wf: "\<forall>s0\<in>set (active sats). wf_Sat Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v s0 \<and> sat_endpoints_ok_fut I obs s0 \<and> (seq s0 = 0 \<or> (proj v, seq s0 - 1) \<notin> absent (set_of ta) ooov\<alpha>)"
@@ -10627,7 +10627,7 @@ text \<open>The coverage obligation.  As in the Past, the frontier hypothesis is
 
 lemma update_time_union_cover_fut_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
@@ -10647,7 +10647,7 @@ proof (intro allI impI)
   have bj: "(v, j) \<in> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j}" using seq by (auto simp: SEQ_fut_def)
   have triv: "(v, j, j) \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j}"
     using bj by (auto simp: SEQ_fut_def)
-  from wf[unfolded wf_Sats_live_Future_def] have C5: "\<forall>i' j'. (v, i', j') \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
+  from wf[unfolded wf_Sats_Future_def] have C5: "\<forall>i' j'. (v, i', j') \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
       (if \<exists>i''. (v, i'', j') \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i'' j'
        then \<exists>s\<in>set (active sats). j' \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j')" by blast
@@ -10690,7 +10690,7 @@ qed
 
 section \<open>The assembly, and the end of the Future \<open>_extend\<close> chain\<close>
 
-text \<open>Every conjunct of \<open>wf_Sats_live Temporal.Future\<close> at the WIDENED set, for the whole
+text \<open>Every conjunct of \<open>wf_Sats Temporal.Future\<close> at the WIDENED set, for the whole
   recomputed state.  Exactly two of the prefix's frontier uses live here rather than in the leaves,
   and both are pure monotonicity: \<open>noi\<close> lifts an old \<^const>\<open>SEQ_fut\<close> triple to the new
   absence set, and \<open>act_live_i\<close> lifts the highest-out run.  Both become
@@ -10698,14 +10698,14 @@ text \<open>Every conjunct of \<open>wf_Sats_live Temporal.Future\<close> at the
 
 lemma wf_Sats_update_sats_time_fut_live_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and amax:    "active_seq_maximal_fut proj (absent (set_of ta) ooov\<alpha>) v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and mlew:    "mval \<le> hull_of ta"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
-  shows "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Future m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
            (fst (update_sats_time Temporal.Future (Sats (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats)) (map (\<lambda>sv. ranti_pseq_fn_seq_fut sv pseq ta') (parked sats))) obs I))"
 proof -
   let ?mA = "map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats)"
@@ -10733,7 +10733,7 @@ proof -
   have uwf: "\<forall>s\<in>set (?unparked @ ?updated). wf_Sat Temporal.Future proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s \<and> sat_endpoints_ok_fut I obs s"
     using update_time_sats_updates_wf_fut_extend[OF wfobs wf amax inv sub mlew inv_i' dist_i'] by blast
   have src_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) ?mA"
-    using wf by (simp add: wf_Sats_live_Future_def sorted_wrt_map ranti_pseq_fn_sat_fut_geom)
+    using wf by (simp add: wf_Sats_Future_def sorted_wrt_map ranti_pseq_fn_sat_fut_geom)
   have ku_reg: "\<forall>s\<in>set ?kept \<union> set ?updated. \<exists>a\<in>set ?mA. lowest_tp s = lowest_tp a \<and> highest_tp s = highest_tp a"
   proof
     fix s assume "s \<in> set ?kept \<union> set ?updated"
@@ -10762,8 +10762,8 @@ proof -
   have ucovL: "\<forall>j q. (v, q, j) \<in> SEQ_fut proj (absent (set_of ta') ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow> tp_qualifies I obs q j \<longrightarrow>
        (\<exists>e\<in>set ?kept \<union> set ?unparked \<union> set ?updated. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
     using update_time_union_cover_fut_extend[OF wfobs wf inv inv_i' dist_i'] by blast
-  have hact: "\<forall>s\<in>set (active sats). m \<le> highest_tp s" using wf by (simp add: wf_Sats_live_Future_def)
-  have bpark: "\<forall>s\<in>set (parked sats). m \<le> beta_tp s" using wf by (simp add: wf_Sats_live_Future_def)
+  have hact: "\<forall>s\<in>set (active sats). m \<le> highest_tp s" using wf by (simp add: wf_Sats_Future_def)
+  have bpark: "\<forall>s\<in>set (parked sats). m \<le> beta_tp s" using wf by (simp add: wf_Sats_Future_def)
   have unp: "\<forall>s\<in>set ?unparked. \<exists>s0\<in>set (parked sats). highest_tp s = beta_tp s0"
   proof
     fix s assume "s \<in> set ?unparked"
@@ -10854,7 +10854,7 @@ proof -
     and a4: "\<not> overlap ?new_active Temporal.Future"
     and a6: "\<forall>s\<in>set ?new_active. sat_endpoints_ok_fut I obs s"
     using fold_preserves_active_wf_fut[where ooov\<alpha> = "absent (set_of ta') ooov\<alpha>", OF wfobs kc1 kc2 kc4 kc6 uwf nopart coverH] by blast+
-  from wf[unfolded wf_Sats_live_Future_def] have C5in: "\<forall>i' j. (v, i', j) \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
+  from wf[unfolded wf_Sats_Future_def] have C5in: "\<forall>i' j. (v, i', j) \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
       (if \<exists>i''. (v, i'', j) \<in> SEQ_fut proj (absent (set_of ta) ooov\<alpha>) {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i'' j
        then \<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}
        else \<exists>s\<in>set (parked sats). beta_tp s = j)" by blast
@@ -10925,7 +10925,7 @@ proof -
     qed
   qed
   have act_live: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> absent (set_of ta) ooov\<alpha>"
-    using wf by (simp add: wf_Sats_live_Future_def)
+    using wf by (simp add: wf_Sats_Future_def)
   have act_live_i: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
     using act_live monoA by blast
   have ku_live: "\<forall>s\<in>set ?kept \<union> set ?updated. \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>"
@@ -10942,7 +10942,7 @@ proof -
                      then fst (update_sat Temporal.Future a (qual_band_fut I obs (lowest_tp a) (Ranges.Range (seq a) (highest_tp a))) (qual_band_fut I obs (highest_tp a) (Ranges.Range (seq a) (highest_tp a)))) else a)"
       by blast
     from a obtain a0 where a0: "a0 \<in> set (active sats)" and ea: "a = ranti_pseq_fn_sat_fut mval a0 pseq ta'" by auto
-    have aho0: "highest_out a0 \<le> highest_tp a0" using a0 wf by (auto simp: wf_Sats_live_Future_def wf_Sat_Future_def wf_Sat_pre_def)
+    have aho0: "highest_out a0 \<le> highest_tp a0" using a0 wf by (auto simp: wf_Sats_Future_def wf_Sat_Future_def wf_Sat_pre_def)
     have geomA: "highest_tp a = highest_tp a0 \<and> highest_out a = highest_out a0" using ea by (simp add: ranti_pseq_fn_sat_fut_geom)
     have aho: "highest_out a \<le> highest_tp a" using aho0 geomA by simp
     have "highest_tp s = highest_tp a \<and> highest_out a \<le> highest_out s"
@@ -10989,7 +10989,7 @@ proof -
     thus "m \<le> beta_tp s" using bts p0 bpark by auto
   qed
   show ?thesis unfolding result_eq
-    by (simp only: wf_Sats_live_Future_def Sats.sel)
+    by (simp only: wf_Sats_Future_def Sats.sel)
        (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule C10 | rule C11))
 qed
 
@@ -11018,7 +11018,7 @@ lemma rwf_negi_gc_Future_unfold:
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+                    wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -11030,7 +11030,7 @@ proof -
   have cell: "(case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+                    wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -11043,7 +11043,7 @@ proof -
     = (case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+                    wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -11054,7 +11054,7 @@ proof -
   have PKeq: "(\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+                    wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -11067,7 +11067,7 @@ proof -
     = (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+                    wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
@@ -11128,7 +11128,7 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-           wf_Sats_live Temporal.Future m proj I obs ?A ooov\<beta> \<beta>_key sats
+           wf_Sats Temporal.Future m proj I obs ?A ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
          \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
          \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ooov\<alpha> \<and> (m \<le> ia \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov\<alpha> \<and> ia < j \<and> j < m))})
@@ -11147,7 +11147,7 @@ proof -
   have SATS': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-           wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
+           wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set ?bi'
          \<and> set (back_index_all_\<beta> \<alpha>_key ?bi') = dom inner
          \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ?\<alpha>' \<and> (m \<le> ia \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ?\<alpha>' \<and> ia < j \<and> j < m))})
@@ -11159,7 +11159,7 @@ proof -
     show "case ?ss' \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-           wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
+           wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ?\<alpha>') ooov\<beta> \<beta>_key sats
        | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set ?bi'
          \<and> set (back_index_all_\<beta> \<alpha>_key ?bi') = dom inner
          \<and> (set pseq = {ia. (\<alpha>_key, ia) \<in> ?\<alpha>' \<and> (m \<le> ia \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ?\<alpha>' \<and> ia < j \<and> j < m))})
@@ -11224,7 +11224,7 @@ proof -
         from hk Some p True
         have old_v: "distinct pseq \<and> (case inner \<beta>_key of
             Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> v = proj \<beta>_key \<and>
-              wf_Sats_live Temporal.Future m proj I obs ?A ooov\<beta> \<beta>_key sats
+              wf_Sats Temporal.Future m proj I obs ?A ooov\<beta> \<beta>_key sats
           | None \<Rightarrow> True) \<and> v \<in> fst ` set back_index
             \<and> set (back_index_all_\<beta> v back_index) = dom inner
             \<and> (set pseq = {ia. (v, ia) \<in> ooov\<alpha> \<and> (m \<le> ia \<or> \<not> (\<exists>j. (v, j) \<in> ooov\<alpha> \<and> ia < j \<and> j < m))})"
@@ -11319,9 +11319,9 @@ text \<open>\<^bold>\<open>The Past \<open>_gc\<close> bridges swap the collecte
   branches (\<open>rwf_negi_gc_rneg_compute_results_fut\<close>, \<open>_rinsert_neg_beta_fut\<close>,
   \<open>_rneg_compute_results_adv_fut\<close>) run into, so it is recorded here rather than rediscovered.
 
-  Every Past \<open>_gc\<close> lemma -- \<open>wf_Sats_live_Past_rneg_comp_res_gc\<close>,
-  \<open>wf_Sats_live_Past_insert_neg_beta_in_sats_gc\<close>,
-  \<open>wf_Sats_live_Past_rneg_comp_res_extend_gc\<close> -- moves from the operator's garbage-collected
+  Every Past \<open>_gc\<close> lemma -- \<open>wf_Sats_Past_rneg_comp_res_gc\<close>,
+  \<open>wf_Sats_Past_insert_neg_beta_in_sats_gc\<close>,
+  \<open>wf_Sats_Past_rneg_comp_res_extend_gc\<close> -- moves from the operator's garbage-collected
   \<open>pseq\<close> to the full verdict list by \<open>anti_gaps_live_above_eq\<close>: collection drops only
   points BELOW the frontier, a Past anti-run starts at a live anchor and goes UP, so the two lists
   agree on everything the run reads.  The Future run goes DOWN, so it reads exactly the part that was
@@ -11341,9 +11341,9 @@ text \<open>\<^bold>\<open>The Past \<open>_gc\<close> bridges swap the collecte
   \<^const>\<open>rget_anti_sequence_fut\<close> reads the break list only through that greatest element,
   the two lists agree there.  So the Future \<open>_gc\<close> bridges are the Past ones with
   \<open>live_tp m I obs anchor\<close> replaced by \<open>m \<le> anchor\<close>, which
-  \<open>wf_Sats_live Temporal.Future\<close> supplies for PARKED entries (its \<open>m \<le> beta_tp\<close>
+  \<open>wf_Sats Temporal.Future\<close> supplies for PARKED entries (its \<open>m \<le> beta_tp\<close>
   conjunct) and a beta arrival supplies for itself, and which for ACTIVE entries is NOT available --
-  \<open>wf_Sats_live Temporal.Future\<close> gives \<open>m \<le> highest_tp\<close>, not
+  \<open>wf_Sats Temporal.Future\<close> gives \<open>m \<le> highest_tp\<close>, not
   \<open>m \<le> lowest_tp\<close>.  That gap is precisely what the guard
   \<open>lowest_tp sat < mval\<close> inside \<^const>\<open>ranti_pseq_fn_sat_fut\<close> exists to absorb: on
   the guarded branch the stored sequence stands and the break list is not consulted at all.  So the
@@ -11598,7 +11598,7 @@ qed
 
 text \<open>The two helper congruences, and the guards are where the active/parked asymmetry shows.  The
   parked helper's guard is about REACH only, so its anchor obligation is discharged by
-  \<open>wf_Sats_live Temporal.Future\<close>'s own \<open>m \<le> beta_tp\<close> conjunct.  The sat helper's guard
+  \<open>wf_Sats Temporal.Future\<close>'s own \<open>m \<le> beta_tp\<close> conjunct.  The sat helper's guard
   has the extra disjunct \<open>lowest_tp sat < mval\<close>, and that disjunct is what stands in for the
   \<open>m \<le> lowest_tp\<close> the invariant does NOT provide.\<close>
 
@@ -11649,18 +11649,18 @@ qed
 section \<open>The alpha-claim branch, Future mode\<close>
 
 text \<open>The one-line lift of the \<open>_extend\<close> assembly onto the operator's own fork, exactly as
-  \<open>wf_Sats_live_Past_rneg_comp_res_extend\<close>  (NegTemporal.thy) does in the Past.\<close>
+  \<open>wf_Sats_Past_rneg_comp_res_extend\<close>  (NegTemporal.thy) does in the Past.\<close>
 
-lemma wf_Sats_live_Future_rneg_comp_res_extend:
+lemma wf_Sats_Future_rneg_comp_res_extend:
   assumes wfobs:   "wf_obs_seq obs"
-      and wf:      "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:      "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and amax:    "active_seq_maximal_fut proj (absent (set_of ta) ooov\<alpha>) v sats"
       and inv:     "set pseq = {k. (proj v, k) \<in> ooov\<alpha>}"
       and sub:     "set_of ta \<subseteq> set_of ta'"
       and mlew:    "mval \<le> hull_of ta"
       and inv_i':  "set pseq_i' = {k. (proj v, k) \<in> absent (set_of ta') ooov\<alpha>}"
       and dist_i': "distinct pseq_i'"
-  shows "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Future m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
            (fst (rneg_comp_res_fut mval sats obs I pseq ta'))"
   unfolding rneg_comp_res_fut_eq
   by (rule wf_Sats_update_sats_time_fut_live_extend[OF wfobs wf amax inv sub mlew inv_i' dist_i'])
@@ -11668,19 +11668,19 @@ lemma wf_Sats_live_Future_rneg_comp_res_extend:
 text \<open>\<^bold>\<open>And the same at the COLLECTED break list, with the swap done at the level the
   refutation licenses.\<close>  Two premises replace the Past's \<open>aalive\<close>/\<open>palive\<close> pair:
   \<open>mlo : m \<le> mval\<close> covers the active half through the helper's own guard, and the parked
-  half is covered by \<open>wf_Sats_live Temporal.Future\<close> itself.  \<open>mhi : mval \<le> hull_of ta\<close>
+  half is covered by \<open>wf_Sats Temporal.Future\<close> itself.  \<open>mhi : mval \<le> hull_of ta\<close>
   is the premise the maximality leaf already demanded, unchanged; both hold at this operator's
   frontier, which is a prefix floor over \<^const>\<open>hull_of\<close> by construction.\<close>
 
-lemma wf_Sats_live_Future_rneg_comp_res_extend_gc:
+lemma wf_Sats_Future_rneg_comp_res_extend_gc:
   assumes wfobs:    "wf_obs_seq obs"
-      and wf:       "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
+      and wf:       "wf_Sats Temporal.Future m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
       and amax:     "active_seq_maximal_fut proj (absent (set_of ta) ooov\<alpha>) v sats"
       and invreach: "set pseq = {k. (proj v, k) \<in> ooov\<alpha> \<and> (m \<le> k \<or> \<not> (\<exists>j. (proj v, j) \<in> ooov\<alpha> \<and> k < j \<and> j < m))}"
       and mlo:      "m \<le> mval"
       and mhi:      "mval \<le> hull_of ta"
       and sub:      "set_of ta \<subseteq> set_of ta'"
-  shows "wf_Sats_live Temporal.Future m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
+  shows "wf_Sats Temporal.Future m proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v
            (fst (rneg_comp_res_fut mval sats obs I pseq ta'))"
 proof -
   have finA: "finite {k. (proj v, k) \<in> ooov\<alpha>}"
@@ -11740,7 +11740,7 @@ proof -
             ranti_pseq_fn_seq_fut sv pseq ta' = ranti_pseq_fn_seq_fut sv pseqF ta'"
     proof
       fix sv assume sv: "sv \<in> set (parked sats)"
-      have mb: "m \<le> beta_tp sv" using wf sv by (simp add: wf_Sats_live_Future_def)
+      have mb: "m \<le> beta_tp sv" using wf sv by (simp add: wf_Sats_Future_def)
       have g: "\<not> Suc (tps_top ta') < beta_tp sv
                  \<Longrightarrow> rget_anti_sequence_fut pseq ta' (beta_tp sv)
                      = rget_anti_sequence_fut pseqF ta' (beta_tp sv)"
@@ -11754,7 +11754,7 @@ proof -
     unfolding pi'_def by (rule set_absent_list)
   have dist_i': "distinct pi'" unfolding pi'_def by (rule distinct_absent_list)
   show ?thesis unfolding eq
-    by (rule wf_Sats_live_Future_rneg_comp_res_extend[OF wfobs wf amax setF sub mhi inv_i' dist_i'])
+    by (rule wf_Sats_Future_rneg_comp_res_extend[OF wfobs wf amax setF sub mhi inv_i' dist_i'])
 qed
 
 text \<open>\<^bold>\<open>And the invariant itself, across the alpha claim.\<close>  The transcription of
@@ -11788,7 +11788,7 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = ?R \<alpha>_key)
@@ -11797,7 +11797,7 @@ proof -
   have PK': "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-          wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+          wf_Sats Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
         \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
         \<and> (set pseq = ?R \<alpha>_key)
@@ -11807,7 +11807,7 @@ proof -
     show "case ?ss' \<alpha>_key of
         Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
           \<and> (set pseq = ?R \<alpha>_key)
@@ -11825,7 +11825,7 @@ proof -
         using Some by (cases a) auto
       have vkey: "distinct pseq \<and> (case inner \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
           \<and> (set pseq = ?R \<alpha>_key)"
@@ -11845,7 +11845,7 @@ proof -
         by (auto simp: inn_def map_of_zip_map dom_def split: if_splits)
       have innerc: "case inn \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True"
       proof (cases "\<beta>_key \<in> set (back_index_all_\<beta> \<alpha>_key back_index)")
         case True
@@ -11854,7 +11854,7 @@ proof -
         have iv: "inn \<beta>_key = Some (fst (rneg_comp_res_fut mval sats0 obs I pseq (dn' (1 :: 2))))"
           unfolding inn_def using True issome by (simp add: map_of_zip_map)
         have \<beta>in: "\<beta>_key \<in> fst ` ooov\<beta>" and p\<beta>: "\<alpha>_key = proj \<beta>_key"
-          and wfs: "wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
+          and wfs: "wf_Sats Temporal.Future m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
                       ooov\<beta> \<beta>_key sats0"
           using vkey issome by (auto split: option.splits)
         have amx: "active_seq_maximal_fut proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats0"
@@ -11862,9 +11862,9 @@ proof -
         have iv2: "set pseq = {k. (proj \<beta>_key, k) \<in> ooov\<alpha>
                      \<and> (m \<le> k \<or> \<not> (\<exists>j. (proj \<beta>_key, j) \<in> ooov\<alpha> \<and> k < j \<and> j < m))}"
           using pseqreach p\<beta> by simp
-        have wfnew: "wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>)
+        have wfnew: "wf_Sats Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>)
                        ooov\<beta> \<beta>_key (fst (rneg_comp_res_fut mval sats0 obs I pseq (dn' (1 :: 2))))"
-          by (rule wf_Sats_live_Future_rneg_comp_res_extend_gc[OF Sobs wfs amx iv2 mlo mhi sub])
+          by (rule wf_Sats_Future_rneg_comp_res_extend_gc[OF Sobs wfs amx iv2 mlo mhi sub])
         show ?thesis unfolding iv using \<beta>in p\<beta> wfnew by simp
       next
         case False
@@ -11873,7 +11873,7 @@ proof -
       qed
       have "distinct pseq \<and> (case inn \<beta>_key of
           Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-            wf_Sats_live Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
+            wf_Sats Temporal.Future m proj I obs (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
         | None \<Rightarrow> True) \<and> \<alpha>_key \<in> fst ` set back_index
           \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inn
           \<and> (set pseq = ?R \<alpha>_key)"
