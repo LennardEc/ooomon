@@ -73,6 +73,10 @@ definition SEQ :: "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<time
 "SEQ proj A B =
   {(v, i, j). j \<le> i \<and> (v, j) \<in> B \<and> (\<forall>k \<in> {j + 1 ..< i + 1}. (proj v, k) \<in> A)}"
 
+definition SEQ_fut :: "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat \<times> nat) set" where
+"SEQ_fut proj A B =
+  {(v, i, j). i \<le> j \<and> (v, j) \<in> B \<and> (\<forall>k \<in> {i ..< j}. (proj v, k) \<in> A)}"
+
 definition tp_qualifies :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
   "tp_qualifies I obs j i \<longleftrightarrow> (i = j \<and> mem 0 I) \<or>
      ((left I = 0 \<or> snd (approximate_ts j obs) + enat (left I) \<le> enat (fst (approximate_ts i obs))) \<and>
@@ -107,6 +111,12 @@ definition "region_subsumes proj I obs ooov\<alpha> v s \<longleftrightarrow>
           \<and> (\<forall>k\<in>{tp + 1..<i + 1}. (proj v, k) \<in> ooov\<alpha>)
      \<longrightarrow> lowest_out s \<le> i \<and> i \<le> highest_out s)"
 
+definition "region_subsumes_fut proj I obs ooov\<alpha> v s \<longleftrightarrow>
+  (\<forall>tp i. lowest_tp s \<le> tp \<and> tp \<le> highest_tp s \<and> i \<le> tp
+          \<and> tp_qualifies I obs i tp
+          \<and> (\<forall>k\<in>{i ..< tp}. (proj v, k) \<in> ooov\<alpha>)
+     \<longrightarrow> lowest_out s \<le> i \<and> i \<le> highest_out s)"
+
 definition "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s \<longleftrightarrow>
     wf_Sat_pre mode proj I obs ooov\<alpha> ooov\<beta> v s \<and>
     (if mode = Temporal.Past
@@ -114,7 +124,10 @@ definition "wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s \<longleftrighta
              {i. \<exists>j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
                      \<and> tp_qualifies I obs j i})
           \<and> region_subsumes proj I obs ooov\<alpha> v s
-     else (\<forall>i \<in> {lowest_out s..highest_out s}. \<exists>j. (v, j) \<in> ooov\<beta> \<and> in_range j (approximation mode i I obs)))"
+     else ({lowest_out s .. highest_out s} =
+             {i. \<exists>j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
+                     \<and> tp_qualifies I obs i j})
+          \<and> region_subsumes_fut proj I obs ooov\<alpha> v s)"
 
 lemma region_output_overlap:
   assumes s:    "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
@@ -147,11 +160,99 @@ definition sat_endpoints_ok :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow
         highest_out s = min b2 (seq s) \<and>
         a2 \<le> highest_out s)"
 
+definition sat_endpoints_ok_fut :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> Sat \<Rightarrow> bool" where
+  "sat_endpoints_ok_fut I obs s \<longleftrightarrow>
+     (\<exists>a1 b1 a2 b2.
+        qual_band_fut I obs (lowest_tp s) (Ranges.Range (seq s) (highest_tp s)) = Range a1 b1 \<and>
+        qual_band_fut I obs (highest_tp s) (Ranges.Range (seq s) (highest_tp s)) = Range a2 b2 \<and>
+        lowest_out s = max a1 (seq s) \<and>
+        highest_out s = min b2 (highest_tp s) \<and>
+        a2 \<le> highest_out s)"
+
+definition live_tp :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> bool" where
+  "live_tp m I obs n \<longleftrightarrow>
+     \<not> (n < m \<and> enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m obs)))"
+
+definition live_verdicts :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> ('a list \<times> tp) set" where
+  "live_verdicts m I obs V = {(v, tp) \<in> V. live_tp m I obs tp}"
+
+definition alive_tp where
+  "alive_tp fr I obs tp \<longleftrightarrow>
+     \<not> (tp < fr \<and> enat (fst (approximate_ts tp obs)) + right I < enat (fst (approximate_ts fr obs)))"
+
+definition alive_act where "alive_act fr I obs s \<longleftrightarrow> alive_tp fr I obs (highest_tp s)"
+
+definition alive_park where "alive_park fr I obs s \<longleftrightarrow> alive_tp fr I obs (beta_tp s)"
+
 definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
   (\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
   sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
   \<not> overlap (active sats) mode \<and>
+  (\<forall>s \<in> set (active sats).
+     if mode = Temporal.Past then sat_endpoints_ok I obs s else sat_endpoints_ok_fut I obs s) \<and>
+  (\<forall>s \<in> set (parked sats).
+     \<forall>k \<in> (if mode = Temporal.Past then {beta_tp s + 1 .. sequence s} else {sequence s ..< beta_tp s}).
+       (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
+  (if mode = Temporal.Past
+   then (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j i'
+      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+      else \<exists>s \<in> set (parked sats). beta_tp s = j))
+   else (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs i' j
+      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+      else \<exists>s \<in> set (parked sats). beta_tp s = j))) \<and>
+  (\<forall>s \<in> set (active sats).
+     \<forall>k \<in> (if mode = Temporal.Past then {lowest_tp s + 1 .. lowest_out s} else {highest_out s ..< highest_tp s}).
+       (proj v, k) \<in> ooov\<alpha>)"
+
+definition "wf_Sats_live mode m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  (\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
+  \<not> overlap (active sats) mode \<and>
+  (\<forall>s \<in> set (active sats).
+     if mode = Temporal.Past then sat_endpoints_ok I obs s else sat_endpoints_ok_fut I obs s) \<and>
+  (\<forall>s \<in> set (parked sats).
+     \<forall>k \<in> (if mode = Temporal.Past then {beta_tp s + 1 .. sequence s} else {sequence s ..< beta_tp s}).
+       (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
+  (if mode = Temporal.Past
+   then (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
+      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+      else \<exists>s \<in> set (parked sats). beta_tp s = j))
+   else (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i' j
+      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+      else \<exists>s \<in> set (parked sats). beta_tp s = j))) \<and>
+  (\<forall>s \<in> set (active sats).
+     \<forall>k \<in> (if mode = Temporal.Past then {lowest_tp s + 1 .. lowest_out s} else {highest_out s ..< highest_tp s}).
+       (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (active sats). if mode = Temporal.Past then live_tp m I obs (highest_tp s) else m \<le> highest_tp s) \<and>
+  (\<forall>s \<in> set (parked sats). if mode = Temporal.Past then live_tp m I obs (beta_tp s) else m \<le> beta_tp s)"
+
+text \<open>Reduced forms at the two mode literals.  The right-hand sides are, verbatim, the bodies the
+  two hand-mirrored twins used to carry; every proof that used to unfold a twin's definition now
+  cites the corresponding reduction below and sees exactly the goal it saw before the merge.\<close>
+
+lemma wf_Sat_Future_def:
+  "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<longleftrightarrow>
+    wf_Sat_pre Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<and>
+    ({lowest_out s .. highest_out s} =
+        {i. \<exists>j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
+                \<and> tp_qualifies I obs i j}) \<and>
+    region_subsumes_fut proj I obs ooov\<alpha> v s"
+  by (simp add: wf_Sat_def)
+
+lemma wf_Sats_Past_def:
+  "wf_Sats Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  (\<forall>s \<in> set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
+  \<not> overlap (active sats) Temporal.Past \<and>
   (\<forall>s \<in> set (active sats). sat_endpoints_ok I obs s) \<and>
   (\<forall>s \<in> set (parked sats). \<forall>k \<in> {beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>) \<and>
   (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
@@ -160,6 +261,135 @@ definition "wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftri
      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
      else \<exists>s \<in> set (parked sats). beta_tp s = j)) \<and>
   (\<forall>s \<in> set (active sats). \<forall>k \<in> {lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>)"
+  by (simp add: wf_Sats_def)
+
+lemma wf_Sats_Future_def:
+  "wf_Sats Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  (\<forall>s \<in> set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
+  \<not> overlap (active sats) Temporal.Future \<and>
+  (\<forall>s \<in> set (active sats). sat_endpoints_ok_fut I obs s) \<and>
+  (\<forall>s \<in> set (parked sats). \<forall>k \<in> {sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
+  (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<longrightarrow>
+    (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs i' j
+     then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+     else \<exists>s \<in> set (parked sats). beta_tp s = j)) \<and>
+  (\<forall>s \<in> set (active sats). \<forall>k \<in> {highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>)"
+  by (simp add: wf_Sats_def)
+
+lemma wf_Sats_live_Past_def:
+  "wf_Sats_live Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  (\<forall>s \<in> set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
+  \<not> overlap (active sats) Temporal.Past \<and>
+  (\<forall>s \<in> set (active sats). sat_endpoints_ok I obs s) \<and>
+  (\<forall>s \<in> set (parked sats). \<forall>k \<in> {beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
+  (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
+    (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
+     then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+     else \<exists>s \<in> set (parked sats). beta_tp s = j)) \<and>
+  (\<forall>s \<in> set (active sats). \<forall>k \<in> {lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (active sats). live_tp m I obs (highest_tp s)) \<and>
+  (\<forall>s \<in> set (parked sats). live_tp m I obs (beta_tp s))"
+  by (simp add: wf_Sats_live_def)
+
+lemma wf_Sats_live_Future_def:
+  "wf_Sats_live Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  (\<forall>s \<in> set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
+  sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
+  sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
+  \<not> overlap (active sats) Temporal.Future \<and>
+  (\<forall>s \<in> set (active sats). sat_endpoints_ok_fut I obs s) \<and>
+  (\<forall>s \<in> set (parked sats). \<forall>k \<in> {sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
+  (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
+    (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i' j
+     then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+     else \<exists>s \<in> set (parked sats). beta_tp s = j)) \<and>
+  (\<forall>s \<in> set (active sats). \<forall>k \<in> {highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and>
+  (\<forall>s \<in> set (active sats). m \<le> highest_tp s) \<and>
+  (\<forall>s \<in> set (parked sats). m \<le> beta_tp s)"
+  by (simp add: wf_Sats_live_def)
+
+text \<open>Collapse at the trivial frontier.  With nothing garbage-collected yet, the GC tier
+  coincides with the exact collection invariant, which is what licenses reading
+  \<open>wf_Sats\<close> as the most general version.\<close>
+
+lemma live_tp_zero: "live_tp 0 I obs n"
+  by (simp add: live_tp_def)
+
+lemma live_verdicts_zero: "live_verdicts 0 I obs V = V"
+  by (auto simp: live_verdicts_def live_tp_def)
+
+lemma alive_tp_zero: "alive_tp 0 I obs n"
+  by (simp add: alive_tp_def)
+
+lemma wf_Sats_live_zero_collapse:
+  "wf_Sats_live mode 0 proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+   wf_Sats mode proj I obs ooov\<alpha> ooov\<beta> v sats"
+proof (cases mode)
+  case Past
+  then show ?thesis
+    by (simp add: wf_Sats_live_def wf_Sats_def live_verdicts_zero live_tp_zero)
+next
+  case Future
+  have collapse: "{(b, j). (b, j) \<in> ooov\<beta> \<and> (0 :: nat) \<le> j} = ooov\<beta>"
+   and collapse': "{(b, j). (b, j) \<in> ooov\<beta>} = ooov\<beta>" by auto
+  from Future show ?thesis
+    by (simp add: wf_Sats_live_def wf_Sats_def collapse collapse')
+qed
+
+text \<open>The liveness vocabulary of the merged tier, shared by both directions and by the range
+  and prefix developments.  \<open>alive_tp\<close> and \<open>live_tp\<close> are the same test.\<close>
+
+lemma live_tp_eq_alive_tp: "live_tp m I obs n = alive_tp m I obs n"
+  by (simp add: live_tp_def alive_tp_def)
+
+lemma live_tp_antimono:
+  assumes wf: "wf_obs_seq obs" and le: "m \<le> m'" and L: "live_tp m' I obs n"
+  shows "live_tp m I obs n"
+proof -
+  have ts: "fst (approximate_ts m obs) \<le> fst (approximate_ts m' obs)"
+    using approximate_ts_mono_wf[OF wf le] by simp
+  show ?thesis
+  proof (rule ccontr)
+    assume "\<not> live_tp m I obs n"
+    then have d: "n < m" "enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m obs))"
+      unfolding live_tp_def by auto
+    from d(1) le have "n < m'" by simp
+    moreover from d(2) ts have "enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m' obs))"
+      by (meson enat_ord_simps(1) order_less_le_trans)
+    ultimately show False using L unfolding live_tp_def by auto
+  qed
+qed
+
+lemma live_tp_upward:
+  assumes wf: "wf_obs_seq obs" and le: "n \<le> n'" and L: "live_tp m I obs n"
+  shows "live_tp m I obs n'"
+proof (rule ccontr)
+  assume "\<not> live_tp m I obs n'"
+  then have d: "n' < m" "enat (fst (approximate_ts n' obs)) + right I < enat (fst (approximate_ts m obs))"
+    unfolding live_tp_def by auto
+  from d(1) le have nm: "n < m" by simp
+  have ts: "fst (approximate_ts n obs) \<le> fst (approximate_ts n' obs)"
+    using approximate_ts_mono_wf[OF wf le] by simp
+  from d(2) ts have "enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m obs))"
+    by (meson enat_ord_simps(1) add_right_mono order_le_less_trans)
+  with nm L show False unfolding live_tp_def by auto
+qed
+
+lemma SEQ_live_anchor:
+  "(v, i, j) \<in> SEQ proj A (live_verdicts m I obs B) \<Longrightarrow> live_tp m I obs j"
+  by (auto simp: SEQ_def live_verdicts_def)
+
+lemma SEQ_live_iff:
+  "live_tp m I obs j \<Longrightarrow>
+   ((v, i, j) \<in> SEQ proj A (live_verdicts m I obs B)) = ((v, i, j) \<in> SEQ proj A B)"
+  by (auto simp: SEQ_def live_verdicts_def)
 
 definition overlapping :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" where
   "overlapping l r = (case (l, r) of
@@ -442,6 +672,16 @@ definition clean_up_sats :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<
         parked' = filter cond_passive (parked sats)
       in
        if active' = [] \<and> parked' = [] then None else Some (\<beta>, Sats active' parked'))"
+
+lemma clean_up_sats_Past_active_list:
+  "clean_up_sats Temporal.Past m' I obs \<beta> sats = Some (\<beta>', sats') \<Longrightarrow>
+   active sats' = filter (\<lambda>s. live_tp m' I obs (highest_tp s)) (active sats)"
+  by (auto simp: clean_up_sats_def live_tp_def Let_def case_prod_beta split: if_splits)
+
+lemma clean_up_sats_Past_parked_list:
+  "clean_up_sats Temporal.Past m' I obs \<beta> sats = Some (\<beta>', sats') \<Longrightarrow>
+   parked sats' = filter (\<lambda>s. live_tp m' I obs (beta_tp s)) (parked sats)"
+  by (auto simp: clean_up_sats_def live_tp_def Let_def case_prod_beta split: if_splits)
 
 definition clean_up_pseq :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp list \<Rightarrow> tp list" where
  "clean_up_pseq f_tp I obs pseq = filter (\<lambda>n. \<not> (n < f_tp \<and> enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts f_tp obs)))) pseq"
@@ -6263,14 +6503,6 @@ lemma obs_cover_mem_inside:
   assumes wf: "wf_obs_seq obs"
   shows "obs_cover k obs \<in> set obs" and "inside_tp k (obs_cover k obs)"
   using wf_obs_seq_find[OF wf, of k] by (metis find_Some_iff nth_mem) (metis find_Some_iff wf wf_obs_seq_find)
-
-definition alive_tp where
-  "alive_tp fr I obs tp \<longleftrightarrow>
-     \<not> (tp < fr \<and> enat (fst (approximate_ts tp obs)) + right I < enat (fst (approximate_ts fr obs)))"
-
-definition alive_act where "alive_act fr I obs s \<longleftrightarrow> alive_tp fr I obs (highest_tp s)"
-
-definition alive_park where "alive_park fr I obs s \<longleftrightarrow> alive_tp fr I obs (beta_tp s)"
 
 lemma map_of_clean_lookup:
   assumes "map_of (map the (filter (\<lambda>i. i \<noteq> None) (map f xs))) k = Some v"
