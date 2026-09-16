@@ -244,7 +244,7 @@ section \<open>Pinnedness along a batch\<close>
 
 text \<open>The one thing the completion channel needs that the wire does not already carry: the
   time-points a channel has DECIDED are dated.  It is true in the real system for the same reason
-  \<open>wf_since_compl\<close> is -- a completed time-point lies in \<^const>\<open>dset\<close>, hence
+  \<open>wf_temporal_shape_compl\<close> is -- a completed time-point lies in \<^const>\<open>dset\<close>, hence
   carries a timestamp, hence is a \<^const>\<open>Literal\<close> in an observation sequence that
   reflects the trace -- but neither \<^const>\<open>valid_inputs\<close> nor
   \<open>valid_ts\<close> says it, because a claim may land above a gap and
@@ -556,10 +556,11 @@ qed
 section \<open>The shape the four binary temporal invariants share\<close>
 
 text \<open>\<open>wf_since\<close>, \<open>wf_until\<close>, \<open>wf_NegSince\<close> and
-  \<open>wf_NegUntil\<close> each carry the same four conjuncts beside their own core and their own
-  maximality conjunct.  Two couple the channel map to the children's completed sets, and two say the
-  observation sequence is well formed and reflects the trace.  Not one of them mentions the operator,
-  its polarity or its mode, which is exactly why they factor: they describe the CARRIER the four
+  \<open>wf_NegUntil\<close> each carry the same five conjuncts beside their own core and their own
+  maximality conjunct.  Two couple the channel map to the children's completed sets, one is the
+  free-variable inclusion every binary temporal formula is built with, and two say the observation
+  sequence is well formed and reflects the trace.  Not one of them mentions the operator, its
+  polarity or its mode, which is exactly why they factor: they describe the CARRIER the four
   operators share, not anything a particular operator computes.\<close>
 
 definition wf_temporal_shape ::
@@ -568,6 +569,7 @@ definition wf_temporal_shape ::
   "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<longleftrightarrow>
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and>
      set_of (dn 2) = compl_set \<pi> \<beta> \<and>
+     FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
      obs_reflects \<pi> obs \<and>
      wf_obs_seq obs"
 
@@ -576,10 +578,35 @@ lemma wf_temporal_shapeD_dn:
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
   unfolding wf_temporal_shape_def by blast
 
+lemma wf_temporal_shapeD_fv:
+  "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<Longrightarrow> FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+  unfolding wf_temporal_shape_def by blast
+
 lemma wf_temporal_shapeD_obs:
   "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<Longrightarrow>
      obs_reflects \<pi> obs \<and> wf_obs_seq obs"
   unfolding wf_temporal_shape_def by blast
+
+text \<open>Two helpers for the GC cores.  A beta key stored in an alpha key's cell projects onto that alpha
+  key, by the back index; and a conjunction whose conjuncts agree except one, which agrees under
+  another conjunct, is unchanged.\<close>
+
+lemma back_index_cell_proj:
+  assumes bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b"
+      and dom: "set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner"
+      and lk: "inner \<beta>_key = Some sats"
+  shows "\<alpha>_key = proj \<beta>_key"
+proof -
+  have "\<beta>_key \<in> set (back_index_all_\<beta> \<alpha>_key back_index)" using dom lk by auto
+  then obtain vals where av: "(\<alpha>_key, vals) \<in> set back_index" and bv: "\<beta>_key \<in> set vals"
+    using back_index_all_\<beta>_mem by blast
+  show ?thesis using bi av bv by fastforce
+qed
+
+lemma conj_cong_cells:
+  assumes "B \<Longrightarrow> C = C'"
+  shows "(P1 \<and> P2 \<and> P3 \<and> B \<and> D \<and> C \<and> E) = (P1 \<and> P2 \<and> P3 \<and> B \<and> D \<and> C' \<and> E)"
+  using assms by blast
 
 section \<open>The GC core the two positive temporal invariants share\<close>
 
@@ -595,7 +622,35 @@ definition "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and>
+                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              (if mode = Temporal.Past
+               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
+     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+
+text \<open>The definition leaves out \<open>\<alpha>_key = proj \<beta>_key\<close> in each cell: it follows from the
+  back index, since a stored beta key lies in its alpha key's slot, and every beta filed there projects
+  to that key.  This lemma states the body with the conjunct, so proofs that read the invariant through
+  it see every cell's projection as a fact.\<close>
+
+lemma wf_temporal_gc_unfold:
+  "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -614,6 +669,83 @@ definition "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj
                else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) \<and>
   (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
      (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+proof -
+  have cell: "(case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and>
+                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              (if mode = Temporal.Past
+               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) = (case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
+                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              (if mode = Temporal.Past
+               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {})"
+    if bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b" for \<alpha>_key \<beta>_key
+  proof (cases "sats_seqs \<alpha>_key")
+    case None
+    thus ?thesis by (simp only: None option.case)
+  next
+    case (Some x)
+    then obtain inner pseq where sq: "sats_seqs \<alpha>_key = Some (inner, pseq)" by (cases x) auto
+    show ?thesis
+    proof (cases "inner \<beta>_key")
+      case None
+      thus ?thesis by (simp only: sq None option.case prod.case)
+    next
+      case (Some sats)
+      have pr: "set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<Longrightarrow> \<alpha>_key = proj \<beta>_key"
+        by (rule back_index_cell_proj[where inner = inner and \<beta>_key = \<beta>_key, OF bi _ Some])
+      show ?thesis by (simp only: sq Some option.case prod.case) (use pr in blast)
+    qed
+  qed
+  have cells: "(\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and>
+                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              (if mode = Temporal.Past
+               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) = (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
+                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              (if mode = Temporal.Past
+               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {})"
+    if bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b"
+    by (simp only: cell[OF bi])
+  show ?thesis unfolding wf_temporal_gc_def by (rule conj_cong_cells[OF cells])
+qed
 
 text \<open>The two literal instances, stated as exactly the bodies the Past and Future preservation
   developments were written against, so their proof texts read the core unchanged.\<close>
@@ -623,7 +755,6 @@ lemma wf_temporal_gc_Past_unfold:
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -638,7 +769,7 @@ lemma wf_temporal_gc_Past_unfold:
 proof -
   have c1: "(Temporal.Past = Temporal.Past) = True" by simp
   have c2: "(Temporal.Past = Temporal.Future) = False" by simp
-  show ?thesis unfolding wf_temporal_gc_def c1 c2 if_True if_False by (rule refl)
+  show ?thesis unfolding wf_temporal_gc_unfold c1 c2 if_True if_False by (rule refl)
 qed
 
 lemma wf_temporal_gc_Future_unfold:
@@ -646,7 +777,6 @@ lemma wf_temporal_gc_Future_unfold:
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -664,7 +794,7 @@ lemma wf_temporal_gc_Future_unfold:
 proof -
   have c1: "(Temporal.Future = Temporal.Past) = False" by simp
   have c2: "(Temporal.Future = Temporal.Future) = True" by simp
-  show ?thesis unfolding wf_temporal_gc_def c1 c2 if_True if_False by (rule refl)
+  show ?thesis unfolding wf_temporal_gc_unfold c1 c2 if_True if_False by (rule refl)
 qed
 
 text \<open>The literal coverage below the joint floor, and it is a consequence of the shape alone.

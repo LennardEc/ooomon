@@ -386,7 +386,6 @@ definition wf_union ::
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta> \<and>
      attrs 1 = fv_tra \<alpha> \<and> attrs 2 = fv_tra \<beta> \<and>
      FV_tra \<alpha> = FV_tra \<beta> \<and>
-     length (attrs 1) = length (attrs 2) \<and>
      emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
                      min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
 
@@ -410,10 +409,11 @@ theorem union_op_step_ok:
 proof -
   from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     and attrs1: "attrs 1 = fv_tra \<alpha>" and attrs2: "attrs 2 = fv_tra \<beta>"
-    and fvab: "FV_tra \<alpha> = FV_tra \<beta>" and widths: "length (attrs 1) = length (attrs 2)"
+    and fvab: "FV_tra \<alpha> = FV_tra \<beta>"
     and hist: "emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
                               min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
     unfolding wf_union_def by auto
+  have widths: "length (attrs 1) = length (attrs 2)" using attrs1 attrs2 fvab by simp
   text \<open>The two specification instances used below are NOT hypotheses: they are
     \<open>oooverdicts_Union\<close>, proven in this file.  Taking them as assumptions was an artefact of
     building this proof before the top-level statement existed.\<close>

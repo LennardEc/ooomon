@@ -81,7 +81,7 @@ inductive wf_state ::
 | rwf_AntiJoin:
     "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>) (antijoin_op dn proj bufs) \<Longrightarrow>
      wf_state \<pi> M\<^sub>\<alpha> \<alpha> \<Longrightarrow> wf_state \<pi> M\<^sub>\<beta> \<beta> \<Longrightarrow>
-     wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs \<Longrightarrow>
+     wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs \<Longrightarrow>
      wf_state \<pi> M (AntiJoin \<alpha> \<beta>)"
 | rwf_Prev:
     "M = comp_op (\<lambda>_ :: 1. M\<^sub>\<beta>) (special_op True I dnc obs pend) \<Longrightarrow>
@@ -105,13 +105,13 @@ inductive wf_state ::
      wf_state \<pi> M\<^sub>\<alpha> \<alpha> \<Longrightarrow> wf_state \<pi> M\<^sub>\<beta> \<beta> \<Longrightarrow>
      wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      wf_state \<pi> M (Until \<alpha> I \<beta>)"
-| wf_NegSince:
+| rwf_NegSince:
     "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
            (neg_since_op dn proj I obs attrs back_index sats) \<Longrightarrow>
      wf_state \<pi> M\<^sub>\<alpha> \<alpha> \<Longrightarrow> wf_state \<pi> M\<^sub>\<beta> \<beta> \<Longrightarrow>
      wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      wf_state \<pi> M (NegSince \<alpha> I \<beta>)"
-| wf_NegUntil:
+| rwf_NegUntil:
     "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
            (neg_until_op dn proj I obs attrs back_index sats) \<Longrightarrow>
      wf_state \<pi> M\<^sub>\<alpha> \<alpha> \<Longrightarrow> wf_state \<pi> M\<^sub>\<beta> \<beta> \<Longrightarrow>
@@ -659,7 +659,7 @@ next
   have wf: "wf_union \<pi> \<alpha> \<beta> dn attrs X" by (rule rwf_Union.hyps(6))
   from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     and a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
-    and fvab: "FV_tra \<alpha> = FV_tra \<beta>" and lens: "length (attrs 1) = length (attrs 2)"
+    and fvab: "FV_tra \<alpha> = FV_tra \<beta>"
     and hist: "emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
                               min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
     unfolding wf_union_def by auto
@@ -771,11 +771,11 @@ next
     unfolding bnew merge1 merge2 specsplit hist using hmm by auto
   show ?case
   proof (intro conjI)
-    text \<open>Build the predicate from the facts as PREMISES rather than as simp rewrites: several of
-      them (\<open>fvab\<close>, \<open>lens\<close>) are equations whose left-hand sides simp has already
-      normalised away in the goal, so they never fire as rules.\<close>
+    text \<open>Build the predicate from the facts as PREMISES rather than as simp rewrites: some of
+      them (\<open>fvab\<close>) are equations whose left-hand sides simp has already normalised away
+      in the goal, so they never fire as rules.\<close>
     have wf': "wf_union \<pi>' \<alpha> \<beta> (final_dn dn ins) attrs X'"
-      unfolding wf_union_def using fin1 fin2 a1 a2 fvab lens bspec by blast
+      unfolding wf_union_def using fin1 fin2 a1 a2 fvab bspec by blast
     show "wf_state \<pi>' M' (tra.Union \<alpha> \<beta>)"
       unfolding M'eq opeq by (rule wf_state.rwf_Union[OF refl wf\<alpha> wf\<beta> wf'])
     show "step_ok \<pi> \<pi>' out (tra.Union \<alpha> \<beta>)"
@@ -899,17 +899,19 @@ next
       by (rule join_op_step_ok[OF wf os legal merge1 merge2 fin1 fin2 mono1 mono2 fvJ])
   qed
 next
-  case (rwf_AntiJoin M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj bufs \<pi> \<alpha> \<beta> attrs)
+  case (rwf_AntiJoin M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj bufs \<pi> \<alpha> \<beta>)
   text \<open>Same skeleton as Join.  The preservation half is where AntiJoin differs: both buffers are
     collected, the alpha one at a beta claim and the beta one at an alpha claim, so both halves of
     \<open>wf_antijoin\<close> have to be re-derived from \<open>antijoin_op_state_steps\<close> against the
     NEW completed sets rather than carried over.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>) (antijoin_op dn proj bufs)"
     by (rule rwf_AntiJoin.hyps(1))
-  have wf: "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs" by (rule rwf_AntiJoin.hyps(6))
+  have wf: "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs" by (rule rwf_AntiJoin.hyps(6))
+  define attrs :: "2 \<Rightarrow> nat list" where "attrs = (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)"
+  have a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
+    unfolding attrs_def by simp_all
   from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     and proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-    and a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
     and fvsub: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
     and b1: "buf_set bufs 1 = {(v, i) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
                                  i \<notin> compl_set \<pi> \<beta>}"
@@ -1015,16 +1017,16 @@ next
   have bs2: "buf_set bufs' 2 = {(v, i) \<in> oooverdicts \<pi>' \<beta>. i \<notin> compl_set \<pi>' \<alpha>}"
     unfolding bn2 b2 merge2 covered_def fin1
     using mono2 freshB compl_set_mono[OF rwf_AntiJoin.prems(1), of \<alpha>] by auto
-  have wf': "wf_antijoin \<pi>' \<alpha> \<beta> (final_dn dn ins) proj attrs bufs'"
+  have wf': "wf_antijoin \<pi>' \<alpha> \<beta> (final_dn dn ins) proj bufs'"
     unfolding wf_antijoin_def
-    using fin1 fin2 proj_eq a1 a2 fvsub bs1 bs2 by blast
+    using fin1 fin2 proj_eq fvsub bs1 bs2 by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (AntiJoin \<alpha> \<beta>)"
       unfolding M'eq opeq by (rule wf_state.rwf_AntiJoin[OF refl wf\<alpha> wf\<beta> wf'])
     show "step_ok \<pi> \<pi>' out (AntiJoin \<alpha> \<beta>)"
       unfolding outeq
-      by (rule antijoin_op_step_ok[OF wf os legal merge1 merge2 fin1 fin2 mono1 mono2 fvA])
+      by (rule antijoin_op_step_ok[OF wf os legal[unfolded attrs_def] merge1 merge2 fin1 fin2 mono1 mono2 fvA])
   qed
 next
   case (rwf_Prev M M\<^sub>\<beta> I dnc obs pend \<pi> \<beta>)
@@ -1291,9 +1293,9 @@ next
   from core[unfolded wf_temporal_gc_Past_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_sinceD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_sinceD_shape[OF wf]] by blast+
   have obsref: "obs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
-    using wf_sinceD_obs[OF wf] by blast+
+    using wf_temporal_shapeD_obs[OF wf_sinceD_shape[OF wf]] by blast+
   obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
   obtain outs\<^sub>\<beta> M\<^sub>\<beta>' where cs2: "step M\<^sub>\<beta> ev = (outs\<^sub>\<beta>, M\<^sub>\<beta>')" by fastforce
   define rel where "rel = map (oi (2::2)) outs\<^sub>\<beta> @ map (oi (1::2)) outs\<^sub>\<alpha>"
@@ -1411,7 +1413,7 @@ next
     literals the relayed claims demand.  \<^const>\<open>pinned_ins\<close> is the third, and it is the
     one \<^const>\<open>valid_ts\<close> does NOT imply: a completed time-point must be DATED, or a
     later timestamp could release a verdict inside a set this operator has already announced.  It
-    is discharged from exactly the same facts, plus \<open>wf_since_pinned\<close> for the head of a
+    is discharged from exactly the same facts, plus \<open>wf_temporal_shape_pinned\<close> for the head of a
     timestamp batch.\<close>
   have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
@@ -1468,7 +1470,7 @@ next
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse using wf_since_pinned[OF wf] pinrel by simp
+      unfolding inse using wf_temporal_shape_pinned[OF wf_sinceD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pCmp lo hi)
@@ -1492,8 +1494,8 @@ next
   text \<open>Preservation.  The batch theorem delivers the state, the core invariant at the new
     frontier and the maximality conjunct in one go; the two channel batches complete the children's
     verdict sets, which is what turns its operator-level arguments into specification sets.\<close>
-  note batch = since_op_steps[OF conjI[OF core sm] legal legalts os wf_since_compl[OF wf] pin
-                               wf_since_complS[OF wf] wfobs]
+  note batch = since_op_steps[OF conjI[OF core sm] legal legalts os wf_temporal_shape_compl[OF wf_sinceD_shape[OF wf]] pin
+                               wf_temporal_shape_complS[OF wf_sinceD_shape[OF wf]] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
@@ -1515,7 +1517,8 @@ next
   have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
   have smf': "sats_maximal proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
   have wf': "wf_since \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_since_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
+    unfolding wf_since_def wf_temporal_shape_def
+    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_sinceD_shape[OF wf]] obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Since \<alpha> I \<beta>)"
@@ -1547,9 +1550,9 @@ next
   from core[unfolded wf_temporal_gc_Future_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_untilD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_untilD_shape[OF wf]] by blast+
   have obsref: "obs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
-    using wf_untilD_obs[OF wf] by blast+
+    using wf_temporal_shapeD_obs[OF wf_untilD_shape[OF wf]] by blast+
   obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
   obtain outs\<^sub>\<beta> M\<^sub>\<beta>' where cs2: "step M\<^sub>\<beta> ev = (outs\<^sub>\<beta>, M\<^sub>\<beta>')" by fastforce
   define rel where "rel = map (oi (2::2)) outs\<^sub>\<beta> @ map (oi (1::2)) outs\<^sub>\<alpha>"
@@ -1660,7 +1663,7 @@ next
     time-point is DATED, which is a statement about the completed sets and the observation
     sequence.  So the two no-timestamp branches are \<open>pinned_ins_no_TS\<close> off the facts
     \<open>valid_ts_no_TS\<close> already consumes, and the timestamp branch is
-    \<open>wf_until_pinned\<close> for the head plus the relayed tail.\<close>
+    \<open>wf_temporal_shape_pinned\<close> for the head plus the relayed tail.\<close>
   have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
@@ -1714,7 +1717,7 @@ next
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse using wf_until_pinned[OF wf] pinrel by simp
+      unfolding inse using wf_temporal_shape_pinned[OF wf_untilD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pCmp lo hi)
@@ -1742,7 +1745,7 @@ next
     thus "length w = length (attrs 2)" unfolding a2 .
   qed
   note batch = until_op_steps[OF conjI[OF core sm] legal legalts os
-                                  wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf] wfobs]
+                                  wf_temporal_shape_compl[OF wf_untilD_shape[OF wf]] len\<beta> fin pin wf_temporal_shape_complS[OF wf_untilD_shape[OF wf]] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "wf_temporal_gc Temporal.Future (wm_until_op I (obs_after obs ins)
@@ -1772,7 +1775,8 @@ next
     thus ?thesis unfolding A .
   qed
   have wf': "wf_until \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_until_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' fin' by blast
+    unfolding wf_until_def wf_temporal_shape_def
+    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_untilD_shape[OF wf]] obsref' wfobs' smf' fin' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Until \<alpha> I \<beta>)"
@@ -1783,7 +1787,7 @@ next
                                     pin fin1 fin2 obsref'])
   qed
 next
-  case (wf_NegSince M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
+  case (rwf_NegSince M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
   text \<open>Structurally the \<open>rwf_Since\<close> case, and deliberately so.  The three places it
     differs all trace back to one fact, that this operator READS its alpha completed set:
 
@@ -1804,18 +1808,18 @@ next
     wire.  Both were already assembled here for other purposes.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (neg_since_op dn proj I obs attrs back_index sats)"
-    by (rule wf_NegSince.hyps(1))
+    by (rule rwf_NegSince.hyps(1))
   have wf: "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-    by (rule wf_NegSince.hyps(6))
+    by (rule rwf_NegSince.hyps(6))
   note core = wf_NegSinceD_core[OF wf]
   have sm: "sats_maximal proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
     by (rule wf_NegSinceD_sats[OF wf])
-  from core[unfolded rwf_negi_gc_def] have a1: "attrs (1::2) = fv_tra \<alpha>"
+  from core[unfolded rwf_negi_gc_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_NegSinceD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_NegSinceD_shape[OF wf]] by blast+
   have obsref: "obs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
-    using wf_NegSinceD_obs[OF wf] by blast+
+    using wf_temporal_shapeD_obs[OF wf_NegSinceD_shape[OF wf]] by blast+
   obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
   obtain outs\<^sub>\<beta> M\<^sub>\<beta>' where cs2: "step M\<^sub>\<beta> ev = (outs\<^sub>\<beta>, M\<^sub>\<beta>')" by fastforce
   define rel where "rel = map (oi (2::2)) outs\<^sub>\<beta> @ map (oi (1::2)) outs\<^sub>\<alpha>"
@@ -1828,10 +1832,10 @@ next
       cs1 cs2 os[unfolded ins_def rel_def]
     by (simp add: split_beta steps_append)
   have outeq: "out = o'" and M'eq: "M' = comp_op (\<lambda>k. if k = 1 then M\<^sub>\<alpha>' else M\<^sub>\<beta>') op'"
-    using wf_NegSince.prems(2) unf by simp_all
-  from wf_NegSince.hyps(3)[OF wf_NegSince.prems(1) cs1]
+    using rwf_NegSince.prems(2) unf by simp_all
+  from rwf_NegSince.hyps(3)[OF rwf_NegSince.prems(1) cs1]
   have wf\<alpha>: "wf_state \<pi>' M\<^sub>\<alpha>' \<alpha>" and ok\<alpha>: "step_ok \<pi> \<pi>' outs\<^sub>\<alpha> \<alpha>" by simp_all
-  from wf_NegSince.hyps(5)[OF wf_NegSince.prems(1) cs2]
+  from rwf_NegSince.hyps(5)[OF rwf_NegSince.prems(1) cs2]
   have wf\<beta>: "wf_state \<pi>' M\<^sub>\<beta>' \<beta>" and ok\<beta>: "step_ok \<pi> \<pi>' outs\<^sub>\<beta> \<beta>" by simp_all
   from ok\<alpha> have cv1: "{(v, i). oVal i v \<in> set outs\<^sub>\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     and cc1: "announced outs\<^sub>\<alpha> = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
@@ -1842,9 +1846,9 @@ next
     and cl2: "valid_outputs (compl_set \<pi> \<beta>) (length (fv_tra \<beta>)) outs\<^sub>\<beta>"
     unfolding step_ok_def by auto
   have mono1: "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
-    by (rule oooverdicts_mono[OF wf_NegSince.prems(1)])
+    by (rule oooverdicts_mono[OF rwf_NegSince.prems(1)])
   have mono2: "oooverdicts \<pi> \<beta> \<subseteq> oooverdicts \<pi>' \<beta>"
-    by (rule oooverdicts_mono[OF wf_NegSince.prems(1)])
+    by (rule oooverdicts_mono[OF rwf_NegSince.prems(1)])
   have merge1: "{(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     unfolding ins_def rel_def cv1[symmetric]
     by (auto simp: ii_no_Val Val_in_map_roi Val_in_roi_image)
@@ -1879,7 +1883,7 @@ next
     have "set_of (final_dn dn (map (oi (2::2)) outs\<^sub>\<beta>) 1) = set_of (dn 1)"
       by (rule set_of_final_dn_map_oi_other) simp
     thus ?thesis unfolding fsplit set_of_final_dn_map_oi_same
-      using d1 cc1 compl_set_mono[OF wf_NegSince.prems(1), of \<alpha>] by blast
+      using d1 cc1 compl_set_mono[OF rwf_NegSince.prems(1), of \<alpha>] by blast
   qed
   have fin2: "set_of (final_dn dn ins 2) = compl_set \<pi>' \<beta>"
   proof -
@@ -1890,9 +1894,9 @@ next
                  = set_of (final_dn dn (map (oi (2::2)) outs\<^sub>\<beta>) 2)"
       by (rule set_of_final_dn_map_oi_other) simp
     ultimately show ?thesis unfolding fsplit
-      using d2 cc2 compl_set_mono[OF wf_NegSince.prems(1), of \<beta>] by blast
+      using d2 cc2 compl_set_mono[OF rwf_NegSince.prems(1), of \<beta>] by blast
   qed
-  have dsub: "dset \<pi> \<subseteq> dset \<pi>'" by (rule extends_dset_mono[OF wf_NegSince.prems(1)])
+  have dsub: "dset \<pi> \<subseteq> dset \<pi>'" by (rule extends_dset_mono[OF rwf_NegSince.prems(1)])
   have dnsub: "set_of (dn k) \<subseteq> dset \<pi>'" for k :: 2
   proof (cases "k = 1")
     case True
@@ -1926,7 +1930,7 @@ next
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
     case (pVal p j0 w)
-    have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using wf_NegSince.prems(1) unfolding pVal .
+    have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pVal .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
@@ -1941,7 +1945,7 @@ next
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pTS i t)
-    have ext': "extends (pTS i t) \<pi> \<pi>'" using wf_NegSince.prems(1) unfolding pTS .
+    have ext': "extends (pTS i t) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pTS .
     have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
       using ext' unfolding extends_def by simp
     have vnone: "r\<tau> \<pi> i = None" using ext' unfolding extends_def by simp
@@ -1975,11 +1979,11 @@ next
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse using wf_NegSince_pinned[OF wf] pinrel by simp
+      unfolding inse using wf_temporal_shape_pinned[OF wf_NegSinceD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using wf_NegSince.prems(1) unfolding pCmp .
+    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pCmp .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
@@ -1997,7 +2001,7 @@ next
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   note batch = neg_since_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf] wfobs]
+                 wf_temporal_shape_compl[OF wf_NegSinceD_shape[OF wf]] pin wf_temporal_shape_complS[OF wf_NegSinceD_shape[OF wf]] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = neg_since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "rwf_negi_gc Temporal.Past
@@ -2023,18 +2027,19 @@ next
                 (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
     using smf unfolding A .
   have wf': "wf_NegSince \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_NegSince_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
+    unfolding wf_NegSince_def wf_temporal_shape_def
+    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_NegSinceD_shape[OF wf]] obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (NegSince \<alpha> I \<beta>)"
-      unfolding M'eq opeq by (rule wf_state.wf_NegSince[OF refl wf\<alpha> wf\<beta> wf'])
+      unfolding M'eq opeq by (rule wf_state.rwf_NegSince[OF refl wf\<alpha> wf\<beta> wf'])
     show "step_ok \<pi> \<pi>' out (NegSince \<alpha> I \<beta>)"
       unfolding outeq
       by (rule neg_since_op_step_ok[OF wf os legal legalts merge1 merge2 mono1 mono2
                                         pin fin1 fin2 obsref'])
   qed
 next
-  case (wf_NegUntil M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
+  case (rwf_NegUntil M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
   text \<open>The \<open>wf_NegSince\<close> case with the mode flipped, and the wire does not notice the
     difference: every fact this case assembles -- the two merge equations, the two completion
     equations, the legality of the relayed segment, and the \<open>key\<close> triple -- is a statement
@@ -2044,23 +2049,23 @@ next
     prove it stable.
 
     The one textual difference is that facts are extracted through
-    \<open>rwf_negi_gc_Future_unfold\<close> rather than through \<open>rwf_negi_gc_def\<close>: at
+    \<open>rwf_negi_gc_Future_unfold\<close> rather than through \<open>rwf_negi_gc_unfold\<close>: at
     \<^const>\<open>Temporal.Future\<close> the raw definition still carries the mode test, and
     \<open>blast\<close> does not clear it.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (neg_until_op dn proj I obs attrs back_index sats)"
-    by (rule wf_NegUntil.hyps(1))
+    by (rule rwf_NegUntil.hyps(1))
   have wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-    by (rule wf_NegUntil.hyps(6))
+    by (rule rwf_NegUntil.hyps(6))
   note core = wf_NegUntilD_core[OF wf]
   have sm: "sats_maximal_fut proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
     by (rule wf_NegUntilD_sats[OF wf])
   from core[unfolded rwf_negi_gc_Future_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_NegUntilD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_NegUntilD_shape[OF wf]] by blast+
   have obsref: "obs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
-    using wf_NegUntilD_obs[OF wf] by blast+
+    using wf_temporal_shapeD_obs[OF wf_NegUntilD_shape[OF wf]] by blast+
   obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
   obtain outs\<^sub>\<beta> M\<^sub>\<beta>' where cs2: "step M\<^sub>\<beta> ev = (outs\<^sub>\<beta>, M\<^sub>\<beta>')" by fastforce
   define rel where "rel = map (oi (2::2)) outs\<^sub>\<beta> @ map (oi (1::2)) outs\<^sub>\<alpha>"
@@ -2073,10 +2078,10 @@ next
       cs1 cs2 os[unfolded ins_def rel_def]
     by (simp add: split_beta steps_append)
   have outeq: "out = o'" and M'eq: "M' = comp_op (\<lambda>k. if k = 1 then M\<^sub>\<alpha>' else M\<^sub>\<beta>') op'"
-    using wf_NegUntil.prems(2) unf by simp_all
-  from wf_NegUntil.hyps(3)[OF wf_NegUntil.prems(1) cs1]
+    using rwf_NegUntil.prems(2) unf by simp_all
+  from rwf_NegUntil.hyps(3)[OF rwf_NegUntil.prems(1) cs1]
   have wf\<alpha>: "wf_state \<pi>' M\<^sub>\<alpha>' \<alpha>" and ok\<alpha>: "step_ok \<pi> \<pi>' outs\<^sub>\<alpha> \<alpha>" by simp_all
-  from wf_NegUntil.hyps(5)[OF wf_NegUntil.prems(1) cs2]
+  from rwf_NegUntil.hyps(5)[OF rwf_NegUntil.prems(1) cs2]
   have wf\<beta>: "wf_state \<pi>' M\<^sub>\<beta>' \<beta>" and ok\<beta>: "step_ok \<pi> \<pi>' outs\<^sub>\<beta> \<beta>" by simp_all
   from ok\<alpha> have cv1: "{(v, i). oVal i v \<in> set outs\<^sub>\<alpha>} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     and cc1: "announced outs\<^sub>\<alpha> = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
@@ -2087,9 +2092,9 @@ next
     and cl2: "valid_outputs (compl_set \<pi> \<beta>) (length (fv_tra \<beta>)) outs\<^sub>\<beta>"
     unfolding step_ok_def by auto
   have mono1: "oooverdicts \<pi> \<alpha> \<subseteq> oooverdicts \<pi>' \<alpha>"
-    by (rule oooverdicts_mono[OF wf_NegUntil.prems(1)])
+    by (rule oooverdicts_mono[OF rwf_NegUntil.prems(1)])
   have mono2: "oooverdicts \<pi> \<beta> \<subseteq> oooverdicts \<pi>' \<beta>"
-    by (rule oooverdicts_mono[OF wf_NegUntil.prems(1)])
+    by (rule oooverdicts_mono[OF rwf_NegUntil.prems(1)])
   have merge1: "{(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     unfolding ins_def rel_def cv1[symmetric]
     by (auto simp: ii_no_Val Val_in_map_roi Val_in_roi_image)
@@ -2124,7 +2129,7 @@ next
     have "set_of (final_dn dn (map (oi (2::2)) outs\<^sub>\<beta>) 1) = set_of (dn 1)"
       by (rule set_of_final_dn_map_oi_other) simp
     thus ?thesis unfolding fsplit set_of_final_dn_map_oi_same
-      using d1 cc1 compl_set_mono[OF wf_NegUntil.prems(1), of \<alpha>] by blast
+      using d1 cc1 compl_set_mono[OF rwf_NegUntil.prems(1), of \<alpha>] by blast
   qed
   have fin2: "set_of (final_dn dn ins 2) = compl_set \<pi>' \<beta>"
   proof -
@@ -2135,9 +2140,9 @@ next
                  = set_of (final_dn dn (map (oi (2::2)) outs\<^sub>\<beta>) 2)"
       by (rule set_of_final_dn_map_oi_other) simp
     ultimately show ?thesis unfolding fsplit
-      using d2 cc2 compl_set_mono[OF wf_NegUntil.prems(1), of \<beta>] by blast
+      using d2 cc2 compl_set_mono[OF rwf_NegUntil.prems(1), of \<beta>] by blast
   qed
-  have dsub: "dset \<pi> \<subseteq> dset \<pi>'" by (rule extends_dset_mono[OF wf_NegUntil.prems(1)])
+  have dsub: "dset \<pi> \<subseteq> dset \<pi>'" by (rule extends_dset_mono[OF rwf_NegUntil.prems(1)])
   have dnsub: "set_of (dn k) \<subseteq> dset \<pi>'" for k :: 2
   proof (cases "k = 1")
     case True
@@ -2171,7 +2176,7 @@ next
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
     case (pVal p j0 w)
-    have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using wf_NegUntil.prems(1) unfolding pVal .
+    have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pVal .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
@@ -2186,7 +2191,7 @@ next
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pTS i t)
-    have ext': "extends (pTS i t) \<pi> \<pi>'" using wf_NegUntil.prems(1) unfolding pTS .
+    have ext': "extends (pTS i t) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pTS .
     have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
       using ext' unfolding extends_def by simp
     have vnone: "r\<tau> \<pi> i = None" using ext' unfolding extends_def by simp
@@ -2220,11 +2225,11 @@ next
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
       by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse using wf_NegUntil_pinned[OF wf] pinrel by simp
+      unfolding inse using wf_temporal_shape_pinned[OF wf_NegUntilD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using wf_NegUntil.prems(1) unfolding pCmp .
+    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pCmp .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
@@ -2242,7 +2247,7 @@ next
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   note batch = neg_until_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_NegUntil_compl[OF wf] pin wf_NegUntil_complS[OF wf] wfobs]
+                 wf_temporal_shape_compl[OF wf_NegUntilD_shape[OF wf]] pin wf_temporal_shape_complS[OF wf_NegUntilD_shape[OF wf]] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = neg_until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "rwf_negi_gc Temporal.Future
@@ -2271,11 +2276,12 @@ next
                 (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
     using smf unfolding A .
   have wf': "wf_NegUntil \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    unfolding wf_NegUntil_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
+    unfolding wf_NegUntil_def wf_temporal_shape_def
+    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_NegUntilD_shape[OF wf]] obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (NegUntil \<alpha> I \<beta>)"
-      unfolding M'eq opeq by (rule wf_state.wf_NegUntil[OF refl wf\<alpha> wf\<beta> wf'])
+      unfolding M'eq opeq by (rule wf_state.rwf_NegUntil[OF refl wf\<alpha> wf\<beta> wf'])
     show "step_ok \<pi> \<pi>' out (NegUntil \<alpha> I \<beta>)"
       unfolding outeq
       by (rule neg_until_op_step_ok[OF wf os legal legalts merge1 merge2 mono1 mono2

@@ -6592,7 +6592,34 @@ definition "rwf_negi_gc mode m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> pr
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and>
+                    wf_Sats mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov_\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
+     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+
+text \<open>The definition leaves out \<open>\<alpha>_key = proj \<beta>_key\<close> in each cell: it follows from the
+  back index, since a stored beta key lies in its alpha key's slot, and every beta filed there projects
+  to that key.  This lemma states the body with the conjunct, so proofs that read the invariant through
+  it see every cell's projection as a fact.\<close>
+
+lemma rwf_negi_gc_unfold:
+  "rwf_negi_gc mode m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -6610,6 +6637,79 @@ definition "rwf_negi_gc mode m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> pr
                        else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {}) \<and>
   (\<forall>b j. (b, j) \<in> ooov_\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
      (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+proof -
+  have cell: "(case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and>
+                    wf_Sats mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {}) = (case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
+                    wf_Sats mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {})"
+    if bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b" for \<alpha>_key \<beta>_key
+  proof (cases "sats_seqs \<alpha>_key")
+    case None
+    thus ?thesis by (simp only: None option.case)
+  next
+    case (Some x)
+    then obtain inner pseq where sq: "sats_seqs \<alpha>_key = Some (inner, pseq)" by (cases x) auto
+    show ?thesis
+    proof (cases "inner \<beta>_key")
+      case None
+      thus ?thesis by (simp only: sq None option.case prod.case)
+    next
+      case (Some sats)
+      have pr: "set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<Longrightarrow> \<alpha>_key = proj \<beta>_key"
+        by (rule back_index_cell_proj[where inner = inner and \<beta>_key = \<beta>_key, OF bi _ Some])
+      show ?thesis by (simp only: sq Some option.case prod.case) (use pr in blast)
+    qed
+  qed
+  have cells: "(\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and>
+                    wf_Sats mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {}) = (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
+                    wf_Sats mode m proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {})"
+    if bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b"
+    by (simp only: cell[OF bi])
+  show ?thesis unfolding rwf_negi_gc_def by (rule conj_cong_cells[OF cells])
+qed
 
 text \<open>\<^bold>\<open>What the re-parameterisation buys, and what it does not.\<close>
   \<open>wf_negi\<close>/\<open>rwf_negi_gc\<close> ARE the old invariants re-parameterised, not different
@@ -7458,17 +7558,16 @@ lemma rwf_negi_gc_rneg_compute_results:
            (fst (rneg_compute_results obs' I (dn (1 :: 2)) back_index sats_seqs))"
 proof -
   let ?ss' = "fst (rneg_compute_results obs' I (dn (1 :: 2)) back_index sats_seqs)"
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   have Sobs': "wf_obs_seq obs'"
     unfolding obs' by (rule wf_obs_seq_insert_into_obsseq[OF Sobs notlit tslo tshi])
   have liveq: "\<And>k. live_tp m I obs' k = live_tp m I obs k"
     unfolding obs' by (rule live_tp_obs_insert_eq[OF Sobs notlit tslo tshi exJ exFr])
-  from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
@@ -7579,7 +7678,7 @@ proof -
   qed
   have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
        (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
-    using wf[unfolded rwf_negi_gc_def] by auto
+    using wf[unfolded rwf_negi_gc_unfold] by auto
   have NEW': "\<forall>b j. (b, j) \<in> ooov\<beta>
        \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs' j) \<longrightarrow>
        (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
@@ -7610,8 +7709,8 @@ proof -
     thus "\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats"
       using look_b by blast
   qed
-  show ?thesis unfolding rwf_negi_gc_def
-    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
+  show ?thesis unfolding rwf_negi_gc_unfold
+    using S3 S5 S6 BI1 DBA PK' NEW' by meson
 qed
 
 section \<open>The state shape along a batch\<close>
@@ -7706,13 +7805,12 @@ proof -
   have ilive: "live_tp m I obs i" using mi by (simp add: live_tp_def)
   have keys: "fst ` set ?bi' = insert v (fst ` set back_index)"
     by (auto simp: set_back_index_add_\<alpha>)
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
-  from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
          Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
            wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -7722,7 +7820,7 @@ proof -
      | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index
                \<and> {ia. (\<alpha>_key, ia) \<in> ooov\<alpha> \<and> live_tp m I obs ia} = {}"
     by meson
-  from wf[unfolded rwf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j
+  from wf[unfolded rwf_negi_gc_unfold] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j
        \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
     by auto
   have c11: "\<forall>(a, bs)\<in>set ?bi'. \<forall>b\<in>set bs. a = proj b"
@@ -7827,8 +7925,8 @@ proof -
       thus ?thesis using ib by auto
     qed
   qed
-  show ?thesis unfolding rwf_negi_gc_def
-    using S3 S5 S6 S7 c11 c14 SATS' LIVEB' by meson
+  show ?thesis unfolding rwf_negi_gc_unfold
+    using S3 S5 S6 c11 c14 SATS' LIVEB' by meson
 qed
 
 section \<open>The moving branch: the absence set GROWS, and the encoding is what was incomparable\<close>
@@ -9444,13 +9542,12 @@ lemma rwf_negi_gc_rneg_compute_results_adv:
            (fst (rneg_compute_results obs I (dn' (1 :: 2)) back_index sats_seqs))"
 proof -
   let ?ss' = "fst (rneg_compute_results obs I (dn' (1 :: 2)) back_index sats_seqs)"
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
-  from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ooov\<beta> \<beta>_key sats
@@ -9552,7 +9649,7 @@ proof -
   qed
   have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
        (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
-    using wf[unfolded rwf_negi_gc_def] by auto
+    using wf[unfolded rwf_negi_gc_unfold] by auto
   have NEW': "\<forall>b j. (b, j) \<in> ooov\<beta>
        \<and> (if Temporal.Past = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
        (\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
@@ -9582,8 +9679,8 @@ proof -
     thus "\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats"
       using look_b by blast
   qed
-  show ?thesis unfolding rwf_negi_gc_def
-    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
+  show ?thesis unfolding rwf_negi_gc_unfold
+    using S3 S5 S6 BI1 DBA PK' NEW' by meson
 qed
 
 section \<open>Beta-arrival preservation: the invariant across a beta verdict\<close>
@@ -9614,13 +9711,12 @@ proof -
   have hi: "hull_of (dn (2 :: 2)) \<le> i" by (rule not_covered_ge_hull[OF nc])
   have mi: "m \<le> i" using mle hi by simp
   have livei: "live_tp m I obs i" using mi by (simp add: live_tp_def)
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
-  from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -9630,7 +9726,7 @@ proof -
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index
               \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}"
     by meson
-  from wf[unfolded rwf_negi_gc_def] have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
+  from wf[unfolded rwf_negi_gc_unfold] have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
        (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   have keys: "fst ` set ?bi' = insert (proj v) (fst ` set back_index)"
     by (metis fst_set_back_index_add_\<beta>)
@@ -9858,8 +9954,8 @@ proof -
       qed
     qed
   qed
-  show ?thesis unfolding rwf_negi_gc_def
-    using S3 S5 S6 S7 BIp' dist\<alpha>' PK' NEW' by meson
+  show ?thesis unfolding rwf_negi_gc_unfold
+    using S3 S5 S6 BIp' dist\<alpha>' PK' NEW' by meson
 qed
 
 section \<open>Maximality is re-established by the recomputation\<close>
@@ -10955,7 +11051,6 @@ lemma rwf_negi_gc_Future_unfold:
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -11017,7 +11112,7 @@ proof -
       \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov\<alpha> \<and> i < j \<and> j < m))})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov\<alpha> \<and> i < j \<and> j < m))} = {})"
     using cell by blast
-  show ?thesis unfolding rwf_negi_gc_def PKeq by simp
+  show ?thesis unfolding rwf_negi_gc_unfold PKeq by simp
 qed
 
 
@@ -11065,7 +11160,6 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_Future_unfold] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -11251,7 +11345,7 @@ proof -
     qed
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 S5 S6 S7 c11 c14 SATS' LIVEB' by meson
+    using S3 S5 S6 c11 c14 SATS' LIVEB' by meson
 qed
 
 
@@ -11725,7 +11819,6 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_Future_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -11854,7 +11947,7 @@ proof -
       using look_b by blast
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
+    using S3 S5 S6 BI1 DBA PK' NEW' by meson
 qed
 
 end

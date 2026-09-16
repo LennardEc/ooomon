@@ -176,7 +176,6 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_Future_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -468,7 +467,7 @@ proof -
     qed
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 S5 S6 S7 BIp' dist\<alpha>' PK' NEW' by meson
+    using S3 S5 S6 BIp' dist\<alpha>' PK' NEW' by meson
 qed
 
 
@@ -640,7 +639,6 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   have Sobs': "wf_obs_seq obs'"
@@ -796,7 +794,7 @@ proof -
       using look_b by blast
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
+    using S3 S5 S6 BI1 DBA PK' NEW' by meson
 qed
 
 
@@ -2606,7 +2604,6 @@ proof -
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
     show "attrs (1 :: 2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2 :: 2) = fv_tra \<beta>" using wfd by blast
-    show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
@@ -3194,7 +3191,7 @@ proof -
   have outeq: "out = range_claim (newly_until dn obs dn' obs I)" using st stval by simp
   have wfd': "rwf_negi_gc Temporal.Future ?m dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs
                 back_index sats_seqs"
-    unfolding rwf_negi_gc_def d1 using wf[unfolded rwf_negi_gc_def] .
+    unfolding rwf_negi_gc_unfold d1 using wf[unfolded rwf_negi_gc_unfold] .
   have wfC: "rwf_negi_gc Temporal.Future ?m' dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi'' ss''"
     by (rule clean_up_temporal_fut_preserves_wf_negi_gc[OF wfd' it2[symmetric] leC wfobs])
   have sm': "sats_maximal_fut proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss''"
@@ -4417,16 +4414,6 @@ lemma wf_NegUntilD_shape:
      wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
   unfolding wf_NegUntil_def by blast
 
-lemma wf_NegUntilD_dn:
-  "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-  unfolding wf_NegUntil_def using wf_temporal_shapeD_dn by blast
-
-lemma wf_NegUntilD_obs:
-  "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     obs_reflects \<pi> obs \<and> wf_obs_seq obs"
-  unfolding wf_NegUntil_def using wf_temporal_shapeD_obs by blast
-
 lemma wf_NegUntilD_sats:
   "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      sats_maximal_fut proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
@@ -4435,29 +4422,6 @@ lemma wf_NegUntilD_sats:
     turning this destructor into a statement about \<open>compl_set\<close> that no longer matches the
     conjunct.  The batch theorem wants the \<open>set_of\<close> form.\<close>
   unfolding wf_NegUntil_def by blast
-
-lemma wf_NegUntil_compl:
-  assumes wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_compl[OF wf_NegUntilD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>\<close>
-
-lemma wf_NegUntil_complS:
-  assumes wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_complS[OF wf_NegUntilD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem, derived the same way.\<close>
-  The copy of \<open>wf_until_pinned\<close>  (Until.thy), with the destructors renamed: a decided
-  time-point lies in a child's completed set, hence in \<^const>\<open>dset\<close>, hence is dated.
-  Nothing about the negation enters, and nothing about the MODE either, which is again the sign that
-  the completion channel is a property of the CARRIER and not of the operator.\<close>
-
-lemma wf_NegUntil_pinned:
-  assumes wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "pinned_dn dn obs"
-  by (rule wf_temporal_shape_pinned[OF wf_NegUntilD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>The bridge, and it is the positive one with the constructor renamed.\<close>  The
   \<^const>\<open>NegUntil\<close> clause of \<^const>\<open>compl_set\<close> is character-identical to the
@@ -4524,16 +4488,17 @@ proof -
   note core = wf_NegUntilD_core[OF wf]
   note sm = wf_NegUntilD_sats[OF wf]
   from core[unfolded rwf_negi_gc_Future_unfold] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
-    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by blast+
+    and a2: "attrs (2 :: 2) = fv_tra \<beta>" by blast+
+  have fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by (rule wf_temporal_shapeD_fv[OF wf_NegUntilD_shape[OF wf]])
   have d2a: "distinct (attrs (2 :: 2))" using a2 by simp
-  have refl: "obs_reflects \<pi> obs" using wf_NegUntilD_obs[OF wf] by blast
+  have refl: "obs_reflects \<pi> obs" using wf_temporal_shapeD_obs[OF wf_NegUntilD_shape[OF wf]] by blast
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and dn2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_NegUntilD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_NegUntilD_shape[OF wf]] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
-  have wfobs: "wf_obs_seq obs" using wf_NegUntilD_obs[OF wf] by blast
+  have wfobs: "wf_obs_seq obs" using wf_temporal_shapeD_obs[OF wf_NegUntilD_shape[OF wf]] by blast
   note batch = neg_until_op_steps[OF conjI[OF core sm] legal legalts steps
-                                      wf_NegUntil_compl[OF wf] pin wf_NegUntil_complS[OF wf] wfobs]
+                                      wf_temporal_shape_compl[OF wf_NegUntilD_shape[OF wf]] pin wf_temporal_shape_complS[OF wf_NegUntilD_shape[OF wf]] wfobs]
   have unio: "announced out \<union> until_set dn obs I
             = until_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (until_set dn obs I)

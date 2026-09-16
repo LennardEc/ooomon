@@ -4392,7 +4392,6 @@ proof -
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
     show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
-    show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
@@ -5789,7 +5788,7 @@ qed
 
 lemma wf_temporal_gc_PastI:
   "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<Longrightarrow>
-   attrs (1 :: 2) = fv_tra \<alpha> \<Longrightarrow> attrs (2 :: 2) = fv_tra \<beta> \<Longrightarrow> FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
+   attrs (1 :: 2) = fv_tra \<alpha> \<Longrightarrow> attrs (2 :: 2) = fv_tra \<beta> \<Longrightarrow>
    (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<Longrightarrow>
    distinct (back_index_all_\<alpha> back_index) \<Longrightarrow>
    (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -6481,7 +6480,7 @@ proof -
   let ?bi' = "back_index_add_\<alpha> v back_index"
   let ?ss' = "fst (insert_alpha Temporal.Past v i obs I ?bi' sats_seqs)"
   from wf[unfolded wf_temporal_gc_Past_unfold] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
-    and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>" and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+    and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>"
     and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
     and DBA: "distinct (back_index_all_\<alpha> back_index)" by auto+
   have aivi: "live_tp fr I obs i" using fri by (simp add: live_tp_def)
@@ -6642,7 +6641,7 @@ proof -
     qed
   qed
   show ?thesis
-    by (rule wf_temporal_gc_PastI[OF S3 S5 S6 S7 BI1' DBA' PK' NEW'])
+    by (rule wf_temporal_gc_PastI[OF S3 S5 S6 BI1' DBA' PK' NEW'])
 qed
 
 lemma wf_temporal_gc_Past_insert_beta:
@@ -6656,7 +6655,7 @@ proof -
   let ?bi' = "back_index_add_\<beta> (proj v) v back_index"
   let ?ss' = "fst (insert_beta Temporal.Past (proj v) v i I obs sats_seqs)"
   from wf[unfolded wf_temporal_gc_Past_unfold] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
-    and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>" and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+    and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>"
     and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
     and DBA: "distinct (back_index_all_\<alpha> back_index)" by auto+
   have aivi: "live_tp fr I obs i" using fri by (simp add: live_tp_def)
@@ -6884,7 +6883,7 @@ proof -
     qed
   qed
   show ?thesis
-    by (rule wf_temporal_gc_PastI[OF S3 S5 S6 S7 BI1' DBA' PK' GLB'])
+    by (rule wf_temporal_gc_PastI[OF S3 S5 S6 BI1' DBA' PK' GLB'])
 qed
 
 lemma wf_temporal_gc_Past_insert_time:
@@ -6903,7 +6902,7 @@ lemma wf_temporal_gc_Past_insert_time:
 proof -
   let ?ss' = "fst (insert_time Temporal.Past tp obs' I back_index sats_seqs)"
   from wf[unfolded wf_temporal_gc_Past_unfold] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
-    and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>" and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+    and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>"
     and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
     and DBA: "distinct (back_index_all_\<alpha> back_index)" by auto+
   from wf[unfolded wf_temporal_gc_Past_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -7012,7 +7011,7 @@ proof -
   have atp: "live_tp fr I obs' = live_tp fr I obs"
     by (intro ext) (simp add: ag)
   show ?thesis
-    by (rule wf_temporal_gc_PastI[OF S3 S5 S6 S7 BI1 DBA PK'[unfolded atp[symmetric]] NEW'])
+    by (rule wf_temporal_gc_PastI[OF S3 S5 S6 BI1 DBA PK'[unfolded atp[symmetric]] NEW'])
 qed
 
 lemma active_out_imp_seq':
@@ -10016,16 +10015,6 @@ lemma wf_sinceD_shape:
      wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
   unfolding wf_since_def by blast
 
-lemma wf_sinceD_dn:
-  "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-  unfolding wf_since_def using wf_temporal_shapeD_dn by blast
-
-lemma wf_sinceD_obs:
-  "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     obs_reflects \<pi> obs \<and> wf_obs_seq obs"
-  unfolding wf_since_def using wf_temporal_shapeD_obs by blast
-
 text \<open>\<^bold>\<open>The maximality conjunct, carried INSIDE the invariant.\<close>  It is not a fact about
   the trace at all -- it says the stored sequences are the longest ones the arrived alpha verdicts
   support -- so it reads as a hypothesis of the batch theorem rather than as part of a
@@ -11055,43 +11044,6 @@ qed
 
 section \<open>The \<open>step_ok\<close> obligation\<close>
 
-text \<open>\<^bold>\<open>The literal coverage below the floor is DERIVED, not assumed.\<close>  This is the
-  two-enforcement-points argument in its cheapest form, and it is the payoff the range carrier was
-  supposed to deliver: a time-point below the joint floor is covered on BOTH channels, hence lies in
-  both children's completed sets, hence in \<^const>\<open>dset\<close>, hence carries a timestamp -- and
-  \<^const>\<open>obs_reflects\<close> turns that timestamp into the \<^const>\<open>Literal\<close> the garbage
-  collector's precondition asks for.  Neither conjunct of \<^const>\<open>wf_since\<close> gives it alone:
-  the completed sets say nothing about \<open>obs\<close>, and \<open>obs\<close> says nothing about which
-  time-points are decided.  On the prefix track this was a side condition threaded through the whole
-  batch statement; here it is a one-screen consequence of the invariant.\<close>
-
-lemma wf_since_compl:
-  assumes wf: "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_compl[OF wf_sinceD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>  Every
-  time-point either channel has decided lies in that child's completed set, hence in
-  \<^const>\<open>dset\<close>, hence is dated and appears as a literal.  This is the hypothesis that
-  lets the batch theorem cross a completion claim without asking where the floor moved.\<close>
-
-lemma wf_since_complS:
-  assumes wf: "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_complS[OF wf_sinceD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem is derived the same way.\<close>
-  Same three steps -- a decided time-point is in a child's completed set, hence in
-  \<^const>\<open>dset\<close>, hence dated -- with \<^const>\<open>obs_reflects\<close> read on the BOUNDS
-  clause rather than on the \<^const>\<open>Literal\<close> clauses.  Note this is the fact
-  \<^const>\<open>valid_ts\<close> does NOT carry: it demands literals only below the floor a claim
-  produces, and a claim landing above a gap dates nothing there.\<close>
-
-lemma wf_since_pinned:
-  assumes wf: "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "pinned_dn dn obs"
-  by (rule wf_temporal_shape_pinned[OF wf_sinceD_shape[OF wf]])
-
 text \<open>\<^bold>\<open>The bridge.\<close>  \<^const>\<open>tp_fails\<close> and \<^const>\<open>ifail\<close>
   are the SAME formula read on two carriers, so the third clause of
   \<^const>\<open>obs_reflects\<close> -- the one saying \<^const>\<open>approximate_ts\<close> IS the bound
@@ -11170,16 +11122,17 @@ proof -
   note core = wf_sinceD_core[OF wf]
   note sm = wf_sinceD_sats[OF wf]
   from core[unfolded wf_temporal_gc_Past_unfold] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
-    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by blast+
+    and a2: "attrs (2 :: 2) = fv_tra \<beta>" by blast+
+  have fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by (rule wf_temporal_shapeD_fv[OF wf_sinceD_shape[OF wf]])
   have d2: "distinct (attrs (2 :: 2))" using a2 by simp
-  have refl: "obs_reflects \<pi> obs" using wf_sinceD_obs[OF wf] by blast
+  have refl: "obs_reflects \<pi> obs" using wf_temporal_shapeD_obs[OF wf_sinceD_shape[OF wf]] by blast
   have dn1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and dn2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_sinceD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_sinceD_shape[OF wf]] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
-  have wfobs: "wf_obs_seq obs" using wf_sinceD_obs[OF wf] by blast
-  note batch = since_op_steps[OF conjI[OF core sm] legal legalts steps wf_since_compl[OF wf] pin
-                               wf_since_complS[OF wf] wfobs]
+  have wfobs: "wf_obs_seq obs" using wf_temporal_shapeD_obs[OF wf_sinceD_shape[OF wf]] by blast
+  note batch = since_op_steps[OF conjI[OF core sm] legal legalts steps wf_temporal_shape_compl[OF wf_sinceD_shape[OF wf]] pin
+                               wf_temporal_shape_complS[OF wf_sinceD_shape[OF wf]] wfobs]
   have unio: "announced out \<union> since_set dn obs I
             = since_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (since_set dn obs I)

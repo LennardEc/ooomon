@@ -7422,7 +7422,6 @@ proof -
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
     show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
-    show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
@@ -8758,7 +8757,6 @@ proof -
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
     show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
-    show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
     show "\<forall>(a, bs)\<in>set ?bi'. \<forall>b\<in>set bs. a = proj b"
       using BIproj by (fastforce simp: set_back_index_add_\<beta> split: if_splits)
     show "distinct (back_index_all_\<alpha> ?bi')"
@@ -11181,7 +11179,6 @@ proof -
       show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
       show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
       show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
-      show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
       show "\<forall>(a, bs)\<in>set ?bi'. \<forall>b\<in>set bs. a = proj b" by (rule BIproj')
       show "distinct (back_index_all_\<alpha> ?bi')" by (rule DBA')
       show "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
@@ -11303,7 +11300,6 @@ proof -
       show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
       show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
       show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
-      show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
       show "\<forall>(a, bs)\<in>set ?bi'. \<forall>b\<in>set bs. a = proj b" by (rule BIproj')
       show "distinct (back_index_all_\<alpha> ?bi')" by (rule DBA')
       show "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
@@ -11901,7 +11897,6 @@ proof -
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
     show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
-    show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b" by (rule BIproj)
     show "distinct (back_index_all_\<alpha> back_index)" by (rule DBA)
     show "\<forall>\<alpha>_key \<beta>_key. case ?ss' \<alpha>_key of
@@ -12661,16 +12656,6 @@ lemma wf_untilD_shape:
   "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
   unfolding wf_until_def by blast
-
-lemma wf_untilD_dn:
-  "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-  unfolding wf_until_def using wf_temporal_shapeD_dn by blast
-
-lemma wf_untilD_obs:
-  "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     obs_reflects \<pi> obs \<and> wf_obs_seq obs"
-  unfolding wf_until_def using wf_temporal_shapeD_obs by blast
 
 lemma wf_untilD_sats:
   "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
@@ -13891,36 +13876,6 @@ qed
 
 section \<open>The \<open>step_ok\<close> obligation\<close>
 
-text \<open>\<^bold>\<open>The literal coverage below the floor is DERIVED, not assumed\<close>, exactly as for
-  \<^const>\<open>Since\<close>: a time-point below the joint floor is covered on BOTH channels, hence lies
-  in both children's completed sets, hence in \<^const>\<open>dset\<close>, hence carries a timestamp --
-  and \<^const>\<open>obs_reflects\<close> turns that timestamp into the \<^const>\<open>Literal\<close> the
-  collector's precondition asks for.  Neither conjunct of \<^const>\<open>wf_until\<close> gives it
-  alone.\<close>
-
-lemma wf_until_compl:
-  assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_compl[OF wf_untilD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>\<close>
-
-lemma wf_until_complS:
-  assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_complS[OF wf_untilD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem is derived the same way.\<close>
-  Same three steps -- a decided time-point is in a child's completed set, hence in
-  \<^const>\<open>dset\<close>, hence dated -- with \<^const>\<open>obs_reflects\<close> read on the BOUNDS
-  clause rather than on the \<^const>\<open>Literal\<close> clauses.  \<open>pinned_dn_dset\<close> (Since)
-  is mode-free, so only the two destructors change.\<close>
-
-lemma wf_until_pinned:
-  assumes wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "pinned_dn dn obs"
-  by (rule wf_temporal_shape_pinned[OF wf_untilD_shape[OF wf]])
-
 text \<open>\<^bold>\<open>The bridge, at the swapped argument positions.\<close>  \<^const>\<open>tp_fails\<close>
   and \<^const>\<open>ufail\<close> are the SAME formula read on two carriers, so the third clause of
   \<^const>\<open>obs_reflects\<close> -- the one saying \<^const>\<open>approximate_ts\<close> IS the bound
@@ -14010,11 +13965,12 @@ proof -
   note sm = wf_untilD_sats[OF wf]
   note fin = wf_untilD_fin[OF wf]
   from core[unfolded wf_temporal_gc_Future_unfold] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
-    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvU: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by blast+
+    and a2: "attrs (2 :: 2) = fv_tra \<beta>" by blast+
+  have fvU: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by (rule wf_temporal_shapeD_fv[OF wf_untilD_shape[OF wf]])
   have d2: "distinct (attrs (2 :: 2))" using a2 by simp
-  have refl: "obs_reflects \<pi> obs" using wf_untilD_obs[OF wf] by blast
+  have refl: "obs_reflects \<pi> obs" using wf_temporal_shapeD_obs[OF wf_untilD_shape[OF wf]] by blast
   have dn1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and dn2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_untilD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_untilD_shape[OF wf]] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
   text \<open>The arity side condition the Future batch takes is not an invariant at all: it is
@@ -14025,9 +13981,9 @@ proof -
     hence "length w = length (fv_tra \<beta>)" by (rule oooverdicts_length)
     thus "length w = length (attrs 2)" unfolding a2 .
   qed
-  have wfobs: "wf_obs_seq obs" using wf_untilD_obs[OF wf] by blast
+  have wfobs: "wf_obs_seq obs" using wf_temporal_shapeD_obs[OF wf_untilD_shape[OF wf]] by blast
   note batch = until_op_steps[OF conjI[OF core sm] legal legalts steps
-                                  wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf] wfobs]
+                                  wf_temporal_shape_compl[OF wf_untilD_shape[OF wf]] len\<beta> fin pin wf_temporal_shape_complS[OF wf_untilD_shape[OF wf]] wfobs]
   have unio: "announced out \<union> until_set dn obs I
             = until_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (until_set dn obs I)

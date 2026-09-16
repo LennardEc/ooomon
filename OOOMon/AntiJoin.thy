@@ -958,18 +958,20 @@ next
 qed
 
 text \<open>Well-formedness in the prefix development's shape (\<open>wf_antijoin\<close>): the per-channel
-  completed sets, the projection and attribute agreements, the free-variable containment, and both
-  buffer contents.  The alpha buffer is the PENDING set (tuples at time-points beta has not decided),
-  which is exactly what the range GC leaves behind; the beta buffer is never collected.\<close>
+  completed sets, the projection agreement, the free-variable containment, and both buffer contents.
+  The alpha buffer is the PENDING set (tuples at time-points beta has not decided), and the beta
+  buffer holds the betas at time-points alpha has not decided; both are exactly what the range GC
+  leaves behind.  The channel arities are not state: \<^const>\<open>antijoin_op\<close> never reads
+  them, so the step theorem states its input legality over the subformulas' free variables.\<close>
 
 definition wf_antijoin ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow>
-   (event_data list \<Rightarrow> event_data list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> event_data bufs \<Rightarrow> bool"
+   (event_data list \<Rightarrow> event_data list) \<Rightarrow> event_data bufs \<Rightarrow> bool"
   where
-  "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs \<longleftrightarrow>
+  "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs \<longleftrightarrow>
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta> \<and>
      proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>) \<and>
-     attrs 1 = fv_tra \<alpha> \<and> attrs 2 = fv_tra \<beta> \<and> FV_tra \<beta> \<subseteq> FV_tra \<alpha> \<and>
+     FV_tra \<beta> \<subseteq> FV_tra \<alpha> \<and>
      buf_set bufs 1 = {(v, i) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
                           i \<notin> compl_set \<pi> \<beta>} \<and>
      buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
@@ -987,7 +989,7 @@ text \<open>The beta buffer is collected as well: once alpha is decided at a tim
   carry, by freshness -- the buffer still holds every beta.\<close>
 
 lemma wf_antijoin_beta:
-  assumes "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs"
+  assumes "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs"
   shows "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
   using assms unfolding wf_antijoin_def by simp
 
@@ -1011,15 +1013,16 @@ text \<open>The payoff, as the assembled statement: an alpha-tuple is licensed a
   which is what forced a straggler to block every later verdict.\<close>
 
 theorem antijoin_op_licenses_pointwise:
-  assumes inv: "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs"
+  assumes inv: "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs"
       and dec: "covered (dn 2) i"
       and fresh: "\<not> covered (dn 1) i"
-      and fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
-      and proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
       and alpha: "(v, i) \<in> oooverdicts \<pi> \<alpha>"
   shows "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Val 1 i v)))}
        = {(u, j) \<in> oooverdicts \<pi> (AntiJoin \<alpha> \<beta>). (u, j) = (v, i)}"
 proof -
+  from inv have fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
+    and proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
+    unfolding wf_antijoin_def by simp_all
   from inv fresh have inota: "i \<notin> compl_set \<pi> \<alpha>"
     unfolding wf_antijoin_def covered_def by simp
   have b2i: "((w, i) \<in> buf_set bufs 2) = ((w, i) \<in> oooverdicts \<pi> \<beta>)" for w
@@ -1063,9 +1066,9 @@ text \<open>The assembly, in the same shape as \<open>join_op_step_ok\<close>.  
   what makes the collected beta buffer as good as the full verdict set.\<close>
 
 theorem antijoin_op_step_ok:
-  assumes wf: "wf_antijoin \<pi> \<alpha> \<beta> dn proj attrs bufs"
+  assumes wf: "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs"
       and steps: "steps (antijoin_op dn proj bufs) is = (out, M)"
-      and legal: "valid_inputs dn attrs is"
+      and legal: "valid_inputs dn (\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>) is"
       and merge1: "{(v, i). Val (1::2) i v \<in> set is} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
       and merge2: "{(v, i). Val (2::2) i v \<in> set is} = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
       and fin1: "set_of (final_dn dn is 1) = compl_set \<pi>' \<alpha>"
@@ -1077,12 +1080,14 @@ theorem antijoin_op_step_ok:
 proof -
   from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     and proj_eq: "proj = perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)"
-    and a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
     and fv: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
     and b1: "buf_set bufs 1 = {(v, i) \<in> ANTIJOIN proj (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>).
                                  i \<notin> compl_set \<pi> \<beta>}"
     and b2: "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
     unfolding wf_antijoin_def by auto
+  define attrs :: "2 \<Rightarrow> nat list" where "attrs = (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)"
+  have a1: "attrs 1 = fv_tra \<alpha>" unfolding attrs_def by simp
+  note legal = legal[folded attrs_def]
   have h2: "buf_set bufs 1 \<subseteq> {(u, j). \<not> covered (dn 2) j}"
     unfolding b1 covered_def d2 by auto
   have h4: "ANTIJOIN proj (buf_set bufs 1) (buf_set bufs 2) = buf_set bufs 1"

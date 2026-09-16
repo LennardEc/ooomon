@@ -228,11 +228,11 @@ proof -
   have imle: "m \<le> i" using mle hi by simp
   have abs: "?A = absent_below (Suc (tps_top (dn (1 :: 2)))) (synth (dn (1 :: 2)) ooov\<alpha>)"
     by (rule absent_eq_absent_below_synth)
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and S5: "attrs (1 :: 2) = fv_tra \<alpha>"
    and S6: "attrs (2 :: 2) = fv_tra \<beta>" by blast+
   have pe: "perm_tuple (attrs 2) (attrs 1) = proj" using S3 S5 S6 by simp
-  from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -242,7 +242,7 @@ proof -
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index
               \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}"
     by meson
-  from wf[unfolded rwf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
+  from wf[unfolded rwf_negi_gc_unfold] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j \<longrightarrow>
        (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" by auto
   define D where "D = {j. (v, j, i) \<in> SEQ proj ?A (insert (v, i) ooov\<beta>) \<and> tp_qualifies I obs i j
                           \<and> \<not> (\<exists>q. (v, j, q) \<in> SEQ proj ?A ooov\<beta> \<and> tp_qualifies I obs q j)}"
@@ -462,11 +462,11 @@ lemma rneg_compute_results_out_gc:
 proof -
   let ?A = "absent (set_of (dn (1 :: 2))) ooov\<alpha>"
   let ?t = "dn (1 :: 2)"
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and BI4: "distinct (back_index_all_\<alpha> back_index)" by auto
-  from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -475,7 +475,7 @@ proof -
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index
               \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}" by meson
-  from wf[unfolded rwf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j
+  from wf[unfolded rwf_negi_gc_unfold] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j
        \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
     by auto
   have pj: "perm_tuple (attrs 2) (attrs 1) = proj" using S3 S5 S6 by simp
@@ -1172,11 +1172,11 @@ proof -
   let ?A  = "absent (set_of (dn (1 :: 2))) ooov\<alpha>"
   let ?A' = "absent (set_of (dn' (1 :: 2))) ooov\<alpha>"
   let ?t  = "dn' (1 :: 2)"
-  from wf[unfolded rwf_negi_gc_def]
+  from wf[unfolded rwf_negi_gc_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and BI4: "distinct (back_index_all_\<alpha> back_index)" by auto
-  from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -1185,7 +1185,7 @@ proof -
         \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i})
     | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index
               \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i} = {}" by meson
-  from wf[unfolded rwf_negi_gc_def] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j
+  from wf[unfolded rwf_negi_gc_unfold] have LIVEB: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp m I obs j
        \<longrightarrow> (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
     by auto
   have pj: "perm_tuple (attrs 2) (attrs 1) = proj" using S3 S5 S6 by simp
@@ -1501,7 +1501,7 @@ proof -
   let ?A = "absent (set_of (dn (1 :: 2))) ooov\<alpha>"
   let ?t = "dn' (1 :: 2)"
   let ?ss' = "fst (rneg_compute_results obs' I ?t back_index sats_seqs)"
-  from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -1694,7 +1694,7 @@ proof -
   let ?t = "dn (1 :: 2)"
   have hi: "hull_of (dn (2 :: 2)) \<le> i" by (rule not_covered_ge_hull[OF nc])
   have livei: "live_tp m I obs i" using mle hi by (simp add: live_tp_def)
-  from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+  from wf[unfolded rwf_negi_gc_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
           wf_Sats Temporal.Past m proj I obs ?A ooov\<beta> \<beta>_key sats
@@ -1978,7 +1978,7 @@ lemma clean_up_temporal_preserves_rwf_negi_gc:
            back_index' sats_seqs'"
 proof -
   let ?A = "absent (set_of (dn (1 :: 2))) ooov_\<alpha>"
-  note wfd = wf[unfolded rwf_negi_gc_def]
+  note wfd = wf[unfolded rwf_negi_gc_unfold]
   have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
@@ -2013,12 +2013,11 @@ proof -
     have "distinct (back_index_all_\<alpha> back_index)" using wfd by blast
     thus ?thesis unfolding eq by simp
   qed
-  show ?thesis unfolding rwf_negi_gc_def
+  show ?thesis unfolding rwf_negi_gc_unfold
   proof (intro conjI)
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
     show "attrs (1 :: 2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2 :: 2) = fv_tra \<beta>" using wfd by blast
-    show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
@@ -2490,7 +2489,7 @@ proof -
     text \<open>Direct rewriting rather than the congruence lemma: \<open>?dn1 1\<close> is a
       higher-order pattern and \<open>OF\<close> cannot pin it.  Unfolding the definition and then
       \<open>d1\<close> makes the two bodies literally identical.\<close>
-    unfolding rwf_negi_gc_def d1 using wf[unfolded rwf_negi_gc_def] .
+    unfolding rwf_negi_gc_unfold d1 using wf[unfolded rwf_negi_gc_unfold] .
   have wfC: "rwf_negi_gc Temporal.Past ?m' dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi'' ss''"
     by (rule clean_up_temporal_preserves_rwf_negi_gc[OF wfd' it2[symmetric] leC wfobs])
   have sm': "sats_maximal proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss''"
@@ -3647,16 +3646,6 @@ lemma wf_NegSinceD_shape:
      wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
   unfolding wf_NegSince_def by blast
 
-lemma wf_NegSinceD_dn:
-  "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta>"
-  unfolding wf_NegSince_def using wf_temporal_shapeD_dn by blast
-
-lemma wf_NegSinceD_obs:
-  "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
-     obs_reflects \<pi> obs \<and> wf_obs_seq obs"
-  unfolding wf_NegSince_def using wf_temporal_shapeD_obs by blast
-
 lemma wf_NegSinceD_sats:
   "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      sats_maximal proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
@@ -3666,36 +3655,6 @@ lemma wf_NegSinceD_sats:
     matches the conjunct.  The batch theorem wants the \<open>set_of\<close> form, so the projection
     must not be normalised on the way out.\<close>
   unfolding wf_NegSince_def by blast
-
-text \<open>The literal coverage below the joint floor is DERIVED from the invariant, exactly as in
-  \<open>wf_since_compl\<close>  (Since.thy), and by exactly the same two-enforcement-points
-  route: a point below the floor is covered on the alpha channel, hence lies in that child's
-  completed set, hence in \<open>dset\<close>, hence carries a timestamp, which
-  \<open>obs_reflects\<close> turns into the \<open>Literal\<close> the collector asks for.  Nothing about
-  the negation changes this argument, which is the clearest sign the carrier is doing the work.\<close>
-
-lemma wf_NegSince_compl:
-  assumes wf: "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_compl[OF wf_NegSinceD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>The set-form coverage, discharged the same way and without the floor.\<close>\<close>
-
-lemma wf_NegSince_complS:
-  assumes wf: "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
-  by (rule wf_temporal_shape_complS[OF wf_NegSinceD_shape[OF wf]])
-
-text \<open>\<^bold>\<open>And the pinnedness hypothesis of the batch theorem, derived the same way.\<close>
-  The copy of \<open>wf_since_pinned\<close>  (Since.thy), with the destructors renamed: a decided
-  time-point lies in a child's completed set, hence in \<^const>\<open>dset\<close>, hence is dated.
-  Nothing about the negation enters, which is again the sign that the completion channel is a
-  property of the CARRIER and not of the operator's polarity.\<close>
-
-lemma wf_NegSince_pinned:
-  assumes wf: "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
-  shows "pinned_dn dn obs"
-  by (rule wf_temporal_shape_pinned[OF wf_NegSinceD_shape[OF wf]])
 
 text \<open>\<^bold>\<open>The bridge, and it is the positive one with the constructor renamed.\<close>  The
   \<^const>\<open>NegSince\<close> clause of \<^const>\<open>compl_set\<close> is character-identical to the
@@ -3759,17 +3718,18 @@ theorem neg_since_op_step_ok:
 proof -
   note core = wf_NegSinceD_core[OF wf]
   note sm = wf_NegSinceD_sats[OF wf]
-  from core[unfolded rwf_negi_gc_def] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
-    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by blast+
+  from core[unfolded rwf_negi_gc_unfold] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
+    and a2: "attrs (2 :: 2) = fv_tra \<beta>" by blast+
+  have fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by (rule wf_temporal_shapeD_fv[OF wf_NegSinceD_shape[OF wf]])
   have d2: "distinct (attrs (2 :: 2))" using a2 by simp
-  have refl: "obs_reflects \<pi> obs" using wf_NegSinceD_obs[OF wf] by blast
+  have refl: "obs_reflects \<pi> obs" using wf_temporal_shapeD_obs[OF wf_NegSinceD_shape[OF wf]] by blast
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and dn2: "set_of (dn 2) = compl_set \<pi> \<beta>"
-    using wf_NegSinceD_dn[OF wf] by blast+
+    using wf_temporal_shapeD_dn[OF wf_NegSinceD_shape[OF wf]] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
-  have wfobs: "wf_obs_seq obs" using wf_NegSinceD_obs[OF wf] by blast
+  have wfobs: "wf_obs_seq obs" using wf_temporal_shapeD_obs[OF wf_NegSinceD_shape[OF wf]] by blast
   note batch = neg_since_op_steps[OF conjI[OF core sm] legal legalts steps
-                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf] wfobs]
+                 wf_temporal_shape_compl[OF wf_NegSinceD_shape[OF wf]] pin wf_temporal_shape_complS[OF wf_NegSinceD_shape[OF wf]] wfobs]
   have unio: "announced out \<union> since_set dn obs I
             = since_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (since_set dn obs I)

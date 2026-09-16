@@ -138,17 +138,13 @@ text \<open>\<^const>\<open>Since\<close> is the first constructor whose bundled
   \<open>\<beta>\<close> arity and read back at \<open>\<alpha>\<close> arity.\<close>
 
 lemma wf_temporal_gc_Past_empty:
-  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  assumes at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
   shows "wf_temporal_gc Temporal.Past fr {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] attrs [] Map.empty"
 proof -
-  text \<open>The shape fact is handed over as a PREMISE rather than as a simp rule: the simplifier
-    normalises \<^const>\<open>FV_tra\<close> away on its way into the goal, so a rule phrased on it
-    never fires, while a premise is normalised with the goal and still matches.\<close>
   show ?thesis
     unfolding wf_temporal_gc_Past_unfold
-    using fv at1 at2
+    using at1 at2
     by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
@@ -166,10 +162,10 @@ proof -
                 (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
                 [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    by (rule wf_temporal_gc_Past_empty[OF fv]) simp_all
+    by (rule wf_temporal_gc_Past_empty) simp_all
   show ?thesis
     unfolding wf_since_def wf_temporal_shape_def
-    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
+    using core fv obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
 qed
 
 text \<open>The twin of \<open>wf_temporal_gc_Past_empty\<close>/\<open>wf_since_start\<close>  (BuildRange.thy),163).
@@ -179,14 +175,13 @@ text \<open>The twin of \<open>wf_temporal_gc_Past_empty\<close>/\<open>wf_since
   its carrier are the empty-set equations at start-up and cost nothing.\<close>
 
 lemma rwf_negi_gc_empty:
-  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  assumes at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
   shows "rwf_negi_gc Temporal.Past m dn {} {} \<alpha> \<beta>
            (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] attrs [] Map.empty"
 proof -
   show ?thesis
-    unfolding rwf_negi_gc_def
-    using fv at1 at2
+    unfolding rwf_negi_gc_unfold
+    using at1 at2
     by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
@@ -199,10 +194,10 @@ proof -
                 (min (hull_of tps_empty) (hull_of tps_empty) - 1) (\<lambda>_ :: 2. tps_empty) {} {}
                 \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    by (rule rwf_negi_gc_empty[OF fv]) simp_all
+    by (rule rwf_negi_gc_empty) simp_all
   show ?thesis
     unfolding wf_NegSince_def wf_temporal_shape_def
-    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
+    using core fv obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
 qed
 
 text \<open>The Future twin, and it is the SAME argument: the mode branch of
@@ -212,14 +207,13 @@ text \<open>The Future twin, and it is the SAME argument: the mode branch of
   reason.  So the derived frontier costs nothing at start-up either.\<close>
 
 lemma rwf_negi_gc_empty_fut:
-  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  assumes at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
   shows "rwf_negi_gc Temporal.Future m dn {} {} \<alpha> \<beta>
            (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] attrs [] Map.empty"
 proof -
   show ?thesis
-    unfolding rwf_negi_gc_def
-    using fv at1 at2
+    unfolding rwf_negi_gc_unfold
+    using at1 at2
     by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
@@ -233,10 +227,10 @@ proof -
                    (min (hull_of tps_empty) (hull_of tps_empty)) - 1) (\<lambda>_ :: 2. tps_empty) {} {}
                 \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    by (rule rwf_negi_gc_empty_fut[OF fv]) simp_all
+    by (rule rwf_negi_gc_empty_fut) simp_all
   show ?thesis
     unfolding wf_NegUntil_def wf_temporal_shape_def
-    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
+    using core fv obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
 qed
 
 text \<open>\<^const>\<open>Until\<close>'s start-up case is the same argument on the Future invariant, and it is
@@ -246,14 +240,13 @@ text \<open>\<^const>\<open>Until\<close>'s start-up case is the same argument o
   the \<open>\<alpha>\<close>-set is empty and hence finite.\<close>
 
 lemma wf_temporal_gc_Future_empty:
-  assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-      and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
+  assumes at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
   shows "wf_temporal_gc Temporal.Future m {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] attrs [] Map.empty"
 proof -
   show ?thesis
     unfolding wf_temporal_gc_Future_unfold
-    using fv at1 at2
+    using at1 at2
     by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
@@ -268,10 +261,10 @@ proof -
                 (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
                 [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    by (rule wf_temporal_gc_Future_empty[OF fv]) simp_all
+    by (rule wf_temporal_gc_Future_empty) simp_all
   show ?thesis
     unfolding wf_until_def wf_temporal_shape_def
-    using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
+    using core fv obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
 qed
 
 section \<open>The fragment the range layer covers\<close>
@@ -354,7 +347,7 @@ next
   case (AntiJoin \<alpha> \<beta>)
   hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>" by simp_all
   have "wf_antijoin rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>))
-          (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty)"
+          (\<lambda>_. Map.empty)"
     unfolding wf_antijoin_def using AntiJoin.prems by (simp add: ANTIJOIN_def)
   with a b show ?case by (auto intro!: wf_state.rwf_AntiJoin)
 next
@@ -392,7 +385,7 @@ next
   have w: "wf_NegSince rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
              [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule wf_NegSince_start[OF fvsub])
-  from a b w show ?case by (auto intro!: wf_state.wf_NegSince)
+  from a b w show ?case by (auto intro!: wf_state.rwf_NegSince)
 next
   case (NegUntil \<alpha> I \<beta>)
   hence a: "wf_state rempty (build \<alpha>) \<alpha>" and b: "wf_state rempty (build \<beta>) \<beta>"
@@ -400,7 +393,7 @@ next
   have w: "wf_NegUntil rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
              [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule wf_NegUntil_start[OF fvsub])
-  from a b w show ?case by (auto intro!: wf_state.wf_NegUntil)
+  from a b w show ?case by (auto intro!: wf_state.rwf_NegUntil)
 qed
 
 (*  The range development, end to end: from a formula to a claim about satisfaction.
