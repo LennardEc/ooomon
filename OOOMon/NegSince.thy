@@ -2,7 +2,7 @@
 
     Split out of NegTemporal.thy, which had grown past 4800 lines and was re-checking the
     900-line _extend chain on every increment.  The seam is exact: everything here depends only on
-    the bridge (absent_eq_absent_below_synth), the helper definitions and the PREFIX theories --
+    the bridge (absent_eq_absent_below_synth) and the helper definitions --
     nothing here uses the _extend chain, which is what makes the cut clean.
 
     The organising idea is one equation, RNEGSINCE_eq_NEGSINCE_rsynth: a gapped completed set IS
@@ -10,26 +10,30 @@
     does not MOVE is instantiated and cited; one whose absence set moves has to be proved with
     absent and absent_mono_D, and the bridge is provably useless there
     (synth_hole_filled_not_subset / synth_gap_opened_not_superset).
+
+    Comments marked (prefix development) cite the watermark development this track was
+    ported from.  It lived in NegativeSince.thy, NegativeUntil.thy and NegativeTemporal.thy
+    and was removed in commit 8deb5d6; every lemma such a comment names is in that commit's
+    parent.
 *)
 
 theory NegSince
   imports NegTemporal
 begin
 
-section \<open>Specification of the batch theorem (not yet proved)\<close>
+section \<open>Specification of the batch theorem\<close>
 
-text \<open>\<^bold>\<open>What \<open>neg_since_op_steps\<close> must say, written down BEFORE attempting it.\<close>
-  The prefix ancestor is \<open>neg_since_op_steps_gc\<close>  (prefix development), ~477 lines) and the
+text \<open>\<^bold>\<open>What \<open>neg_since_op_steps\<close> says, as specified before it was proved.\<close>
+  The prefix ancestor is \<open>neg_since_op_steps_gc\<close> (prefix development, ~477 lines) and the
   closest range model is \<open>since_op_steps\<close> (Since.thy), which is the same shape over
-  \<open>valid_inputs\<close>.  This block exists so that an interrupted attempt resumes from a
-  specification rather than from a guess.
+  \<open>valid_inputs\<close>.
 
   \<^bold>\<open>Hypotheses.\<close>
   \<^item> \<^bold>\<open>The threaded invariant is a PAIR\<close>:
     \<open>rwf_negi_gc Temporal.Past m dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats\<close>
     with \<open>m = min (hull_of (dn 1)) (hull_of (dn 2)) - 1\<close>, AND
     \<open>sats_maximal proj (absent (set_of (dn 1)) ooov\<alpha>) sats\<close>.  Both halves must be
-    carried, exactly as the prefix carries them  (prefix development).
+    carried, exactly as the prefix development carries them.
     \<^bold>\<open>Do not drop the maximality half.\<close>  It is tempting to, because
     \<open>sats_maximal_rneg_compute_results\<close> and \<open>rneg_comp_res_extend_seqmax\<close> ESTABLISH
     maximality rather than preserving it, so they carry no \<open>seqmax\<close>/\<open>pseqmax\<close>
@@ -68,10 +72,9 @@ text \<open>\<^bold>\<open>What \<open>neg_since_op_steps\<close> must say, writ
     \<open>absent_mono_D\<close> for the absence argument and is NOT automatic, unlike the
     \<^const>\<open>Since\<close> case where both arguments only grow.
 
-  \<^bold>\<open>Per-event contributions the induction consumes\<close> (each is a separate lemma, all
-  still to be ported): beta arrival -> \<open>insert_neg_beta_out_gc\<close> (:4850); timestamp ->
-  \<open>neg_compute_results_out_gc\<close> (:3016); alpha claim ->
-  \<open>neg_compute_results_out_adv_gc\<close> (:3191); alpha arrival -> contributes NOTHING to the
+  \<^bold>\<open>Per-event contributions the induction consumes\<close> (each is a separate lemma):
+  beta arrival -> \<open>insert_neg_beta_out_gc\<close>; timestamp -> \<open>rneg_compute_results_out_gc\<close>;
+  alpha claim -> \<open>rneg_compute_results_out_adv_gc\<close>; alpha arrival -> contributes NOTHING to the
   absence set (\<open>absent_stable_fresh\<close>) and only a pending entry.
 
   \<^bold>\<open>Then\<close> \<open>neg_since_op_step_ok\<close> follows by rewriting the verdict conclusion
@@ -159,7 +162,7 @@ text \<open>\<^bold>\<open>The triage verdict on the beta output delta: CITATION
   each of its three cases, to \<open>insert_neg_beta_in_sats_out_gc\<close> applied at that key's own
   \<open>pseq\<close> -- and THERE the absence set is a free variable, so the bridge instantiates it.  The
   break list has to be swapped for the live part of the widened one, which is the same
-  \<open>set_above_cong\<close> move the fixed-set round used four times; the extra ingredient is that
+  \<open>get_anti_sequence_Past_set_above_cong\<close> move the fixed-set round used four times; the extra ingredient is that
   above the anchor everything is live (\<open>live_tp_upward\<close> from \<open>m \<le> i\<close>), so the
   live-restriction is invisible where the anti-run reads it.\<close>
 
@@ -410,7 +413,7 @@ qed
 section \<open>Output deltas: the timestamp branch, mapping level\<close>
 
 text \<open>\<^bold>\<open>The third \<open>smt\<close> site, discharged.\<close>  The prefix step this replaces
-  (\<open>neg_compute_results_out_gc\<close>'s \<open>outp_eq\<close>,the prefix development closes with
+  (\<open>neg_compute_results_out_gc\<close>'s \<open>outp_eq\<close> in the prefix development) closes with
   \<open>smt (verit, ccfv_threshold)\<close> over six facts, and all it is doing is observing that the
   \<open>None \<Rightarrow> undefined\<close> branch of the definition never fires, because every key in the
   back-index has a stored entry.  That is \<open>map_cong\<close> plus the \<open>nn\<close> hypothesis, so it
@@ -699,8 +702,9 @@ section \<open>The alpha-claim output delta: the lower bound\<close>
 
 text \<open>\<^bold>\<open>Corrected scoping.\<close>  \<open>neg_compute_results_out_adv_gc\<close> is not a
   self-contained ~197-line transcription: it rests on \<open>update_time_out_adv_gc\<close>
-   (prefix development), ~150 lines), which in turn rests on
-  \<open>update_sats_time_snd_lb_extend\<close> (:2609, ~110 lines), and NEITHER was ported.  All three have
+  (~150 lines in the prefix development), which in turn rests on
+  \<open>update_sats_time_snd_lb_extend\<close> (~110 lines), and neither could be cited; both are
+  re-proved below.  All three have
   a MOVING absence set, so none is a citation.  Every lemma BELOW them is already in place, though --
   the three \<open>_extend\<close> lemmas they consume are exactly the ones ported earlier -- so this is a
   three-lemma chain with no further dependencies, not an open-ended one.  This is the bottom of it.
@@ -1477,7 +1481,7 @@ section \<open>The maximality lift: one lemma covers both branches\<close>
 
 text \<open>\<^bold>\<open>Two prefix lemmas collapse into one, and both of their maximality premises
   vanish.\<close>  The prefix has \<open>negsats_maximal_neg_compute_results_gc\<close>  (prefix development)
-  for the timestamp branch and \<open>negsats_maximal_neg_compute_results_adv_gc\<close> (:3617) for the
+  for the timestamp branch and \<open>negsats_maximal_neg_compute_results_adv_gc\<close> for the
   claim branch, each ~100 lines, each carrying \<open>seqmax\<close>/\<open>pseqmax\<close> premises about the OLD
   state.  Here:
 
@@ -1883,12 +1887,12 @@ text \<open>\<^bold>\<open>Class (0), and it comes BEFORE the absence-set analys
   lemma.\<close>  Every class below asks the same question -- how does the absence set appear in this
   lemma -- and that question is worth asking only once it is settled that the lemma is REACHED.  The
   cheapest outcome is that it is not.  \<open>neg_reanti_idem_live_opseq_fut\<close>
-   (prefix development) is the worked example: it looks like a class-(2) obligation, its absence
+  is the worked example: it looks like a class-(2) obligation, its absence
   set is the watermark-gated \<open>absent_below wm_\<alpha> ooov\<alpha>\<close> in three separate premises, and
   budgeting for it would have been the natural thing to do.  It has exactly three citation sites, all
   inside \<open>wf_negi_gc_neg_compute_results_fut\<close>, \<open>negsats_maximal_neg_compute_results_gc_fut\<close>
   and \<open>neg_compute_results_out_gc_fut\<close> -- three lemmas this port cites WHOLESALE.  Its Past
-  twin \<open>neg_reanti_idem_live\<close>  (prefix development) stands in the same relation to the
+  twin \<open>neg_reanti_idem_live\<close> stands in the same relation to the
   three Past lemmas cited here, and was never touched in the entire \<^const>\<open>NegSince\<close> port.
 
   So the rule is: trace the citation graph before analysing the statement.  A lemma reached only from
@@ -1900,9 +1904,9 @@ text \<open>\<^bold>\<open>The triage rule of this port, in three classes, cheap
 
   \<^enum> \<^bold>\<open>POLYMORPHIC\<close> -- the absence set is a wholly free variable of the lemma, appearing
     nowhere but as an opaque argument.  Then it instantiates at \<^const>\<open>absent\<close> directly:
-    no bridge, no port, ZERO work.  Examples: \<open>insert_neg_alpha_seqmax\<close>
-     (prefix development), \<open>clean_up_temporal_preserves_sats_maximal\<close> (:5306),
-    \<open>clean_up_sats_preserves_wf_Sats_Past\<close>  (prefix development), and the whole
+    no bridge, no port, ZERO work.  Examples: \<open>insert_neg_alpha_seqmax\<close>,
+    \<open>clean_up_temporal_preserves_sats_maximal\<close>,
+    \<open>clean_up_sats_preserves_wf_Sats_Past\<close>, and the whole
     \<open>wf_Sats\<close>/\<open>update_sats_time\<close>/\<open>qual_band\<close> layer.  \<^bold>\<open>Check for this
     class FIRST\<close>; it is easy to mistake a polymorphic lemma for a fixed-set one and pay for a
     bridge that was not needed.
@@ -1922,38 +1926,34 @@ text \<open>\<^bold>\<open>The triage rule of this port, in three classes, cheap
 
   \<^bold>\<open>A fourth class exists and is the expensive surprise:\<close> a lemma whose absence set is
   fixed but which is stated over the PREFIX INVARIANT \<open>wf_negi_gc\<close> rather than over
-  \<open>wf_Sats Temporal.Past\<close>.  The bridge cannot reach it, because \<open>rwf_negi_gc_prefix_eq\<close> holds only
-  at a completed set that IS a prefix, and the invariant pins \<open>set pseq\<close> to the REAL alpha
+  \<open>wf_Sats Temporal.Past\<close>.  The bridge cannot reach it, because \<^const>\<open>rwf_negi_gc\<close> agrees with that
+  invariant only at a completed set that IS a prefix, and the invariant pins \<open>set pseq\<close> to the REAL alpha
   verdicts while the widened channel has more.  Such a lemma is a transcription even though nothing in
   it consumes the absence set -- pure carrying, but line for line.
 
   \<^bold>\<open>The claim branch, traced.\<close>  \<open>neg_since_op_step_Adv_max_gc\<close>
-   (prefix development) consumes five things.  Four are in place:
+  (prefix development) consumed five things.  Four needed no new proof:
   \<open>rneg_compute_results_out_adv_gc\<close>, \<open>rwf_negi_gc_rneg_compute_results_adv\<close>,
   \<open>sats_maximal_rneg_compute_results\<close>, and -- class (1), free --
   \<open>clean_up_temporal_preserves_sats_maximal\<close>, whose \<open>ooov\<alpha>\<close> is a free variable and so
   applies at \<^const>\<open>absent\<close> unchanged.
 
-  The fifth is \<open>clean_up_temporal_preserves_wf_negi_gc\<close>  (prefix development), ~250
+  The fifth is \<open>clean_up_temporal_preserves_wf_negi_gc\<close> (prefix development, ~250
   lines) and it is the fourth class above: its absence set never moves and is never consumed, but it
-  is stated over \<open>wf_negi_gc\<close>, so it needs a range twin
-  \<open>clean_up_temporal_preserves_rwf_negi_gc\<close> written out in full.  That is the one
-  outstanding prerequisite of the claim branch, and it has NO further dependencies of its own that are
-  not already class (1) (\<open>clean_up_temporal_back_index_dom\<close>,
+  is stated over \<open>wf_negi_gc\<close>, so it needed a range twin
+  \<open>clean_up_temporal_preserves_rwf_negi_gc\<close> written out in full.  That twin has NO
+  further dependencies of its own that are not already class (1) (\<open>clean_up_temporal_back_index_dom\<close>,
   \<open>clean_up_sats_preserves_wf_Sats_Past\<close>, \<open>clean_up_inner_mapping_preserves_live\<close>,
   \<open>map_fstfst_clean_eq_filter\<close> are all polymorphic or absence-set-free).  So the claim branch
-  is: one 250-line pure transcription, then \<open>neg_since_op_step_Cmp_max\<close> -- whose conclusion
-  is strictly SIMPLER than its ancestor's, since the range operator emits no
-  \<^const>\<open>oCmp\<close> and so carries neither the deleted prefix track's \<open>Adv\<close> token nor the floor-moved
-  guard.\<close>
+  is one 250-line pure transcription followed by \<open>neg_since_op_step_Cmp_max\<close>.\<close>
 
 section \<open>GC preservation: the class-(4) transcription\<close>
 
 text \<open>\<^bold>\<open>The class-(4) case, worked.\<close>  \<open>clean_up_temporal_preserves_wf_negi_gc\<close>
-   (prefix development), ~229 lines) has a FIXED absence set that is never consumed -- every
+  (prefix development, ~229 lines) has a FIXED absence set that is never consumed -- every
   \<open>clean_up_*\<close> lemma it calls is class (1), polymorphic in the absence set -- and yet it cannot be
-  cited, because it is stated over the INVARIANT.  \<open>rwf_negi_gc_prefix_eq\<close> holds only at a
-  completed set that is a prefix, so nothing stated over \<open>wf_negi_gc\<close> is reachable at a gapped
+  cited, because it is stated over the INVARIANT.  \<^const>\<open>rwf_negi_gc\<close> agrees with that
+  invariant only at a completed set that is a prefix, so nothing stated over \<open>wf_negi_gc\<close> is reachable at a gapped
   set whatever its absence set does.  This is the other half of why Stage 1 had to re-parameterise the
   invariant rather than instantiate it: the hull-floor route was incomplete, AND the invariant is
   unbridgeable at a gap.
@@ -1962,7 +1962,7 @@ text \<open>\<^bold>\<open>The class-(4) case, worked.\<close>  \<open>clean_up_
   conjuncts are dropped, and nothing else changes.
 
   \<^bold>\<open>Fifth \<open>smt\<close> site, and it is a different shape from the other four.\<close>  The prefix
-  discharges the None/None emptiness step (:505) with
+  development discharges the None/None emptiness step with
   \<open>simp (smt (verit, best) empty_Collect_eq option.simps(4))\<close> -- option-case elimination out of
   the unfolded invariant, not a \<open>concat (map ...)\<close> skeleton.  It yields to the routine remedy
   instead: extract the sats clause as a named fact FIRST and split on the option, which is what every

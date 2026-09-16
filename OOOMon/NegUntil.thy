@@ -1,16 +1,21 @@
 (*  NegUntil on the range wire: the event-kind preservation branches that the Future _extend
     chain does not already cover, plus the output-delta and maximality layer.
 
-    Split off NegTemporalRangeFut for the reason NegSinceBatch was split off NegSince: the
-    Future _extend chain is 1000 lines that nothing here changes, and every increment below its
-    top would re-check all of it.
+    Kept apart from NegTemporal for the reason NegSince is: the Future _extend chain is 1000
+    lines that nothing here changes, and every increment below its top would re-check all of it.
 
-    The organising fact is the one recorded at NegTemporalRangeFut's refutation section: the Past
+    The organising fact is the one recorded in NegTemporal's section on why the Past's pseq_full
+    swap does not port: the Past
     _gc bridges swap the COLLECTED break list for the FULL one, and in Future mode that swap is
     false below the collection floor.  The repair is reach_pseq_below_anchor_cong, sound at an
     anchor at or above the floor, and every bridge here is stated so that its anchor obligation is
     discharged by a premise the event already carries -- for a beta arrival, by m \<le> i, which is
     the arrival's own liveness fact.
+
+    Comments marked (prefix development) cite the watermark development this track was
+    ported from.  It lived in NegativeSince.thy, NegativeUntil.thy and NegativeTemporal.thy
+    and was removed in commit 8deb5d6; every lemma such a comment names is in that commit's
+    parent.
 *)
 
 theory NegUntil
@@ -474,7 +479,7 @@ qed
 section \<open>The gapped break list IS the widened channel's own collection\<close>
 
 text \<open>\<^bold>\<open>The identity the timestamp branch turns on, and the one premise it costs.\<close>  The
-  Future idempotence lemma \<open>neg_reanti_idem_live_opseq_fut\<close>  (prefix development) is
+  Future idempotence lemma \<open>neg_reanti_idem_live_opseq_fut\<close> is
   stated at the REACH-AWARE break list of its own alpha set, and nowhere else: there is no full-list
   variant of it, because in Future mode the two lists genuinely disagree below the floor.  So to cite
   it at the widened channel \<open>synth t A\<close> the operator's list-plus-holes has to BE that
@@ -2549,7 +2554,7 @@ text \<open>The Future twin of \<open>clean_up_temporal_preserves_rwf_negi_gc\<c
   \<open>clean_up_pseq_preserves_live\<close> becomes \<open>clean_up_pseq_fut_preserves_reach\<close> and the
   \<open>live_tp\<close> monotonicity steps disappear with it.\<close>
 
-lemma clean_up_temporal_fut_preserves_wf_negi_gc:
+lemma clean_up_temporal_fut_preserves_rwf_negi_gc:
   assumes wf: "rwf_negi_gc Temporal.Future m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> proj I obs attrs
                  back_index sats_seqs"
       and cu: "(back_index', sats_seqs') = clean_up_temporal_fut_reach m' I obs back_index sats_seqs"
@@ -2913,7 +2918,7 @@ text \<open>\<^bold>\<open>The floor threaded here is the OPERATOR's own, and th
   operator carries \<open>wm_until_op I obs (min \<dots>) - 1\<close>, which additionally reads the
   observation sequence.  On a claim \<open>obs\<close> does not move, so the floor moves only through the
   completed set, and \<^const>\<open>wm_until_op\<close> is monotone in that argument -- which is exactly
-  the \<open>le\<close> premise \<open>clean_up_temporal_fut_preserves_wf_negi_gc\<close> asks for.  The
+  the \<open>le\<close> premise \<open>clean_up_temporal_fut_preserves_rwf_negi_gc\<close> asks for.  The
   recomputation runs at the OLD floor (the operator's own choice) and the collector at the NEW one,
   so the two floors appear in different roles and must not be conflated.
 
@@ -2997,7 +3002,7 @@ proof -
     by (rule rwf_negi_gc_rneg_compute_results_adv_fut[where dn' = dn',
              OF wf seqmax order_refl mhi sub wfobs])
   have wfC: "rwf_negi_gc Temporal.Future ?m' dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi'' ss''"
-    by (rule clean_up_temporal_fut_preserves_wf_negi_gc[OF wfE it2[symmetric] leC wfobs])
+    by (rule clean_up_temporal_fut_preserves_rwf_negi_gc[OF wfE it2[symmetric] leC wfobs])
   have sm0: "sats_maximal_fut proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss0"
     unfolding ss0e
     by (rule sats_maximal_rneg_compute_results_fut[where dn' = dn',
@@ -3148,7 +3153,7 @@ text \<open>A claim on the beta channel touches neither the alpha completed set 
   so it can complete time-points on its own and must announce them.  This is the one branch whose
   output changed from \<open>[]\<close> to a pure claim.  The floor also MOVES, because it is a
   \<^const>\<open>min\<close> over both channels, and that is the one place this differs from a no-op: the
-  collector runs at the new floor and \<open>clean_up_temporal_fut_preserves_wf_negi_gc\<close> takes
+  collector runs at the new floor and \<open>clean_up_temporal_fut_preserves_rwf_negi_gc\<close> takes
   the invariant across it.
 
   The carrier swap on the invariant is done by rewriting, never by \<open>OF\<close>: \<open>?dn' 1\<close>
@@ -3193,7 +3198,7 @@ proof -
                 back_index sats_seqs"
     unfolding rwf_negi_gc_unfold d1 using wf[unfolded rwf_negi_gc_unfold] .
   have wfC: "rwf_negi_gc Temporal.Future ?m' dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi'' ss''"
-    by (rule clean_up_temporal_fut_preserves_wf_negi_gc[OF wfd' it2[symmetric] leC wfobs])
+    by (rule clean_up_temporal_fut_preserves_rwf_negi_gc[OF wfd' it2[symmetric] leC wfobs])
   have sm': "sats_maximal_fut proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss''"
     unfolding d1 by (rule clean_up_temporal_preserves_sats_maximal_fut[OF it2 sm])
   show ?thesis using Meq wfC sm' outeq by blast
@@ -3201,9 +3206,9 @@ qed
 
 (*  NegUntil on the range wire: the BATCH THEOREM and the step obligation.
 
-    Split out of NegUntil.thy at the batch-induction boundary, for the reason NegSinceBatch
-    was split out of NegSince: a long sequential proof is one unit on the critical path, and
-    isolating it lets it pipeline against the other range theories.
+    This part begins at the batch-induction boundary: a long sequential proof is one unit on the
+    critical path, and it was once a theory of its own so that it could pipeline against the
+    other range theories.
 
     THREE things distinguish this from neg_since_op_steps, and all three come from the frontier
     being DERIVED rather than read off the completed sets:
@@ -3214,7 +3219,7 @@ qed
          at or above the joint floor, so it changes no approximate_ts BELOW the floor, which is the
          only place wm_until_op looks.
       2. A claim MOVES the floor, and the operator collects at the NEW one while recomputing at the
-         OLD one.  clean_up_temporal_fut_preserves_wf_negi_gc takes le : m <= m' for exactly this.
+         OLD one.  clean_up_temporal_fut_preserves_rwf_negi_gc takes le : m <= m' for exactly this.
       3. The alpha-claim branch needs NO timestamp exactness.  Its Past twin needs exFr; the Future
          output delta is driven by wmA instead, and wmA is derivable from monotonicity of
          wm_until_op.  So case 4 here is shorter than case 4 there.
@@ -3248,9 +3253,9 @@ text \<open>\<^bold>\<open>The derived view is \<^const>\<open>until_ok\<close> 
   \<^bold>\<open>The horizon tier costs NOTHING here, and that is the Until lesson repeating.\<close>  A
   Future candidate lies ABOVE its anchor, so the joint prefix floor decides nothing by itself; what
   finishes a Future anchor is the \<open>\<tau>\<close>-adjusted horizon \<^const>\<open>wm_until_op\<close>.
-  That function already exists (Until.thy), \<open>until_ok_below_horizon\<close> and
-  \<open>until_set_below_horizon\<close> (Until.thy) are stated on a bare \<open>dn\<close>/\<open>obs\<close>
-  pair and so apply to this operator as they stand, and -- the point -- \<^const>\<open>neg_until_op\<close>
+  That function already exists (Until.thy), \<open>until_ok_below_horizon\<close> (Until.thy) is
+  stated on a bare \<open>dn\<close>/\<open>obs\<close> pair and so applies to this operator as it
+  stands, and -- the point -- \<^const>\<open>neg_until_op\<close>
   ALREADY COMPUTES \<^const>\<open>wm_until_op\<close> in both of its emitting branches, because it is the
   frontier its Future collector runs at.  So no new vocabulary, no new state, and no Neg-flavoured
   corollary: duplicating an already consumer-less statement would buy nothing.

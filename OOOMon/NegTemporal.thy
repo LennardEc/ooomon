@@ -27,6 +27,11 @@
        RNEGSINCE instance at {..< hull_of (dn 1)} and NOT at set_of (dn 1); the two differ as
        soon as the completed set has a hole, and step_ok demands the verdict delta EXACTLY.
        NEGSINCE_hull_ne_RNEGSINCE is that gap, machine-checked.
+
+    Comments marked (prefix development) cite the watermark development this track was
+    ported from.  It lived in NegativeSince.thy, NegativeUntil.thy and NegativeTemporal.thy
+    and was removed in commit 8deb5d6; every lemma such a comment names is in that commit's
+    parent.
 *)
 
 theory NegTemporal
@@ -5993,8 +5998,8 @@ section \<open>What an operator must produce\<close>
 text \<open>Folding the two facts together: the specification a range operator for
   \<^const>\<open>NegSince\<close> has to meet is the POSITIVE \<^const>\<open>SINCE\<close> specification on the
   set-gated absent set of its alpha child, and dually for \<^const>\<open>NegUntil\<close>.  That is the
-  statement the batch theorem of a future \<open>negsince_op\<close> should end in, and it says
-  exactly which piece of the prefix development has to be redone: not the
+  statement the batch theorem of \<open>neg_since_op\<close> (NegSince.thy) ends in, and it says
+  exactly which piece of the prefix development had to be redone: not the
   \<^const>\<open>SINCE\<close> layer, which is reusable as it stands, but the representation of
   \<^const>\<open>absent\<close> -- the anti-sequence machinery, whose
   \<open>get_anti_sequence\<close> reads a SCALAR bound and would have to read the completed set.\<close>
@@ -6034,9 +6039,9 @@ text \<open>\<^bold>\<open>The first brick of the operator, and it costs no new 
   \<open>_no_break\<close>, \<open>_complete\<close> and \<open>_maximal\<close>, and together they say
   exactly what the run is: it starts at the anchor, every point strictly above the anchor and up
   to it is BOTH settled and alpha-absent, it is the longest such, and the point one past it
-  breaks -- by carrying an alpha verdict or by not being settled.  A future
-  \<open>negsince_op\<close> consumes them exactly where the prefix operator consumes the originals,
-  and \<open>rget_no_break\<close> is the one that delivers the \<open>k \<in> compl_set \<pi> \<alpha>\<close>
+  breaks -- by carrying an alpha verdict or by not being settled.
+  \<open>neg_since_op\<close> consumes them exactly where the prefix operator consumes the originals,
+  and \<open>rget_anti_sequence_no_break\<close> is the one that delivers the \<open>k \<in> compl_set \<pi> \<alpha>\<close>
   conjunct of the range specification.\<close>
 
 definition tps_top :: "tpset \<Rightarrow> nat" where
@@ -6712,8 +6717,8 @@ proof -
 qed
 
 text \<open>\<^bold>\<open>What the re-parameterisation buys, and what it does not.\<close>
-  \<open>wf_negi\<close>/\<open>rwf_negi_gc\<close> ARE the old invariants re-parameterised, not different
-  predicates: at a completed set that IS a prefix they collapse to the old bodies verbatim, since
+  \<^const>\<open>rwf_negi_gc\<close> IS the old invariant re-parameterised, not a different
+  predicate: at a completed set that IS a prefix it collapses to the old body verbatim, since
   \<open>absent {..< wm} = absent_below wm\<close> and the two watermark conjuncts become
   \<open>True\<close>.  That does NOT let an argument phrased at a prefix be reused at a general gapped
   set, and that is not an oversight: it is \<open>NEGSINCE_hull_ne_RNEGSINCE\<close> again.  A proof
@@ -6742,8 +6747,8 @@ text \<open>\<^bold>\<open>The observation that makes the port cheap, and it is 
   layer and the whole \<open>wf_Sats\<close>/\<open>update_sats_time\<close> layer by CITATION: those
   lemmas take the absence argument as an opaque set and the break list as an opaque list, and
   \<open>anti_gaps\<close> below is the break list of the widened channel.  It does NOT buy
-  \<open>wf_negi\<close>/\<open>rwf_negi_gc\<close>, and the reason is the reason Stage 1 existed: those
-  predicates ALSO pin \<open>set pseq\<close> to the REAL alpha verdicts, and the widened channel has
+  \<^const>\<open>rwf_negi_gc\<close>, and the reason is the reason Stage 1 existed: that
+  predicate ALSO pins \<open>set pseq\<close> to the REAL alpha verdicts, and the widened channel has
   more.  So the invariant stays re-parameterised, and the two \<open>compute_results\<close> functions
   stay real forks -- that is where the holes are folded in for the computation and left out of the
   state.\<close>
@@ -6917,9 +6922,6 @@ proof -
   qed
 qed
 
-text \<open>The characterisation in the form the specification asks for, the Future twin of
-  \<open>rget_anti_sequence_spec\<close>: the run BELOW an anchor is exactly the interval of
-  time-points that are settled and carry no alpha verdict.\<close>
 
 
 
@@ -8516,8 +8518,7 @@ qed
 lemma distinct_absent_list: "distinct (absent_list proj v A t)"
   unfolding absent_list_def by simp
 
-text \<open>\<^bold>\<open>The redirect bundle.\<close>  Stated in the style of \<open>since_preservation_layer\<close>
-  (Since): it resolves only if every lemma the \<open>_extend\<close> transcription needs to swap in
+text \<open>\<^bold>\<open>The redirect bundle.\<close>  Stated as one bundle: it resolves only if every lemma the \<open>_extend\<close> transcription needs to swap in
   actually exists, so it is the check that the port of the chain is unblocked.
 
   \<^bold>\<open>What it is for, concretely.\<close>  In the prefix core
