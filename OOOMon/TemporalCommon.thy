@@ -581,6 +581,92 @@ lemma wf_temporal_shapeD_obs:
      obs_reflects \<pi> obs \<and> wf_obs_seq obs"
   unfolding wf_temporal_shape_def by blast
 
+section \<open>The GC core the two positive temporal invariants share\<close>
+
+text \<open>\<open>wf_since\<close> and \<open>wf_until\<close> keep the same state, the retained alpha time-points per
+  alpha key and the satisfaction records per beta key, and their invariants on it differ in exactly
+  three places.  Those are the places \<open>mode\<close> dispatches on: the mode handed to
+  \<^const>\<open>wf_Sats\<close>; which alpha time-points the frontier retains (the live ones in the past,
+  the ones that can still reach the frontier in the future); and which beta verdicts must own a
+  record (the live ones in the past, the ones at or above the frontier in the future).  The negated
+  operators' core \<open>rwf_negi_gc\<close> dispatches on its mode in the same way.\<close>
+
+definition "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
+                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = (if mode = Temporal.Past
+                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              (if mode = Temporal.Past
+               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
+               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
+     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+
+text \<open>The two literal instances, stated as exactly the bodies the Past and Future preservation
+  developments were written against, so their proof texts read the core unchanged.\<close>
+
+lemma wf_temporal_gc_Past_unfold:
+  "wf_temporal_gc Temporal.Past fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key
+                    \<and> wf_Sats Temporal.Past fr proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp fr I obs i})
+  | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp fr I obs i} = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp fr I obs j \<longrightarrow>
+     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+proof -
+  have c1: "(Temporal.Past = Temporal.Past) = True" by simp
+  have c2: "(Temporal.Past = Temporal.Future) = False" by simp
+  show ?thesis unfolding wf_temporal_gc_def c1 c2 if_True if_False by (rule refl)
+qed
+
+lemma wf_temporal_gc_Future_unfold:
+  "wf_temporal_gc Temporal.Future m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
+  attrs (1 :: 2) = fv_tra \<alpha> \<and>
+  attrs (2 :: 2) = fv_tra \<beta> \<and>
+  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
+  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
+  distinct (back_index_all_\<alpha> back_index) \<and>
+  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
+    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
+                    wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+      | None \<Rightarrow> True)
+      \<and> \<alpha>_key \<in> fst ` set back_index
+      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+      \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))})
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
+              {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))} = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> m \<le> j \<longrightarrow>
+     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+proof -
+  have c1: "(Temporal.Future = Temporal.Past) = False" by simp
+  have c2: "(Temporal.Future = Temporal.Future) = True" by simp
+  show ?thesis unfolding wf_temporal_gc_def c1 c2 if_True if_False by (rule refl)
+qed
+
 text \<open>The literal coverage below the joint floor, and it is a consequence of the shape alone.
   A point below the floor is covered on the alpha channel, hence lies in that child's completed set,
   hence in \<^const>\<open>dset\<close>, hence carries a timestamp, which

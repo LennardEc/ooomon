@@ -1288,7 +1288,7 @@ next
   have wf: "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats" by (rule rwf_Since.hyps(6))
   note core = wf_sinceD_core[OF wf]
   have sm: "sats_maximal proj (oooverdicts \<pi> \<alpha>) sats" by (rule wf_sinceD_sats[OF wf])
-  from core[unfolded wf_sincei'_def] have a1: "attrs (1::2) = fv_tra \<alpha>"
+  from core[unfolded wf_temporal_gc_Past_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     using wf_sinceD_dn[OF wf] by blast+
@@ -1496,21 +1496,21 @@ next
                                wf_since_complS[OF wf] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    and core': "wf_sincei' (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
+    and core': "wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
                   \<alpha> \<beta> proj I
-                  (obs_after obs ins) (obs_after obs ins) attrs bi' ss'"
+                  (obs_after obs ins) attrs bi' ss'"
     and smf: "sats_maximal proj (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
     by blast
   have A: "oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha>"
     unfolding merge1 using mono1 by blast
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
-  have core'': "wf_sincei' (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
+  have core'': "wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
                   (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
                   \<alpha> \<beta> proj I
-                  (obs_after obs ins) (obs_after obs ins) attrs bi' ss'"
+                  (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
   have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
   have smf': "sats_maximal proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
@@ -1544,7 +1544,7 @@ next
   note core = wf_untilD_core[OF wf]
   have sm: "sats_maximal_fut proj (oooverdicts \<pi> \<alpha>) sats" by (rule wf_untilD_sats[OF wf])
   have fin: "finite (oooverdicts \<pi> \<alpha>)" by (rule wf_untilD_fin[OF wf])
-  from core[unfolded wf_untili_gc_def] have a1: "attrs (1::2) = fv_tra \<alpha>"
+  from core[unfolded wf_temporal_gc_Future_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     using wf_untilD_dn[OF wf] by blast+
@@ -1745,7 +1745,7 @@ next
                                   wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    and core': "wf_untili_gc (wm_until_op I (obs_after obs ins)
+    and core': "wf_temporal_gc Temporal.Future (wm_until_op I (obs_after obs ins)
                     (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
@@ -1757,7 +1757,7 @@ next
     unfolding merge1 using mono1 by blast
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
-  have core'': "wf_untili_gc (wm_until_op I (obs_after obs ins)
+  have core'': "wf_temporal_gc Temporal.Future (wm_until_op I (obs_after obs ins)
                     (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
                   (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
                   \<alpha> \<beta> proj I

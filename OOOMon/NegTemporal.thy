@@ -6593,8 +6593,6 @@ definition "rwf_negi_gc mode m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> pr
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
-  length (attrs 1) \<le> length (attrs 2) \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -7463,8 +7461,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   have Sobs': "wf_obs_seq obs'"
@@ -7614,7 +7611,7 @@ proof -
       using look_b by blast
   qed
   show ?thesis unfolding rwf_negi_gc_def
-    using S3 Sobs' S5 S6 S7 S8 S9 S10 BI1 DBA PK' NEW' by meson
+    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
 qed
 
 section \<open>The state shape along a batch\<close>
@@ -7712,8 +7709,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -7832,7 +7828,7 @@ proof -
     qed
   qed
   show ?thesis unfolding rwf_negi_gc_def
-    using S3 Sobs S5 S6 S7 S8 S9 S10 c11 c14 SATS' LIVEB' by meson
+    using S3 S5 S6 S7 c11 c14 SATS' LIVEB' by meson
 qed
 
 section \<open>The moving branch: the absence set GROWS, and the encoding is what was incomparable\<close>
@@ -9451,8 +9447,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -9588,7 +9583,7 @@ proof -
       using look_b by blast
   qed
   show ?thesis unfolding rwf_negi_gc_def
-    using S3 Sobs S5 S6 S7 S8 S9 S10 BI1 DBA PK' NEW' by meson
+    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
 qed
 
 section \<open>Beta-arrival preservation: the invariant across a beta verdict\<close>
@@ -9622,8 +9617,7 @@ proof -
   from wf[unfolded rwf_negi_gc_def]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -9865,7 +9859,7 @@ proof -
     qed
   qed
   show ?thesis unfolding rwf_negi_gc_def
-    using S3 Sobs S5 S6 S7 S8 S9 S10 BIp' dist\<alpha>' PK' NEW' by meson
+    using S3 S5 S6 S7 BIp' dist\<alpha>' PK' NEW' by meson
 qed
 
 section \<open>Maximality is re-established by the recomputation\<close>
@@ -10962,8 +10956,6 @@ lemma rwf_negi_gc_Future_unfold:
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
-  length (attrs 1) \<le> length (attrs 2) \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
   (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
   distinct (back_index_all_\<alpha> back_index) \<and>
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -11073,8 +11065,7 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_Future_unfold] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -11260,7 +11251,7 @@ proof -
     qed
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 Sobs S5 S6 S7 S8 S9 S10 c11 c14 SATS' LIVEB' by meson
+    using S3 S5 S6 S7 c11 c14 SATS' LIVEB' by meson
 qed
 
 
@@ -11734,8 +11725,7 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_Future_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -11864,7 +11854,7 @@ proof -
       using look_b by blast
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 Sobs S5 S6 S7 S8 S9 S10 BI1 DBA PK' NEW' by meson
+    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
 qed
 
 end

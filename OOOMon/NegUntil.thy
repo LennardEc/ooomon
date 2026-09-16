@@ -176,8 +176,7 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and dist\<alpha>: "distinct (back_index_all_\<alpha> back_index)" by blast+
   from wf[unfolded rwf_negi_gc_Future_unfold] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -469,7 +468,7 @@ proof -
     qed
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 Sobs S5 S6 S7 S8 S9 S10 BIp' dist\<alpha>' PK' NEW' by meson
+    using S3 S5 S6 S7 BIp' dist\<alpha>' PK' NEW' by meson
 qed
 
 
@@ -641,8 +640,7 @@ proof -
   from wf[unfolded rwf_negi_gc_Future_unfold]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
-   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
-   and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
+   and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
    and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
    and DBA: "distinct (back_index_all_\<alpha> back_index)" by blast+
   have Sobs': "wf_obs_seq obs'"
@@ -798,7 +796,7 @@ proof -
       using look_b by blast
   qed
   show ?thesis unfolding rwf_negi_gc_Future_unfold
-    using S3 Sobs' S5 S6 S7 S8 S9 S10 BI1 DBA PK' NEW' by meson
+    using S3 S5 S6 S7 BI1 DBA PK' NEW' by meson
 qed
 
 
@@ -2609,9 +2607,6 @@ proof -
     show "attrs (1 :: 2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2 :: 2) = fv_tra \<beta>" using wfd by blast
     show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
-    show "length (attrs 1) \<le> length (attrs 2)" using wfd by blast
-    show "distinct (attrs 1)" using wfd by blast
-    show "distinct (attrs 2)" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
@@ -4529,8 +4524,8 @@ proof -
   note core = wf_NegUntilD_core[OF wf]
   note sm = wf_NegUntilD_sats[OF wf]
   from core[unfolded rwf_negi_gc_Future_unfold] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
-    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-    and d2a: "distinct (attrs (2 :: 2))" by blast+
+    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by blast+
+  have d2a: "distinct (attrs (2 :: 2))" using a2 by simp
   have refl: "obs_reflects \<pi> obs" using wf_NegUntilD_obs[OF wf] by blast
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and dn2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     using wf_NegUntilD_dn[OF wf] by blast+

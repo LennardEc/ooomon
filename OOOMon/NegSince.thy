@@ -2019,9 +2019,6 @@ proof -
     show "attrs (1 :: 2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2 :: 2) = fv_tra \<beta>" using wfd by blast
     show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
-    show "length (attrs 1) \<le> length (attrs 2)" using wfd by blast
-    show "distinct (attrs 1)" using wfd by blast
-    show "distinct (attrs 2)" using wfd by blast
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
@@ -3763,8 +3760,8 @@ proof -
   note core = wf_NegSinceD_core[OF wf]
   note sm = wf_NegSinceD_sats[OF wf]
   from core[unfolded rwf_negi_gc_def] have a1: "attrs (1 :: 2) = fv_tra \<alpha>"
-    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-    and d2: "distinct (attrs (2 :: 2))" by blast+
+    and a2: "attrs (2 :: 2) = fv_tra \<beta>" and fvS: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" by blast+
+  have d2: "distinct (attrs (2 :: 2))" using a2 by simp
   have refl: "obs_reflects \<pi> obs" using wf_NegSinceD_obs[OF wf] by blast
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and dn2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     using wf_NegSinceD_dn[OF wf] by blast+

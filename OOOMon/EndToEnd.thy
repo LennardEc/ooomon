@@ -43,7 +43,7 @@ text \<open>One clause per covered constructor, each matching the corresponding
   empty completed sets and buffers.  \<^const>\<open>Since\<close> carries three empty stores rather than
   one -- the completed sets, the back-index and the satisfaction mapping -- plus the same start-up
   observation sequence \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> use, and its projection is the
-  one \<open>wf_sincei'\<close> pins, from \<open>\<beta>\<close>-tuples down to \<open>\<alpha>\<close>-keys.
+  one \<open>wf_temporal_gc Temporal.Past\<close> pins, from \<open>\<beta>\<close>-tuples down to \<open>\<alpha>\<close>-keys.
   \<^const>\<open>Until\<close> is initialised identically -- the two operators differ in their mode
   argument and their collector, not in what they start with.  The two remaining constructors are
   given the stateless \<^const>\<open>pred_op\<close> on an impossible predicate as a placeholder; nothing
@@ -129,7 +129,7 @@ section \<open>The temporal invariant at the empty state\<close>
 
 text \<open>\<^const>\<open>Since\<close> is the first constructor whose bundled invariant is not a one-line
   set equation, so its start-up case is extracted.  Everything the big conjunct of
-  \<open>wf_sincei'\<close> demands of the stored sequences is vacuous when nothing is stored: the
+  \<open>wf_temporal_gc Temporal.Past\<close> demands of the stored sequences is vacuous when nothing is stored: the
   back-index is empty, the satisfaction mapping is \<^const>\<open>Map.empty\<close>, so only the
   \<open>None\<close> branch is ever taken, and both verdict sets are empty so the sets it must equal are
   empty too.  What is NOT vacuous is the pair of shape conditions, and they come from
@@ -137,48 +137,42 @@ text \<open>\<^const>\<open>Since\<close> is the first constructor whose bundled
   hence its attribute list is no longer -- a \<^const>\<open>Since\<close> verdict is stored at
   \<open>\<beta>\<close> arity and read back at \<open>\<alpha>\<close> arity.\<close>
 
-lemma wf_sincei'_empty:
+lemma wf_temporal_gc_Past_empty:
   assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
-  shows "wf_sincei' fr {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
-           [InfInterval 0 0] [InfInterval 0 0] attrs [] Map.empty"
+  shows "wf_temporal_gc Temporal.Past fr {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+           [InfInterval 0 0] attrs [] Map.empty"
 proof -
-  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
-  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
-    by (rule card_mono[OF finite_set setsub])
-  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
-    by (simp add: distinct_card[OF distinct_fv_tra])
-  text \<open>The two shape facts are handed over as PREMISES rather than as simp rules: the
-    simplifier normalises \<^const>\<open>FV_tra\<close> and \<open>length (fv_tra _)\<close> away on its way
-    into the goal, so a rule phrased on either never fires, while a premise is normalised with
-    the goal and still matches.\<close>
+  text \<open>The shape fact is handed over as a PREMISE rather than as a simp rule: the simplifier
+    normalises \<^const>\<open>FV_tra\<close> away on its way into the goal, so a rule phrased on it
+    never fires, while a premise is normalised with the goal and still matches.\<close>
   show ?thesis
-    unfolding wf_sincei'_def
-    using fv lenle at1 at2
-    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+    unfolding wf_temporal_gc_Past_unfold
+    using fv at1 at2
+    by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
 text \<open>And the bundled invariant itself.  The two channel couplings are the empty-set equations,
   the observation-sequence pair is the start-up fact above, and the maximality conjunct is vacuous
-  for the same reason the big \<open>wf_sincei'\<close> conjunct is: nothing is stored.\<close>
+  for the same reason the big \<open>wf_temporal_gc Temporal.Past\<close> conjunct is: nothing is stored.\<close>
 
 lemma wf_since_start:
   assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
   shows "wf_since rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
 proof -
-  have core: "wf_sincei' (min (hull_of tps_empty) (hull_of tps_empty) - 1)
+  have core: "wf_temporal_gc Temporal.Past (min (hull_of tps_empty) (hull_of tps_empty) - 1)
                 {} {} \<alpha> \<beta>
                 (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
-                [InfInterval 0 0] [InfInterval 0 0]
+                [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    by (rule wf_sincei'_empty[OF fv]) simp_all
+    by (rule wf_temporal_gc_Past_empty[OF fv]) simp_all
   show ?thesis
     unfolding wf_since_def wf_temporal_shape_def
     using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_def)
 qed
 
-text \<open>The twin of \<open>wf_sincei'_empty\<close>/\<open>wf_since_start\<close>  (BuildRange.thy),163).
+text \<open>The twin of \<open>wf_temporal_gc_Past_empty\<close>/\<open>wf_since_start\<close>  (BuildRange.thy),163).
   Everything the big conjunct demands of the stored sequences is vacuous when nothing is stored, and
   the maximality conjunct is vacuous for the same reason.  The completed sets start EMPTY, which is
   \<open>compl_set rempty\<close> on both channels, so the two couplings that make this operator read
@@ -190,15 +184,10 @@ lemma rwf_negi_gc_empty:
   shows "rwf_negi_gc Temporal.Past m dn {} {} \<alpha> \<beta>
            (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] attrs [] Map.empty"
 proof -
-  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
-  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
-    by (rule card_mono[OF finite_set setsub])
-  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
-    by (simp add: distinct_card[OF distinct_fv_tra])
   show ?thesis
     unfolding rwf_negi_gc_def
-    using fv lenle at1 at2
-    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+    using fv at1 at2
+    by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
 lemma wf_NegSince_start:
@@ -228,15 +217,10 @@ lemma rwf_negi_gc_empty_fut:
   shows "rwf_negi_gc Temporal.Future m dn {} {} \<alpha> \<beta>
            (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I [InfInterval 0 0] attrs [] Map.empty"
 proof -
-  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
-  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
-    by (rule card_mono[OF finite_set setsub])
-  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
-    by (simp add: distinct_card[OF distinct_fv_tra])
   show ?thesis
     unfolding rwf_negi_gc_def
-    using fv lenle at1 at2
-    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+    using fv at1 at2
+    by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
 lemma wf_NegUntil_start:
@@ -256,26 +240,21 @@ proof -
 qed
 
 text \<open>\<^const>\<open>Until\<close>'s start-up case is the same argument on the Future invariant, and it is
-  no harder despite the frontier being derived: \<open>wf_untili_gc\<close> is parametric in the
+  no harder despite the frontier being derived: \<^const>\<open>wf_temporal_gc\<close> is parametric in the
   frontier and nothing it demands of the stored sequences mentions it once nothing is stored.  The
-  two conjuncts \<^const>\<open>wf_since\<close> does not have are both trivial here -- no verdict has
-  arrived, so the \<open>\<alpha>\<close>-set is empty and hence finite.\<close>
+  one conjunct \<^const>\<open>wf_since\<close> does not have is trivial here: no verdict has arrived, so
+  the \<open>\<alpha>\<close>-set is empty and hence finite.\<close>
 
-lemma wf_untili_gc_empty:
+lemma wf_temporal_gc_Future_empty:
   assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
       and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
-  shows "wf_untili_gc m {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+  shows "wf_temporal_gc Temporal.Future m {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] attrs [] Map.empty"
 proof -
-  have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
-  have "card (set (fv_tra \<alpha>)) \<le> card (set (fv_tra \<beta>))"
-    by (rule card_mono[OF finite_set setsub])
-  hence lenle: "length (fv_tra \<alpha>) \<le> length (fv_tra \<beta>)"
-    by (simp add: distinct_card[OF distinct_fv_tra])
   show ?thesis
-    unfolding wf_untili_gc_def
-    using fv lenle at1 at2
-    by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
+    unfolding wf_temporal_gc_Future_unfold
+    using fv at1 at2
+    by (simp add: distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
 lemma wf_until_start:
@@ -283,13 +262,13 @@ lemma wf_until_start:
   shows "wf_until rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
 proof -
-  have core: "wf_untili_gc (wm_until_op I [InfInterval 0 0]
+  have core: "wf_temporal_gc Temporal.Future (wm_until_op I [InfInterval 0 0]
                   (min (hull_of tps_empty) (hull_of tps_empty)) - 1)
                 {} {} \<alpha> \<beta>
                 (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
                 [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
-    by (rule wf_untili_gc_empty[OF fv]) simp_all
+    by (rule wf_temporal_gc_Future_empty[OF fv]) simp_all
   show ?thesis
     unfolding wf_until_def wf_temporal_shape_def
     using core obs_reflects_start wf_obs_seq_start by (simp add: sats_maximal_fut_def)
