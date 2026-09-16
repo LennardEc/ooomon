@@ -17,7 +17,7 @@ text \<open>Each item below is stated on two arbitrary time-points of the wire a
   \<open>Since\<close> and \<open>Until\<close> at their own positions.  The statements and proofs
   are verbatim relocations; only the home changed.\<close>
 
-lemma approximate_ts_lo_le_hi_loc:
+lemma approximate_ts_lo_le_hi:
   assumes wf: "wf_obs_seq obs"
   shows "enat (fst (approximate_ts i obs)) \<le> snd (approximate_ts i obs)"
 proof -
@@ -26,6 +26,17 @@ proof -
   have eq: "approximate_ts i obs = to_ts_range (obs_cover i obs)" by (rule approximate_ts_cover[OF wf ins m])
   have wfe: "wf_obs (obs_cover i obs)" using wf m by (auto simp: wf_obs_seq_def list_all_iff)
   show ?thesis unfolding eq by (rule wf_obs_ts_le[OF wfe])
+qed
+
+lemma compl_imp_exact:
+  \<comment> \<open>Below the literal-complete frontier the approximation is exact.\<close>
+  assumes compl: "\<forall>p < L. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+      and jL: "j < L"
+  shows "snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
+proof -
+  from compl jL obtain t where lit: "find (inside_tp j) obs = Some (Literal j t)" by blast
+  have "approximate_ts j obs = to_ts_range (Literal j t)" unfolding approximate_ts_def lit by simp
+  thus ?thesis by simp
 qed
 
 definition tp_fails :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
@@ -131,9 +142,9 @@ lemma tp_qualifies_not_fails:
 proof
   assume fl: "tp_fails I obs j i"
   have bi: "enat (fst (approximate_ts i obs)) \<le> snd (approximate_ts i obs)"
-    by (rule approximate_ts_lo_le_hi_loc[OF wfobs])
+    by (rule approximate_ts_lo_le_hi[OF wfobs])
   have bj: "enat (fst (approximate_ts j obs)) \<le> snd (approximate_ts j obs)"
-    by (rule approximate_ts_lo_le_hi_loc[OF wfobs])
+    by (rule approximate_ts_lo_le_hi[OF wfobs])
   have memq: "mem (fst (approximate_ts i obs) - fst (approximate_ts j obs)) I"
   proof (cases "i = j \<and> mem 0 I")
     case True thus ?thesis by simp

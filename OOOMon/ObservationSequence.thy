@@ -63,8 +63,6 @@ fun is_Inf :: "obs \<Rightarrow> bool" where
   "is_Inf (InfInterval _ _) = True"
 | "is_Inf _ = False"
 
-definition "literal_seq obs \<equiv> list_all (\<lambda>i. \<exists>p t. i = Literal p t) obs"
-
 definition obs_lt :: "obs \<Rightarrow> obs \<Rightarrow> bool" where
 "obs_lt o1 o2 = (
   let (a,x) = (case o1 of Literal a x \<Rightarrow> (a,x) | Interval _ _ b y \<Rightarrow> (b,y) | InfInterval a x \<Rightarrow> (a,\<infinity>)) in
@@ -75,104 +73,6 @@ definition obs_lt :: "obs \<Rightarrow> obs \<Rightarrow> bool" where
 fun obs_sorted where
   "obs_sorted (o1#o2#os) = (obs_lt o1 o2 \<and> obs_sorted (o2#os))" |
   "obs_sorted _ = True"
-
-lemma obs_sorted_literal_dom:
-  "obs_sorted (Literal p t # rest) \<Longrightarrow> literal_seq rest \<Longrightarrow> Literal q s \<in> set rest \<Longrightarrow> p < q \<and> t \<le> s"
-proof (induct rest arbitrary: p t)
-  case Nil thus ?case by simp
-next
-  case (Cons o2 rest)
-  from Cons.prems(2) obtain p2 t2 where o2: "o2 = Literal p2 t2" by (auto simp: literal_seq_def)
-  have lt: "p < p2 \<and> t \<le> t2" using Cons.prems(1) o2 
-    by (auto simp: obs_lt_def)
-  from Cons.prems(3) o2 consider "q = p2 \<and> s = t2" | "Literal q s \<in> set rest" by auto
-  thus ?case
-  proof cases
-    case 1 thus ?thesis using lt by auto
-  next
-    case 2
-    have s1: "obs_sorted (Literal p2 t2 # rest)" using Cons.prems(1) o2 by simp
-    have s2: "literal_seq rest" using Cons.prems(2) by (simp add: literal_seq_def)
-    from Cons.hyps[OF s1 s2 2] have "p2 < q \<and> t2 \<le> s" .
-    with lt show ?thesis by auto
-  qed
-qed
-
-lemma literal_ts_mono:
-  "obs_sorted obs \<Longrightarrow> literal_seq obs \<Longrightarrow>
-   Literal q1 s1 \<in> set obs \<Longrightarrow> Literal q2 s2 \<in> set obs \<Longrightarrow> q1 \<le> q2 \<Longrightarrow> s1 \<le> s2"
-proof (induct obs)
-  case Nil thus ?case by simp
-next
-  case (Cons ob rest)
-  from Cons.prems(2) obtain p t where ob: "ob = Literal p t" by (auto simp: literal_seq_def)
-  have srt: "obs_sorted rest" using Cons.prems(1) by (cases rest) auto
-  have lit: "literal_seq rest" using Cons.prems(2) by (simp add: literal_seq_def)
-  have hd_sorted: "obs_sorted (Literal p t # rest)" using Cons.prems(1) ob by simp
-  from Cons.prems(3) ob have m1: "(q1 = p \<and> s1 = t) \<or> Literal q1 s1 \<in> set rest" by auto
-  from Cons.prems(4) ob have m2: "(q2 = p \<and> s2 = t) \<or> Literal q2 s2 \<in> set rest" by auto
-  from m1 m2 show ?case
-  proof (elim disjE)
-    assume "q1 = p \<and> s1 = t" "q2 = p \<and> s2 = t" thus ?thesis by simp
-  next
-    assume A: "q1 = p \<and> s1 = t" and B: "Literal q2 s2 \<in> set rest"
-    from obs_sorted_literal_dom[OF hd_sorted lit B] A show ?thesis by simp
-  next
-    assume A: "Literal q1 s1 \<in> set rest" and B: "q2 = p \<and> s2 = t"
-    from obs_sorted_literal_dom[OF hd_sorted lit A] B Cons.prems(5) show ?thesis by simp
-  next
-    assume A: "Literal q1 s1 \<in> set rest" and B: "Literal q2 s2 \<in> set rest"
-    from Cons.hyps[OF srt lit A B Cons.prems(5)] show ?thesis .
-  qed
-qed
-
-lemma approximate_ts_mono:
-  assumes "obs_sorted obs" "literal_seq obs"
-      and "find (inside_tp j1) obs = Some ob1"
-      and "find (inside_tp j2) obs = Some ob2"
-      and "j1 \<le> j2"
-  shows "fst (approximate_ts j1 obs) \<le> fst (approximate_ts j2 obs)
-       \<and> snd (approximate_ts j1 obs) \<le> snd (approximate_ts j2 obs)"
-proof -
-  from find_Some_iff have c1: "inside_tp j1 ob1" "ob1 \<in> set obs"
-    by (metis (lifting) assms(3) find_Some_iff inside_tp.simps)
-       (metis assms(3) find_Some_iff2 nth_mem)
-  from find_Some_iff have c2: "inside_tp j2 ob2" "ob2 \<in> set obs"
-    by (metis (lifting) assms(4) find_Some_iff inside_tp.simps)
-       (metis assms(4) find_Some_iff2 in_set_conv_nth)
-  from c1(2) assms(2) obtain p1 t1 where e1: "ob1 = Literal p1 t1"
-    by (auto simp: literal_seq_def list_all_iff)
-  from c2(2) assms(2) obtain p2 t2 where e2: "ob2 = Literal p2 t2"
-    by (auto simp: literal_seq_def list_all_iff)
-  have j1: "p1 = j1" using c1(1) by (simp add: e1)
-  have j2: "p2 = j2" using c2(1) by (simp add: e2)
-  have m1: "Literal j1 t1 \<in> set obs" using c1(2) e1 j1 by simp
-  have m2: "Literal j2 t2 \<in> set obs" using c2(2) e2 j2 by simp
-  have le: "t1 \<le> t2" using literal_ts_mono[OF assms(1,2) m1 m2 assms(5)] .
-  have a1: "approximate_ts j1 obs = (t1, t1)"
-  proof -
-    have f: "find (\<lambda>ob. inside_tp j1 ob) obs = Some ob1" using assms(3) 
-      by auto (metis (mono_tags, lifting) find_cong inside_tp.elims(1))
-    have "approximate_ts j1 obs = to_ts_range (the (find (\<lambda>ob. inside_tp j1 ob) obs))"
-      by (simp add: approximate_ts_def)
-    also have "\<dots> = to_ts_range ob1" using f by auto
-    also have "\<dots> = (t1, t1)" by (simp add: e1)
-    finally show ?thesis .
-  qed
-  have a2: "approximate_ts j2 obs = (t2, t2)"
-  proof -
-    have f: "find (\<lambda>ob. inside_tp j2 ob) obs = Some ob2" using assms(4) 
-      by auto (metis (mono_tags, lifting) find_cong inside_tp.elims(1))
-    have "approximate_ts j2 obs = to_ts_range (the (find (\<lambda>ob. inside_tp j2 ob) obs))"
-      by (simp add: approximate_ts_def)
-    also have "\<dots> = to_ts_range ob2" using f by auto
-    also have "\<dots> = (t2, t2)" by (simp add: e2)
-    finally show ?thesis .
-  qed
-  from le a1 a2 show ?thesis by simp
-qed
-
-
 
 definition "wf_obs_seq obs \<equiv>
    obs \<noteq> [] \<and> obs_sorted obs \<and> list_all wf_obs obs \<and>

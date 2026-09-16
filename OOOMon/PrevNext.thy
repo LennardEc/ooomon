@@ -39,7 +39,7 @@ text \<open>The interval test is the PROVEN one: \<^const>\<open>tp_qualifies\<c
   Carrying an \<open>obs_seq\<close> rather than a plain \<open>tp \<rightharpoonup> nat\<close> map is
   what makes this well behaved: \<^const>\<open>insert_into_obsseq\<close> SPLITS an interval at the
   inserted point instead of overwriting a map entry, and \<open>insert_into_obsseq_refines\<close>
-  says the ts bounds only ever narrow.  Note that \<open>approximate_ts_mono\<close> is a DIFFERENT
+  says the ts bounds only ever narrow.  Note that \<open>approximate_ts_mono_wf\<close> is a DIFFERENT
   statement -- monotonicity in the time-point index, not under insertion -- and does not give this.
 
   The refinement lemma carries hypotheses (the sequence well formed, the point not already a
@@ -877,8 +877,7 @@ lemma special_ok_tgt_fresh:
 text \<open>At the unary index type a function update collapses, which is what lets the threaded
   \<^const>\<open>valid_inputs\<close> be read as a plain running \<open>dnc\<close>.\<close>
 
-lemma fun_upd_num1 [simp]: "(f :: 1 \<Rightarrow> 'x)(k := v) = (\<lambda>_. v)"
-  by (rule ext) (simp add: num1_eq_iff)
+declare fun_upd_1 [simp]
 
 lemma special_op_legal_steps:
   "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins \<Longrightarrow>
@@ -1583,9 +1582,6 @@ proof -
 qed
 
 
-lemma announced_append: "announced (xs @ ys) = announced xs \<union> announced ys"
-  by (induct xs rule: announced.induct) auto
-
 text \<open>A batch carrying no claim announces nothing: the operator emits an
   \<^const>\<open>oCmp\<close> only on the \<^const>\<open>Cmp\<close> branch.  This serves the FACT path:
   on a fact event the child's completion delta is empty by \<open>compl_set_pVal\<close>, so no
@@ -1665,24 +1661,6 @@ qed
 text \<open>A legal output batch never re-announces: what it claims is disjoint from what was already
   announced.  This is what turns a UNION equation into a DIFFERENCE.\<close>
 
-lemma valid_outputs_announced_disjoint:
-  "valid_outputs D n os \<Longrightarrow> announced os \<inter> D = {}"
-proof (induct os arbitrary: D)
-  case Nil thus ?case by simp
-next
-  case (Cons y os)
-  show ?case
-  proof (cases y)
-    case (oVal j v) thus ?thesis using Cons by simp
-  next
-    case (oCmp lo hi)
-    from Cons.prems oCmp have d: "{lo ..< hi} \<inter> D = {}"
-      and r: "valid_outputs (D \<union> {lo ..< hi}) n os" by simp_all
-    have "announced os \<inter> (D \<union> {lo ..< hi}) = {}" by (rule Cons.hyps[OF r])
-    thus ?thesis unfolding oCmp using d by auto
-  qed
-qed
-
 text \<open>The \<open>dnc\<close> conjunct of invariant preservation, standalone.  The timestamp TOKEN
   contributes nothing to the completed set, so the batch's effect is entirely the relay's -- but the
   relay is NOT claim-free: on a timestamp event the wire feeds the timestamp first and the child's
@@ -1743,7 +1721,7 @@ proof -
   have U: "announced out \<union> compl_set \<pi> (Prev I \<beta>) = compl_set \<pi>' (Prev I \<beta>)"
     using A unfolding S0 S1 .
   have D: "announced out \<inter> compl_set \<pi> (Prev I \<beta>) = {}"
-    using valid_outputs_announced_disjoint[OF leg] unfolding S0 .
+    using announced_fresh[OF leg] unfolding S0 .
   show ?thesis using U D by blast
 qed
 
@@ -1770,7 +1748,7 @@ proof -
   have U: "announced out \<union> compl_set \<pi> (Next I \<beta>) = compl_set \<pi>' (Next I \<beta>)"
     using A unfolding S0 S1 .
   have D: "announced out \<inter> compl_set \<pi> (Next I \<beta>) = {}"
-    using valid_outputs_announced_disjoint[OF leg] unfolding S0 .
+    using announced_fresh[OF leg] unfolding S0 .
   show ?thesis using U D by blast
 qed
 
@@ -2203,7 +2181,7 @@ proof -
   have U: "announced out \<union> compl_set \<pi> (Prev I \<beta>) = compl_set \<pi>' (Prev I \<beta>)"
     using A unfolding S0 S1 .
   have D: "announced out \<inter> compl_set \<pi> (Prev I \<beta>) = {}"
-    using valid_outputs_announced_disjoint[OF leg] unfolding S0 .
+    using announced_fresh[OF leg] unfolding S0 .
   show ?thesis using U D by blast
 qed
 
@@ -2289,7 +2267,7 @@ proof -
   have U: "announced out \<union> compl_set \<pi> (Next I \<beta>) = compl_set \<pi>' (Next I \<beta>)"
     using A unfolding S0 S1 .
   have D: "announced out \<inter> compl_set \<pi> (Next I \<beta>) = {}"
-    using valid_outputs_announced_disjoint[OF leg] unfolding S0 .
+    using announced_fresh[OF leg] unfolding S0 .
   show ?thesis using U D by blast
 qed
 

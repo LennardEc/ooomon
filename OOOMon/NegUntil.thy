@@ -259,7 +259,7 @@ proof -
           proof -
             have eq: "wf_Sats Temporal.Future m proj I obs ?A ?\<beta>' \<beta>_key sats
                     = wf_Sats Temporal.Future m proj I obs ?A ooov\<beta> \<beta>_key sats"
-              using bkv by (intro wf_Sats_Future_cong) auto
+              using bkv by (intro wf_Sats_cong) auto
             show ?thesis using wfs eq by simp
           qed
           show ?thesis using Some bk pe wfs' by auto
@@ -395,7 +395,7 @@ proof -
             proof -
               have eq: "wf_Sats Temporal.Future m proj I obs ?A ?\<beta>' \<beta>_key sats
                       = wf_Sats Temporal.Future m proj I obs ?A ooov\<beta> \<beta>_key sats"
-                using bkv by (intro wf_Sats_Future_cong) auto
+                using bkv by (intro wf_Sats_cong) auto
               show ?thesis using wfs eq by simp
             qed
             show ?thesis using Some bk pe wfs' by auto
@@ -1335,7 +1335,7 @@ proof -
     have wfs: "wf_Sat Temporal.Future proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v a0"
       using wf a0 unfolding wf_Sats_Future_def by blast
     have pre: "wf_Sat_pre Temporal.Future proj (absent (set_of ta) ooov\<alpha>) ooov\<beta> v a0"
-      using wfs by (rule wf_Sat_Future_imp_pre)
+      using wfs by (rule wf_Sat_imp_pre)
     have bm: "seq a0 \<le> lowest_tp a0" using pre by (auto simp: wf_Sat_pre_def)
     have smx: "seq a0 = 0 \<or> (proj v, seq a0 - 1) \<notin> absent (set_of ta) ooov\<alpha>"
       using amax a0 unfolding active_seq_maximal_fut_def by blast
@@ -1958,24 +1958,24 @@ proof -
   have kc: "\<forall>a\<in>set kept. wf_Sat Temporal.Future proj I obs ?A' ooov\<beta> v a"
    and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
    and kc4: "\<not> overlap kept Temporal.Future"
-   and kc6: "\<forall>a\<in>set kept. sat_endpoints_ok_fut I obs a"
+   and kc6: "\<forall>a\<in>set kept. sat_endpoints_ok Temporal.Future I obs a"
     using update_time_sats_kept_wf_fut_extend[OF wfobs wf amax inv sub mlew] sa by auto
   have uwf: "\<forall>x\<in>set (unp @ upd). wf_Sat Temporal.Future proj I obs ?A' ooov\<beta> v x
-               \<and> sat_endpoints_ok_fut I obs x"
+               \<and> sat_endpoints_ok Temporal.Future I obs x"
     using update_time_sats_updates_wf_fut_extend[OF wfobs wf amax inv sub mlew inv_i' dist_i']
           sp sa by simp
   have aul_sub: "(\<Union>s\<in>set nact. {lowest_out s..highest_out s})
       \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s})
         \<union> (\<Union>s\<in>set (unp @ upd). {lowest_out s..highest_out s})"
-    using apply_updates_list_reach_subset_fut[OF wfobs kc kc2 kc4 kc6 uwf] au by simp
+    using apply_updates_list_reach_subset[OF wfobs kc kc2 kc4 kc6 uwf] au by simp
   have kept_sub: "set kept \<subseteq> set ?mA"
-    using split_active_old_subset_fut[of ?mA "[]" "[]" "[]" obs I] sa by simp
+    using split_active_old_subset[where mode = Temporal.Future, of ?mA "[]" "[]" "[]" obs I] sa by simp
   have unp_out: "(\<Union>s\<in>set unp. {lowest_out s..highest_out s}) = set out"
   proof -
     have "set (snd (snd (split_on_opt_time_passive Temporal.Future ?mP [] [] [] obs I)))
         = (\<Union>s\<in>set (fst (snd (split_on_opt_time_passive Temporal.Future ?mP [] [] [] obs I))).
              {lowest_out s..highest_out s})"
-      by (rule split_passive_out_unparked_gen_fut) simp
+      by (rule split_passive_out_unparked_gen) simp
     thus ?thesis using sp by simp
   qed
   have act_bounds: "\<forall>s\<in>set ?mA. seq s \<le> lowest_out s \<and> lowest_out s \<le> highest_out s
@@ -1986,7 +1986,7 @@ proof -
       and es: "s = ranti_pseq_fn_sat_fut mval s0 pseq ta'" by auto
     have wfs0: "wf_Sat Temporal.Future proj I obs ?A ooov\<beta> v s0" using s0 wf by (simp add: wf_Sats_Future_def)
     have pre0: "wf_Sat_pre Temporal.Future proj ?A ooov\<beta> v s0"
-      using wfs0 by (rule wf_Sat_Future_imp_pre)
+      using wfs0 by (rule wf_Sat_imp_pre)
     have b0: "seq s0 \<le> lowest_out s0 \<and> lowest_out s0 \<le> highest_out s0
                 \<and> highest_out s0 \<le> highest_tp s0"
       using pre0 by (auto simp: wf_Sat_pre_Future_unfold)
@@ -2040,7 +2040,7 @@ proof -
       qed
       have "mm \<in> (\<Union>s\<in>set (active (fst (update_sats_time Temporal.Future (Sats ?mA ?mP) obs I))).
                      {lowest_out s..highest_out s})"
-        using mm update_sats_time_out_sound_fut[of "Sats ?mA ?mP" obs I] by blast
+        using mm update_sats_time_out_sound[where mode = Temporal.Future, of "Sats ?mA ?mP" obs I] by blast
       then obtain s
         where s: "s \<in> set (active (fst (update_sats_time Temporal.Future (Sats ?mA ?mP) obs I)))"
           and mms: "mm \<in> {lowest_out s..highest_out s}" by blast
@@ -2615,7 +2615,7 @@ proof -
       from clean_up_temporal_back_index_lookup_fut[OF cu' abm] obtain inner pseq inner' where
         ci: "(bs, inner') = clean_up_inner_mapping Temporal.Future m' I obs
                (back_index_all_\<beta> a back_index) inner" by blast
-      from clean_up_inner_mapping_betas_subset_fut[OF ci[symmetric]] bm
+      from clean_up_inner_mapping_betas_subset[OF ci[symmetric]] bm
       have "b \<in> set (back_index_all_\<beta> a back_index)" by auto
       from back_index_all_\<beta>_mem[OF this] obtain vals where abi: "(a, vals) \<in> set back_index"
         and bvals: "b \<in> set vals" by blast
@@ -2715,7 +2715,7 @@ proof -
           case None thus ?thesis by simp
         next
           case (Some s)
-          from clean_up_inner_mapping_dom_fut[OF ci[symmetric] Some] obtain so
+          from clean_up_inner_mapping_dom[OF ci[symmetric] Some] obtain so
             where iso: "inner \<beta>_key = Some so" by blast
           have memb: "\<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key"
             using pre\<alpha>\<beta> iso by (simp split: option.splits)
@@ -2740,7 +2740,7 @@ proof -
             by (rule back_index_all_\<beta>_distinct_eq[OF mem0 dba])
           hence "back_index_all_\<beta> \<alpha>_key back_index' = \<beta>s'" using bbs by simp
           moreover have "dom inner' = set \<beta>s'"
-            by (rule clean_up_inner_mapping_dom_eq_fut[OF ci[symmetric]])
+            by (rule clean_up_inner_mapping_dom_eq[OF ci[symmetric]])
           ultimately show ?thesis by simp
         qed
         show ?thesis using lk dpseq' innercase inbi pseqrel g1 by (simp split: option.splits)
@@ -2802,7 +2802,7 @@ proof -
         where ci: "clean_up_inner_mapping Temporal.Future m' I obs
                      (back_index_all_\<beta> (proj b) back_index) inner_b = (\<beta>s', inner'_im)"
         by fastforce
-      from clean_up_inner_mapping_survivor_fut[OF ci bin innb cs]
+      from clean_up_inner_mapping_survivor[OF ci bin innb cs]
       have b\<beta>s': "b \<in> set \<beta>s'" and innim: "inner'_im b \<noteq> None" by auto
       have ain\<alpha>: "proj b \<in> set (back_index_all_\<alpha> back_index)"
         using projbi by (simp add: set_back_index_all_\<alpha>)
@@ -3705,7 +3705,7 @@ next
     fix j assume "j < wm_until_op I obs ?L - 1"
     hence "j < ?L" using wmle by linarith
     thus "snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-      by (rule Until.compl_imp_exact[OF "3.prems"(5)])
+      by (rule compl_imp_exact[OF "3.prems"(5)])
   qed
   have exFr: "0 < wm_until_op I obs ?L - 1 \<Longrightarrow>
       snd (approximate_ts (wm_until_op I obs ?L - 1) obs)
@@ -3713,7 +3713,7 @@ next
   proof -
     assume "0 < wm_until_op I obs ?L - 1"
     hence "wm_until_op I obs ?L - 1 < ?L" using wmle by linarith
-    thus ?thesis by (rule Until.compl_imp_exact[OF "3.prems"(5)])
+    thus ?thesis by (rule compl_imp_exact[OF "3.prems"(5)])
   qed
   have exM: "0 < wm_until_op I obs ?L - 1 \<Longrightarrow>
       (\<And>p. enat (fst (approximate_ts p obs))
@@ -3761,12 +3761,12 @@ next
       assume "\<not> p < l0"
       hence le: "l0 \<le> p" by simp
       have "fst (approximate_ts l0 obs) \<le> fst (approximate_ts p obs)"
-        by (rule conjunct1[OF approximate_ts_mono[OF wfobs le]])
+        by (rule conjunct1[OF approximate_ts_mono_wf[OF wfobs le]])
       thus False using chain by simp
     qed
     have "p < ?L" using plt l0lt by (rule less_trans)
     thus "snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
-      by (rule Until.compl_imp_exact[OF "3.prems"(5)])
+      by (rule compl_imp_exact[OF "3.prems"(5)])
   qed
   obtain out_t M_t where
     sv: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (TS tp t) = (out_t, M_t)"
@@ -3790,7 +3790,7 @@ next
   proof -
     fix p assume pw: "p < ?L"
     have exact: "snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
-      by (rule Until.compl_imp_exact[OF "3.prems"(5) pw])
+      by (rule compl_imp_exact[OF "3.prems"(5) pw])
     show "approximate_ts p obs' = approximate_ts p obs"
       unfolding obs'_def by (rule approximate_ts_insert_exact[OF wfobs notlit tslo tshi exact])
   qed
@@ -3817,7 +3817,7 @@ next
       then obtain u where lit: "find (inside_tp p) obs = Some (Literal p u)"
         using "3.prems"(5) by blast
       have "find (inside_tp p) obs' = Some (Literal p u)"
-        unfolding obs'_def by (rule insert_preserves_lit_cover[OF wfobs notlit tslo tshi False lit])
+        unfolding obs'_def by (rule insert_preserves_lit_cover[OF wfobs notlit tslo tshi lit])
       thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
     qed
   qed
@@ -3835,7 +3835,7 @@ next
     then obtain u where lp: "find (inside_tp p) obs = Some (Literal p u)"
       using "3.prems"(7) by blast
     have "find (inside_tp p) obs' = Some (Literal p u)"
-      unfolding obs'_def by (rule insert_preserves_lit_cover_gen[OF wfobs notlit tslo tshi lp])
+      unfolding obs'_def by (rule insert_preserves_lit_cover[OF wfobs notlit tslo tshi lp])
     thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
   qed
   have wfobs'': "wf_obs_seq obs'"

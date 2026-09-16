@@ -780,10 +780,10 @@ proof (rule ccontr)
   have kc1: "\<forall>s\<in>set kept. wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s"
    and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
    and kc4: "\<not> overlap kept Temporal.Past"
-   and kc6: "\<forall>s\<in>set kept. sat_endpoints_ok I obs s"
+   and kc6: "\<forall>s\<in>set kept. sat_endpoints_ok Temporal.Past I obs s"
     using update_time_sats_kept_wf_extend[OF wfobs wf inv sub] sa by auto
   have uwf: "\<forall>s\<in>set (unp @ upd). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s
-             \<and> sat_endpoints_ok I obs s"
+             \<and> sat_endpoints_ok Temporal.Past I obs s"
     using update_time_sats_updates_wf_extend[OF wfobs wf inv sub inv_i' dist_i'] sp sa by simp
   have aul_sub: "(\<Union>s\<in>set nact. {lowest_out s..highest_out s})
       \<subseteq> (\<Union>s\<in>set kept. {lowest_out s..highest_out s})
@@ -949,10 +949,10 @@ proof -
   have kc1: "\<forall>s\<in>set kept. wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s"
    and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
    and kc4: "\<not> overlap kept Temporal.Past"
-   and kc6: "\<forall>s\<in>set kept. sat_endpoints_ok I obs s"
+   and kc6: "\<forall>s\<in>set kept. sat_endpoints_ok Temporal.Past I obs s"
     using update_time_sats_kept_wf_extend[OF wfobs wf inv sub] sa by auto
   have uwf: "\<forall>s\<in>set (unp @ upd). wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v s
-             \<and> sat_endpoints_ok I obs s"
+             \<and> sat_endpoints_ok Temporal.Past I obs s"
     using update_time_sats_updates_wf_extend[OF wfobs wf inv sub inv_i' dist_i'] sp sa by simp
   have unp_out: "(\<Union>s\<in>set unp. {lowest_out s..highest_out s}) = set out"
   proof -
@@ -1045,7 +1045,7 @@ proof -
                      \<and> tp_qualifies I obs j mm"
         then obtain j where jseq: "(v, mm, j) \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) ooov\<beta>"
           and jqual: "tp_qualifies I obs j mm" by blast
-        have jlive: "live_tp m I obs j" by (rule qual_anchor_live[OF wfobs exFr jqual mge])
+        have jlive: "live_tp m I obs j" by (rule qual_ge_imp_alive[OF wfobs jqual mge])
         have "(v, j) \<in> ooov\<beta>" using jseq by (simp add: SEQ_def)
         hence jlv: "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using jlive by (simp add: live_verdicts_def)
         have jseqlive: "(v, mm, j) \<in> SEQ proj (absent (set_of ta) ooov\<alpha>)
@@ -1115,7 +1115,7 @@ proof -
       qed
       from mmnew obtain j where jseq: "(v, mm, j) \<in> SEQ proj (absent (set_of ta') ooov\<alpha>) ooov\<beta>"
         and jqual: "tp_qualifies I obs j mm" by blast
-      have jlive: "live_tp m I obs j" by (rule qual_anchor_live[OF wfobs exFr jqual mge])
+      have jlive: "live_tp m I obs j" by (rule qual_ge_imp_alive[OF wfobs jqual mge])
       have "(v, j) \<in> ooov\<beta>" using jseq by (simp add: SEQ_def)
       hence jlv: "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using jlive by (simp add: live_verdicts_def)
       have jseqlive: "(v, mm, j) \<in> SEQ proj (absent (set_of ta') ooov\<alpha>)
@@ -1445,7 +1445,7 @@ proof -
     qed
     from m0new obtain j where jseq: "(w, m0, j) \<in> SEQ proj ?A' ooov\<beta>"
       and jqual: "tp_qualifies I obs j m0" by blast
-    have jlive: "live_tp m I obs j" by (rule qual_anchor_live[OF Sobs exFr jqual m0ge])
+    have jlive: "live_tp m I obs j" by (rule qual_ge_imp_alive[OF Sobs jqual m0ge])
     have "(w, j) \<in> ooov\<beta>" using jseq by (simp add: SEQ_def)
     hence "(w, j) \<in> ooov\<beta> \<and> live_tp m I obs j" using jlive by simp
     then obtain inner pseq sats where sq: "sats_seqs (proj w) = Some (inner, pseq)"
@@ -1943,7 +1943,7 @@ text \<open>\<^bold>\<open>The triage rule of this port, in three classes, cheap
   is stated over \<open>wf_negi_gc\<close>, so it needed a range twin
   \<open>clean_up_temporal_preserves_rwf_negi_gc\<close> written out in full.  That twin has NO
   further dependencies of its own that are not already class (1) (\<open>clean_up_temporal_back_index_dom\<close>,
-  \<open>clean_up_sats_preserves_wf_Sats_Past\<close>, \<open>clean_up_inner_mapping_preserves_live\<close>,
+  \<open>clean_up_sats_preserves_wf_Sats_Past\<close>, \<open>clean_up_inner_mapping_preserves\<close>,
   \<open>map_fstfst_clean_eq_filter\<close> are all polymorphic or absence-set-free).  So the claim branch
   is one 250-line pure transcription followed by \<open>neg_since_op_step_Cmp_max\<close>.\<close>
 
@@ -2705,7 +2705,7 @@ next
     by (rule order_trans[OF diff_le_self min.cobounded2])
   have exany: "\<And>j. j < min (hull_of (dn 1)) (hull_of (dn 2)) \<Longrightarrow>
       snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-    by (rule Until.compl_imp_exact[OF "2.prems"(5)])
+    by (rule compl_imp_exact[OF "2.prems"(5)])
   have exFr: "0 < min (hull_of (dn 1)) (hull_of (dn 2)) - 1 \<Longrightarrow>
       snd (approximate_ts (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) obs)
       = enat (fst (approximate_ts (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) obs))"
@@ -3002,7 +3002,7 @@ next
 
   have exany: "\<And>j. j < min (hull_of (dn 1)) (hull_of (dn 2)) \<Longrightarrow>
       snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-    by (rule Until.compl_imp_exact[OF "3.prems"(5)])
+    by (rule compl_imp_exact[OF "3.prems"(5)])
   have exJ: "\<And>j. j < min (hull_of (dn 1)) (hull_of (dn 2)) - 1 \<Longrightarrow>
       snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
   proof -
@@ -3029,8 +3029,8 @@ next
   text \<open>Unlike \<open>since_op_step_TS\<close>, the negated TS step does not hand back the literal
     coverage at the new observation sequence, so it is derived here.  A timestamp may only land at or
     above the joint floor, and a point strictly below the floor already carries a literal, so
-    \<open>insert_preserves_lit_cover\<close> applies; its \<open>tp \<noteq> 0\<close> side condition is free,
-    since \<open>tp = 0\<close> forces the floor to 0 and the claim becomes vacuous.\<close>
+    \<open>insert_preserves_lit_cover\<close> applies.  The case \<open>tp = 0\<close> is vacuous, since it
+    forces the floor to 0.\<close>
   have complTS: "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)).
       \<exists>u. find (inside_tp p) obs' = Some (Literal p u)"
   proof (cases "tp = 0")
@@ -3045,7 +3045,7 @@ next
       then obtain u where lit: "find (inside_tp p) obs = Some (Literal p u)"
         using "3.prems"(5) by blast
       have "find (inside_tp p) obs' = Some (Literal p u)"
-        unfolding obs'_def by (rule insert_preserves_lit_cover[OF wfobs notlit tslo tshi False lit])
+        unfolding obs'_def by (rule insert_preserves_lit_cover[OF wfobs notlit tslo tshi lit])
       thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
     qed
   qed
@@ -3063,7 +3063,7 @@ next
     then obtain u where lp: "find (inside_tp p) obs = Some (Literal p u)"
       using "3.prems"(7) by blast
     have "find (inside_tp p) obs' = Some (Literal p u)"
-      unfolding obs'_def by (rule insert_preserves_lit_cover_gen[OF wfobs notlit tslo tshi lp])
+      unfolding obs'_def by (rule insert_preserves_lit_cover[OF wfobs notlit tslo tshi lp])
     thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
   qed
   have wfobs': "wf_obs_seq obs'"
@@ -3261,7 +3261,7 @@ next
       \<exists>u. find (inside_tp p) obs = Some (Literal p u)" and vts': "valid_ts obs is" by simp_all
   have exany: "\<And>j. j < min (hull_of (dn 1)) (hull_of (dn 2)) \<Longrightarrow>
       snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
-    by (rule Until.compl_imp_exact[OF "4.prems"(5)])
+    by (rule compl_imp_exact[OF "4.prems"(5)])
   have exFr: "0 < min (hull_of (dn 1)) (hull_of (dn 2)) - 1 \<Longrightarrow>
       snd (approximate_ts (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) obs)
       = enat (fst (approximate_ts (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) obs))"
