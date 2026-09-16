@@ -177,8 +177,7 @@ definition "wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleft
   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
   sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats) \<and>
   \<not> overlap (active sats) mode \<and>
-  (\<forall>s \<in> set (active sats).
-     if mode = Temporal.Past then sat_endpoints_ok Temporal.Past I obs s else sat_endpoints_ok Temporal.Future I obs s) \<and>
+  (\<forall>s \<in> set (active sats). sat_endpoints_ok mode I obs s) \<and>
   (\<forall>s \<in> set (parked sats).
      \<forall>k \<in> (if mode = Temporal.Past then {beta_tp s + 1 .. sequence s} else {sequence s ..< beta_tp s}).
        (proj v, k) \<in> ooov\<alpha>) \<and>
