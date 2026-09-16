@@ -139,9 +139,8 @@ text \<open>\<^const>\<open>Since\<close> is the first constructor whose bundled
 
 lemma wf_sincei'_empty:
   assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-      and f1:  "f (1 :: 2) = wm\<^sub>\<alpha>" and f2: "f (2 :: 2) = wm\<^sub>\<beta>"
       and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
-  shows "wf_sincei' fr wm\<^sub>\<alpha> wm\<^sub>\<beta> {} {} \<alpha> \<beta> f (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+  shows "wf_sincei' fr {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] [InfInterval 0 0] attrs [] Map.empty"
 proof -
   have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
@@ -155,7 +154,7 @@ proof -
     the goal and still matches.\<close>
   show ?thesis
     unfolding wf_sincei'_def
-    using fv lenle f1 f2 at1 at2
+    using fv lenle at1 at2
     by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
@@ -169,8 +168,8 @@ lemma wf_since_start:
            [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
 proof -
   have core: "wf_sincei' (min (hull_of tps_empty) (hull_of tps_empty) - 1)
-                (hull_of tps_empty) (hull_of tps_empty) {} {} \<alpha> \<beta>
-                (\<lambda>k :: 2. hull_of tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+                {} {} \<alpha> \<beta>
+                (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
                 [InfInterval 0 0] [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule wf_sincei'_empty[OF fv]) simp_all
@@ -264,9 +263,8 @@ text \<open>\<^const>\<open>Until\<close>'s start-up case is the same argument o
 
 lemma wf_untili_gc_empty:
   assumes fv:  "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
-      and f1:  "f (1 :: 2) = wm\<^sub>\<alpha>" and f2: "f (2 :: 2) = wm\<^sub>\<beta>"
       and at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
-  shows "wf_untili_gc m wm\<^sub>\<alpha> wm\<^sub>\<beta> {} {} \<alpha> \<beta> f (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+  shows "wf_untili_gc m {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] attrs [] Map.empty"
 proof -
   have setsub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra \<beta>)" using fv by simp
@@ -276,7 +274,7 @@ proof -
     by (simp add: distinct_card[OF distinct_fv_tra])
   show ?thesis
     unfolding wf_untili_gc_def
-    using fv lenle f1 f2 at1 at2
+    using fv lenle at1 at2
     by (simp add: wf_obs_seq_start distinct_fv_tra back_index_all_\<alpha>_def)
 qed
 
@@ -287,8 +285,8 @@ lemma wf_until_start:
 proof -
   have core: "wf_untili_gc (wm_until_op I [InfInterval 0 0]
                   (min (hull_of tps_empty) (hull_of tps_empty)) - 1)
-                (hull_of tps_empty) (hull_of tps_empty) {} {} \<alpha> \<beta>
-                (\<lambda>k :: 2. hull_of tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
+                {} {} \<alpha> \<beta>
+                (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
                 [InfInterval 0 0]
                 (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>) [] Map.empty"
     by (rule wf_untili_gc_empty[OF fv]) simp_all

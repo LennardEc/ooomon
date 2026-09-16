@@ -4257,11 +4257,8 @@ proof -
   show ?thesis unfolding bi ss by (rule back_index_dom_helper)
 qed
 
-definition "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs \<longleftrightarrow>
-  f (1 :: 2) = wm_\<alpha> \<and>
-  f (2 :: 2) = wm_\<beta> \<and>
+definition "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs_ref attrs back_index sats_seqs \<longleftrightarrow>
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  wf_obs_seq obs \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
@@ -4382,13 +4379,13 @@ proof -
 qed
 
 lemma clean_up_temporal_preserves_wf_sincei':
-  assumes wf: "wf_sincei' fr_old wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr_old ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and cu: "(back_index', sats_seqs') = clean_up_temporal Temporal.Past fr_new I obs back_index sats_seqs"
       and le: "fr_old \<le> fr_new"
-  shows "wf_sincei' fr_new wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index' sats_seqs'"
+      and wfobs: "wf_obs_seq obs"
+  shows "wf_sincei' fr_new ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index' sats_seqs'"
 proof -
   note wfd = wf[unfolded wf_sincei'_def]
-  have wfobs: "wf_obs_seq obs" using wfd by blast
   have cu': "clean_up_temporal Temporal.Past fr_new I obs back_index sats_seqs = (back_index', sats_seqs')" using cu by simp
   have bdom: "fst ` set back_index' = dom sats_seqs'" by (rule clean_up_temporal_back_index_dom[OF cu'])
   have dba: "distinct (back_index_all_\<alpha> back_index')"
@@ -4411,10 +4408,7 @@ proof -
   qed
   show ?thesis unfolding wf_sincei'_def
   proof (intro conjI)
-    show "f (1::2) = wm_\<alpha>" using wfd by blast
-    show "f (2::2) = wm_\<beta>" using wfd by blast
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
-    show "wf_obs_seq obs" by (rule wfobs)
     show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
     show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
@@ -5816,8 +5810,7 @@ next
 qed
 
 lemma wf_sincei'I:
-  "f (1 :: 2) = wm_\<alpha> \<Longrightarrow> f (2 :: 2) = wm_\<beta> \<Longrightarrow>
-   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<Longrightarrow> wf_obs_seq obs \<Longrightarrow>
+  "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<Longrightarrow>
    attrs (1 :: 2) = fv_tra \<alpha> \<Longrightarrow> attrs (2 :: 2) = fv_tra \<beta> \<Longrightarrow> FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<Longrightarrow>
    length (attrs 1) \<le> length (attrs 2) \<Longrightarrow> distinct (attrs 1) \<and> distinct (attrs 2) \<Longrightarrow>
    (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<Longrightarrow>
@@ -5831,7 +5824,7 @@ lemma wf_sincei'I:
    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp fr I obs_ref i} = {}) \<Longrightarrow>
    (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp fr I obs j \<longrightarrow>
       (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)) \<Longrightarrow>
-   wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
+   wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs_ref attrs back_index sats_seqs"
   by (auto simp add: wf_sincei'_def)
 
 lemma wf_Sat_imp_ho_alive:
@@ -6501,16 +6494,16 @@ proof -
 qed
 
 lemma wf_sincei'_insert_alpha:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
-  shows "wf_sincei' fr wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs (back_index_add_\<alpha> v back_index)
+      and Sobs: "wf_obs_seq obs"
+  shows "wf_sincei' fr (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> proj I obs obs attrs (back_index_add_\<alpha> v back_index)
            (fst (insert_alpha Temporal.Past v i obs I (back_index_add_\<alpha> v back_index) sats_seqs))"
 proof -
   let ?\<alpha>' = "insert (v, i) ooov\<alpha>"
   let ?bi' = "back_index_add_\<alpha> v back_index"
   let ?ss' = "fst (insert_alpha Temporal.Past v i obs I ?bi' sats_seqs)"
-  from wf[unfolded wf_sincei'_def] have S1: "f 1 = wm_\<alpha>" and S2: "f 2 = wm_\<beta>"
-    and S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  from wf[unfolded wf_sincei'_def] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
     and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>" and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
     and S8: "length (attrs 1) \<le> length (attrs 2)" and S9: "distinct (attrs 1) \<and> distinct (attrs 2)"
     and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
@@ -6673,20 +6666,20 @@ proof -
     qed
   qed
   show ?thesis
-    by (rule wf_sincei'I[OF S1 S2 S3 Sobs S5 S6 S7 S8 S9 BI1' DBA' PK' NEW'])
+    by (rule wf_sincei'I[OF S3 S5 S6 S7 S8 S9 BI1' DBA' PK' NEW'])
 qed
 
 lemma wf_sincei'_insert_beta:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
-  shows "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> f proj I obs obs attrs (back_index_add_\<beta> (proj v) v back_index)
+      and Sobs: "wf_obs_seq obs"
+  shows "wf_sincei' fr ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> proj I obs obs attrs (back_index_add_\<beta> (proj v) v back_index)
            (fst (insert_beta Temporal.Past (proj v) v i I obs sats_seqs))"
 proof -
   let ?\<beta>' = "insert (v, i) ooov\<beta>"
   let ?bi' = "back_index_add_\<beta> (proj v) v back_index"
   let ?ss' = "fst (insert_beta Temporal.Past (proj v) v i I obs sats_seqs)"
-  from wf[unfolded wf_sincei'_def] have S1: "f 1 = wm_\<alpha>" and S2: "f 2 = wm_\<beta>"
-    and S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  from wf[unfolded wf_sincei'_def] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
     and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>" and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
     and S8: "length (attrs 1) \<le> length (attrs 2)" and S9: "distinct (attrs 1) \<and> distinct (attrs 2)"
     and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
@@ -6916,11 +6909,11 @@ proof -
     qed
   qed
   show ?thesis
-    by (rule wf_sincei'I[OF S1 S2 S3 Sobs S5 S6 S7 S8 S9 BI1' DBA' PK' GLB'])
+    by (rule wf_sincei'I[OF S3 S5 S6 S7 S8 S9 BI1' DBA' PK' GLB'])
 qed
 
 lemma wf_sincei'_insert_time:
-  assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
+  assumes wf:     "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs_ref attrs back_index sats_seqs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -6931,12 +6924,12 @@ lemma wf_sincei'_insert_time:
       and pseqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj ooov\<alpha> \<beta>_key sats"
       and ag:     "\<And>n. live_tp fr I obs' n = live_tp fr I obs_ref n"
       and ag0:    "\<And>n. live_tp fr I obs n = live_tp fr I obs_ref n"
-  shows "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs_ref attrs back_index
+      and Sobs:   "wf_obs_seq obs"
+  shows "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' obs_ref attrs back_index
            (fst (insert_time Temporal.Past tp obs' I back_index sats_seqs))"
 proof -
   let ?ss' = "fst (insert_time Temporal.Past tp obs' I back_index sats_seqs)"
-  from wf[unfolded wf_sincei'_def] have S1: "f 1 = wm_\<alpha>" and S2: "f 2 = wm_\<beta>"
-    and S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  from wf[unfolded wf_sincei'_def] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
     and S5: "attrs 1 = fv_tra \<alpha>" and S6: "attrs 2 = fv_tra \<beta>" and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
     and S8: "length (attrs 1) \<le> length (attrs 2)" and S9: "distinct (attrs 1) \<and> distinct (attrs 2)"
     and BI1: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
@@ -7045,7 +7038,7 @@ proof -
     thus "\<exists>inner pseq sats. ?ss' (proj b) = Some (inner, pseq) \<and> inner b = Some sats" using look by auto
   qed
   show ?thesis
-    by (rule wf_sincei'I[OF S1 S2 S3 Sobs' S5 S6 S7 S8 S9 BI1 DBA PK' NEW'])
+    by (rule wf_sincei'I[OF S3 S5 S6 S7 S8 S9 BI1 DBA PK' NEW'])
 qed
 
 lemma active_out_imp_seq':
@@ -7567,8 +7560,8 @@ lemma wf_sincei'_obs_ref_sync:
      set; the per-cell \<open>wf_Sats\<close> and the global-liveness guard are already at obs.  So
      ONE rewrite (the live_tp head via ag) closes it.  Stated as \<longleftrightarrow>; consumption form below.\<close>
   assumes ag: "\<And>n. live_tp fr I obs n = live_tp fr I obs_ref n"
-  shows "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs
-     \<longleftrightarrow> wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  shows "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs_ref attrs back_index sats_seqs
+     \<longleftrightarrow> wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
 proof -
   have atp: "live_tp fr I obs_ref = live_tp fr I obs"
     by (intro ext) (simp add: ag)
@@ -7576,9 +7569,9 @@ proof -
 qed
 
 lemma wf_sincei'_obs_ref_syncD:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs_ref attrs back_index sats_seqs"
       and ag: "\<And>n. live_tp fr I obs n = live_tp fr I obs_ref n"
-  shows "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  shows "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
   using wf unfolding wf_sincei'_obs_ref_sync[OF ag] .
 
 subsection \<open>sats_maximal is GC-stable (obs_ref-blind keepers, verbatim from the S2 draft)\<close>
@@ -8009,15 +8002,15 @@ proof -
 qed
 
 lemma insert_beta_out_gc:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
+      and wfobs: "wf_obs_seq obs"
   shows "set (snd (insert_beta Temporal.Past (proj v) v i I obs sats_seqs))
        = {m. (v, m, i) \<in> SEQ proj ooov\<alpha> (insert (v, i) ooov\<beta>)
              \<and> tp_qualifies I obs i m
              \<and> \<not> (\<exists>j. (v, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j m)}"
   (is "_ = ?D")
 proof -
-  from wf[unfolded wf_sincei'_def] have wfobs: "wf_obs_seq obs" by blast
   from wf[unfolded wf_sincei'_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key
@@ -8479,8 +8472,9 @@ proof -
 qed
 
 lemma insert_alpha_out_gc:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and fri: "fr \<le> i"
+      and Sobs: "wf_obs_seq obs"
   shows "{(w, m). \<exists>is. (w, is) \<in> set (snd (insert_alpha Temporal.Past v i obs I (back_index_add_\<alpha> v back_index) sats_seqs))
                        \<and> m \<in> set is}
        = SINCE I obs attrs (insert (v, i) ooov\<alpha>) ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>"
@@ -8492,8 +8486,7 @@ proof -
       = set (List.maps (\<lambda>(w, is). map (\<lambda>m. (w, m)) is)
               (snd (insert_alpha Temporal.Past v i obs I ?bi' sats_seqs)))"
     by (rule maps_pair_set[symmetric])
-  from wf[unfolded wf_sincei'_def] have Sobs: "wf_obs_seq obs"
-    and S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
+  from wf[unfolded wf_sincei'_def] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
     and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>" by auto
   from wf[unfolded wf_sincei'_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
@@ -9060,7 +9053,7 @@ proof -
 qed
 
 lemma insert_time_out_gc:
-  assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf:     "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -9069,14 +9062,14 @@ lemma insert_time_out_gc:
       and pseqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj ooov\<alpha> \<beta>_key sats"
       and exB:    "\<And>p. p < fr \<Longrightarrow> snd (approximate_ts p obs) = enat (fst (approximate_ts p obs))"
       and ag:     "\<And>n. live_tp fr I obs' n = live_tp fr I obs n"
+      and Sobs:   "wf_obs_seq obs"
   shows "{(w, m). \<exists>is. (w, is) \<in> set (snd (insert_time Temporal.Past tp obs' I back_index sats_seqs)) \<and> m \<in> set is}
        = SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>"
 proof -
   have to_maps: "{(w, m). \<exists>is. (w, is) \<in> set (snd (insert_time Temporal.Past tp obs' I back_index sats_seqs)) \<and> m \<in> set is}
       = set (List.maps (\<lambda>(w, is). map (\<lambda>m. (w, m)) is) (snd (insert_time Temporal.Past tp obs' I back_index sats_seqs)))"
     by (rule maps_pair_set[symmetric])
-  from wf[unfolded wf_sincei'_def] have Sobs: "wf_obs_seq obs"
-    and S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
+  from wf[unfolded wf_sincei'_def] have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
     and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>" by auto
   from wf[unfolded wf_sincei'_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
@@ -9518,12 +9511,12 @@ proof -
 qed
 
 lemma insert_beta_seqmax_gc:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and sm: "sats_maximal proj ooov\<alpha> sats_seqs"
       and fri: "fr \<le> i"
+      and Sobs: "wf_obs_seq obs"
   shows "sats_maximal proj ooov\<alpha> (fst (insert_beta Temporal.Past (proj v) v i I obs sats_seqs))"
 proof -
-  from wf[unfolded wf_sincei'_def] have Sobs: "wf_obs_seq obs" by blast
   from wf[unfolded wf_sincei'_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key
@@ -9613,15 +9606,15 @@ proof -
 qed
 
 lemma insert_alpha_seqmax_gc:
-  assumes wf: "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf: "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and sm: "sats_maximal proj ooov\<alpha> sats_seqs"
       and fri: "fr \<le> i"
+      and Sobs: "wf_obs_seq obs"
   shows "sats_maximal proj (insert (v, i) ooov\<alpha>) (fst (insert_alpha Temporal.Past v i obs I (back_index_add_\<alpha> v back_index) sats_seqs))"
 proof -
   let ?\<alpha>' = "insert (v, i) ooov\<alpha>"
   let ?bi' = "back_index_add_\<alpha> v back_index"
   let ?ss' = "fst (insert_alpha Temporal.Past v i obs I ?bi' sats_seqs)"
-  from wf[unfolded wf_sincei'_def] have Sobs: "wf_obs_seq obs" by blast
   from wf[unfolded wf_sincei'_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key
@@ -9695,7 +9688,7 @@ proof -
 qed
 
 lemma insert_time_seqmax_gc:
-  assumes wf:     "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs_ref attrs back_index sats_seqs"
+  assumes wf:     "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs_ref attrs back_index sats_seqs"
       and wfref:  "wf_obs_seq obs_ref"
       and ag0:    "\<And>n. live_tp fr I obs n = live_tp fr I obs_ref n"
       and seqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> active_seq_maximal proj ooov\<alpha> \<beta>_key sats"
@@ -10056,18 +10049,16 @@ definition wf_since ::
    (event_data list \<times> event_data list list) list \<Rightarrow> event_data \<alpha>_\<beta>_mapping \<Rightarrow> bool" where
   "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<longleftrightarrow>
      wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
-                (hull_of (dn 1)) (hull_of (dn 2))
                 (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta>
-                (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats \<and>
+                proj I obs obs attrs back_index sats \<and>
      wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<and>
      sats_maximal proj (oooverdicts \<pi> \<alpha>) sats"
 
 lemma wf_sinceD_core:
   "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
    wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
-              (hull_of (dn 1)) (hull_of (dn 2))
               (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>) \<alpha> \<beta>
-              (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats"
+              proj I obs obs attrs back_index sats"
   unfolding wf_since_def by simp
 
 lemma wf_sinceD_shape:
@@ -10235,14 +10226,15 @@ text \<open>\<^bold>\<open>What an insertion emits.\<close>  The two \<open>_gc\
   track speaks; there is no wire tag to strip.\<close>
 
 lemma since_op_step_Val_max:
-  assumes wf:   "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf:   "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and sm:   "sats_maximal proj ooov\<alpha> sats_seqs"
       and frle: "fr \<le> min wm_\<alpha> wm_\<beta> - 1"
       and wm:   "if k = 1 then wm_\<alpha> \<le> i else wm_\<beta> \<le> i"
       and st:   "step (since_op dn proj I obs attrs back_index sats_seqs) (Val k i v) = (out, M)"
+      and wfobs: "wf_obs_seq obs"
   shows "\<exists>back_index' sats_seqs'. M = since_op dn proj I obs attrs back_index' sats_seqs' \<and>
-     wf_sincei' fr wm_\<alpha> wm_\<beta> (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
-       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> f proj I obs obs attrs back_index' sats_seqs' \<and>
+     wf_sincei' fr (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
+       (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> proj I obs obs attrs back_index' sats_seqs' \<and>
      sats_maximal proj (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) sats_seqs' \<and>
      set out = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
        (if k = 1 then SINCE I obs attrs (insert (v, i) ooov\<alpha>) ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>
@@ -10278,10 +10270,10 @@ proof -
       and Meq: "M = since_op dn proj I obs attrs (back_index_add_\<alpha> v back_index) ss'"
       using st stu by auto
     have e: "ss' = fst (insert_alpha Temporal.Past v i obs I (back_index_add_\<alpha> v back_index) sats_seqs)" using ia by simp
-    have wf': "wf_sincei' fr wm_\<alpha> wm_\<beta> (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs (back_index_add_\<alpha> v back_index) ss'"
-      unfolding e by (rule wf_sincei'_insert_alpha[OF wf fri])
+    have wf': "wf_sincei' fr (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> proj I obs obs attrs (back_index_add_\<alpha> v back_index) ss'"
+      unfolding e by (rule wf_sincei'_insert_alpha[OF wf fri wfobs])
     have max': "sats_maximal proj (insert (v, i) ooov\<alpha>) ss'"
-      unfolding e by (rule insert_alpha_seqmax_gc[OF wf sm fri])
+      unfolding e by (rule insert_alpha_seqmax_gc[OF wf sm fri wfobs])
     have outeq': "set out = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
         (SINCE I obs attrs (insert (v, i) ooov\<alpha>) ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
     proof -
@@ -10289,7 +10281,7 @@ proof -
         using ia by simp
       have PD: "{(w, m). \<exists>is. (w, is) \<in> set outp \<and> m \<in> set is}
                = SINCE I obs attrs (insert (v, i) ooov\<alpha>) ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>"
-        unfolding op by (rule insert_alpha_out_gc[OF wf fri])
+        unfolding op by (rule insert_alpha_out_gc[OF wf fri wfobs])
       show ?thesis unfolding outeq maps_oVal_set PD ..
     qed
     show ?thesis using Meq wf' max' outeq' True
@@ -10306,10 +10298,10 @@ proof -
       and Meq: "M = since_op dn proj I obs attrs (back_index_add_\<beta> (proj v) v back_index) ss'"
       using st stu by auto
     have e: "ss' = fst (insert_beta Temporal.Past (proj v) v i I obs sats_seqs)" using ib by simp
-    have wf': "wf_sincei' fr wm_\<alpha> wm_\<beta> ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> f proj I obs obs attrs (back_index_add_\<beta> (proj v) v back_index) ss'"
-      unfolding e by (rule wf_sincei'_insert_beta[OF wf fri])
+    have wf': "wf_sincei' fr ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> proj I obs obs attrs (back_index_add_\<beta> (proj v) v back_index) ss'"
+      unfolding e by (rule wf_sincei'_insert_beta[OF wf fri wfobs])
     have max': "sats_maximal proj ooov\<alpha> ss'"
-      unfolding e by (rule insert_beta_seqmax_gc[OF wf sm fri])
+      unfolding e by (rule insert_beta_seqmax_gc[OF wf sm fri wfobs])
     have outeq': "set out = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
         (SINCE I obs attrs ooov\<alpha> (insert (v, i) ooov\<beta>) - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
     proof -
@@ -10323,7 +10315,7 @@ proof -
       have so: "set outp = {m. (v, m, i) \<in> SEQ proj ooov\<alpha> (insert (v, i) ooov\<beta>)
                   \<and> tp_qualifies I obs i m
                   \<and> \<not> (\<exists>j. (v, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j m)}"
-        using insert_beta_out_gc[where v = v, OF wf fri] op by simp
+        using insert_beta_out_gc[where v = v, OF wf fri wfobs] op by simp
       have eqD: "{m. (v, m, i) \<in> SEQ proj ooov\<alpha> (insert (v, i) ooov\<beta>)
                   \<and> tp_qualifies I obs i m
                   \<and> \<not> (\<exists>j. (v, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j m)}
@@ -10354,7 +10346,7 @@ proof -
 qed
 
 lemma since_op_step_TS:
-  assumes wf:     "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs obs attrs back_index sats_seqs"
+  assumes wf:     "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
       and tpc:    "min wm_\<alpha> wm_\<beta> \<le> tp"
       and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
       and tslo:   "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
@@ -10362,8 +10354,9 @@ lemma since_op_step_TS:
       and sm:     "sats_maximal proj ooov\<alpha> sats_seqs"
       and compl:  "\<forall>p < min wm_\<alpha> wm_\<beta>. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
       and st:     "step (since_op dn proj I obs attrs back_index sats_seqs) (TS tp ts) = (out, M)"
+      and wfobs:  "wf_obs_seq obs"
   shows "\<exists>sats_seqs' vals. M = since_op dn proj I (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
-     wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I (insert_into_obsseq tp ts obs) (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
+     wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I (insert_into_obsseq tp ts obs) (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
      sats_maximal proj ooov\<alpha> sats_seqs' \<and>
      out = vals @ range_claim (newly_since dn obs dn (insert_into_obsseq tp ts obs) I) \<and>
      set vals = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
@@ -10371,7 +10364,6 @@ lemma since_op_step_TS:
      (\<forall>p < min wm_\<alpha> wm_\<beta>. \<exists>t. find (inside_tp p) (insert_into_obsseq tp ts obs) = Some (Literal p t))"
 proof -
   define obs' where "obs' = insert_into_obsseq tp ts obs"
-  from wf[unfolded wf_sincei'_def] have wfobs: "wf_obs_seq obs" by blast
   have seqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> active_seq_maximal proj ooov\<alpha> \<beta>_key sats"
     using sm by (auto simp: sats_maximal_def)
   have pseqmax: "\<forall>\<alpha>_key inner pseq \<beta>_key sats. sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj ooov\<alpha> \<beta>_key sats"
@@ -10398,9 +10390,9 @@ proof -
   have e: "ss' = fst (insert_time Temporal.Past tp obs' I back_index sats_seqs)" using it by simp
   have ag: "\<And>n. live_tp (min wm_\<alpha> wm_\<beta> - 1) I obs' n = live_tp (min wm_\<alpha> wm_\<beta> - 1) I obs n"
     unfolding obs'_def by (rule live_tp_compl_stable_pred[OF wfobs notlit tslo tshi compl refl])
-  have wfmid: "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs attrs back_index ss'"
-    unfolding e by (rule wf_sincei'_insert_time[OF wf obs'_def notlit tslo tshi wfobs exB seqmax pseqmax ag refl])
-  have wf': "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs' attrs back_index ss'"
+  have wfmid: "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' obs attrs back_index ss'"
+    unfolding e by (rule wf_sincei'_insert_time[OF wf obs'_def notlit tslo tshi wfobs exB seqmax pseqmax ag refl wfobs])
+  have wf': "wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' obs' attrs back_index ss'"
     by (rule wf_sincei'_obs_ref_syncD[OF wfmid ag])
   have smpair: "(\<forall>\<alpha>_key inner pseq \<beta>_key sats. ss' \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> active_seq_maximal proj ooov\<alpha> \<beta>_key sats)
               \<and> (\<forall>\<alpha>_key inner pseq \<beta>_key sats. ss' \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow> parked_seq_maximal proj ooov\<alpha> \<beta>_key sats)"
@@ -10414,7 +10406,7 @@ proof -
     have op: "outp = snd (insert_time Temporal.Past tp obs' I back_index sats_seqs)" using it by simp
     have PD: "{(w, m). \<exists>is. (w, is) \<in> set outp \<and> m \<in> set is}
              = SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>"
-      unfolding op by (rule insert_time_out_gc[OF wf obs'_def notlit tslo tshi seqmax pseqmax exB ag])
+      unfolding op by (rule insert_time_out_gc[OF wf obs'_def notlit tslo tshi seqmax pseqmax exB ag wfobs])
     show ?thesis unfolding maps_oVal_set PD ..
   qed
   have compl': "\<forall>p < min wm_\<alpha> wm_\<beta>. \<exists>t. find (inside_tp p) obs' = Some (Literal p t)"
@@ -10427,7 +10419,7 @@ proof -
     thus "\<exists>t. find (inside_tp p) obs' = Some (Literal p t)" by blast
   qed
   have pack: "\<exists>sats_seqs' vals. M = since_op dn proj I obs' attrs back_index sats_seqs' \<and>
-     wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) wm_\<alpha> wm_\<beta> ooov\<alpha> ooov\<beta> \<alpha> \<beta> f proj I obs' obs' attrs back_index sats_seqs' \<and>
+     wf_sincei' (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' obs' attrs back_index sats_seqs' \<and>
      sats_maximal proj ooov\<alpha> sats_seqs' \<and>
      out = vals @ range_claim (newly_since dn obs dn obs' I) \<and>
      set vals = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
@@ -10440,15 +10432,16 @@ proof -
 qed
 
 lemma since_op_step_Cmp:
-  assumes wf:   "wf_sincei' fr (hull_of (dn 1)) (hull_of (dn 2)) ooov\<alpha> ooov\<beta> \<alpha> \<beta>
-                    (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats_seqs"
+  assumes wf:   "wf_sincei' fr ooov\<alpha> ooov\<beta> \<alpha> \<beta>
+                    proj I obs obs attrs back_index sats_seqs"
       and sm:   "sats_maximal proj ooov\<alpha> sats_seqs"
       and frle: "fr \<le> min (hull_of (dn 1)) (hull_of (dn 2)) - 1"
       and dnd:  "dn' = dn(k := tps_insert_range lo hi (dn k))"
       and st:   "step (since_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi) = (out, M)"
+      and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss'. M = since_op dn' proj I obs attrs bi' ss' \<and>
-     wf_sincei' (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1) (hull_of (dn' 1)) (hull_of (dn' 2))
-       ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn' k)) proj I obs obs attrs bi' ss' \<and>
+     wf_sincei' (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1)
+       ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs bi' ss' \<and>
      sats_maximal proj ooov\<alpha> ss' \<and> out = range_claim (newly_since dn obs dn' obs I)"
 proof -
   obtain bi' ss' where cu: "clean_up_temporal Temporal.Past (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1) I obs back_index sats_seqs = (bi', ss')"
@@ -10477,15 +10470,12 @@ proof -
   qed
   have frle': "fr \<le> min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1"
     using order_trans[OF frle diff_le_mono[OF minle]] .
-  from clean_up_temporal_preserves_wf_sincei'[OF wf cu[symmetric] frle']
-  have pres: "wf_sincei' (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
-                ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs bi' ss'" .
-  have feq1: "(\<lambda>k. hull_of (dn' k)) (1 :: 2) = hull_of (dn' 1)" by simp
-  have feq2: "(\<lambda>k. hull_of (dn' k)) (2 :: 2) = hull_of (dn' 2)" by simp
-  have wf'': "wf_sincei' (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1) (hull_of (dn' 1)) (hull_of (dn' 2))
-                ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn' k)) proj I obs obs attrs bi' ss'"
-    unfolding wf_sincei'_def
-    by (rule conjI[OF feq1 conjI[OF feq2 pres[unfolded wf_sincei'_def, THEN conjunct2, THEN conjunct2]]])
+  from clean_up_temporal_preserves_wf_sincei'[OF wf cu[symmetric] frle' wfobs]
+  have pres: "wf_sincei' (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1)
+                ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs bi' ss'" .
+  have wf'': "wf_sincei' (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1)
+                ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs bi' ss'"
+    by (rule pres)
   have sm': "sats_maximal proj ooov\<alpha> ss'" by (rule sats_maximal_clean[OF sm cu])
   show ?thesis using Meq wf'' sm' outeq by blast
 qed
@@ -10516,8 +10506,8 @@ text \<open>The range twin of \<open>since_op_steps\<close> (Since.thy).  Three 
   hypotheses are exactly those of \<open>valid_ts_no_TS\<close>, already established there.\<close>
 
 lemma since_op_steps:
-  "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
-      ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats_seqs
+  "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
+      ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs
    \<and> sats_maximal proj ooov\<alpha> sats_seqs \<Longrightarrow>
    valid_inputs dn attrs is \<Longrightarrow>
    valid_ts obs is \<Longrightarrow>
@@ -10525,15 +10515,15 @@ lemma since_op_steps:
    (\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
    pinned_ins dn obs is \<Longrightarrow>
    (\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
+   wf_obs_seq obs \<Longrightarrow>
    announced out \<union> since_set dn obs I
      = since_set (final_dn dn is) (obs_after obs is) I \<and>
    valid_outputs (since_set dn obs I) (length (sane_union (attrs 1) (attrs 2))) out \<and>
    (\<exists>back_index' sats_seqs'.
       M = since_op (final_dn dn is) proj I (obs_after obs is) attrs back_index' sats_seqs' \<and>
       wf_sincei' (min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) - 1)
-        (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2))
         (ooov\<alpha> \<union> {(v, i). Val 1 i v \<in> set is}) (ooov\<beta> \<union> {(v, i). Val 2 i v \<in> set is})
-        \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn is k)) proj I (obs_after obs is) (obs_after obs is)
+        \<alpha> \<beta> proj I (obs_after obs is) (obs_after obs is)
         attrs back_index' sats_seqs' \<and>
       {(v, i). oVal i v \<in> set out}
         = (\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)) `
@@ -10552,8 +10542,8 @@ proof (induct dn attrs "is" arbitrary: out M ooov\<alpha> ooov\<beta> obs back_i
     by (auto intro!: exI[where x=back_index] exI[where x=sats_seqs])
 next
   case (2 dn attrs k i v "is")
-  have wfs2: "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
-      ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats_seqs"
+  have wfs2: "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
+      ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
     using "2.prems"(1) by simp
   have sm2: "sats_maximal proj ooov\<alpha> sats_seqs" using "2.prems"(1) by simp
   from "2.prems"(2) have nc: "\<not> covered (dn k) i" and vis: "valid_inputs dn attrs is" by auto
@@ -10565,30 +10555,29 @@ next
   obtain out_v M_v where sv: "step (since_op dn proj I obs attrs back_index sats_seqs) (Val k i v) = (out_v, M_v)"
     by fastforce
   obtain bi' ss' where Mv: "M_v = since_op dn proj I obs attrs bi' ss'"
-    and wf': "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
+    and wf': "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
         (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>)
-        \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs bi' ss'"
+        \<alpha> \<beta> proj I obs obs attrs bi' ss'"
     and max': "sats_maximal proj (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) ss'"
     and outv: "set out_v = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
         (if k = 1 then SINCE I obs attrs (insert (v, i) ooov\<alpha>) ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>
          else SINCE I obs attrs ooov\<alpha> (insert (v, i) ooov\<beta>) - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
-    using since_op_step_Val_max[OF wfs2 sm2 frle2 wm sv] by blast
+    using since_op_step_Val_max[OF wfs2 sm2 frle2 wm sv "2.prems"(8)] by blast
   obtain o_r M_r where sr: "steps (since_op dn proj I obs attrs bi' ss') is = (o_r, M_r)" by fastforce
   have outM: "out = out_v @ o_r" "M = M_r"
     using "2.prems"(4) sv Mv sr unfolding steps_Cons by (auto simp: split_beta)
   have vts: "valid_ts obs is" using "2.prems"(3) by simp
   have pint: "pinned_ins dn obs is" using "2.prems"(6) by simp
-  note IH = 2(1)[OF conjI[OF wf' max'] vis vts sr "2.prems"(5) pint "2.prems"(7)]
+  note IH = 2(1)[OF conjI[OF wf' max'] vis vts sr "2.prems"(5) pint "2.prems"(7) "2.prems"(8)]
   from IH have ann_r: "announced o_r \<union> since_set dn obs I
       = since_set (final_dn dn is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (since_set dn obs I)
       (length (sane_union (attrs 1) (attrs 2))) o_r" by blast
   from IH obtain bi'' ss'' where Mr_eq: "M_r = since_op (final_dn dn is) proj I (obs_after obs is) attrs bi'' ss''"
     and wf_i: "wf_sincei' (min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) - 1)
-        (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2))
         ((if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) \<union> {(w, m). Val 1 m w \<in> set is})
         ((if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<union> {(w, m). Val 2 m w \<in> set is})
-        \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn is k)) proj I (obs_after obs is) (obs_after obs is)
+        \<alpha> \<beta> proj I (obs_after obs is) (obs_after obs is)
         attrs bi'' ss''"
     and val_i: "{(w, m). oVal m w \<in> set o_r}
         = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
@@ -10680,7 +10669,7 @@ next
     \<^const>\<open>SINCE\<close> cell must use the arriving tuple at its witness or inside its window,
     and both positions are \<^const>\<open>covered\<close> at a completed time-point while a legal
     \<^const>\<open>Val\<close> lands only where the channel is uncovered.\<close>
-  have wfobs2: "wf_obs_seq obs" using wfs2[unfolded wf_sincei'_def] by blast
+  have wfobs2: "wf_obs_seq obs" by (rule "2.prems"(8))
   have annv: "announced out_v = {}" by (rule announced_oVal_shape[OF allv_v])
   have freshv: "j \<notin> since_set dn obs I" if oj: "oVal j u \<in> set out_v" for j u
   proof
@@ -10730,10 +10719,9 @@ next
     show "\<exists>back_index' sats_seqs'.
        M = since_op (final_dn dn is) proj I (obs_after obs is) attrs back_index' sats_seqs' \<and>
        wf_sincei' (min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) - 1)
-         (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2))
          ((if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) \<union> {(w, m). Val 1 m w \<in> set is})
          ((if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<union> {(w, m). Val 2 m w \<in> set is})
-         \<alpha> \<beta> (\<lambda>c. hull_of (final_dn dn is c)) proj I
+         \<alpha> \<beta> proj I
          (obs_after obs is) (obs_after obs is) attrs back_index' sats_seqs' \<and>
        {(w, m). oVal m w \<in> set out}
          = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
@@ -10751,10 +10739,9 @@ next
       show "M = since_op (final_dn dn is) proj I (obs_after obs is) attrs bi'' ss''"
         unfolding outM(2) by (rule Mr_eq)
       show "wf_sincei' (min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) - 1)
-         (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2))
          ((if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>) \<union> {(w, m). Val 1 m w \<in> set is})
          ((if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<union> {(w, m). Val 2 m w \<in> set is})
-         \<alpha> \<beta> (\<lambda>c. hull_of (final_dn dn is c)) proj I
+         \<alpha> \<beta> proj I
          (obs_after obs is) (obs_after obs is) attrs bi'' ss''"
         by (rule wf_i)
       show "{(w, m). oVal m w \<in> set out}
@@ -10777,11 +10764,11 @@ next
 next
   case (3 dn attrs tp t "is")
   define obs' where "obs' = insert_into_obsseq tp t obs"
-  have wfs3: "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
-      ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats_seqs"
+  have wfs3: "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
+      ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
     using "3.prems"(1) by simp
   have sm3: "sats_maximal proj ooov\<alpha> sats_seqs" using "3.prems"(1) by simp
-  from wfs3[unfolded wf_sincei'_def] have wfobs: "wf_obs_seq obs" by blast
+  have wfobs: "wf_obs_seq obs" by (rule "3.prems"(8))
   from "3.prems"(2) have vis: "valid_inputs dn attrs is" by simp
   from "3.prems"(3) have notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
     and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> t"
@@ -10802,10 +10789,10 @@ next
 
   obtain out_t M_t where sv: "step (since_op dn proj I obs attrs back_index sats_seqs) (TS tp t) = (out_t, M_t)"
     by fastforce
-  from since_op_step_TS[OF wfs3 tpc notlit tslo tshi sm3 "3.prems"(5) sv, folded obs'_def]
+  from since_op_step_TS[OF wfs3 tpc notlit tslo tshi sm3 "3.prems"(5) sv wfobs, folded obs'_def]
   obtain ss_t vals_t where Mt: "M_t = since_op dn proj I obs' attrs back_index ss_t"
-    and wf': "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
-        ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs' obs' attrs back_index ss_t"
+    and wf': "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
+        ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' obs' attrs back_index ss_t"
     and sm_t: "sats_maximal proj ooov\<alpha> ss_t"
     and outdec: "out_t = vals_t @ range_claim (newly_since dn obs dn obs' I)"
     and outt: "set vals_t = (\<lambda>(v, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
@@ -10828,16 +10815,17 @@ next
       unfolding obs'_def by (rule insert_preserves_lit_cover_gen[OF wfobs notlit tslo tshi lp])
     thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
   qed
-  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS pint complS']
+  have wfobs': "wf_obs_seq obs'"
+    unfolding obs'_def by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
+  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS pint complS' wfobs']
   from IH have ann_r: "announced o_r \<union> since_set dn obs' I
       = since_set (final_dn dn is) (obs_after obs' is) I" by blast
   from IH have leg_r: "valid_outputs (since_set dn obs' I)
       (length (sane_union (attrs 1) (attrs 2))) o_r" by blast
   from IH obtain bi'' ss'' where Mr_eq: "M_r = since_op (final_dn dn is) proj I (obs_after obs' is) attrs bi'' ss''"
     and wf_i: "wf_sincei' (min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) - 1)
-        (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2))
         (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set is}) (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set is})
-        \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn is k)) proj I (obs_after obs' is) (obs_after obs' is)
+        \<alpha> \<beta> proj I (obs_after obs' is) (obs_after obs' is)
         attrs bi'' ss''"
     and val_i: "{(w, m). oVal m w \<in> set o_r}
         = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
@@ -10958,10 +10946,9 @@ next
     show "\<exists>back_index' sats_seqs'.
        M = since_op (final_dn dn (TS tp t # is)) proj I (obs_after obs (TS tp t # is)) attrs back_index' sats_seqs' \<and>
        wf_sincei' (min (hull_of (final_dn dn (TS tp t # is) 1)) (hull_of (final_dn dn (TS tp t # is) 2)) - 1)
-         (hull_of (final_dn dn (TS tp t # is) 1)) (hull_of (final_dn dn (TS tp t # is) 2))
          (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (TS tp t # is)})
          (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (TS tp t # is)})
-         \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn (TS tp t # is) k)) proj I
+         \<alpha> \<beta> proj I
          (obs_after obs (TS tp t # is)) (obs_after obs (TS tp t # is)) attrs back_index' sats_seqs' \<and>
        {(w, m). oVal m w \<in> set out}
          = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
@@ -10978,10 +10965,9 @@ next
       show "M = since_op (final_dn dn (TS tp t # is)) proj I (obs_after obs (TS tp t # is)) attrs bi'' ss''"
         using outM(2) Mr_eq unfolding obsafter by simp
       show "wf_sincei' (min (hull_of (final_dn dn (TS tp t # is) 1)) (hull_of (final_dn dn (TS tp t # is) 2)) - 1)
-         (hull_of (final_dn dn (TS tp t # is) 1)) (hull_of (final_dn dn (TS tp t # is) 2))
          (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (TS tp t # is)})
          (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (TS tp t # is)})
-         \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn (TS tp t # is) k)) proj I
+         \<alpha> \<beta> proj I
          (obs_after obs (TS tp t # is)) (obs_after obs (TS tp t # is)) attrs bi'' ss''"
         using wf_i unfolding valset obsafter by simp
       show "{(w, m). oVal m w \<in> set out}
@@ -11003,8 +10989,8 @@ next
 next
   case (4 dn attrs k lo hi "is")
   let ?dn2 = "dn(k := tps_insert_range lo hi (dn k))"
-  have wfs4: "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) (hull_of (dn 1)) (hull_of (dn 2))
-      ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>k. hull_of (dn k)) proj I obs obs attrs back_index sats_seqs"
+  have wfs4: "wf_sincei' (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
+      ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs back_index sats_seqs"
     using "4.prems"(1) by simp
   have sm4: "sats_maximal proj ooov\<alpha> sats_seqs" using "4.prems"(1) by simp
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
@@ -11012,10 +10998,10 @@ next
     and vts': "valid_ts obs is" by simp_all
   obtain out_c M_c where sc: "step (since_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi) = (out_c, M_c)"
     by fastforce
-  from since_op_step_Cmp[OF wfs4 sm4 order_refl refl sc]
+  from since_op_step_Cmp[OF wfs4 sm4 order_refl refl sc "4.prems"(8)]
   obtain bi_c ss_c where Mc: "M_c = since_op ?dn2 proj I obs attrs bi_c ss_c"
-    and wfc: "wf_sincei' (min (hull_of (?dn2 1)) (hull_of (?dn2 2)) - 1) (hull_of (?dn2 1)) (hull_of (?dn2 2))
-        ooov\<alpha> ooov\<beta> \<alpha> \<beta> (\<lambda>c. hull_of (?dn2 c)) proj I obs obs attrs bi_c ss_c"
+    and wfc: "wf_sincei' (min (hull_of (?dn2 1)) (hull_of (?dn2 2)) - 1)
+        ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs obs attrs bi_c ss_c"
     and smc: "sats_maximal proj ooov\<alpha> ss_c"
     and outc: "out_c = range_claim (newly_since dn obs ?dn2 obs I)" by blast
   obtain o_r M_r where sr: "steps (since_op ?dn2 proj I obs attrs bi_c ss_c) is = (o_r, M_r)" by fastforce
@@ -11047,7 +11033,7 @@ next
     thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using complS' by blast
   qed
   have pint: "pinned_ins ?dn2 obs is" using "4.prems"(6) by simp
-  note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS']
+  note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS' "4.prems"(8)]
   from IH have ann_r: "announced o_r \<union> since_set ?dn2 obs I
       = since_set (final_dn ?dn2 is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (since_set ?dn2 obs I)
@@ -11096,10 +11082,9 @@ next
     show "\<exists>back_index' sats_seqs'.
        M = since_op (final_dn dn (Cmp k lo hi # is)) proj I (obs_after obs (Cmp k lo hi # is)) attrs back_index' sats_seqs' \<and>
        wf_sincei' (min (hull_of (final_dn dn (Cmp k lo hi # is) 1)) (hull_of (final_dn dn (Cmp k lo hi # is) 2)) - 1)
-         (hull_of (final_dn dn (Cmp k lo hi # is) 1)) (hull_of (final_dn dn (Cmp k lo hi # is) 2))
          (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)})
          (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)})
-         \<alpha> \<beta> (\<lambda>c. hull_of (final_dn dn (Cmp k lo hi # is) c)) proj I
+         \<alpha> \<beta> proj I
          (obs_after obs (Cmp k lo hi # is)) (obs_after obs (Cmp k lo hi # is)) attrs back_index' sats_seqs' \<and>
        {(w, m). oVal m w \<in> set out}
          = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
@@ -11244,8 +11229,9 @@ proof -
     using wf_sinceD_dn[OF wf] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
+  have wfobs: "wf_obs_seq obs" using wf_sinceD_obs[OF wf] by blast
   note batch = since_op_steps[OF conjI[OF core sm] legal legalts steps wf_since_compl[OF wf] pin
-                               wf_since_complS[OF wf]]
+                               wf_since_complS[OF wf] wfobs]
   have unio: "announced out \<union> since_set dn obs I
             = since_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (since_set dn obs I)

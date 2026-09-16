@@ -1493,14 +1493,13 @@ next
     frontier and the maximality conjunct in one go; the two channel batches complete the children's
     verdict sets, which is what turns its operator-level arguments into specification sets.\<close>
   note batch = since_op_steps[OF conjI[OF core sm] legal legalts os wf_since_compl[OF wf] pin
-                               wf_since_complS[OF wf]]
+                               wf_since_complS[OF wf] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "wf_sincei' (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
-                  (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
-                  \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn ins k)) proj I
+                  \<alpha> \<beta> proj I
                   (obs_after obs ins) (obs_after obs ins) attrs bi' ss'"
     and smf: "sats_maximal proj (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
     by blast
@@ -1509,12 +1508,11 @@ next
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
   have core'': "wf_sincei' (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
-                  (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))
                   (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
-                  \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn ins k)) proj I
+                  \<alpha> \<beta> proj I
                   (obs_after obs ins) (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
-  have wfobs': "wf_obs_seq (obs_after obs ins)" using core''[unfolded wf_sincei'_def] by blast
+  have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
   have smf': "sats_maximal proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
   have wf': "wf_since \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     unfolding wf_since_def wf_temporal_shape_def using core'' fin1 fin2 obsref' wfobs' smf' by blast
@@ -1535,11 +1533,10 @@ next
     merged-stream side conditions are settled by the identical argument, because all of them speak
     about the token stream and the completed sets rather than about the window.
 
-    Two conjuncts of the invariant are new, and both are re-established from the SAME merge
-    equation that turns the operator's verdict arguments into specification sets.  Finiteness of
-    the \<open>\<alpha>\<close>-verdicts survives because a batch is a list, so it contributes finitely many
-    pairs; the arity conjunct is not re-established at all but re-derived, since it is a
-    consequence of \<open>oooverdicts_length\<close>.\<close>
+    One conjunct of the invariant is new, and it is re-established from the SAME merge equation
+    that turns the operator's verdict arguments into specification sets.  Finiteness of the
+    \<open>\<alpha>\<close>-verdicts survives because a batch is a list, so it contributes finitely many
+    pairs.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (until_op dn proj I obs attrs back_index sats)"
     by (rule rwf_Until.hyps(1))
@@ -1745,15 +1742,14 @@ next
     thus "length w = length (attrs 2)" unfolding a2 .
   qed
   note batch = until_op_steps[OF conjI[OF core sm] legal legalts os
-                                  wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf]]
+                                  wf_until_compl[OF wf] len\<beta> fin pin wf_until_complS[OF wf] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "wf_untili_gc (wm_until_op I (obs_after obs ins)
                     (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
-                  (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
-                  \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn ins k)) proj I
+                  \<alpha> \<beta> proj I
                   (obs_after obs ins) attrs bi' ss'"
     and smf: "sats_maximal_fut proj (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
     by blast
@@ -1763,12 +1759,11 @@ next
     unfolding merge2 using mono2 by blast
   have core'': "wf_untili_gc (wm_until_op I (obs_after obs ins)
                     (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
-                  (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))
                   (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
-                  \<alpha> \<beta> (\<lambda>k. hull_of (final_dn dn ins k)) proj I
+                  \<alpha> \<beta> proj I
                   (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
-  have wfobs': "wf_obs_seq (obs_after obs ins)" using core''[unfolded wf_untili_gc_def] by blast
+  have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
   have smf': "sats_maximal_fut proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
   have fin': "finite (oooverdicts \<pi>' \<alpha>)"
   proof -
@@ -2002,7 +1997,7 @@ next
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   note batch = neg_since_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf]]
+                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = neg_since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "rwf_negi_gc Temporal.Past
@@ -2023,7 +2018,7 @@ next
                   (final_dn dn ins) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
                   \<alpha> \<beta> proj I (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
-  have wfobs': "wf_obs_seq (obs_after obs ins)" using core''[unfolded rwf_negi_gc_def] by blast
+  have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
   have smf': "sats_maximal proj
                 (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
     using smf unfolding A .
@@ -2247,7 +2242,7 @@ next
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   note batch = neg_until_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_NegUntil_compl[OF wf] pin wf_NegUntil_complS[OF wf]]
+                 wf_NegUntil_compl[OF wf] pin wf_NegUntil_complS[OF wf] wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = neg_until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     and core': "rwf_negi_gc Temporal.Future
@@ -2271,7 +2266,7 @@ next
                   \<alpha> \<beta> proj I (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
   have wfobs': "wf_obs_seq (obs_after obs ins)"
-    using core''[unfolded rwf_negi_gc_Future_unfold] by blast
+    by (rule wf_obs_seq_obs_after[OF legalts wfobs])
   have smf': "sats_maximal_fut proj
                 (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
     using smf unfolding A .

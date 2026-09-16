@@ -194,35 +194,6 @@ proof -
     by (rule clean_up_inner_mapping_preserves_live[OF ci[symmetric] wfinner le wfobs lkb])
 qed
 
-definition "wf_negi_gc mode m wm_\<alpha> wm_\<beta> ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> f proj I obs attrs back_index sats_seqs \<longleftrightarrow>
-  f (1 :: 2) = wm_\<alpha> \<and>
-  f (2 :: 2) = wm_\<beta> \<and>
-  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  wf_obs_seq obs \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
-  length (attrs 1) \<le> length (attrs 2) \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
-  distinct (back_index_all_\<alpha> back_index) \<and>
-  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats mode m proj I obs (absent_below wm_\<alpha> ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
-      | None \<Rightarrow> True)
-      \<and> \<alpha>_key \<in> fst ` set back_index
-      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov_\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov_\<alpha> \<and> i < j \<and> j < m))}) = {}) \<and>
-  (\<forall>b j. (b, j) \<in> ooov_\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
-     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
-
-(* ===== wf_negi_gc_Future_unfold : reduce concrete-Future def to plain reach/m<=j forms ===== *)
 definition clean_up_temporal_fut_reach :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
  "clean_up_temporal_fut_reach f_tp I obs_seq back_index mapping = (
    let
@@ -6596,41 +6567,19 @@ text \<open>\<^bold>\<open>Plan B: the invariant re-parameterised on a \<open>tp
   \<open>until_delta_beta_reaches_zero\<close> kills the derived-alpha-channel wrapper), so the invariant
   itself has to move to a set.
 
-  \<^bold>\<open>The feared tension is not there.\<close>  \<open>wf_negi\<close> mentions
+  \<^bold>\<open>The feared tension is not there.\<close>  The retired watermark invariant mentioned
   \<open>absent_below wm_\<alpha> ooov_\<alpha>\<close> in exactly ONE place -- the alpha argument of
   \<open>wf_Sats\<close> (dispatching on the mode) -- while \<open>pseq\<close> is separately tied to
   \<open>{i. (\<alpha>_key, i) \<in> ooov_\<alpha>}\<close>, the REAL alpha verdicts.  So the ABSENCE view and
-  the VERDICT view already live in different slots, and only the first one moves.  The
+  the VERDICT view already live in different slots, and only the first one moves:
+  \<open>rwf_negi_gc\<close> puts \<open>absent (set_of (dn 1)) ooov_\<alpha>\<close> there.  The
   shrinking-holes worry applied to a design that puts absent POINTS in \<open>pseq\<close>; this does
   not, and must not.
 
-  The \<open>f\<close> conjuncts go away rather than being translated: \<open>wm_\<beta>\<close> is used
-  nowhere in the body except to be pinned, and \<open>wm_\<alpha>\<close> only through the absence
-  argument.  The beta channel's progress re-enters only through the GC frontier.\<close>
-
-definition "wf_negi mode dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
-  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  wf_obs_seq obs \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
-  length (attrs 1) \<le> length (attrs 2) \<and>
-  distinct (attrs 1) \<and> distinct (attrs 2) \<and>
-  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
-  (fst ` ooov_\<alpha> \<union> proj ` fst ` ooov_\<beta> = fst ` set back_index) \<and>
-  (fst ` ooov_\<beta> = {b. b \<in> set (back_index_all_\<beta> (proj b) back_index)}) \<and>
-  distinct (back_index_all_\<alpha> back_index) \<and>
-  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
-      Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats mode 0 proj I obs (absent (set_of (dn (1 :: 2))) ooov_\<alpha>) ooov_\<beta> \<beta>_key sats
-      | None \<Rightarrow> \<beta>_key \<notin> fst ` ooov_\<beta> \<or> proj \<beta>_key \<noteq> \<alpha>_key) \<and>
-      \<alpha>_key \<in> fst ` set back_index \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov_\<alpha>})
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index)"
-
-text \<open>Accessors, in the style of \<open>wf_sinceD_core\<close>.\<close>
-
-
+  The watermark parameters and their \<open>f\<close> pinning go away rather than being translated:
+  \<open>wm_\<beta>\<close> was used nowhere in the old body except to be pinned, and
+  \<open>wm_\<alpha>\<close> only through the absence argument.  The beta channel's progress re-enters
+  only through the GC frontier.\<close>
 
 
 text \<open>The GC'd variant.  Same single-slot swap, with the frontier now a PREFIX FLOOR over the
@@ -6641,7 +6590,6 @@ text \<open>The GC'd variant.  Same single-slot swap, with the frontier now a PR
 
 definition "rwf_negi_gc mode m dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  wf_obs_seq obs \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
@@ -7507,12 +7455,13 @@ lemma rwf_negi_gc_rneg_compute_results:
                       parked_seq_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats"
       and exJ:     "\<And>j. j < m \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
       and exFr:    "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
+      and Sobs:    "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Past m dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs back_index
            (fst (rneg_compute_results obs' I (dn (1 :: 2)) back_index sats_seqs))"
 proof -
   let ?ss' = "fst (rneg_compute_results obs' I (dn (1 :: 2)) back_index sats_seqs)"
   from wf[unfolded rwf_negi_gc_def]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
    and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
@@ -7739,6 +7688,7 @@ lemma rwf_negi_gc_rinsert_neg_alpha:
                   back_index sats_seqs"
       and nc:  "\<not> covered (dn (1 :: 2)) i"
       and mle: "m \<le> hull_of (dn (1 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Past m dn (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> proj I obs attrs
            (back_index_add_\<alpha> v back_index)
            (insert_neg_alpha v i obs I (back_index_add_\<alpha> v back_index) sats_seqs)"
@@ -7760,7 +7710,7 @@ proof -
   have keys: "fst ` set ?bi' = insert v (fst ` set back_index)"
     by (auto simp: set_back_index_add_\<alpha>)
   from wf[unfolded rwf_negi_gc_def]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
    and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
@@ -9493,12 +9443,13 @@ lemma rwf_negi_gc_rneg_compute_results_adv:
                       sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow>
                       parked_seq_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats"
       and sub:     "set_of (dn (1 :: 2)) \<subseteq> set_of (dn' (1 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Past m dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index
            (fst (rneg_compute_results obs I (dn' (1 :: 2)) back_index sats_seqs))"
 proof -
   let ?ss' = "fst (rneg_compute_results obs I (dn' (1 :: 2)) back_index sats_seqs)"
   from wf[unfolded rwf_negi_gc_def]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
    and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
@@ -9656,6 +9607,7 @@ lemma rwf_negi_gc_rinsert_neg_beta:
                   back_index sats_seqs"
       and nc:  "\<not> covered (dn (2 :: 2)) i"
       and mle: "m \<le> hull_of (dn (2 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Past m dn ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> proj I obs attrs
            (back_index_add_\<beta> (proj v) v back_index)
            (fst (insert_neg_beta (proj v) v i I obs (dn (1 :: 2)) sats_seqs))"
@@ -9669,7 +9621,7 @@ proof -
   have livei: "live_tp m I obs i" using mi by (simp add: live_tp_def)
   from wf[unfolded rwf_negi_gc_def]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
-   and Sobs: "wf_obs_seq obs" and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
+   and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
    and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
    and BIp: "\<forall>(a, bs)\<in>set back_index. \<forall>b\<in>set bs. a = proj b"
@@ -11007,7 +10959,6 @@ text \<open>The range twin of \<open>wf_negi_gc_Future_unfold\<close>  (prefix d
 lemma rwf_negi_gc_Future_unfold:
   "rwf_negi_gc Temporal.Future m dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  wf_obs_seq obs \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
   FV_tra \<alpha> \<subseteq> FV_tra \<beta> \<and>
@@ -11099,6 +11050,7 @@ lemma rwf_negi_gc_rinsert_neg_alpha_fut:
                   back_index sats_seqs"
       and nc:  "\<not> covered (dn (1 :: 2)) i"
       and mle: "m \<le> hull_of (dn (1 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Future m dn (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> proj I obs attrs
            (back_index_add_\<alpha> v back_index)
            (insert_neg_alpha v i obs I (back_index_add_\<alpha> v back_index) sats_seqs)"
@@ -11119,7 +11071,7 @@ proof -
   have keys: "fst ` set ?bi' = insert v (fst ` set back_index)"
     by (auto simp: set_back_index_add_\<alpha>)
   from wf[unfolded rwf_negi_gc_Future_unfold]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
    and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"
@@ -11773,13 +11725,14 @@ lemma rwf_negi_gc_rneg_compute_results_adv_fut:
       and mlo:     "m \<le> mval"
       and mhi:     "mval \<le> hull_of (dn (1 :: 2))"
       and sub:     "set_of (dn (1 :: 2)) \<subseteq> set_of (dn' (1 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Future m dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index
            (fst (rneg_compute_results_fut mval obs I (dn' (1 :: 2)) back_index sats_seqs))"
 proof -
   let ?ss' = "fst (rneg_compute_results_fut mval obs I (dn' (1 :: 2)) back_index sats_seqs)"
   let ?R = "\<lambda>\<alpha>_key. {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> \<not> (\<exists>j. (\<alpha>_key, j) \<in> ooov\<alpha> \<and> i < j \<and> j < m))}"
   from wf[unfolded rwf_negi_gc_Future_unfold]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and S7: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" and S8: "length (attrs 1) \<le> length (attrs 2)"
    and S9: "distinct (attrs 1)" and S10: "distinct (attrs 2)"

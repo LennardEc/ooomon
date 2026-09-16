@@ -443,6 +443,39 @@ next
   show ?case using nx ih by (cases x) simp_all
 qed
 
+text \<open>The observation sequence stays well formed across a whole batch: \<^const>\<open>valid_ts\<close>
+  hands the insertion lemma its three side conditions at every \<^const>\<open>TS\<close>, and the other
+  input forms do not move \<open>obs\<close>.  This is the wire's replacement for reading
+  well-formedness out of the operator invariants, which no longer carry it.\<close>
+
+lemma wf_obs_seq_obs_after:
+  "valid_ts obs ins \<Longrightarrow> wf_obs_seq obs \<Longrightarrow> wf_obs_seq (obs_after obs ins)"
+proof (induct obs ins rule: valid_ts.induct)
+  case (1 obs)
+  thus ?case by simp
+next
+  case (2 obs k i v "is")
+  have vts: "valid_ts obs is" using "2.prems"(1) by simp
+  have oa: "obs_after obs (Val k i v # is) = obs_after obs is" by (simp add: obs_after_def)
+  show ?case unfolding oa by (rule "2.hyps"[OF vts "2.prems"(2)])
+next
+  case (3 obs tp ts "is")
+  from "3.prems"(1) have notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
+    and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts"
+    and tshi: "enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs)))"
+    and vts': "valid_ts (insert_into_obsseq tp ts obs) is" by simp_all
+  have wf': "wf_obs_seq (insert_into_obsseq tp ts obs)"
+    by (rule wf_obs_seq_insert_into_obsseq[OF "3.prems"(2) notlit tslo tshi])
+  have oa: "obs_after obs (TS tp ts # is) = obs_after (insert_into_obsseq tp ts obs) is"
+    by (simp add: obs_after_def)
+  show ?case unfolding oa by (rule "3.hyps"[OF vts' wf'])
+next
+  case (4 obs k lo hi "is")
+  have vts: "valid_ts obs is" using "4.prems"(1) by simp
+  have oa: "obs_after obs (Cmp k lo hi # is) = obs_after obs is" by (simp add: obs_after_def)
+  show ?case unfolding oa by (rule "4.hyps"[OF vts "4.prems"(2)])
+qed
+
 lemma valid_ts_no_TS:
   assumes obsref: "obs_reflects \<pi> obs"
       and cmpsub: "\<And>k lo hi. Cmp k lo hi \<in> set ins \<Longrightarrow> {lo ..< hi} \<subseteq> dset \<pi>"

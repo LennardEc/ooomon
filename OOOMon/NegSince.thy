@@ -216,6 +216,7 @@ lemma insert_neg_beta_out_gc:
       and nc:   "\<not> covered (dn (2 :: 2)) i"
       and mle:  "m \<le> hull_of (dn (2 :: 2))"
       and exFr: "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
+      and Sobs: "wf_obs_seq obs"
   shows "set (map (\<lambda>j. oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v))
                   (snd (insert_neg_beta (proj v) v i I obs (dn (1 :: 2)) sats_seqs)))
        = (\<lambda>(w, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) `
@@ -229,7 +230,7 @@ proof -
     by (rule absent_eq_absent_below_synth)
   from wf[unfolded rwf_negi_gc_def]
   have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and S5: "attrs (1 :: 2) = fv_tra \<alpha>"
-   and S6: "attrs (2 :: 2) = fv_tra \<beta>" and Sobs: "wf_obs_seq obs" by blast+
+   and S6: "attrs (2 :: 2) = fv_tra \<beta>" by blast+
   have pe: "perm_tuple (attrs 2) (attrs 1) = proj" using S3 S5 S6 by simp
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
@@ -452,6 +453,7 @@ lemma rneg_compute_results_out_gc:
                       parked_seq_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats"
       and exJ:     "\<And>j. j < m \<Longrightarrow> snd (approximate_ts j obs) = enat (fst (approximate_ts j obs))"
       and exFr:    "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
+      and Sobs:    "wf_obs_seq obs"
   shows "set (List.maps (\<lambda>(w, is). map (\<lambda>mm. oVal mm w) is)
                 (snd (rneg_compute_results obs' I (dn (1 :: 2)) back_index sats_seqs)))
        = (\<lambda>(w, mm). oVal mm w) `
@@ -461,7 +463,7 @@ proof -
   let ?A = "absent (set_of (dn (1 :: 2))) ooov\<alpha>"
   let ?t = "dn (1 :: 2)"
   from wf[unfolded rwf_negi_gc_def]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and BI4: "distinct (back_index_all_\<alpha> back_index)" by auto
   from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -1160,6 +1162,7 @@ lemma rneg_compute_results_out_adv_gc:
                       sats_seqs \<alpha>_key = Some (inner, pseq) \<longrightarrow> inner \<beta>_key = Some sats \<longrightarrow>
                       parked_seq_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) \<beta>_key sats"
       and exFr:    "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
+      and Sobs:    "wf_obs_seq obs"
   shows "set (List.maps (\<lambda>(w, is). map (\<lambda>mm. oVal mm w) is)
                 (snd (rneg_compute_results obs I (dn' (1 :: 2)) back_index sats_seqs)))
        = (\<lambda>(w, mm). oVal mm w) `
@@ -1170,7 +1173,7 @@ proof -
   let ?A' = "absent (set_of (dn' (1 :: 2))) ooov\<alpha>"
   let ?t  = "dn' (1 :: 2)"
   from wf[unfolded rwf_negi_gc_def]
-  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" and Sobs: "wf_obs_seq obs"
+  have S3: "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)"
    and S5: "attrs (1 :: 2) = fv_tra \<alpha>" and S6: "attrs (2 :: 2) = fv_tra \<beta>"
    and BI4: "distinct (back_index_all_\<alpha> back_index)" by auto
   from wf[unfolded rwf_negi_gc_def] have SATS: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
@@ -1491,13 +1494,13 @@ lemma sats_maximal_rneg_compute_results:
   assumes wf:  "rwf_negi_gc Temporal.Past m dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs
                   back_index sats_seqs"
       and sub: "set_of (dn (1 :: 2)) \<subseteq> set_of (dn' (1 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "sats_maximal proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>)
            (fst (rneg_compute_results obs' I (dn' (1 :: 2)) back_index sats_seqs))"
 proof -
   let ?A = "absent (set_of (dn (1 :: 2))) ooov\<alpha>"
   let ?t = "dn' (1 :: 2)"
   let ?ss' = "fst (rneg_compute_results obs' I ?t back_index sats_seqs)"
-  from wf[unfolded rwf_negi_gc_def] have Sobs: "wf_obs_seq obs" by blast
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
@@ -1614,9 +1617,10 @@ text \<open>The timestamp branch is the \<open>dn' := dn\<close> instance: the c
 lemma sats_maximal_rneg_compute_results_same:
   assumes wf: "rwf_negi_gc Temporal.Past m dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs
                  back_index sats_seqs"
+      and Sobs: "wf_obs_seq obs"
   shows "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
            (fst (rneg_compute_results obs' I (dn (1 :: 2)) back_index sats_seqs))"
-  by (rule sats_maximal_rneg_compute_results[where dn' = dn, OF wf subset_refl])
+  by (rule sats_maximal_rneg_compute_results[where dn' = dn, OF wf subset_refl Sobs])
 
 section \<open>The Val branch: an alpha verdict changes nothing, and the beta maximality bridge\<close>
 
@@ -1682,6 +1686,7 @@ lemma insert_neg_beta_seqmax_gc:
       and sm:  "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) sats_seqs"
       and nc:  "\<not> covered (dn (2 :: 2)) i"
       and mle: "m \<le> hull_of (dn (2 :: 2))"
+      and Sobs: "wf_obs_seq obs"
   shows "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
            (fst (insert_neg_beta (proj v) v i I obs (dn (1 :: 2)) sats_seqs))"
 proof -
@@ -1689,7 +1694,6 @@ proof -
   let ?t = "dn (1 :: 2)"
   have hi: "hull_of (dn (2 :: 2)) \<le> i" by (rule not_covered_ge_hull[OF nc])
   have livei: "live_tp m I obs i" using mle hi by (simp add: live_tp_def)
-  from wf[unfolded rwf_negi_gc_def] have Sobs: "wf_obs_seq obs" by blast
   from wf[unfolded rwf_negi_gc_def] have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
@@ -1818,6 +1822,7 @@ lemma neg_since_op_step_Val_max:
       and mleb: "m \<le> hull_of (dn (2 :: 2))"
       and exFr: "0 < m \<Longrightarrow> snd (approximate_ts m obs) = enat (fst (approximate_ts m obs))"
       and st:   "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (Val k i v) = (out, M)"
+      and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss'. M = neg_since_op dn proj I obs attrs bi' ss' \<and>
      rwf_negi_gc Temporal.Past m dn (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
        (if k \<noteq> 1 then insert (v, i) ooov\<beta> else ooov\<beta>) \<alpha> \<beta> proj I obs attrs bi' ss' \<and>
@@ -1837,7 +1842,7 @@ proof (cases "k = 1")
   have wf': "rwf_negi_gc Temporal.Past m dn (insert (v, i) ooov\<alpha>) ooov\<beta> \<alpha> \<beta> proj I obs attrs
                (back_index_add_\<alpha> v back_index)
                (insert_neg_alpha v i obs I (back_index_add_\<alpha> v back_index) sats_seqs)"
-    by (rule rwf_negi_gc_rinsert_neg_alpha[OF wf nc1 mlea])
+    by (rule rwf_negi_gc_rinsert_neg_alpha[OF wf nc1 mlea wfobs])
   have max': "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>)
                 (insert_neg_alpha v i obs I (back_index_add_\<alpha> v back_index) sats_seqs)"
     by (rule insert_neg_alpha_seqmax[OF sm])
@@ -1860,13 +1865,13 @@ next
   have op: "outp = snd (insert_neg_beta (proj v) v i I obs (dn (1 :: 2)) sats_seqs)" using ib by simp
   have wf': "rwf_negi_gc Temporal.Past m dn ooov\<alpha> (insert (v, i) ooov\<beta>) \<alpha> \<beta> proj I obs attrs
                (back_index_add_\<beta> (proj v) v back_index) ss'"
-    unfolding e by (rule rwf_negi_gc_rinsert_neg_beta[OF wf nc2 mleb])
+    unfolding e by (rule rwf_negi_gc_rinsert_neg_beta[OF wf nc2 mleb wfobs])
   have max': "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ss'"
-    unfolding e by (rule insert_neg_beta_seqmax_gc[OF wf sm nc2 mleb])
+    unfolding e by (rule insert_neg_beta_seqmax_gc[OF wf sm nc2 mleb wfobs])
   have outeq': "set out = (\<lambda>(w, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) `
         (RNEGSINCE I obs attrs (set_of (dn (1 :: 2))) ooov\<alpha> (insert (v, i) ooov\<beta>)
          - RNEGSINCE I obs attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>)"
-    unfolding outeq op by (rule insert_neg_beta_out_gc[OF wf nc2 mleb exFr])
+    unfolding outeq op by (rule insert_neg_beta_out_gc[OF wf nc2 mleb exFr wfobs])
   show ?thesis using Meq wf' max' outeq' False
     by (auto intro!: exI[where x = "back_index_add_\<beta> (proj v) v back_index"] exI[where x = ss']
              simp: case_prod_beta cong: image_cong)
@@ -1968,12 +1973,12 @@ lemma clean_up_temporal_preserves_rwf_negi_gc:
                  back_index sats_seqs"
       and cu: "(back_index', sats_seqs') = clean_up_temporal Temporal.Past m' I obs back_index sats_seqs"
       and le: "m \<le> m'"
+      and wfobs: "wf_obs_seq obs"
   shows "rwf_negi_gc Temporal.Past m' dn ooov_\<alpha> ooov_\<beta> \<alpha> \<beta> proj I obs attrs
            back_index' sats_seqs'"
 proof -
   let ?A = "absent (set_of (dn (1 :: 2))) ooov_\<alpha>"
   note wfd = wf[unfolded rwf_negi_gc_def]
-  have wfobs: "wf_obs_seq obs" using wfd by blast
   have PKin: "\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
       Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov_\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
@@ -2011,7 +2016,6 @@ proof -
   show ?thesis unfolding rwf_negi_gc_def
   proof (intro conjI)
     show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
-    show "wf_obs_seq obs" by (rule wfobs)
     show "attrs (1 :: 2) = fv_tra \<alpha>" using wfd by blast
     show "attrs (2 :: 2) = fv_tra \<beta>" using wfd by blast
     show "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using wfd by blast
@@ -2265,6 +2269,7 @@ lemma neg_since_op_step_Cmp_max:
                  snd (approximate_ts (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2))) - 1) obs)
                  = enat (fst (approximate_ts (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2))) - 1) obs))"
       and st:   "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (Cmp 1 lo hi) = (out, M)"
+      and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss' vals. M = neg_since_op dn' proj I obs attrs bi' ss' \<and>
      rwf_negi_gc Temporal.Past (min (hull_of (dn' (1 :: 2))) (hull_of (dn' (2 :: 2))) - 1)
        dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi' ss' \<and>
@@ -2321,18 +2326,18 @@ proof -
   have op: "outp = snd (rneg_compute_results obs I (dn' (1 :: 2)) back_index sats_seqs)" using it1 by simp
   have wfE: "rwf_negi_gc Temporal.Past ?m dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index ss0"
     unfolding ss0e
-    by (rule rwf_negi_gc_rneg_compute_results_adv[where dn' = dn', OF wf seqmax pseqmax sub])
+    by (rule rwf_negi_gc_rneg_compute_results_adv[where dn' = dn', OF wf seqmax pseqmax sub wfobs])
   have wfC: "rwf_negi_gc Temporal.Past ?m' dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi'' ss''"
-    by (rule clean_up_temporal_preserves_rwf_negi_gc[OF wfE it2[symmetric] leC])
+    by (rule clean_up_temporal_preserves_rwf_negi_gc[OF wfE it2[symmetric] leC wfobs])
   have sm0: "sats_maximal proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss0"
-    unfolding ss0e by (rule sats_maximal_rneg_compute_results[where dn' = dn', OF wf sub])
+    unfolding ss0e by (rule sats_maximal_rneg_compute_results[where dn' = dn', OF wf sub wfobs])
   have sm'': "sats_maximal proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss''"
     by (rule clean_up_temporal_preserves_sats_maximal[OF it2 sm0])
   have base: "(\<lambda>(w, j). oVal j w) ` {(w, j). \<exists>is. (w, is) \<in> set outp \<and> j \<in> set is}
             = (\<lambda>(w, j). oVal j w) `
               (RNEGSINCE I obs attrs (set_of (dn' (1 :: 2))) ooov\<alpha> ooov\<beta>
                - RNEGSINCE I obs attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>)"
-    using rneg_compute_results_out_adv_gc[where dn' = dn', OF wf sub mle seqmax pseqmax exFr]
+    using rneg_compute_results_out_adv_gc[where dn' = dn', OF wf sub mle seqmax pseqmax exFr wfobs]
     unfolding op[symmetric] maps_oVal_set[of "\<lambda>x. x"] .
   have PD: "{(w, j). \<exists>is. (w, is) \<in> set outp \<and> j \<in> set is}
           = (RNEGSINCE I obs attrs (set_of (dn' (1 :: 2))) ooov\<alpha> ooov\<beta>
@@ -2375,6 +2380,7 @@ lemma neg_since_op_step_TS_max:
                   snd (approximate_ts (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2))) - 1) obs)
                   = enat (fst (approximate_ts (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2))) - 1) obs))"
       and st:    "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (TS tp tsv) = (out, M)"
+      and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss' vals. M = neg_since_op dn proj I obs' attrs bi' ss' \<and>
      rwf_negi_gc Temporal.Past (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2))) - 1)
        dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs bi' ss' \<and>
@@ -2411,14 +2417,14 @@ proof -
   have wf': "rwf_negi_gc Temporal.Past (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2))) - 1)
                dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs back_index ss0"
     unfolding ss0e
-    by (rule rwf_negi_gc_rneg_compute_results[OF wf obs'd notlit tslo tshi seqmax pseqmax exJ exFr])
+    by (rule rwf_negi_gc_rneg_compute_results[OF wf obs'd notlit tslo tshi seqmax pseqmax exJ exFr wfobs])
   have max': "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ss0"
-    unfolding ss0e by (rule sats_maximal_rneg_compute_results_same[OF wf])
+    unfolding ss0e by (rule sats_maximal_rneg_compute_results_same[OF wf wfobs])
   have base: "(\<lambda>(w, j). oVal j w) ` {(w, j). \<exists>is. (w, is) \<in> set outp \<and> j \<in> set is}
             = (\<lambda>(w, j). oVal j w) `
               (RNEGSINCE I obs' attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>
                - RNEGSINCE I obs attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>)"
-    using rneg_compute_results_out_gc[OF wf obs'd notlit tslo tshi seqmax pseqmax exJ exFr]
+    using rneg_compute_results_out_gc[OF wf obs'd notlit tslo tshi seqmax pseqmax exJ exFr wfobs]
     unfolding op[symmetric] maps_oVal_set[of "\<lambda>x. x"] .
   have PD: "{(w, j). \<exists>is. (w, is) \<in> set outp \<and> j \<in> set is}
           = (RNEGSINCE I obs' attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>
@@ -2455,6 +2461,7 @@ lemma neg_since_op_step_Cmp_beta:
       and sm:   "sats_maximal proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) sats_seqs"
       and dn'd: "dn' = dn(2 := tps_insert_range lo hi (dn (2 :: 2)))"
       and st:   "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (Cmp 2 lo hi) = (out, M)"
+      and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss'. M = neg_since_op dn' proj I obs attrs bi' ss' \<and>
      rwf_negi_gc Temporal.Past (min (hull_of (dn' (1 :: 2))) (hull_of (dn' (2 :: 2))) - 1)
        dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi' ss' \<and>
@@ -2488,7 +2495,7 @@ proof -
       \<open>d1\<close> makes the two bodies literally identical.\<close>
     unfolding rwf_negi_gc_def d1 using wf[unfolded rwf_negi_gc_def] .
   have wfC: "rwf_negi_gc Temporal.Past ?m' dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi'' ss''"
-    by (rule clean_up_temporal_preserves_rwf_negi_gc[OF wfd' it2[symmetric] leC])
+    by (rule clean_up_temporal_preserves_rwf_negi_gc[OF wfd' it2[symmetric] leC wfobs])
   have sm': "sats_maximal proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss''"
     unfolding d1 by (rule clean_up_temporal_preserves_sats_maximal[OF it2 sm])
   show ?thesis using Meq wfC sm' outeq by blast
@@ -2659,6 +2666,7 @@ lemma neg_since_op_steps:
    (\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
    pinned_ins dn obs is \<Longrightarrow>
    (\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<Longrightarrow>
+   wf_obs_seq obs \<Longrightarrow>
    announced out \<union> since_set dn obs I
      = since_set (final_dn dn is) (obs_after obs is) I \<and>
    valid_outputs (since_set dn obs I) (length (sane_union (attrs 1) (attrs 2))) out \<and>
@@ -2691,7 +2699,7 @@ next
   have wf2: "rwf_negi_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) dn
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs" using "2.prems"(1) by simp
   have sm2: "sats_maximal proj (absent (set_of (dn 1)) ooov\<alpha>) sats_seqs" using "2.prems"(1) by simp
-  from wf2[unfolded rwf_negi_gc_def] have wfobs2: "wf_obs_seq obs" by blast
+  have wfobs2: "wf_obs_seq obs" by (rule "2.prems"(8))
   from "2.prems"(2) have nc: "\<not> covered (dn k) i" and vis: "valid_inputs dn attrs is" by auto
   have ncset: "i \<notin> set_of (dn k)" using nc unfolding covered_def .
   from "2.prems"(3) have vts: "valid_ts obs is" by simp
@@ -2708,7 +2716,7 @@ next
     using exany diff_one_less_self by blast
   obtain out_v M_v where sv: "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (Val k i v)
       = (out_v, M_v)" by fastforce
-  from neg_since_op_step_Val_max[OF wf2 sm2 nc mlea mleb exFr sv]
+  from neg_since_op_step_Val_max[OF wf2 sm2 nc mlea mleb exFr sv wfobs2]
   obtain bi' ss' where Mv: "M_v = neg_since_op dn proj I obs attrs bi' ss'"
     and wf': "rwf_negi_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) dn
         (if k = 1 then insert (v, i) ooov\<alpha> else ooov\<alpha>)
@@ -2743,7 +2751,7 @@ next
   have outM: "out = out_v @ o_r" "M = M_r"
     using "2.prems"(4) sv Mv sr unfolding steps_Cons by (auto simp: split_beta)
   have pint: "pinned_ins dn obs is" using "2.prems"(6) by simp
-  note IH = 2(1)[OF conjI[OF wf' max''] vis vts sr "2.prems"(5) pint "2.prems"(7)]
+  note IH = 2(1)[OF conjI[OF wf' max''] vis vts sr "2.prems"(5) pint "2.prems"(7) "2.prems"(8)]
   from IH have ann_r: "announced o_r \<union> since_set dn obs I
       = since_set (final_dn dn is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (since_set dn obs I)
@@ -2977,7 +2985,7 @@ next
   have wf3: "rwf_negi_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) dn
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs" using "3.prems"(1) by simp
   have sm3: "sats_maximal proj (absent (set_of (dn 1)) ooov\<alpha>) sats_seqs" using "3.prems"(1) by simp
-  from wf3[unfolded rwf_negi_gc_def] have wfobs: "wf_obs_seq obs" by blast
+  have wfobs: "wf_obs_seq obs" by (rule "3.prems"(8))
   from "3.prems"(2) have vis: "valid_inputs dn attrs is" by simp
   from "3.prems"(3) have notlit: "\<And>u. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp u"
     and tslo: "fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> t"
@@ -3012,7 +3020,7 @@ next
     using exany diff_one_less_self by blast
   obtain out_t M_t where sv: "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (TS tp t)
       = (out_t, M_t)" by fastforce
-  from neg_since_op_step_TS_max[OF wf3 sm3 obs'_def notlit tslo tshi exJ exFr sv]
+  from neg_since_op_step_TS_max[OF wf3 sm3 obs'_def notlit tslo tshi exJ exFr sv wfobs]
   obtain bi_t ss_t vals_t where Mt: "M_t = neg_since_op dn proj I obs' attrs bi_t ss_t"
     and wf': "rwf_negi_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) dn
         ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs bi_t ss_t"
@@ -3062,7 +3070,9 @@ next
       unfolding obs'_def by (rule insert_preserves_lit_cover_gen[OF wfobs notlit tslo tshi lp])
     thus "\<exists>u. find (inside_tp p) obs' = Some (Literal p u)" by blast
   qed
-  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS pint complS']
+  have wfobs': "wf_obs_seq obs'"
+    unfolding obs'_def by (rule wf_obs_seq_insert_into_obsseq[OF wfobs notlit tslo tshi])
+  note IH = 3(1)[OF conjI[OF wf' sm_t] vis vts' sr complTS pint complS' wfobs']
   from IH have ann_r: "announced o_r \<union> since_set dn obs' I
       = since_set (final_dn dn is) (obs_after obs' is) I" by blast
   from IH have leg_r: "valid_outputs (since_set dn obs' I)
@@ -3249,7 +3259,7 @@ next
   have wf4: "rwf_negi_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1) dn
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs" using "4.prems"(1) by simp
   have sm4: "sats_maximal proj (absent (set_of (dn 1)) ooov\<alpha>) sats_seqs" using "4.prems"(1) by simp
-  from wf4[unfolded rwf_negi_gc_def] have wfobs4: "wf_obs_seq obs" by blast
+  have wfobs4: "wf_obs_seq obs" by (rule "4.prems"(8))
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
   from "4.prems"(3) have rnglit: "\<forall>p \<in> {lo ..< hi}.
       \<exists>u. find (inside_tp p) obs = Some (Literal p u)" and vts': "valid_ts obs is" by simp_all
@@ -3313,7 +3323,7 @@ next
     have dn'eq: "?dn2 = dn(1 := tps_insert_range lo hi (dn 1))" using True by simp
     have sc1: "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (Cmp 1 lo hi)
              = (out_c, M_c)" using sc True by simp
-    from neg_since_op_step_Cmp_max[OF wf4 sm4 dn'eq exFr sc1]
+    from neg_since_op_step_Cmp_max[OF wf4 sm4 dn'eq exFr sc1 wfobs4]
     obtain bi_c ss_c vals_c where Mc: "M_c = neg_since_op ?dn2 proj I obs attrs bi_c ss_c"
       and wfc: "rwf_negi_gc Temporal.Past (min (hull_of (?dn2 1)) (hull_of (?dn2 2)) - 1) ?dn2
           ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi_c ss_c"
@@ -3328,7 +3338,7 @@ next
       by fastforce
     have outM: "out = out_c @ o_r" "M = M_r"
       using "4.prems"(4) sc Mc sr unfolding steps_Cons by (auto simp: split_beta)
-    note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS']
+    note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS' "4.prems"(8)]
     from IH have ann_r: "announced o_r \<union> since_set ?dn2 obs I
         = since_set (final_dn ?dn2 is) (obs_after obs is) I" by blast
     from IH have leg_r: "valid_outputs (since_set ?dn2 obs I)
@@ -3521,7 +3531,7 @@ next
     have dn'eq: "?dn2 = dn(2 := tps_insert_range lo hi (dn 2))" using k2 by simp
     have sc2: "step (neg_since_op dn proj I obs attrs back_index sats_seqs) (Cmp 2 lo hi)
              = (out_c, M_c)" using sc k2 by simp
-    from neg_since_op_step_Cmp_beta[OF wf4 sm4 dn'eq sc2]
+    from neg_since_op_step_Cmp_beta[OF wf4 sm4 dn'eq sc2 wfobs4]
     obtain bi_c ss_c where Mc: "M_c = neg_since_op ?dn2 proj I obs attrs bi_c ss_c"
       and wfc: "rwf_negi_gc Temporal.Past (min (hull_of (?dn2 1)) (hull_of (?dn2 2)) - 1) ?dn2
           ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi_c ss_c"
@@ -3531,7 +3541,7 @@ next
       by fastforce
     have outM: "out = out_c @ o_r" "M = M_r"
       using "4.prems"(4) sc Mc sr unfolding steps_Cons by (auto simp: split_beta)
-    note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS']
+    note IH = 4(1)[OF conjI[OF wfc smc] vis vts' sr complC pint complS' "4.prems"(8)]
     from IH have ann_r: "announced o_r \<union> since_set ?dn2 obs I
         = since_set (final_dn ?dn2 is) (obs_after obs is) I" by blast
     from IH have leg_r: "valid_outputs (since_set ?dn2 obs I)
@@ -3760,8 +3770,9 @@ proof -
     using wf_NegSinceD_dn[OF wf] by blast+
   let ?P = "\<lambda>(v, i). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v, i)"
   let ?obs' = "obs_after obs is"
+  have wfobs: "wf_obs_seq obs" using wf_NegSinceD_obs[OF wf] by blast
   note batch = neg_since_op_steps[OF conjI[OF core sm] legal legalts steps
-                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf]]
+                 wf_NegSince_compl[OF wf] pin wf_NegSince_complS[OF wf] wfobs]
   have unio: "announced out \<union> since_set dn obs I
             = since_set (final_dn dn is) ?obs' I" using batch by blast
   have legb: "valid_outputs (since_set dn obs I)
