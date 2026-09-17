@@ -642,6 +642,130 @@ qed
 lemma fv_settled_claim_family: "fv_settled (claim_family C)"
   unfolding fv_settled_def claim_family_def using nclaim_slice_fv by blast
 
+subsection \<open>The @{const Exists} cylinder\<close>
+
+text \<open>The child speaks of the columns @{term "fv_tra \<alpha>"}, the parent of
+  @{term "fv_tra (Exists \<alpha>)"}, and @{thm [source] fv_tra_Exists_shift} says the second is the first
+  with the bound variable dropped and the rest shifted down.  @{const perm_tuple} is plain column
+  selection, so the SAME selection applies to a cell as to a tuple, and
+  @{thm [source] exists_tuple} is the bridge.
+
+  A parent pair is cylindrical when EVERY value of the bound variable keeps the child pair claimed.
+  A stripe delivers that exactly when its bound column already covers the whole value type, so the
+  operation keeps those stripes and projects away that column.  This UNDER-approximates the true
+  cylinder, which is sound: @{const coherent_rt}'s conjuncts are inclusions, so a family may claim
+  less, and what is lost is exactness against @{const RSS}, not coherence.\<close>
+
+definition nz_cols :: "nat list \<Rightarrow> nat list" where
+  "nz_cols xs = filter (\<lambda>x. 0 < x) xs"
+
+text \<open>The projection is POLYMORPHIC, because it is the same column selection whether it is applied
+  to a cell or to a tuple.  That is what lets the cylinder argument line the two up.\<close>
+
+definition cyl_proj :: "nat list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
+  "cyl_proj xs X = perm_tuple xs (nz_cols xs) X"
+
+primrec csel_univ :: "csel \<Rightarrow> bool" where
+  "csel_univ CAny = True"
+| "csel_univ (CIs c) = False"
+| "csel_univ (CNot cs) = (cs = [])"
+
+lemma csel_univ_UNIV: "csel_univ s \<Longrightarrow> cdenot s = UNIV"
+  by (cases s) auto
+
+definition cell_covers0 :: "nat list \<Rightarrow> cell \<Rightarrow> bool" where
+  "cell_covers0 xs g \<longleftrightarrow> (\<forall>p < length xs. xs ! p = 0 \<longrightarrow> csel_univ (g ! p))"
+
+text \<open>The core: if the projected cell accepts the projected tuple and the bound column covers
+  everything, then the full cell accepts the full tuple, whatever sits in the bound column.\<close>
+
+lemma cell_match_cyl:
+  assumes m: "cell_match (cyl_proj xs g) (cyl_proj xs t)"
+      and cov: "cell_covers0 xs g"
+      and lg: "length xs = length g" and lt: "length xs = length t"
+      and d: "distinct xs"
+  shows "cell_match g t"
+proof -
+  have len: "length g = length t" using lg lt by simp
+  have step: "t ! q \<in> cdenot (g ! q)" if q: "q < length t" for q
+  proof (cases "xs ! q = 0")
+    case True
+    hence "csel_univ (g ! q)" using cov q lt unfolding cell_covers0_def by simp
+    thus ?thesis using csel_univ_UNIV by simp
+  next
+    case False
+    have qx: "q < length xs" using q lt by simp
+    hence mem: "xs ! q \<in> set (nz_cols xs)" using False unfolding nz_cols_def by auto
+    define p where "p = index (nz_cols xs) (xs ! q)"
+    have pl: "p < length (nz_cols xs)"
+      using mem unfolding p_def by (simp add: index_less_size_conv)
+    have nthp: "nz_cols xs ! p = xs ! q" using mem unfolding p_def by simp
+    have ix: "index xs (xs ! q) = q" using d qx by (rule index_nth_id)
+    have "cyl_proj xs t ! p \<in> cdenot (cyl_proj xs g ! p)"
+      using m pl unfolding cell_match_def cyl_proj_def perm_tuple_def by simp
+    thus ?thesis unfolding cyl_proj_def perm_tuple_def using pl nthp ix by simp
+  qed
+  show ?thesis unfolding cell_match_def using len step by simp
+qed
+
+definition acyl :: "nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "acyl xs c = concat (map (\<lambda>p. case fst p of
+       AAny \<Rightarrow> [(AAny, snd p)]
+     | ACell g \<Rightarrow> (if length g = length xs \<and> cell_covers0 xs g
+                   then [(ACell (cyl_proj xs g), snd p)] else [])
+     | _ \<Rightarrow> []) c)"
+
+text \<open>Soundness of the cylinder: every pair the projected claim reports is cylindrical.\<close>
+
+theorem acyl_sound:
+  assumes p: "(v, i) \<in> nclaim_slice (fv_tra (Exists \<alpha>)) (acyl (fv_tra \<alpha>) c)"
+  shows "(case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c"
+proof -
+  let ?xs = "fv_tra \<alpha>"
+  let ?w = "case_nat (Some z) v"
+  let ?ct = "map (the \<circ> ?w) ?xs"
+  have bridge: "cyl_proj ?xs ?ct = map (the \<circ> v) (fv_tra (Exists \<alpha>))"
+    unfolding cyl_proj_def nz_cols_def using exists_tuple[of \<alpha> ?w] by simp
+  from p obtain q where q: "q \<in> set (acyl ?xs c)"
+    and xq: "map (the \<circ> v) (fv_tra (Exists \<alpha>)) \<in> adenot (fst q)" and iq: "i \<in> rdenot (snd q)"
+    unfolding nclaim_slice_def A.claimd_def by auto
+  from q obtain r where r: "r \<in> set c"
+    and qin: "q \<in> set (case fst r of AAny \<Rightarrow> [(AAny, snd r)]
+                        | ACell g \<Rightarrow> (if length g = length ?xs \<and> cell_covers0 ?xs g
+                                      then [(ACell (cyl_proj ?xs g), snd r)] else [])
+                        | _ \<Rightarrow> [])"
+    unfolding acyl_def by auto
+  show ?thesis
+  proof (cases "fst r")
+    case AAny
+    hence "q = (AAny, snd r)" using qin by simp
+    hence "?ct \<in> adenot (fst r)" and "i \<in> rdenot (snd r)" using AAny iq by simp_all
+    thus ?thesis using r unfolding nclaim_slice_def A.claimd_def by auto
+  next
+    case (ACell g)
+    with qin obtain lgt: "length g = length ?xs" and cov: "cell_covers0 ?xs g"
+      and qeq: "q = (ACell (cyl_proj ?xs g), snd r)" by (auto split: if_splits)
+    have mc: "cell_match (cyl_proj ?xs g) (cyl_proj ?xs ?ct)"
+      using xq qeq bridge by simp
+    have "cell_match g ?ct"
+      by (rule cell_match_cyl[OF mc cov _ _ distinct_fv_tra]) (simp_all add: lgt)
+    hence "?ct \<in> adenot (fst r)" using ACell by simp
+    moreover have "i \<in> rdenot (snd r)" using iq qeq by simp
+    ultimately show ?thesis using r unfolding nclaim_slice_def A.claimd_def by auto
+  next
+    case (ANot gs)
+    thus ?thesis using qin by simp
+  next
+    case (ACellNot g gs)
+    thus ?thesis using qin by simp
+  qed
+qed
+
+corollary acyl_sound_all:
+  "nclaim_slice (fv_tra (Exists \<alpha>)) (acyl (fv_tra \<alpha>) c)
+     \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c}"
+  using acyl_sound by auto
+
 subsection \<open>Exactness at the time-point-uniform clauses\<close>
 
 text \<open>The arity now lives in the SELECTOR, so an all-tuples-of-this-arity claim is one stripe and
