@@ -5190,4 +5190,119 @@ next
     using filtereq_op_c_step[of attrs neg t1 t2 m] Cons.hyps by simp
 qed
 
+section \<open>Deciding membership and slice fullness\<close>
+
+text \<open>The anti-join tests membership of concrete pairs in its accumulated claims and FULLNESS of
+  a time-point slice (\<open>\<forall>w. (w, i) \<in> dn 1\<close>).  Membership is decidable layer by layer; fullness is
+  the tuple-space cover of the stripes active at the time-point, decided by intersecting their
+  complements and testing every survivor empty, with @{const asel_empty} at the bottom.\<close>
+
+definition region_mem :: "region \<Rightarrow> nat \<Rightarrow> bool" where
+  "region_mem R i \<longleftrightarrow> (\<exists>q \<in> set (reg_ivls R). fst q \<le> i \<and> i \<le> snd q)"
+
+lemma region_mem_correct: "region_mem R i \<longleftrightarrow> i \<in> rdenot R"
+  by (auto simp: region_mem_def rdenot_def ivls_set_def ivl_set_def)
+
+fun csel_mem :: "event_data \<Rightarrow> csel \<Rightarrow> bool" where
+  "csel_mem x CAny = True"
+| "csel_mem x (CIs c) = (x = c)"
+| "csel_mem x (CNot cs) = (x \<notin> set cs)"
+
+lemma csel_mem_correct: "csel_mem x s \<longleftrightarrow> x \<in> cdenot s"
+  by (cases s) auto
+
+definition cell_mem :: "event_data list \<Rightarrow> cell \<Rightarrow> bool" where
+  "cell_mem t g \<longleftrightarrow> length g = length t \<and> (\<forall>p < length t. csel_mem (t ! p) (g ! p))"
+
+lemma cell_mem_correct: "cell_mem t g \<longleftrightarrow> cell_match g t"
+  by (auto simp: cell_mem_def cell_match_def csel_mem_correct)
+
+fun asel_mem :: "event_data list \<Rightarrow> asel \<Rightarrow> bool" where
+  "asel_mem t AAny = True"
+| "asel_mem t (ACell g) = cell_mem t g"
+| "asel_mem t (ANot gs) = (\<forall>g \<in> set gs. \<not> cell_mem t g)"
+| "asel_mem t (ACellNot g gs) = (cell_mem t g \<and> (\<forall>g' \<in> set gs. \<not> cell_mem t g'))"
+
+lemma asel_mem_correct: "asel_mem t a \<longleftrightarrow> t \<in> adenot a"
+  by (cases a) (auto simp: cell_mem_correct)
+
+definition claim_mem :: "event_data list \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
+  "claim_mem t i c \<longleftrightarrow> (\<exists>p \<in> set c. asel_mem t (fst p) \<and> region_mem (snd p) i)"
+
+lemma claim_mem_correct: "claim_mem t i c \<longleftrightarrow> (t, i) \<in> A.claimd c"
+  by (auto simp: claim_mem_def A.claimd_def asel_mem_correct region_mem_correct)
+
+definition asels_cover :: "asel list \<Rightarrow> bool" where
+  "asels_cover as \<longleftrightarrow>
+     (\<forall>a' \<in> set (fold (\<lambda>a acc. asels_inter (asel_compl a) acc) as [AAny]). asel_empty a')"
+
+lemma fold_compl_inter_aden:
+  "aden (fold (\<lambda>a acc. asels_inter (asel_compl a) acc) as acc0)
+     = (\<Inter>a \<in> set as. - adenot a) \<inter> aden acc0"
+proof (induct as arbitrary: acc0)
+  case Nil thus ?case by simp
+next
+  case (Cons a as)
+  have "aden (fold (\<lambda>a acc. asels_inter (asel_compl a) acc) (a # as) acc0)
+          = aden (fold (\<lambda>a acc. asels_inter (asel_compl a) acc) as
+              (asels_inter (asel_compl a) acc0))"
+    by simp
+  also have "... = (\<Inter>a' \<in> set as. - adenot a') \<inter> aden (asels_inter (asel_compl a) acc0)"
+    by (rule Cons.hyps)
+  also have "... = (\<Inter>a' \<in> set as. - adenot a') \<inter> (- adenot a \<inter> aden acc0)"
+    unfolding asels_inter_correct aden_compl ..
+  finally show ?case by auto
+qed
+
+lemma asels_cover_correct: "asels_cover as \<longleftrightarrow> (\<Union>a \<in> set as. adenot a) = UNIV"
+proof -
+  have F: "aden (fold (\<lambda>a acc. asels_inter (asel_compl a) acc) as [AAny])
+             = - (\<Union>a \<in> set as. adenot a)"
+    unfolding fold_compl_inter_aden by (auto simp: aden_def)
+  have "asels_cover as
+          \<longleftrightarrow> aden (fold (\<lambda>a acc. asels_inter (asel_compl a) acc) as [AAny]) = {}"
+    unfolding asels_cover_def aden_def using asel_empty_correct by auto
+  also have "... \<longleftrightarrow> (\<Union>a \<in> set as. adenot a) = UNIV"
+    unfolding F by auto
+  finally show ?thesis .
+qed
+
+definition claim_full_at :: "(asel \<times> region) list \<Rightarrow> nat \<Rightarrow> bool" where
+  "claim_full_at c i = asels_cover (map fst (filter (\<lambda>p. region_mem (snd p) i) c))"
+
+lemma claim_full_at_correct: "claim_full_at c i \<longleftrightarrow> (\<forall>w. (w, i) \<in> A.claimd c)"
+proof -
+  have seteq: "set (map fst (filter (\<lambda>p. region_mem (snd p) i) c))
+                 = fst ` {p \<in> set c. i \<in> rdenot (snd p)}"
+    by (auto simp: region_mem_correct)
+  have "claim_full_at c i
+          \<longleftrightarrow> (\<Union>a \<in> fst ` {p \<in> set c. i \<in> rdenot (snd p)}. adenot a) = UNIV"
+    unfolding claim_full_at_def asels_cover_correct seteq ..
+  also have "... \<longleftrightarrow> (\<forall>w. \<exists>p \<in> set c. w \<in> adenot (fst p) \<and> i \<in> rdenot (snd p))"
+  proof (rule iffI)
+    assume U: "(\<Union>a \<in> fst ` {p \<in> set c. i \<in> rdenot (snd p)}. adenot a) = UNIV"
+    show "\<forall>w. \<exists>p \<in> set c. w \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)"
+    proof
+      fix w
+      have "w \<in> (\<Union>a \<in> fst ` {p \<in> set c. i \<in> rdenot (snd p)}. adenot a)" using U by simp
+      then obtain p where "p \<in> set c" and "i \<in> rdenot (snd p)" and "w \<in> adenot (fst p)"
+        by auto
+      thus "\<exists>p \<in> set c. w \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)" by auto
+    qed
+  next
+    assume A: "\<forall>w. \<exists>p \<in> set c. w \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)"
+    show "(\<Union>a \<in> fst ` {p \<in> set c. i \<in> rdenot (snd p)}. adenot a) = UNIV"
+    proof (rule set_eqI)
+      fix w
+      obtain p where "p \<in> set c" and "w \<in> adenot (fst p)" and "i \<in> rdenot (snd p)"
+        using A by blast
+      thus "w \<in> (\<Union>a \<in> fst ` {p \<in> set c. i \<in> rdenot (snd p)}. adenot a) \<longleftrightarrow> w \<in> UNIV"
+        by force
+    qed
+  qed
+  also have "... \<longleftrightarrow> (\<forall>w. (w, i) \<in> A.claimd c)"
+    unfolding A.claimd_def by auto
+  finally show ?thesis .
+qed
+
 end
