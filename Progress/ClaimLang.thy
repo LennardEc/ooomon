@@ -2244,7 +2244,7 @@ qed
 
 subsection \<open>Window bounds, as an invariant\<close>
 
-definition bclaim :: "nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
+definition bclaim :: "nat \<Rightarrow> ('s \<times> region) list \<Rightarrow> bool" where
   "bclaim N c \<longleftrightarrow> (\<forall>p \<in> set c. rdenot (snd p) \<subseteq> {0 ..< N})"
 
 lemma bclaim_union: "bclaim N c \<Longrightarrow> bclaim N d \<Longrightarrow> bclaim N (A.claim_union c d)"
@@ -2554,6 +2554,418 @@ proof (rule ext)
                   = tp_settled D \<alpha>" .
 qed
 
+section \<open>Compiling the atoms\<close>
+
+text \<open>The three parameters of the composition, built from finitely presented data.  The heart is
+  @{term pred_slice}: the PREIMAGE of an input claim under a predicate's term pattern.  It exists
+  exactly for the term discipline @{const wf_tra} imposes on @{const Pred}, every term a variable
+  or a constant: an arithmetic term's preimage is not a product of column selectors.\<close>
+
+subsection \<open>Preimage of a cell under a term pattern\<close>
+
+text \<open>Folding column selectors into their meet.  Each @{const csel_inter} has at most one
+  element, so the fold has at most one, and an empty fold means an empty meet.\<close>
+
+fun csel_fold :: "csel list \<Rightarrow> csel list" where
+  "csel_fold [] = [CAny]"
+| "csel_fold (s # ss) = concat (map (csel_inter s) (csel_fold ss))"
+
+lemma csel_fold_correct:
+  "(\<exists>u \<in> set (csel_fold ss). x \<in> cdenot u) \<longleftrightarrow> (\<forall>s \<in> set ss. x \<in> cdenot s)"
+proof (induct ss)
+  case Nil show ?case by simp
+next
+  case (Cons s ss)
+  have per: "(\<exists>u \<in> set (csel_inter s u'). x \<in> cdenot u) \<longleftrightarrow> x \<in> cdenot s \<and> x \<in> cdenot u'"
+    for u' using csel_inter_correct[of s u'] by blast
+  have "(\<exists>u \<in> set (csel_fold (s # ss)). x \<in> cdenot u)
+          \<longleftrightarrow> (\<exists>u' \<in> set (csel_fold ss). \<exists>u \<in> set (csel_inter s u'). x \<in> cdenot u)"
+    by auto
+  also have "... \<longleftrightarrow> x \<in> cdenot s \<and> (\<exists>u' \<in> set (csel_fold ss). x \<in> cdenot u')"
+    unfolding per by blast
+  also have "... \<longleftrightarrow> x \<in> cdenot s \<and> (\<forall>s' \<in> set ss. x \<in> cdenot s')"
+    unfolding Cons.hyps ..
+  finally show ?case by simp
+qed
+
+text \<open>The cross product of per-column selector lists, as cells.\<close>
+
+lemma forall_Suc_split: "(\<forall>q < Suc n. P q) \<longleftrightarrow> P 0 \<and> (\<forall>q < n. P (Suc q))"
+  using less_Suc_eq_0_disj by auto
+
+fun cells_cross :: "csel list list \<Rightarrow> cell list" where
+  "cells_cross [] = [[]]"
+| "cells_cross (us # uss) = concat (map (\<lambda>u. map ((#) u) (cells_cross uss)) us)"
+
+lemma cells_cross_correct:
+  "(\<exists>h \<in> set (cells_cross uss). cell_match h t)
+     \<longleftrightarrow> (length t = length uss \<and> (\<forall>q < length uss. \<exists>u \<in> set (uss ! q). t ! q \<in> cdenot u))"
+proof (induct uss arbitrary: t)
+  case Nil thus ?case by auto
+next
+  case (Cons us uss)
+  show ?case
+  proof (cases t)
+    case Nil thus ?thesis by auto
+  next
+    case (Cons x t')
+    have "(\<exists>h \<in> set (cells_cross (us # uss)). cell_match h (x # t'))
+            \<longleftrightarrow> ((\<exists>u \<in> set us. x \<in> cdenot u) \<and> (\<exists>h' \<in> set (cells_cross uss). cell_match h' t'))"
+      by auto
+    also have "... \<longleftrightarrow> ((\<exists>u \<in> set us. x \<in> cdenot u)
+        \<and> length t' = length uss \<and> (\<forall>q < length uss. \<exists>u \<in> set (uss ! q). t' ! q \<in> cdenot u))"
+      unfolding Cons.hyps ..
+    also have "... \<longleftrightarrow> (length (x # t') = length (us # uss)
+        \<and> (\<forall>q < length (us # uss). \<exists>u \<in> set ((us # uss) ! q). (x # t') ! q \<in> cdenot u))"
+      by (auto simp: forall_Suc_split)
+    finally show ?thesis unfolding Cons .
+  qed
+qed
+
+text \<open>The term substitution on tuples: what the fact-tuple of a valuation looks like as a
+  function of the valuation's OWN tuple over the atom's free-variable columns.\<close>
+
+definition tsubst :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> event_data list \<Rightarrow> event_data list" where
+  "tsubst xs ts t = map (\<lambda>tm. case tm of Formula.Var x \<Rightarrow> t ! index xs x
+                               | Formula.Const c \<Rightarrow> c | _ \<Rightarrow> undefined) ts"
+
+lemma tsubst_length [simp]: "length (tsubst xs ts t) = length ts"
+  by (simp add: tsubst_def)
+
+lemma tsubst_nth: "p < length ts \<Longrightarrow> tsubst xs ts t ! p
+    = (case ts ! p of Formula.Var x \<Rightarrow> t ! index xs x | Formula.Const c \<Rightarrow> c | _ \<Rightarrow> undefined)"
+  by (simp add: tsubst_def)
+
+lemma tsubst_eval:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+      and fvs: "\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs"
+  shows "tsubst xs ts (map (the \<circ> v) xs) = map (eval_trm v) ts"
+  unfolding tsubst_def
+proof (rule map_cong[OF refl])
+  fix tm assume tm: "tm \<in> set ts"
+  show "(case tm of Formula.Var x \<Rightarrow> map (the \<circ> v) xs ! index xs x
+         | Formula.Const c \<Rightarrow> c | _ \<Rightarrow> undefined) = eval_trm v tm"
+  proof (cases tm)
+    case (Var x)
+    have x: "x \<in> set xs" using fvs tm Var by blast
+    have il: "index xs x < length xs" using x by (simp add: index_less_size_conv)
+    have "map (the \<circ> v) xs ! index xs x = the (v x)" using il x by simp
+    thus ?thesis unfolding Var by simp
+  next
+    case (Const c) thus ?thesis by simp
+  qed (use wf tm in auto)
+qed
+
+definition cell_pre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> cell \<Rightarrow> cell list" where
+  "cell_pre xs ts g =
+     (if length g = length ts
+         \<and> (\<forall>p < length ts. \<forall>c. ts ! p = Formula.Const c \<longrightarrow> c \<in> cdenot (g ! p))
+      then cells_cross (map (\<lambda>q. csel_fold
+             (map ((!) g) (filter (\<lambda>p. ts ! p = Formula.Var (xs ! q)) [0 ..< length ts])))
+             [0 ..< length xs])
+      else [])"
+
+lemma cell_pre_correct:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+      and fvs: "\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs"
+      and dx: "distinct xs"
+      and lt: "length t = length xs"
+  shows "(\<exists>h \<in> set (cell_pre xs ts g). cell_match h t) \<longleftrightarrow> cell_match g (tsubst xs ts t)"
+proof (cases "length g = length ts
+        \<and> (\<forall>p < length ts. \<forall>c. ts ! p = Formula.Const c \<longrightarrow> c \<in> cdenot (g ! p))")
+  case False
+  have "\<not> cell_match g (tsubst xs ts t)"
+  proof
+    assume m: "cell_match g (tsubst xs ts t)"
+    have lg: "length g = length ts" using m unfolding cell_match_def by simp
+    have all: "\<forall>k < length ts. tsubst xs ts t ! k \<in> cdenot (g ! k)"
+      using m unfolding cell_match_def by simp
+    have "c \<in> cdenot (g ! p)" if p: "p < length ts" and c: "ts ! p = Formula.Const c" for p c
+    proof -
+      have "tsubst xs ts t ! p \<in> cdenot (g ! p)" using all p by blast
+      thus ?thesis using tsubst_nth[OF p] c by simp
+    qed
+    thus False using False lg by blast
+  qed
+  thus ?thesis unfolding cell_pre_def using False by auto
+next
+  case True
+  hence lg: "length g = length ts"
+    and cc: "\<And>p c. p < length ts \<Longrightarrow> ts ! p = Formula.Const c \<Longrightarrow> c \<in> cdenot (g ! p)" by blast+
+  let ?cols = "\<lambda>q. map ((!) g) (filter (\<lambda>p. ts ! p = Formula.Var (xs ! q)) [0 ..< length ts])"
+  have colmem: "s \<in> set (?cols q) \<longleftrightarrow> (\<exists>p < length ts. ts ! p = Formula.Var (xs ! q) \<and> s = g ! p)"
+    for s q by auto
+  have cpre: "cell_pre xs ts g
+                = cells_cross (map (\<lambda>q. csel_fold (?cols q)) [0 ..< length xs])"
+    unfolding cell_pre_def using True by simp
+  have L: "(\<exists>h \<in> set (cell_pre xs ts g). cell_match h t)
+             \<longleftrightarrow> (\<forall>q < length xs. \<forall>s \<in> set (?cols q). t ! q \<in> cdenot s)"
+  proof -
+    have per: "(\<exists>u \<in> set (csel_fold (?cols q)). t ! q \<in> cdenot u)
+                 \<longleftrightarrow> (\<forall>s \<in> set (?cols q). t ! q \<in> cdenot s)" for q
+      by (rule csel_fold_correct)
+    have "(\<exists>h \<in> set (cell_pre xs ts g). cell_match h t)
+            \<longleftrightarrow> (length t = length xs
+                 \<and> (\<forall>q < length xs. \<exists>u \<in> set (csel_fold (?cols q)). t ! q \<in> cdenot u))"
+      unfolding cpre using cells_cross_correct[of "map (\<lambda>q. csel_fold (?cols q)) [0 ..< length xs]" t]
+      by simp
+    also have "... \<longleftrightarrow> (\<forall>q < length xs. \<forall>s \<in> set (?cols q). t ! q \<in> cdenot s)"
+      using lt per by simp
+    finally show ?thesis .
+  qed
+  have R: "cell_match g (tsubst xs ts t)
+             \<longleftrightarrow> (\<forall>p < length ts. \<forall>x. ts ! p = Formula.Var x \<longrightarrow> t ! index xs x \<in> cdenot (g ! p))"
+  proof
+    assume m: "cell_match g (tsubst xs ts t)"
+    have all: "\<forall>k < length ts. tsubst xs ts t ! k \<in> cdenot (g ! k)"
+      using m unfolding cell_match_def by simp
+    show "\<forall>p < length ts. \<forall>x. ts ! p = Formula.Var x \<longrightarrow> t ! index xs x \<in> cdenot (g ! p)"
+    proof (intro allI impI)
+      fix p x assume p: "p < length ts" and px: "ts ! p = Formula.Var x"
+      have "tsubst xs ts t ! p \<in> cdenot (g ! p)" using all p by blast
+      thus "t ! index xs x \<in> cdenot (g ! p)" using tsubst_nth[OF p] px by simp
+    qed
+  next
+    assume vp: "\<forall>p < length ts. \<forall>x. ts ! p = Formula.Var x \<longrightarrow> t ! index xs x \<in> cdenot (g ! p)"
+    have step: "tsubst xs ts t ! k \<in> cdenot (g ! k)" if k: "k < length ts" for k
+    proof -
+      have tk: "ts ! k \<in> set ts" using k by (rule nth_mem)
+      show ?thesis
+      proof (cases "ts ! k")
+        case (Var x)
+        have "t ! index xs x \<in> cdenot (g ! k)" using vp k Var by blast
+        thus ?thesis using tsubst_nth[OF k] Var by simp
+      next
+        case (Const c)
+        have "c \<in> cdenot (g ! k)" using cc k Const by blast
+        thus ?thesis using tsubst_nth[OF k] Const by simp
+      qed (use wf tk in auto)
+    qed
+    show "cell_match g (tsubst xs ts t)"
+      unfolding cell_match_def using lg step by simp
+  qed
+  have bridge: "(\<forall>q < length xs. \<forall>s \<in> set (?cols q). t ! q \<in> cdenot s)
+                  \<longleftrightarrow> (\<forall>p < length ts. \<forall>x. ts ! p = Formula.Var x \<longrightarrow> t ! index xs x \<in> cdenot (g ! p))"
+  proof (intro iffI allI impI)
+    fix p x assume a: "\<forall>q < length xs. \<forall>s \<in> set (?cols q). t ! q \<in> cdenot s"
+      and p: "p < length ts" and px: "ts ! p = Formula.Var x"
+    have x: "x \<in> set xs" using fvs px p nth_mem by metis
+    have ql: "index xs x < length xs" using x by (simp add: index_less_size_conv)
+    have xq: "xs ! index xs x = x" using x by simp
+    have "g ! p \<in> set (?cols (index xs x))" unfolding colmem using p px xq by auto
+    thus "t ! index xs x \<in> cdenot (g ! p)" using a ql by blast
+  next
+    fix q assume a: "\<forall>p < length ts. \<forall>x. ts ! p = Formula.Var x \<longrightarrow> t ! index xs x \<in> cdenot (g ! p)"
+      and q: "q < length xs"
+    show "\<forall>s \<in> set (?cols q). t ! q \<in> cdenot s"
+    proof
+      fix s assume "s \<in> set (?cols q)"
+      then obtain p where p: "p < length ts" and px: "ts ! p = Formula.Var (xs ! q)"
+        and sg: "s = g ! p" unfolding colmem by blast
+      have "t ! index xs (xs ! q) \<in> cdenot (g ! p)" using a p px by blast
+      thus "t ! q \<in> cdenot s" using index_nth_id[OF dx q] sg by simp
+    qed
+  qed
+  show ?thesis using L bridge R by simp
+qed
+
+subsection \<open>Preimage at the selector and claim level\<close>
+
+fun asel_pre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> asel \<Rightarrow> asel list" where
+  "asel_pre xs ts AAny = [AAny]"
+| "asel_pre xs ts (ACell g) = map ACell (cell_pre xs ts g)"
+| "asel_pre xs ts (ANot gs) = [ANot (concat (map (cell_pre xs ts) gs))]"
+| "asel_pre xs ts (ACellNot g gs) =
+     map (\<lambda>h. ACellNot h (concat (map (cell_pre xs ts) gs))) (cell_pre xs ts g)"
+
+lemma asel_pre_correct:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+      and fvs: "\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs"
+      and dx: "distinct xs"
+      and lt: "length t = length xs"
+  shows "(\<exists>a' \<in> set (asel_pre xs ts a). t \<in> adenot a') \<longleftrightarrow> tsubst xs ts t \<in> adenot a"
+proof (cases a)
+  case AAny thus ?thesis by simp
+next
+  case (ACell g)
+  thus ?thesis using cell_pre_correct[OF wf fvs dx lt] by simp
+next
+  case (ANot gs)
+  have "(\<forall>h \<in> set (concat (map (cell_pre xs ts) gs)). \<not> cell_match h t)
+          \<longleftrightarrow> (\<forall>g \<in> set gs. \<not> cell_match g (tsubst xs ts t))"
+    using cell_pre_correct[OF wf fvs dx lt] by auto
+  thus ?thesis unfolding ANot by simp
+next
+  case (ACellNot g gs)
+  have neg: "(\<forall>h \<in> set (concat (map (cell_pre xs ts) gs)). \<not> cell_match h t)
+          \<longleftrightarrow> (\<forall>g \<in> set gs. \<not> cell_match g (tsubst xs ts t))"
+    using cell_pre_correct[OF wf fvs dx lt] by auto
+  show ?thesis unfolding ACellNot
+    using cell_pre_correct[OF wf fvs dx lt, of g] neg by auto
+qed
+
+definition pred_slice ::
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (fsel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "pred_slice r ts ic = concat (map (\<lambda>p. case fst p of FSel ns as \<Rightarrow>
+       (if r \<in> ndenot ns
+        then map (\<lambda>a. (a, snd p)) (asel_pre (fv_tra (Pred r ts)) ts as) else [])) ic)"
+
+lemma set_fv_tra_Pred: "set (fv_tra (Pred r ts)) = (\<Union>tm \<in> set ts. Formula.fv_trm tm)"
+  by auto
+
+lemma pred_slice_correct:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "nclaim_slice (fv_tra (Pred r ts)) (pred_slice r ts ic)
+           = {(v, i). ((r, map (eval_trm v) ts), i) \<in> F.claimd ic}"
+proof -
+  let ?xs = "fv_tra (Pred r ts)"
+  have fvs: "\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set ?xs"
+    unfolding set_fv_tra_Pred by force
+  have main: "(v, i) \<in> nclaim_slice ?xs (pred_slice r ts ic)
+                \<longleftrightarrow> ((r, map (eval_trm v) ts), i) \<in> F.claimd ic" for v i
+  proof -
+    have lt: "length (map (the \<circ> v) ?xs) = length ?xs" by simp
+    have subst: "tsubst ?xs ts (map (the \<circ> v) ?xs) = map (eval_trm v) ts"
+      by (rule tsubst_eval[OF wf fvs])
+    have per: "(\<exists>a' \<in> set (case fst p of FSel ns as \<Rightarrow>
+                  (if r \<in> ndenot ns
+                   then map (\<lambda>a. (a, snd p)) (asel_pre ?xs ts as) else [])).
+                 map (the \<circ> v) ?xs \<in> adenot (fst a') \<and> i \<in> rdenot (snd a'))
+                 \<longleftrightarrow> ((r, map (eval_trm v) ts) \<in> fdenot (fst p) \<and> i \<in> rdenot (snd p))" for p
+    proof -
+      obtain ns as where fs: "fst p = FSel ns as" by (cases "fst p") auto
+      show ?thesis
+      proof (cases "r \<in> ndenot ns")
+        case True
+        have "(\<exists>a' \<in> set (asel_pre ?xs ts as). map (the \<circ> v) ?xs \<in> adenot a')
+                \<longleftrightarrow> map (eval_trm v) ts \<in> adenot as"
+          using asel_pre_correct[OF wf fvs distinct_fv_tra lt, of as] subst by simp
+        thus ?thesis unfolding fs using True by auto
+      next
+        case False
+        thus ?thesis unfolding fs by auto
+      qed
+    qed
+    have "(v, i) \<in> nclaim_slice ?xs (pred_slice r ts ic)
+            \<longleftrightarrow> (\<exists>p \<in> set ic. \<exists>a' \<in> set (case fst p of FSel ns as \<Rightarrow>
+                  (if r \<in> ndenot ns
+                   then map (\<lambda>a. (a, snd p)) (asel_pre ?xs ts as) else [])).
+                 map (the \<circ> v) ?xs \<in> adenot (fst a') \<and> i \<in> rdenot (snd a'))"
+      unfolding nclaim_slice_def A.claimd_def pred_slice_def by force
+    also have "... \<longleftrightarrow> (\<exists>p \<in> set ic. (r, map (eval_trm v) ts) \<in> fdenot (fst p)
+                          \<and> i \<in> rdenot (snd p))"
+      using per by blast
+    also have "... \<longleftrightarrow> ((r, map (eval_trm v) ts), i) \<in> F.claimd ic"
+      unfolding F.claimd_def by auto
+    finally show ?thesis .
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> nclaim_slice ?xs (pred_slice r ts ic)
+                  \<longleftrightarrow> x \<in> {(v, i). ((r, map (eval_trm v) ts), i) \<in> F.claimd ic}"
+    proof (cases x)
+      case (Pair v i)
+      show ?thesis unfolding Pair using main[of v i] by simp
+    qed
+  qed
+qed
+
+lemma bclaim_pred_slice: "bclaim N ic \<Longrightarrow> bclaim N (pred_slice r ts ic)"
+  by (auto simp: bclaim_def pred_slice_def split: fsel.splits if_splits)
+
+context selector
+begin
+
+lemma bclaim_claim_union: "bclaim N c \<Longrightarrow> bclaim N d \<Longrightarrow> bclaim N (claim_union c d)"
+  by (auto simp: bclaim_def claim_union_def)
+
+end
+
+subsection \<open>The batch relation as an input claim\<close>
+
+definition gamma_claim ::
+  "(nat \<Rightarrow> (Formula.name \<times> event_data list) list) \<Rightarrow> nat \<Rightarrow> (fsel \<times> region) list" where
+  "gamma_claim bs n = concat (map (\<lambda>i. map (\<lambda>f.
+       (FSel (NIs (fst f)) (ACell (map CIs (snd f))), Region 0 [(i, i)])) (bs i)) [0 ..< n])"
+
+lemma gamma_claim_correct:
+  assumes bs: "\<And>i. i < rlength \<pi> \<Longrightarrow> set (bs i) = r\<Gamma> \<pi> i"
+  shows "F.claimd (gamma_claim bs (rlength \<pi>)) = {(f, i). f \<in> r\<Gamma> \<pi> i}"
+proof -
+  have main: "((r, us), i) \<in> F.claimd (gamma_claim bs (rlength \<pi>)) \<longleftrightarrow> (r, us) \<in> r\<Gamma> \<pi> i"
+    for r us i
+  proof
+    assume "((r, us), i) \<in> F.claimd (gamma_claim bs (rlength \<pi>))"
+    then obtain j f where j: "j < rlength \<pi>" and f: "f \<in> set (bs j)"
+      and mem: "(r, us) \<in> fdenot (FSel (NIs (fst f)) (ACell (map CIs (snd f))))"
+      and i: "i \<in> rdenot (Region 0 [(j, j)])"
+      unfolding F.claimd_def gamma_claim_def by auto
+    have ij: "i = j" using i by simp
+    have "r = fst f" and "us = snd f" using mem by (auto simp: cell_match_concrete)
+    hence "f = (r, us)" by (simp add: prod_eq_iff)
+    thus "(r, us) \<in> r\<Gamma> \<pi> i" using bs[OF j] f ij by simp
+  next
+    assume a: "(r, us) \<in> r\<Gamma> \<pi> i"
+    have il: "i < rlength \<pi>" by (rule r\<Gamma>_rlength[OF a])
+    have fb: "(r, us) \<in> set (bs i)" using bs[OF il] a by simp
+    have 1: "(FSel (NIs r) (ACell (map CIs us)), Region 0 [(i, i)])
+               \<in> set (map (\<lambda>f. (FSel (NIs (fst f)) (ACell (map CIs (snd f))),
+                     Region 0 [(i, i)])) (bs i))"
+      using imageI[OF fb, of "\<lambda>f. (FSel (NIs (fst f)) (ACell (map CIs (snd f))),
+                     Region 0 [(i, i)])"] by simp
+    have il': "i \<in> set [0 ..< rlength \<pi>]" by (simp add: il)
+    have "(FSel (NIs r) (ACell (map CIs us)), Region 0 [(i, i)])
+            \<in> set (gamma_claim bs (rlength \<pi>))"
+      unfolding gamma_claim_def
+      by (rule in_set_concat_map[OF il']) (use 1 in simp)
+    thus "((r, us), i) \<in> F.claimd (gamma_claim bs (rlength \<pi>))"
+      unfolding F.claimd_def by (force simp: cell_match_concrete)
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> F.claimd (gamma_claim bs (rlength \<pi>)) \<longleftrightarrow> x \<in> {(f, i). f \<in> r\<Gamma> \<pi> i}"
+    proof (cases x)
+      case (Pair f i)
+      show ?thesis unfolding Pair by (cases f) (simp add: main)
+    qed
+  qed
+qed
+
+lemma bclaim_gamma_claim: "n \<le> N \<Longrightarrow> bclaim N (gamma_claim bs n)"
+  by (auto simp: bclaim_def gamma_claim_def)
+
+subsection \<open>The heard-of region\<close>
+
+definition known_bound :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> nat" where
+  "known_bound \<pi> = (LEAST n. \<not> known \<pi> n)"
+
+lemma known_bound_iff: "known \<pi> j \<longleftrightarrow> j < known_bound \<pi>"
+proof -
+  have nk: "\<not> known \<pi> (rlength \<pi>)" using known_rlength by fastforce
+  show ?thesis
+  proof
+    assume k: "known \<pi> j"
+    show "j < known_bound \<pi>"
+    proof (rule ccontr)
+      assume "\<not> j < known_bound \<pi>"
+      hence "known_bound \<pi> \<le> j" by simp
+      hence "known \<pi> (known_bound \<pi>)" using k known_antimono by blast
+      moreover have "\<not> known \<pi> (known_bound \<pi>)"
+        unfolding known_bound_def by (rule LeastI_ex) (use nk in blast)
+      ultimately show False by simp
+    qed
+  next
+    assume "j < known_bound \<pi>"
+    thus "known \<pi> j" unfolding known_bound_def using not_less_Least by blast
+  qed
+qed
+
+lemma known_bound_rlength: "known_bound \<pi> \<le> rlength \<pi>"
+  unfolding known_bound_def using known_rlength by (intro Least_le) fastforce
+
+lemma known_region: "rdenot (Region (known_bound \<pi>) []) = {i. known \<pi> i}"
+  by (auto simp: known_bound_iff)
+
 section \<open>@{const RSS} as a claim family\<close>
 
 text \<open>The composition.  It is PARAMETRIC in the two atomic suppliers and the heard-of region,
@@ -2621,31 +3033,49 @@ primrec claim_RSS ::
             (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegUntil \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])"
 
 lemma claim_RSS_bounded:
-  assumes CPb: "\<And>r ts. bclaim N (CP r ts)" and CBb: "\<And>r ts. bclaim N (CB r ts)"
+  assumes CPb: "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+                  bclaim N (CP r ts)"
+      and CBb: "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+                  bclaim N (CB r ts)"
       and REb: "rdenot RE \<subseteq> {0 ..< N}"
+      and wf: "wf_tra \<alpha>"
   shows "bclaim N (claim_RSS CP CB RE N \<pi> \<alpha>)"
+  using wf
 proof (induct \<alpha>)
-  case (Pred r ts) show ?case by (simp add: CPb)
+  case (Pred r ts)
+  have c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm" using Pred.prems by simp
+  show ?case using CPb[OF c] by simp
 next
-  case (ExtendEq \<alpha> x t) thus ?case by (simp add: bclaim_relo)
+  case (ExtendEq \<alpha> x t)
+  have wa: "wf_tra \<alpha>" using ExtendEq.prems by simp
+  show ?case by (simp add: bclaim_relo[OF ExtendEq.hyps[OF wa]])
 next
-  case (FilterEq \<alpha> n t1 t2) thus ?case by (simp add: bclaim_relo)
+  case (FilterEq \<alpha> n t1 t2)
+  have wa: "wf_tra \<alpha>" using FilterEq.prems by simp
+  show ?case by (simp add: bclaim_relo[OF FilterEq.hyps[OF wa]])
 next
   case (Equality t1 t2) show ?case using REb by (simp add: bclaim_def)
 next
-  case (Union \<alpha> \<beta>) thus ?case by (simp add: bclaim_inter1 bclaim_relo)
+  case (Union \<alpha> \<beta>)
+  have wa: "wf_tra \<alpha>" using Union.prems by simp
+  show ?case by (simp add: bclaim_inter1[OF bclaim_relo[OF Union.hyps(1)[OF wa]]])
 next
-  case (Join \<alpha> \<beta>) thus ?case by (simp add: bclaim_inter1 bclaim_relo)
+  case (Join \<alpha> \<beta>)
+  have wa: "wf_tra \<alpha>" using Join.prems by simp
+  show ?case by (simp add: bclaim_inter1[OF bclaim_relo[OF Join.hyps(1)[OF wa]]])
 next
   case (AntiJoin \<alpha> \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using AntiJoin.prems by simp_all
   have p2: "bclaim N (case \<beta> of Pred r ts \<Rightarrow>
       claim_relo (fv_tra (Pred r ts)) (fv_tra (AntiJoin \<alpha> \<beta>)) (CB r ts) | _ \<Rightarrow> [])"
   proof (cases \<beta>)
     case (Pred r ts)
-    show ?thesis unfolding Pred by (simp add: bclaim_relo[OF CBb])
+    have c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+      using wb unfolding Pred by simp
+    show ?thesis unfolding Pred by (simp add: bclaim_relo[OF CBb[OF c]])
   qed (auto simp: bclaim_def)
   show ?case
-    by (simp add: bclaim_union[OF bclaim_inter1[OF bclaim_relo[OF AntiJoin.hyps(1)]] p2])
+    by (simp add: bclaim_union[OF bclaim_inter1[OF bclaim_relo[OF AntiJoin.hyps(1)[OF wa]]] p2])
 next
   case (Exists \<alpha>) show ?case by (simp add: bclaim_acyl_exact)
 next
@@ -2658,6 +3088,7 @@ next
   case (Until \<alpha> I \<beta>) show ?case by (simp add: bclaim_until)
 next
   case (NegSince \<alpha> I \<beta>)
+  have wa: "wf_tra \<alpha>" using NegSince.prems by simp
   have p2: "bclaim N (case \<alpha> of Pred r ts \<Rightarrow>
       claim_wit_since N \<pi> I
         (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegSince \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])"
@@ -2678,38 +3109,49 @@ next
   show ?case by (simp add: bclaim_union[OF bclaim_until p2])
 qed
 
-text \<open>THE COMPOSITION THEOREM.  Given exact and bounded claims for the two atomic readings and
-  the heard-of region, the composed claim is EXACTLY @{const RSS} at every node.  The window
-  bound needs only @{term "rlength \<pi> \<le> N"}: every temporal clause carries
-  @{term "r\<tau> \<pi> i \<noteq> None"}, which puts @{term i} below @{const rlength} by
-  @{thm [source] r\<tau>_rlength}, so the @{term "i < N"} the sweeps report is absorbed.\<close>
+text \<open>THE COMPOSITION THEOREM, conditioned on the term discipline @{const wf_tra} imposes: the
+  atomic hypotheses are demanded only for variable-or-constant term lists, which is exactly where
+  a predicate's preimage is a claim.\<close>
 
 theorem claim_RSS_correct:
-  assumes CP: "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CP r ts) = RSS \<pi> (Pred r ts)"
-      and CB: "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CB r ts)
-                 = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  assumes CP: "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+                  nclaim_slice (fv_tra (Pred r ts)) (CP r ts) = RSS \<pi> (Pred r ts)"
+      and CB: "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+                  nclaim_slice (fv_tra (Pred r ts)) (CB r ts)
+                    = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       and RE: "rdenot RE = {i. known \<pi> i}"
-      and CPb: "\<And>r ts. bclaim N (CP r ts)" and CBb: "\<And>r ts. bclaim N (CB r ts)"
+      and CPb: "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+                  bclaim N (CP r ts)"
+      and CBb: "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+                  bclaim N (CB r ts)"
       and NL: "rlength \<pi> \<le> N"
+      and wf: "wf_tra \<alpha>"
   shows "nclaim_slice (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>) = RSS \<pi> \<alpha>"
 proof -
   have REb: "rdenot RE \<subseteq> {0 ..< N}" using RE known_rlength NL by fastforce
-  have BND: "\<And>\<beta>. bclaim N (claim_RSS CP CB RE N \<pi> \<beta>)"
+  have BND: "\<And>\<beta>. wf_tra \<beta> \<Longrightarrow> bclaim N (claim_RSS CP CB RE N \<pi> \<beta>)"
     by (rule claim_RSS_bounded[OF CPb CBb REb])
   have dN: "\<And>i. r\<tau> \<pi> i \<noteq> None \<Longrightarrow> i < N" using NL r\<tau>_rlength by fastforce
   show ?thesis
+    using wf
   proof (induct \<alpha>)
-    case (Pred r ts) show ?case using CP[of r ts] by simp
+    case (Pred r ts)
+    have c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm" using Pred.prems by simp
+    show ?case using CP[OF c] by simp
   next
     case (ExtendEq \<alpha> x t)
+    have wa: "wf_tra \<alpha>" using ExtendEq.prems by simp
     have sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (ExtendEq \<alpha> x t))" by (auto simp: fv_tra_def)
     show ?case
-      by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sub distinct_fv_tra distinct_fv_tra] ExtendEq.hyps)
+      by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sub distinct_fv_tra distinct_fv_tra]
+            ExtendEq.hyps[OF wa])
   next
     case (FilterEq \<alpha> n t1 t2)
+    have wa: "wf_tra \<alpha>" using FilterEq.prems by simp
     have sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (FilterEq \<alpha> n t1 t2))" by (auto simp: fv_tra_def)
     show ?case
-      by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sub distinct_fv_tra distinct_fv_tra] FilterEq.hyps)
+      by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sub distinct_fv_tra distinct_fv_tra]
+            FilterEq.hyps[OF wa])
   next
     case (Equality t1 t2)
     have "nclaim_slice (fv_tra (Equality t1 t2)) [(AAny, RE)] = {(v, i). i \<in> rdenot RE}"
@@ -2717,22 +3159,27 @@ proof -
     thus ?case by (simp add: RE)
   next
     case (Union \<alpha> \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Union.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Union \<alpha> \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Union \<alpha> \<beta>))" by (auto simp: fv_tra_def)
     show ?case
       by (simp del: fv_tra_simps add: nclaim_slice_inter
             nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Union.hyps)
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+            Union.hyps(1)[OF wa] Union.hyps(2)[OF wb])
   next
     case (Join \<alpha> \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Join.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Join \<alpha> \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Join \<alpha> \<beta>))" by (auto simp: fv_tra_def)
     show ?case
       by (simp del: fv_tra_simps add: nclaim_slice_inter
             nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Join.hyps)
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+            Join.hyps(1)[OF wa] Join.hyps(2)[OF wb])
   next
     case (AntiJoin \<alpha> \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using AntiJoin.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (AntiJoin \<alpha> \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (AntiJoin \<alpha> \<beta>))" by (auto simp: fv_tra_def)
     have p2: "nclaim_slice (fv_tra (AntiJoin \<alpha> \<beta>))
@@ -2741,43 +3188,51 @@ proof -
         = (case \<beta> of Pred r ts \<Rightarrow> {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i} | _ \<Rightarrow> {})"
     proof (cases \<beta>)
       case (Pred r ts)
+      have c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+        using wb unfolding Pred by simp
       have sb: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra (AntiJoin \<alpha> (Pred r ts)))"
         using s2 unfolding Pred by simp
       show ?thesis unfolding Pred
-        using CB[of r ts]
-        by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
+        using CB[OF c]
+        by (simp del: fv_tra_simps
+              add: nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
     qed auto
     show ?case
       by (simp del: fv_tra_simps add: nclaim_slice_union nclaim_slice_inter
             nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] AntiJoin.hyps p2)
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+            AntiJoin.hyps(1)[OF wa] AntiJoin.hyps(2)[OF wb] p2)
   next
     case (Exists \<alpha>)
+    have wa: "wf_tra \<alpha>" using Exists.prems by simp
     have "nclaim_slice (fv_tra (Exists \<alpha>))
             (acyl_exact N (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>))
             = {(v, i). \<forall>z. (case_nat (Some z) v, i)
                  \<in> nclaim_slice (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>)}"
-      using BND[of \<alpha>] unfolding bclaim_def by (rule acyl_exact_correct)
-    thus ?case by (simp add: Exists.hyps)
+      using BND[OF wa] unfolding bclaim_def by (rule acyl_exact_correct)
+    thus ?case by (simp add: Exists.hyps[OF wa])
   next
     case (Next I \<beta>)
+    have wb: "wf_tra \<beta>" using Next.prems by simp
     have fveq: "fv_tra (Next I \<beta>) = fv_tra \<beta>" by (simp add: fv_tra_def)
     have "nclaim_slice (fv_tra (Next I \<beta>)) (claim_RSS CP CB RE N \<pi> (Next I \<beta>))
             = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> RSS \<pi> \<beta>}"
-      by (simp del: fv_tra_simps add: nclaim_slice_next fveq Next.hyps)
+      by (simp del: fv_tra_simps add: nclaim_slice_next fveq Next.hyps[OF wb])
     also have "... = RSS \<pi> (Next I \<beta>)" using dN by auto
     finally show ?case .
   next
     case (Prev I \<beta>)
+    have wb: "wf_tra \<beta>" using Prev.prems by simp
     have fveq: "fv_tra (Prev I \<beta>) = fv_tra \<beta>" by (simp add: fv_tra_def)
     have "nclaim_slice (fv_tra (Prev I \<beta>)) (claim_RSS CP CB RE N \<pi> (Prev I \<beta>))
             = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
                 (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta>)}"
-      by (simp del: fv_tra_simps add: nclaim_slice_prev fveq Prev.hyps)
+      by (simp del: fv_tra_simps add: nclaim_slice_prev fveq Prev.hyps[OF wb])
     also have "... = RSS \<pi> (Prev I \<beta>)" using dN by auto
     finally show ?case .
   next
     case (Since \<alpha> I \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Since.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Since \<alpha> I \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Since \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
     have "nclaim_slice (fv_tra (Since \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> (Since \<alpha> I \<beta>))
@@ -2786,11 +3241,13 @@ proof -
                    (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
       by (simp del: fv_tra_simps add: nclaim_slice_since
             nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Since.hyps)
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+            Since.hyps(1)[OF wa] Since.hyps(2)[OF wb])
     also have "... = RSS \<pi> (Since \<alpha> I \<beta>)" using dN by auto
     finally show ?case .
   next
     case (Until \<alpha> I \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Until.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Until \<alpha> I \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Until \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
     have "nclaim_slice (fv_tra (Until \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> (Until \<alpha> I \<beta>))
@@ -2799,11 +3256,13 @@ proof -
                    (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
       by (simp del: fv_tra_simps add: nclaim_slice_until
             nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Until.hyps)
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+            Until.hyps(1)[OF wa] Until.hyps(2)[OF wb])
     also have "... = RSS \<pi> (Until \<alpha> I \<beta>)" using dN by auto
     finally show ?case .
   next
     case (NegSince \<alpha> I \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using NegSince.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (NegSince \<alpha> I \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (NegSince \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
     have p1: "nclaim_slice (fv_tra (NegSince \<alpha> I \<beta>)) (claim_since N \<pi> I
@@ -2821,7 +3280,8 @@ proof -
                  (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
         by (simp del: fv_tra_simps add: nclaim_slice_since
               nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-              nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] NegSince.hyps)
+              nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+              NegSince.hyps(1)[OF wa] NegSince.hyps(2)[OF wb])
       also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
             (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
                (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}" using dN by auto
@@ -2837,13 +3297,15 @@ proof -
            | _ \<Rightarrow> {})"
     proof (cases \<alpha>)
       case (Pred r ts)
+      have c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+        using wa unfolding Pred by simp
       have sb: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra (NegSince \<alpha> I \<beta>))"
         using s1 unfolding Pred by simp
       have "nclaim_slice (fv_tra (NegSince \<alpha> I \<beta>)) (claim_wit_since N \<pi> I
           (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegSince \<alpha> I \<beta>)) (CB r ts)))
           = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}"
-        using CB[of r ts]
+        using CB[OF c]
         by (simp del: fv_tra_simps add: nclaim_slice_wit_since
               nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
       also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
@@ -2854,6 +3316,7 @@ proof -
     show ?case by (simp del: fv_tra_simps add: nclaim_slice_union p1 p2)
   next
     case (NegUntil \<alpha> I \<beta>)
+    have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using NegUntil.prems by simp_all
     have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (NegUntil \<alpha> I \<beta>))"
       and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (NegUntil \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
     have p1: "nclaim_slice (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_until N \<pi> I
@@ -2871,7 +3334,8 @@ proof -
                  (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
         by (simp del: fv_tra_simps add: nclaim_slice_until
               nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
-              nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] NegUntil.hyps)
+              nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra]
+              NegUntil.hyps(1)[OF wa] NegUntil.hyps(2)[OF wb])
       also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
             (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
                (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}" using dN by auto
@@ -2887,13 +3351,15 @@ proof -
            | _ \<Rightarrow> {})"
     proof (cases \<alpha>)
       case (Pred r ts)
+      have c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+        using wa unfolding Pred by simp
       have sb: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra (NegUntil \<alpha> I \<beta>))"
         using s1 unfolding Pred by simp
       have "nclaim_slice (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_wit_until N \<pi> I
           (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegUntil \<alpha> I \<beta>)) (CB r ts)))
           = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
               (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}"
-        using CB[of r ts]
+        using CB[OF c]
         by (simp del: fv_tra_simps add: nclaim_slice_wit_until
               nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
       also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
@@ -2906,13 +3372,73 @@ proof -
 qed
 
 corollary claim_RSS_family:
-  assumes "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CP r ts) = RSS \<pi> (Pred r ts)"
-      and "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CB r ts)
-             = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  assumes "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+             nclaim_slice (fv_tra (Pred r ts)) (CP r ts) = RSS \<pi> (Pred r ts)"
+      and "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+             nclaim_slice (fv_tra (Pred r ts)) (CB r ts)
+               = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       and "rdenot RE = {i. known \<pi> i}"
-      and "\<And>r ts. bclaim N (CP r ts)" and "\<And>r ts. bclaim N (CB r ts)"
+      and "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+             bclaim N (CP r ts)"
+      and "\<And>r ts. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+             bclaim N (CB r ts)"
       and "rlength \<pi> \<le> N"
-  shows "claim_family (claim_RSS CP CB RE N \<pi>) = RSS \<pi>"
-  unfolding claim_family_def using claim_RSS_correct[OF assms] by blast
+      and "wf_tra \<alpha>"
+  shows "claim_family (claim_RSS CP CB RE N \<pi>) \<alpha> = RSS \<pi> \<alpha>"
+  unfolding claim_family_def using claim_RSS_correct[OF assms] by simp
+
+section \<open>The discharge: monitor traces satisfy the atomic hypotheses\<close>
+
+text \<open>For a trace whose settled set is an input claim and whose batches are finite, all three
+  parameters are BUILT rather than assumed: the @{const Pred} reading is the preimage of the
+  input claim joined with the batch claim, the batch reading is the preimage of the batch claim
+  alone, and the heard-of region is the prefix at @{const known_bound}.  This turns the
+  parametric composition into a statement about the trace's finite presentation.\<close>
+
+theorem claim_RSS_discharged:
+  assumes ic: "F.claimd ic = rsettled \<pi>"
+      and icb: "bclaim N ic"
+      and bs: "\<And>i. i < rlength \<pi> \<Longrightarrow> set (bs i) = r\<Gamma> \<pi> i"
+      and NL: "rlength \<pi> \<le> N"
+      and wf: "wf_tra \<alpha>"
+  shows "nclaim_slice (fv_tra \<alpha>)
+           (claim_RSS (\<lambda>r ts. pred_slice r ts (F.claim_union ic (gamma_claim bs (rlength \<pi>))))
+                      (\<lambda>r ts. pred_slice r ts (gamma_claim bs (rlength \<pi>)))
+                      (Region (known_bound \<pi>) []) N \<pi> \<alpha>)
+           = RSS \<pi> \<alpha>"
+proof (rule claim_RSS_correct[OF _ _ _ _ _ NL wf])
+  have g: "F.claimd (gamma_claim bs (rlength \<pi>)) = {(f, j). f \<in> r\<Gamma> \<pi> j}"
+    by (rule gamma_claim_correct[OF bs])
+  show "rdenot (Region (known_bound \<pi>) []) = {i. known \<pi> i}" by (rule known_region)
+  show "nclaim_slice (fv_tra (Pred r ts))
+          (pred_slice r ts (F.claim_union ic (gamma_claim bs (rlength \<pi>))))
+          = RSS \<pi> (Pred r ts)"
+    if c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm" for r ts
+  proof -
+    have "nclaim_slice (fv_tra (Pred r ts))
+            (pred_slice r ts (F.claim_union ic (gamma_claim bs (rlength \<pi>))))
+            = {(v, i). ((r, map (eval_trm v) ts), i)
+                 \<in> F.claimd (F.claim_union ic (gamma_claim bs (rlength \<pi>)))}"
+      by (rule pred_slice_correct[OF c])
+    also have "... = RSS \<pi> (Pred r ts)"
+      unfolding F.claim_union_correct ic g by auto
+    finally show ?thesis .
+  qed
+  show "nclaim_slice (fv_tra (Pred r ts)) (pred_slice r ts (gamma_claim bs (rlength \<pi>)))
+          = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+    if c: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm" for r ts
+  proof -
+    have "nclaim_slice (fv_tra (Pred r ts)) (pred_slice r ts (gamma_claim bs (rlength \<pi>)))
+            = {(v, i). ((r, map (eval_trm v) ts), i) \<in> F.claimd (gamma_claim bs (rlength \<pi>))}"
+      by (rule pred_slice_correct[OF c])
+    also have "... = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+      unfolding g by auto
+    finally show ?thesis .
+  qed
+  show "bclaim N (pred_slice r ts (F.claim_union ic (gamma_claim bs (rlength \<pi>))))" for r ts
+    by (rule bclaim_pred_slice[OF F.bclaim_claim_union[OF icb bclaim_gamma_claim[OF NL]]])
+  show "bclaim N (pred_slice r ts (gamma_claim bs (rlength \<pi>)))" for r ts
+    by (rule bclaim_pred_slice[OF bclaim_gamma_claim[OF NL]])
+qed
 
 end
