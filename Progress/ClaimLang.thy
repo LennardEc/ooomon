@@ -4847,4 +4847,266 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>Deciding emptiness, and the executable validity of an advance\<close>
+
+text \<open>Column selectors, cells and name selectors are NEVER empty, because their value types are
+  infinite; among the tuple selectors only @{const ACellNot} can be empty, exactly when its cell
+  is contained in its exclusion union, which @{const cells_diff} decides: its result cells are
+  all inhabited, so the difference is empty exactly when the LIST is.  On top sits claim
+  normalisation and, through it, the decision of the input protocol's advance validity: the
+  disjointness in @{const rvalid_pin} is an emptiness of an intersection, and the window
+  obligation is @{const bclaim} of the NORMALISED claim, which on inhabited stripes is exact.\<close>
+
+lemma csel_nonempty: "cdenot s \<noteq> {}"
+proof (cases s)
+  case (CNot cs)
+  have "\<not> UNIV \<subseteq> set cs" using infinite_event_data by (meson finite_subset finite_set)
+  thus ?thesis unfolding CNot by auto
+qed auto
+
+lemma cell_nonempty: "\<exists>t. cell_match g t"
+proof -
+  have pt: "(SOME x. x \<in> cdenot s) \<in> cdenot s" for s
+  proof -
+    have "\<exists>x. x \<in> cdenot s" using csel_nonempty by (simp add: ex_in_conv)
+    thus ?thesis by (rule someI_ex)
+  qed
+  have "cell_match g (map (\<lambda>s. SOME x. x \<in> cdenot s) g)"
+    unfolding cell_match_def using pt by simp
+  thus ?thesis by blast
+qed
+
+lemma nsel_nonempty: "ndenot ns \<noteq> {}"
+proof (cases ns)
+  case (NNot ps)
+  have "\<not> UNIV \<subseteq> set ps" using infinite_literal by (meson finite_subset finite_set)
+  thus ?thesis unfolding NNot by auto
+qed auto
+
+lemma cells_diff_members_nonempty:
+  assumes "k \<in> set (cells_diff ks hs)" and "set (cells_diff ks hs) \<noteq> {}"
+  shows "\<exists>t. cell_match k t"
+  by (rule cell_nonempty)
+
+lemma cells_diff_empty_iff:
+  assumes lks: "\<forall>k \<in> set ks. length k = m" and lhs: "\<forall>h \<in> set hs. length h = m"
+  shows "cells_diff ks hs = []
+           \<longleftrightarrow> (\<forall>t. (\<exists>k \<in> set ks. cell_match k t) \<longrightarrow> (\<exists>h \<in> set hs. cell_match h t))"
+proof
+  assume e: "cells_diff ks hs = []"
+  show "\<forall>t. (\<exists>k \<in> set ks. cell_match k t) \<longrightarrow> (\<exists>h \<in> set hs. cell_match h t)"
+  proof (intro allI impI)
+    fix t assume "\<exists>k \<in> set ks. cell_match k t"
+    hence "\<not> (\<forall>h \<in> set hs. \<not> cell_match h t)"
+      using cells_diff_correct[OF lks lhs, of t] e by auto
+    thus "\<exists>h \<in> set hs. cell_match h t" by blast
+  qed
+next
+  assume a: "\<forall>t. (\<exists>k \<in> set ks. cell_match k t) \<longrightarrow> (\<exists>h \<in> set hs. cell_match h t)"
+  show "cells_diff ks hs = []"
+  proof (rule ccontr)
+    assume "cells_diff ks hs \<noteq> []"
+    then obtain k where k: "k \<in> set (cells_diff ks hs)"
+      by (cases "cells_diff ks hs") auto
+    obtain t where t: "cell_match k t" using cell_nonempty by blast
+    have "(\<exists>k \<in> set ks. cell_match k t) \<and> (\<forall>h \<in> set hs. \<not> cell_match h t)"
+      using cells_diff_correct[OF lks lhs, of t] k t by blast
+    thus False using a by blast
+  qed
+qed
+
+definition asel_empty :: "asel \<Rightarrow> bool" where
+  "asel_empty a = (case a of
+     ACellNot g gs \<Rightarrow> cells_diff [g] (filter (\<lambda>h. length h = length g) gs) = []
+   | _ \<Rightarrow> False)"
+
+lemma asel_empty_correct: "asel_empty a \<longleftrightarrow> adenot a = {}"
+proof (cases a)
+  case AAny thus ?thesis by (simp add: asel_empty_def)
+next
+  case (ACell g)
+  thus ?thesis using cell_nonempty by (auto simp: asel_empty_def)
+next
+  case (ANot gs)
+  have "\<exists>t. \<forall>g \<in> set gs. \<not> cell_match g t"
+  proof -
+    define n where "n = Suc (Max (length ` set gs))"
+    have "length g \<noteq> n" if "g \<in> set gs" for g
+    proof -
+      have "length g \<le> Max (length ` set gs)" using that by (simp add: Max_ge)
+      thus ?thesis unfolding n_def by simp
+    qed
+    hence "\<forall>g \<in> set gs. \<not> cell_match g (replicate n undefined)"
+      using cell_match_length by fastforce
+    thus ?thesis by blast
+  qed
+  thus ?thesis unfolding ANot by (auto simp: asel_empty_def)
+next
+  case (ACellNot g gs)
+  have lg: "\<forall>k \<in> set [g]. length k = length g" by simp
+  have lh: "\<forall>h \<in> set (filter (\<lambda>h. length h = length g) gs). length h = length g" by simp
+  have "adenot (ACellNot g gs) = {}
+          \<longleftrightarrow> (\<forall>t. cell_match g t \<longrightarrow> (\<exists>h \<in> set gs. cell_match h t))"
+    by auto
+  also have "... \<longleftrightarrow> (\<forall>t. (\<exists>k \<in> set [g]. cell_match k t)
+                       \<longrightarrow> (\<exists>h \<in> set (filter (\<lambda>h. length h = length g) gs). cell_match h t))"
+  proof (rule iffI)
+    assume L: "\<forall>t. cell_match g t \<longrightarrow> (\<exists>h \<in> set gs. cell_match h t)"
+    show "\<forall>t. (\<exists>k \<in> set [g]. cell_match k t)
+            \<longrightarrow> (\<exists>h \<in> set (filter (\<lambda>h. length h = length g) gs). cell_match h t)"
+    proof (intro allI impI)
+      fix t assume "\<exists>k \<in> set [g]. cell_match k t"
+      hence mg: "cell_match g t" by simp
+      then obtain h where h: "h \<in> set gs" and mh: "cell_match h t" using L by blast
+      have "length h = length g"
+        using cell_match_length[OF mg] cell_match_length[OF mh] by simp
+      thus "\<exists>h \<in> set (filter (\<lambda>h. length h = length g) gs). cell_match h t"
+        using h mh by auto
+    qed
+  next
+    assume R: "\<forall>t. (\<exists>k \<in> set [g]. cell_match k t)
+                 \<longrightarrow> (\<exists>h \<in> set (filter (\<lambda>h. length h = length g) gs). cell_match h t)"
+    show "\<forall>t. cell_match g t \<longrightarrow> (\<exists>h \<in> set gs. cell_match h t)"
+    proof (intro allI impI)
+      fix t assume "cell_match g t"
+      hence "\<exists>h \<in> set (filter (\<lambda>h. length h = length g) gs). cell_match h t"
+        using R by auto
+      thus "\<exists>h \<in> set gs. cell_match h t" by auto
+    qed
+  qed
+  also have "... \<longleftrightarrow> cells_diff [g] (filter (\<lambda>h. length h = length g) gs) = []"
+    using cells_diff_empty_iff[OF lg lh] by blast
+  finally show ?thesis unfolding ACellNot by (simp add: asel_empty_def)
+qed
+
+definition region_inhab :: "region \<Rightarrow> bool" where
+  "region_inhab R \<longleftrightarrow> (\<exists>q \<in> set (reg_ivls R). fst q \<le> snd q)"
+
+lemma region_inhab_correct: "region_inhab R \<longleftrightarrow> rdenot R \<noteq> {}"
+  unfolding region_inhab_def rdenot_def ivls_set_def ivl_set_def by auto
+
+definition aclaim_norm :: "(asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "aclaim_norm c = filter (\<lambda>p. \<not> asel_empty (fst p) \<and> region_inhab (snd p)) c"
+
+lemma aclaim_norm_claimd: "A.claimd (aclaim_norm c) = A.claimd c"
+proof -
+  have "(\<exists>p \<in> set (aclaim_norm c). t \<in> adenot (fst p) \<and> i \<in> rdenot (snd p))
+          \<longleftrightarrow> (\<exists>p \<in> set c. t \<in> adenot (fst p) \<and> i \<in> rdenot (snd p))" for t i
+    unfolding aclaim_norm_def using asel_empty_correct region_inhab_correct by fastforce
+  thus ?thesis unfolding A.claimd_def by auto
+qed
+
+lemma aclaim_norm_empty_iff: "aclaim_norm c = [] \<longleftrightarrow> A.claimd c = {}"
+proof
+  assume "aclaim_norm c = []"
+  thus "A.claimd c = {}" using aclaim_norm_claimd[of c] by simp
+next
+  assume e: "A.claimd c = {}"
+  show "aclaim_norm c = []"
+  proof (rule ccontr)
+    assume "aclaim_norm c \<noteq> []"
+    then obtain p where p: "p \<in> set (aclaim_norm c)"
+      by (cases "aclaim_norm c") auto
+    hence pin: "p \<in> set c" and ne: "\<not> asel_empty (fst p)" and ri: "region_inhab (snd p)"
+      unfolding aclaim_norm_def by auto
+    obtain t where t: "t \<in> adenot (fst p)"
+      using ne unfolding asel_empty_correct by auto
+    obtain i where i: "i \<in> rdenot (snd p)"
+      using ri unfolding region_inhab_correct by auto
+    have "(t, i) \<in> A.claimd c" using pin t i unfolding A.claimd_def by auto
+    thus False using e by simp
+  qed
+qed
+
+definition fsel_empty :: "fsel \<Rightarrow> bool" where
+  "fsel_empty s = (case s of FSel ns as \<Rightarrow> asel_empty as)"
+
+lemma fsel_empty_correct: "fsel_empty s \<longleftrightarrow> fdenot s = {}"
+proof (cases s)
+  case (FSel ns as)
+  have "fdenot (FSel ns as) = {} \<longleftrightarrow> ndenot ns = {} \<or> adenot as = {}" by auto
+  thus ?thesis unfolding FSel
+    using nsel_nonempty asel_empty_correct by (simp add: fsel_empty_def)
+qed
+
+definition fclaim_norm :: "(fsel \<times> region) list \<Rightarrow> (fsel \<times> region) list" where
+  "fclaim_norm c = filter (\<lambda>p. \<not> fsel_empty (fst p) \<and> region_inhab (snd p)) c"
+
+lemma fclaim_norm_claimd: "F.claimd (fclaim_norm c) = F.claimd c"
+proof -
+  have "(\<exists>p \<in> set (fclaim_norm c). f \<in> fdenot (fst p) \<and> i \<in> rdenot (snd p))
+          \<longleftrightarrow> (\<exists>p \<in> set c. f \<in> fdenot (fst p) \<and> i \<in> rdenot (snd p))" for f i
+    unfolding fclaim_norm_def using fsel_empty_correct region_inhab_correct by fastforce
+  thus ?thesis unfolding F.claimd_def by auto
+qed
+
+lemma fclaim_norm_empty_iff: "fclaim_norm c = [] \<longleftrightarrow> F.claimd c = {}"
+proof
+  assume "fclaim_norm c = []"
+  thus "F.claimd c = {}" using fclaim_norm_claimd[of c] by simp
+next
+  assume e: "F.claimd c = {}"
+  show "fclaim_norm c = []"
+  proof (rule ccontr)
+    assume "fclaim_norm c \<noteq> []"
+    then obtain p where p: "p \<in> set (fclaim_norm c)"
+      by (cases "fclaim_norm c") auto
+    hence pin: "p \<in> set c" and ne: "\<not> fsel_empty (fst p)" and ri: "region_inhab (snd p)"
+      unfolding fclaim_norm_def by auto
+    obtain f where f: "f \<in> fdenot (fst p)"
+      using ne unfolding fsel_empty_correct by auto
+    obtain i where i: "i \<in> rdenot (snd p)"
+      using ri unfolding region_inhab_correct by auto
+    have "(f, i) \<in> F.claimd c" using pin f i unfolding F.claimd_def by auto
+    thus False using e by simp
+  qed
+qed
+
+text \<open>THE EXECUTABLE VALIDITY of an advance message: disjointness against the accumulated input
+  claim is emptiness of an intersection, and the window obligation is the bound of the NORMALISED
+  claim, exact because a surviving stripe is inhabited in both dimensions.\<close>
+
+theorem CAdv_valid_iff:
+  assumes ic: "F.claimd ic = rsettled \<pi>"
+  shows "rvalid_pin (pin_of (CAdv c)) \<pi>
+           \<longleftrightarrow> fclaim_norm (F.claim_inter c ic) = []
+             \<and> bclaim (rlength \<pi>) (fclaim_norm c)"
+proof -
+  have disj: "F.claimd c \<inter> rsettled \<pi> = {} \<longleftrightarrow> fclaim_norm (F.claim_inter c ic) = []"
+    unfolding fclaim_norm_empty_iff F.claim_inter_correct ic ..
+  have bnd: "(\<forall>(f, i) \<in> F.claimd c. i < rlength \<pi>)
+               \<longleftrightarrow> bclaim (rlength \<pi>) (fclaim_norm c)"
+  proof
+    assume a: "\<forall>(f, i) \<in> F.claimd c. i < rlength \<pi>"
+    show "bclaim (rlength \<pi>) (fclaim_norm c)"
+      unfolding bclaim_def
+    proof (intro ballI)
+      fix p assume p: "p \<in> set (fclaim_norm c)"
+      hence pin: "p \<in> set c" and ne: "\<not> fsel_empty (fst p)"
+        unfolding fclaim_norm_def by auto
+      obtain f where f: "f \<in> fdenot (fst p)"
+        using ne unfolding fsel_empty_correct by auto
+      show "rdenot (snd p) \<subseteq> {0 ..< rlength \<pi>}"
+      proof
+        fix i assume i: "i \<in> rdenot (snd p)"
+        have "(f, i) \<in> F.claimd c" using pin f i unfolding F.claimd_def by auto
+        thus "i \<in> {0 ..< rlength \<pi>}" using a by auto
+      qed
+    qed
+  next
+    assume b: "bclaim (rlength \<pi>) (fclaim_norm c)"
+    show "\<forall>(f, i) \<in> F.claimd c. i < rlength \<pi>"
+    proof (intro ballI)
+      fix x assume x: "x \<in> F.claimd c"
+      obtain f i where xe: "x = (f, i)" by (cases x) auto
+      have "(f, i) \<in> F.claimd (fclaim_norm c)" using x xe by (simp add: fclaim_norm_claimd)
+      then obtain p where p: "p \<in> set (fclaim_norm c)" and i: "i \<in> rdenot (snd p)"
+        unfolding F.claimd_def by auto
+      have "i < rlength \<pi>" using b p i unfolding bclaim_def by fastforce
+      thus "case x of (f, i) \<Rightarrow> i < rlength \<pi>" unfolding xe by simp
+    qed
+  qed
+  show ?thesis by (simp add: disj bnd)
+qed
+
 end
