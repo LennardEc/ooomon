@@ -644,7 +644,7 @@ definition tp_coherent ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (tra \<Rightarrow> nat set) \<Rightarrow> bool" where
   "tp_coherent \<pi> D \<longleftrightarrow>
      (\<forall>r ts i. i \<in> D (Pred r ts) \<longrightarrow> tp_complete \<pi> i) \<and>
-     (\<forall>t1 t2 i. i \<in> D (Equality t1 t2) \<longrightarrow> r\<tau> \<pi> i \<noteq> None) \<and>
+     (\<forall>t1 t2 i. i \<in> D (Equality t1 t2) \<longrightarrow> known \<pi> i) \<and>
      (\<forall>\<alpha> x t i. i \<in> D (ExtendEq \<alpha> x t) \<longrightarrow> i \<in> D \<alpha>) \<and>
      (\<forall>\<alpha> n a b i. i \<in> D (FilterEq \<alpha> n a b) \<longrightarrow> i \<in> D \<alpha>) \<and>
      (\<forall>\<alpha> \<beta> i. i \<in> D (tra.Union \<alpha> \<beta>) \<longrightarrow> i \<in> D \<alpha> \<and> i \<in> D \<beta>) \<and>
@@ -686,7 +686,7 @@ primrec ooomon_rt ::
   "ooomon_rt S \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
 | "ooomon_rt S \<pi> v i (ExtendEq \<alpha> x t) = (ooomon_rt S \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
 | "ooomon_rt S \<pi> v i (FilterEq \<alpha> neg t1 t2) = (ooomon_rt S \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
-| "ooomon_rt S \<pi> v i (Equality t1 t2) = (r\<tau> \<pi> i \<noteq> None \<and> eval_trm v t1 = eval_trm v t2)"
+| "ooomon_rt S \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> eval_trm v t1 = eval_trm v t2)"
 | "ooomon_rt S \<pi> v i (Union \<alpha> \<beta>) = (ooomon_rt S \<pi> v i \<alpha> \<or> ooomon_rt S \<pi> v i \<beta>)"
 | "ooomon_rt S \<pi> v i (Join \<alpha> \<beta>) = (ooomon_rt S \<pi> v i \<alpha> \<and> ooomon_rt S \<pi> v i \<beta>)"
 | "ooomon_rt S \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon_rt S \<pi> v i \<alpha> \<and> \<not> ooomon_rt S \<pi> v i \<beta> \<and> (v, i) \<in> S \<beta>)"

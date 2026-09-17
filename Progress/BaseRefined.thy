@@ -639,4 +639,90 @@ proof (induct xs)
   then show ?case using a by simp
 qed simp
 
+subsection \<open>How being heard of moves under the protocol\<close>
+
+text \<open>A settledness claim changes no data and no timestamp, so it cannot make anything heard of.
+  A fact or a timestamp at @{term i} makes every time-point at or below @{term i} heard of, and
+  nothing else, so the horizon moves to @{term "max n (Suc i)"}.\<close>
+
+lemma known_Adv:
+  assumes ext: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'"
+  shows "known \<pi>' = known \<pi>"
+  unfolding known_def fun_eq_iff
+  using extend_rt_Adv_facts(1)[OF ext] extend_rt_Adv_facts(2)[OF ext] by simp
+
+lemma known_Val:
+  assumes ext: "extend_rt (rpin.Val p i v) \<pi> = Some \<pi>'"
+  shows "known \<pi>' j \<longleftrightarrow> (j \<le> i \<or> known \<pi> j)"
+proof
+  assume "known \<pi>' j"
+  then obtain k where kj: "j \<le> k" and d: "r\<Gamma> \<pi>' k \<noteq> {} \<or> r\<tau> \<pi>' k \<noteq> None"
+    unfolding known_def by blast
+  show "j \<le> i \<or> known \<pi> j"
+  proof (cases "k = i")
+    case True thus ?thesis using kj by simp
+  next
+    case False
+    hence "r\<Gamma> \<pi>' k = r\<Gamma> \<pi> k" using extend_rt_Val_facts(1)[OF ext] by simp
+    moreover have "r\<tau> \<pi>' = r\<tau> \<pi>" by (rule extend_rt_Val_facts(2)[OF ext])
+    ultimately show ?thesis using kj d unfolding known_def by auto
+  qed
+next
+  assume "j \<le> i \<or> known \<pi> j"
+  thus "known \<pi>' j"
+  proof
+    assume ji: "j \<le> i"
+    have "r\<Gamma> \<pi>' i = insert (p, v) (r\<Gamma> \<pi> i)" using extend_rt_Val_facts(1)[OF ext] by simp
+    thus ?thesis using ji unfolding known_def by blast
+  next
+    assume "known \<pi> j"
+    then obtain k where kj: "j \<le> k" and d: "r\<Gamma> \<pi> k \<noteq> {} \<or> r\<tau> \<pi> k \<noteq> None"
+      unfolding known_def by blast
+    have g: "r\<Gamma> \<pi> k \<subseteq> r\<Gamma> \<pi>' k" using extend_rt_Val_facts(1)[OF ext] by auto
+    have t: "r\<tau> \<pi>' = r\<tau> \<pi>" by (rule extend_rt_Val_facts(2)[OF ext])
+    show ?thesis using kj d g t unfolding known_def by auto
+  qed
+qed
+
+lemma known_TS:
+  assumes ext: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'"
+  shows "known \<pi>' j \<longleftrightarrow> (j \<le> i \<or> known \<pi> j)"
+proof
+  assume "known \<pi>' j"
+  then obtain k where kj: "j \<le> k" and d: "r\<Gamma> \<pi>' k \<noteq> {} \<or> r\<tau> \<pi>' k \<noteq> None"
+    unfolding known_def by blast
+  show "j \<le> i \<or> known \<pi> j"
+  proof (cases "k = i")
+    case True thus ?thesis using kj by simp
+  next
+    case False
+    hence "r\<tau> \<pi>' k = r\<tau> \<pi> k" using extend_rt_TS_facts(1)[OF ext] by simp
+    moreover have "r\<Gamma> \<pi>' = r\<Gamma> \<pi>" by (rule extend_rt_TS_facts(2)[OF ext])
+    ultimately show ?thesis using kj d unfolding known_def by auto
+  qed
+next
+  assume "j \<le> i \<or> known \<pi> j"
+  thus "known \<pi>' j"
+  proof
+    assume ji: "j \<le> i"
+    have "r\<tau> \<pi>' i = Some t" using extend_rt_TS_facts(1)[OF ext] by simp
+    thus ?thesis using ji unfolding known_def by blast
+  next
+    assume "known \<pi> j"
+    then obtain k where kj: "j \<le> k" and d: "r\<Gamma> \<pi> k \<noteq> {} \<or> r\<tau> \<pi> k \<noteq> None"
+      unfolding known_def by blast
+    have t: "r\<tau> \<pi>' k = (if k = i then Some t else r\<tau> \<pi> k)" using extend_rt_TS_facts(1)[OF ext] by simp
+    have g: "r\<Gamma> \<pi>' = r\<Gamma> \<pi>" by (rule extend_rt_TS_facts(2)[OF ext])
+    show ?thesis using kj d t g unfolding known_def by (auto split: if_splits)
+  qed
+qed
+
+text \<open>And the horizon arithmetic the operator invariant needs.\<close>
+
+lemma known_horizon:
+  assumes inv: "\<forall>j. known \<pi> j = (j < n)"
+      and delta: "\<And>j. known \<pi>' j \<longleftrightarrow> (j \<le> i \<or> known \<pi> j)"
+  shows "\<forall>j. known \<pi>' j = (j < max n (Suc i))"
+  using inv delta by auto
+
 end

@@ -60,6 +60,9 @@ lemma compl_set_cdset: "compl_set \<pi> \<phi> \<subseteq> cdset \<pi>"
 lemma cdset_r\<tau>: "i \<in> cdset \<pi> \<Longrightarrow> r\<tau> (rt_of_ctrace \<pi>) i \<noteq> None"
   by (simp add: r\<tau>_rt_of_ctrace cdset_c\<tau>)
 
+lemma cdset_known: "i \<in> cdset \<pi> \<Longrightarrow> known (rt_of_ctrace \<pi>) i"
+  by (rule dated_known[OF cdset_r\<tau>])
+
 lemma compl_set_c\<tau>:
   assumes "i \<in> compl_set \<pi> \<phi>"
   shows "r\<tau> (rt_of_ctrace \<pi>) i \<noteq> None"
@@ -81,12 +84,12 @@ proof (intro conjI allI impI)
   fix r ts i assume "i \<in> compl_set \<pi> (Pred r ts)"
   thus "tp_complete (rt_of_ctrace \<pi>) i" by (simp add: tp_complete_rt_of_ctrace)
 qed (auto simp: nreach_past_def nreach_def
-          dest: cdset_r\<tau> compl_set_c\<tau> compl_set_cdset[THEN subsetD])
+          dest: cdset_known compl_set_c\<tau> compl_set_cdset[THEN subsetD])
 
 text \<open>So the per-time-point notion of the preceding development is a coherent settledness family
   in the sense of this one, and the generalisation claim is discharged.  Every theorem of this
   chapter therefore applies to it, correctness included.\<close>
-
+                                                
 corollary ch2_coherent_rt: "coherent_rt (rt_of_ctrace \<pi>) (tp_settled (compl_set \<pi>))"
   by (rule tp_coherent_coherent_rt[OF ch2_bridge])
 

@@ -29,7 +29,7 @@ primrec RSS ::
                                    (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
 | "RSS \<pi> (ExtendEq \<alpha> x t) = RSS \<pi> \<alpha>"
 | "RSS \<pi> (FilterEq \<alpha> n t1 t2) = RSS \<pi> \<alpha>"
-| "RSS \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
+| "RSS \<pi> (Equality t1 t2) = {(v, i). known \<pi> i}"
 | "RSS \<pi> (Union \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
 | "RSS \<pi> (Join \<alpha> \<beta>) = RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>"
 | "RSS \<pi> (AntiJoin \<alpha> \<beta>) = (RSS \<pi> \<alpha> \<inter> RSS \<pi> \<beta>) \<union>
@@ -398,7 +398,7 @@ proof (intro set_eqI iffI)
 next
   fix p :: "event_data list \<times> nat"
   assume "p \<in> equality_settled t1 t2 \<pi>"
-  then obtain u i where p: "p = (u, i)" and ts: "r\<tau> \<pi> i \<noteq> None"
+  then obtain u i where p: "p = (u, i)" and ts: "known \<pi> i"
     and len: "length u = length (fv_tra (Equality t1 t2))"
     unfolding equality_settled_def by auto
   obtain v where "map (the o v) (fv_tra (Equality t1 t2)) = u"

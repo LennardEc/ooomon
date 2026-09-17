@@ -339,7 +339,7 @@ text \<open>A recursive compiler @{term build_r} from a formula to its initial o
 
 fun build_r :: "tra \<Rightarrow> event_data rpoperator" where
   "build_r (Pred p ts) = pred_op_r p ts {}"
-| "build_r (Equality t1 t2) = equality_op_r t1 t2"
+| "build_r (Equality t1 t2) = equality_op_r t1 t2 0"
 | "build_r (Exists \<alpha>) = comp_op_r (\<lambda>k::1. build_r \<alpha>) (exists_op_r (fv_tra \<alpha>) {} Map.empty)"
 | "build_r (FilterEq \<alpha> neg t1 t2) =
      comp_op_r (\<lambda>k::1. build_r \<alpha>) (filtereq_op_r (fv_tra \<alpha>) neg t1 t2)"
@@ -463,8 +463,9 @@ next
 next
   case (4 t1 t2)
   then have wfe: "wf_tra (Equality t1 t2)" by simp
-  have mEq: "build_r (Equality t1 t2) = equality_op_r t1 t2" by simp
-  show ?case using wf_Equality[OF mEq wfe] by blast
+  have mEq: "build_r (Equality t1 t2) = equality_op_r t1 t2 0" by simp
+  have inv0: "\<forall>j. known rempty j = (j < 0)" by simp
+  show ?case using wf_Equality[OF mEq wfe inv0] by blast
 next
   case (5 \<alpha> \<beta>)
   then have IH\<alpha>: "\<exists>SS VV. wf_rstate rempty (build_r \<alpha>) \<alpha> SS VV"

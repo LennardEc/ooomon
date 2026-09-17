@@ -292,8 +292,9 @@ inductive wf_rstate where
     out_attrs = fv_tra (ExtendEq \<alpha> x t) \<Longrightarrow>
     Formula.fv_trm t \<subseteq> FV_tra \<alpha> \<Longrightarrow>
     wf_rstate \<pi> M (ExtendEq \<alpha> x t) (CYL out_attrs attrs dn\<alpha>) (EXTEND out_attrs attrs x t ooov\<alpha>)"
-| wf_Equality: "M = equality_op_r t1 t2 \<Longrightarrow>
+| wf_Equality: "M = equality_op_r t1 t2 n \<Longrightarrow>
     wf_tra (Equality t1 t2) \<Longrightarrow>
+    (\<forall>j. known \<pi> j = (j < n)) \<Longrightarrow>
     wf_rstate \<pi> M (Equality t1 t2) (equality_settled t1 t2 \<pi>) (equality_verdicts t1 t2 \<pi>)"
 | wf_Exists: "M = comp_op_r (\<lambda>k::1. M_\<alpha>) (exists_op_r attrs dn\<alpha> X) \<Longrightarrow>
     wf_rstate \<pi> M_\<alpha> \<alpha> dn\<alpha> ooov\<alpha> \<Longrightarrow>
@@ -483,9 +484,9 @@ next
   have "\<forall>(u, i) \<in> CYL out_attrs attrs dn\<alpha>. i < N" using N by (fastforce simp: CYL_def)
   then show ?case unfolding pbnd_def by blast
 next
-  case (wf_Equality M t1 t2 \<pi>)
+  case (wf_Equality M t1 t2 n \<pi>)
   show ?case unfolding pbnd_def
-    by (rule exI[of _ "rlength \<pi>"]) (auto simp: equality_settled_def dest: r\<tau>_Some_rlength')
+    by (rule exI[of _ "rlength \<pi>"]) (auto simp: equality_settled_def dest: known_rlength)
 next
   case (wf_Exists M M_\<alpha> attrs dn\<alpha> X \<pi> \<alpha> ooov\<alpha>)
   have "attrs = fv_tra \<alpha>" using wf_Exists.hyps(3) unfolding wf_existsi_r_def by simp
@@ -659,7 +660,7 @@ next
     then show "length v = card (FV_tra (ExtendEq \<alpha> x t))" using cardE by simp
   qed
 next
-  case (wf_Equality M t1 t2 \<pi>)
+  case (wf_Equality M t1 t2 n \<pi>)
   have cardEq: "card (FV_tra (Equality t1 t2)) = length (fv_tra (Equality t1 t2))"
     using distinct_card[OF distinct_fv_tra, of "Equality t1 t2"] by (simp del: set_fv_tra)
   show ?case
@@ -812,7 +813,7 @@ next
     then show "length v = card (FV_tra (ExtendEq \<alpha> x t))" using cardE by simp
   qed
 next
-  case (wf_Equality M t1 t2 \<pi>)
+  case (wf_Equality M t1 t2 n \<pi>)
   have cardEq: "card (FV_tra (Equality t1 t2)) = length (fv_tra (Equality t1 t2))"
     using distinct_card[OF distinct_fv_tra, of "Equality t1 t2"] by (simp del: set_fv_tra)
   show ?case
@@ -1730,35 +1731,33 @@ next
     show "rvalid_claims (claims_of out) (CYL out_attrs attrs dn\<alpha>) (CYL out_attrs attrs SS\<alpha>')" by (rule vc)
   qed
 next
-  case (wf_Equality M_Eq t1 t2 \<pi>)
+  case (wf_Equality M_Eq t1 t2 n \<pi>)
   show ?case
   proof (cases x)
     case (Val q i v)
-    have step: "step M_Eq x = ([], equality_op_r t1 t2)"
+    have ext: "extend_rt (rpin.Val q i v) \<pi> = Some \<pi>'" using wf_Equality(4) Val by simp
+    have inv': "\<forall>j. known \<pi>' j = (j < max n (Suc i))"
+      by (rule known_horizon[OF wf_Equality(3)]) (rule known_Val[OF ext])
+    have step: "step M_Eq x =
+        (eq_batch_r t1 t2 n (max n (Suc i)), equality_op_r t1 t2 (max n (Suc i)))"
       using wf_Equality(1) Val by simp
-    with wf_Equality(4) have out: "out = []" and m': "M' = equality_op_r t1 t2" by auto
+    with wf_Equality(5) have out: "out = eq_batch_r t1 t2 n (max n (Suc i))"
+      and m': "M' = equality_op_r t1 t2 (max n (Suc i))" by auto
     have wf: "wf_rstate \<pi>' M' (Equality t1 t2) (equality_settled t1 t2 \<pi>') (equality_verdicts t1 t2 \<pi>')"
-      unfolding m' by (rule wf_rstate.wf_Equality[OF refl wf_Equality(2)])
-    have ext: "extend_rt (rpin.Val q i v) \<pi> = Some \<pi>'" using wf_Equality(3) Val by simp
-    have tau: "r\<tau> \<pi>' = r\<tau> \<pi>" by (rule extend_rt_Val_facts(2)[OF ext])
-    have SSeq: "equality_settled t1 t2 \<pi>' = equality_settled t1 t2 \<pi>"
-      by (rule equality_settled_cong[OF tau])
-    have VVeq: "equality_verdicts t1 t2 \<pi>' = equality_verdicts t1 t2 \<pi>"
-      by (rule equality_verdicts_cong[OF tau])
-    have wf2: "wf_rstate \<pi>' M' (Equality t1 t2) (equality_settled t1 t2 \<pi>) (equality_verdicts t1 t2 \<pi>)"
-      using wf unfolding SSeq VVeq .
-    show ?thesis unfolding out
-      by (intro exI[of _ "equality_settled t1 t2 \<pi>"] exI[of _ "equality_verdicts t1 t2 \<pi>"])
-         (simp add: wf2 rvalid_claims_empty)
+      unfolding m' by (rule wf_rstate.wf_Equality[OF refl wf_Equality(2) inv'])
+    note ob = equality_arrival_obligations[OF wf_Equality(2) wf_Equality(3) inv']
+    from wf ob show ?thesis unfolding out
+      by (intro exI[of _ "equality_settled t1 t2 \<pi>'"] exI[of _ "equality_verdicts t1 t2 \<pi>'"]) simp
   next
     case (Adv A)
-    have step: "step M_Eq x = ([], equality_op_r t1 t2)"
+    have ext: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_Equality(4) Adv by simp
+    have tau: "known \<pi>' = known \<pi>" by (rule known_Adv[OF ext])
+    have inv': "\<forall>j. known \<pi>' j = (j < n)" using wf_Equality(3) tau by simp
+    have step: "step M_Eq x = ([], equality_op_r t1 t2 n)"
       using wf_Equality(1) Adv by simp
-    with wf_Equality(4) have out: "out = []" and m': "M' = equality_op_r t1 t2" by auto
+    with wf_Equality(5) have out: "out = []" and m': "M' = equality_op_r t1 t2 n" by auto
     have wf: "wf_rstate \<pi>' M' (Equality t1 t2) (equality_settled t1 t2 \<pi>') (equality_verdicts t1 t2 \<pi>')"
-      unfolding m' by (rule wf_rstate.wf_Equality[OF refl wf_Equality(2)])
-    have ext: "extend_rt (rpin.Adv A) \<pi> = Some \<pi>'" using wf_Equality(3) Adv by simp
-    have tau: "r\<tau> \<pi>' = r\<tau> \<pi>" by (rule extend_rt_Adv_facts(2)[OF ext])
+      unfolding m' by (rule wf_rstate.wf_Equality[OF refl wf_Equality(2) inv'])
     have SSeq: "equality_settled t1 t2 \<pi>' = equality_settled t1 t2 \<pi>"
       by (rule equality_settled_cong[OF tau])
     have VVeq: "equality_verdicts t1 t2 \<pi>' = equality_verdicts t1 t2 \<pi>"
@@ -1770,58 +1769,18 @@ next
          (simp add: wf2 rvalid_claims_empty)
   next
     case (TS i t)
-    have ext: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_Equality(3) TS by simp
-    define W :: "(event_data list \<times> nat) set" where
-      "W = {(v, j). j = i \<and> length v = length (fv_tra (Equality t1 t2))}"
-    have step: "step M_Eq x = (map (routput.Val i) (eq_witness t1 t2) @ [routput.Adv W], equality_op_r t1 t2)"
-      using wf_Equality(1) TS unfolding W_def by simp
-    with wf_Equality(4) have out: "out = map (routput.Val i) (eq_witness t1 t2) @ [routput.Adv W]"
-      and m': "M' = equality_op_r t1 t2" by auto
+    have ext: "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using wf_Equality(4) TS by simp
+    have inv': "\<forall>j. known \<pi>' j = (j < max n (Suc i))"
+      by (rule known_horizon[OF wf_Equality(3)]) (rule known_TS[OF ext])
+    have step: "step M_Eq x =
+        (eq_batch_r t1 t2 n (max n (Suc i)), equality_op_r t1 t2 (max n (Suc i)))"
+      using wf_Equality(1) TS by simp
+    with wf_Equality(5) have out: "out = eq_batch_r t1 t2 n (max n (Suc i))"
+      and m': "M' = equality_op_r t1 t2 (max n (Suc i))" by auto
     have wf: "wf_rstate \<pi>' M' (Equality t1 t2) (equality_settled t1 t2 \<pi>') (equality_verdicts t1 t2 \<pi>')"
-      unfolding m' by (rule wf_rstate.wf_Equality[OF refl wf_Equality(2)])
-    have tn: "r\<tau> \<pi> i = None" using extend_rt_Some_valid[OF ext] by simp
-    have SS'eq: "equality_settled t1 t2 \<pi>' = equality_settled t1 t2 \<pi> \<union> W"
-      unfolding W_def by (rule equality_settled_TS[OF ext])
-    have freshSS: "W \<inter> equality_settled t1 t2 \<pi> = {}"
-      unfolding W_def equality_settled_def using tn by auto
-    have VV'eq: "equality_verdicts t1 t2 \<pi>' = equality_verdicts t1 t2 \<pi> \<union>
-        {(w, j) | w j. j = i \<and> w \<in> set (eq_witness t1 t2)}"
-      by (rule equality_verdicts_TS[OF wf_Equality(2) ext])
-    have freshVV: "{(w, j) | w j. j = i \<and> w \<in> set (eq_witness t1 t2)} \<inter> equality_verdicts t1 t2 \<pi> = {}"
-      unfolding equality_verdicts_char[OF wf_Equality(2)] using tn by auto
-    have cardEq: "card (FV_tra (Equality t1 t2)) = length (fv_tra (Equality t1 t2))"
-      using distinct_card[OF distinct_fv_tra, of "Equality t1 t2"] by (simp del: set_fv_tra)
-    have mono: "equality_verdicts t1 t2 \<pi> \<subseteq> equality_verdicts t1 t2 \<pi>'" unfolding VV'eq by auto
-    have vd: "{(v, j). routput.Val j v \<in> set out} = equality_verdicts t1 t2 \<pi>' - equality_verdicts t1 t2 \<pi>"
-    proof -
-      have so: "{(v, j). routput.Val j v \<in> set out} = {(w, j) | w j. j = i \<and> w \<in> set (eq_witness t1 t2)}"
-        unfolding out by auto
-      show ?thesis unfolding so VV'eq using freshVV by auto
-    qed
-    have rdgen: "rout_D D (map (routput.Val i) ws) = D" for D and ws :: "event_data list list"
-      by (induct ws) auto
-    have voW: "rvalid_outputs (equality_settled t1 t2 \<pi>) (card (FV_tra (Equality t1 t2)))
-                 (map (routput.Val i) (eq_witness t1 t2))"
-    proof (rule rvalid_outputs_all_Val_gen)
-      show "\<forall>z \<in> set (map (routput.Val i) (eq_witness t1 t2)). \<exists>j w. z = routput.Val j w \<and>
-              (w, j) \<notin> equality_settled t1 t2 \<pi> \<and> length w = card (FV_tra (Equality t1 t2))"
-      proof
-        fix z assume "z \<in> set (map (routput.Val i) (eq_witness t1 t2))"
-        then obtain w where zw: "z = routput.Val i w" and w: "w \<in> set (eq_witness t1 t2)" by auto
-        have "(w, i) \<notin> equality_settled t1 t2 \<pi>" unfolding equality_settled_def using tn by auto
-        moreover have "length w = card (FV_tra (Equality t1 t2))"
-          using eq_witness_length[OF wf_Equality(2) w] cardEq by simp
-        ultimately show "\<exists>j w'. z = routput.Val j w' \<and> (w', j) \<notin> equality_settled t1 t2 \<pi> \<and>
-              length w' = card (FV_tra (Equality t1 t2))"
-          using zw by blast
-      qed
-    qed
-    have vo: "rvalid_outputs (equality_settled t1 t2 \<pi>) (card (FV_tra (Equality t1 t2))) out"
-      unfolding out rvalid_outputs_append_iff rdgen using voW freshSS by simp
-    have cl: "claims_of out = W" unfolding out by (simp add: claims_of_append)
-    have va: "rvalid_claims (claims_of out) (equality_settled t1 t2 \<pi>) (equality_settled t1 t2 \<pi>')"
-      unfolding cl SS'eq rvalid_claims_def using freshSS by auto
-    from wf vo mono vd va show ?thesis
+      unfolding m' by (rule wf_rstate.wf_Equality[OF refl wf_Equality(2) inv'])
+    note ob = equality_arrival_obligations[OF wf_Equality(2) wf_Equality(3) inv']
+    from wf ob show ?thesis unfolding out
       by (intro exI[of _ "equality_settled t1 t2 \<pi>'"] exI[of _ "equality_verdicts t1 t2 \<pi>'"]) simp
   qed
 next

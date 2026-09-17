@@ -120,6 +120,26 @@ definition rlower :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat" where
 definition rupper :: "'a rtrace \<Rightarrow> nat \<Rightarrow> enat" where
   "rupper \<pi> tp = Min (insert \<infinity> (enat ` (Option.these (r\<tau> \<pi> ` {x. x \<ge> tp \<and> x < rlength \<pi>}))))"
 
+text \<open>Heard-of time-points.  A time-point is HEARD OF when some time-point at or above it carries
+  data or a timestamp.  The notion is deliberately OBSERVATIONAL: it reads only @{const r\<Gamma>} and
+  @{const r\<tau>}, never @{const rlength}, because a token may pad the trace with empty undated
+  entries and an rlength-based gate would then count that padding as knowledge.\<close>
+
+definition known :: "'a rtrace \<Rightarrow> nat \<Rightarrow> bool" where
+  "known \<pi> i \<longleftrightarrow> (\<exists>j \<ge> i. r\<Gamma> \<pi> j \<noteq> {} \<or> r\<tau> \<pi> j \<noteq> None)"
+
+text \<open>Being heard of is DOWNWARD closed, so the heard-of set is always a prefix.  That is what
+  makes a heard-of gate representable by a single number.\<close>
+
+lemma known_antimono: "known \<pi> j \<Longrightarrow> i \<le> j \<Longrightarrow> known \<pi> i"
+  unfolding known_def by (meson order_trans)
+
+lemma dated_known: "r\<tau> \<pi> i \<noteq> None \<Longrightarrow> known \<pi> i"
+  unfolding known_def by blast
+
+lemma known_rempty [simp]: "\<not> known rempty i"
+  unfolding known_def by transfer auto
+
 text \<open>Settledness therefore decides a fact outright: for a settled pair, membership in the
   trace and membership in every completion coincide.\<close>
 
@@ -1092,4 +1112,30 @@ next
     thus False using y by simp
   qed
 qed
+
+text \<open>And being heard of survives extension, since extension only adds data and timestamps.\<close>
+
+lemma known_rextends: "rextends \<pi>' \<pi> \<Longrightarrow> known \<pi> i \<Longrightarrow> known \<pi>' i"
+  unfolding known_def rextends_def by fastforce
+
+text \<open>Being heard of is bounded by the recorded length, since nothing at or beyond it carries
+  data or a timestamp.  So the heard-of set is @{term "{j. j < n}"} for some @{term "n \<le> rlength \<pi>"},
+  which is what lets a single number carry it.\<close>
+
+lemma known_rlength: "known \<pi> i \<Longrightarrow> i < rlength \<pi>"
+proof -
+  assume "known \<pi> i"
+  then obtain j where ji: "i \<le> j" and d: "r\<Gamma> \<pi> j \<noteq> {} \<or> r\<tau> \<pi> j \<noteq> None"
+    unfolding known_def by blast
+  have "j < rlength \<pi>" using d
+  proof (elim disjE)
+    assume "r\<Gamma> \<pi> j \<noteq> {}"
+    then obtain x where "x \<in> r\<Gamma> \<pi> j" by blast
+    thus ?thesis by (rule r\<Gamma>_rlength)
+  next
+    assume "r\<tau> \<pi> j \<noteq> None" thus ?thesis by (rule r\<tau>_rlength)
+  qed
+  with ji show ?thesis by simp
+qed
+
 end

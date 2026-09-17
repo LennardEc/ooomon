@@ -41,7 +41,7 @@ primrec rpos ::
 | "rpos \<pi> v i (ExtendEq \<alpha> x t) = (rpos \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
 | "rpos \<pi> v i (FilterEq \<alpha> n t1 t2) =
      (rpos \<pi> v i \<alpha> \<and> (if n then Not else id) (eval_trm v t1 = eval_trm v t2))"
-| "rpos \<pi> v i (Equality t1 t2) = (r\<tau> \<pi> i \<noteq> None \<and> eval_trm v t1 = eval_trm v t2)"
+| "rpos \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> eval_trm v t1 = eval_trm v t2)"
 | "rpos \<pi> v i (tra.Union \<alpha> \<beta>) = (rpos \<pi> v i \<alpha> \<or> rpos \<pi> v i \<beta>)"
 | "rpos \<pi> v i (Join \<alpha> \<beta>) = (rpos \<pi> v i \<alpha> \<and> rpos \<pi> v i \<beta>)"
 | "rpos \<pi> v i (AntiJoin \<alpha> \<beta>) = False"
@@ -128,7 +128,7 @@ proof (induction \<alpha> arbitrary: m i)
   thus ?case using e unfolding rextends_def by auto
 next
   case (Equality t1 t2)
-  thus ?case using e by (auto dest: rextends_r\<tau>)
+  thus ?case using known_rextends[OF e] by auto
 qed auto
 
 text \<open>Positive evidence is a lower bound of the semantics at EVERY family: each clause of
@@ -238,7 +238,7 @@ proof (induction \<alpha> arbitrary: v i)
   thus ?case using e unfolding rextends_def by auto
 next
   case (Equality t1 t2)
-  thus ?case using e by (auto dest: rextends_r\<tau>)
+  thus ?case using known_rextends[OF e] by auto
 next
   case (Since a I b)
   from Since.prems obtain j where ji: "j \<le> i"
@@ -363,7 +363,7 @@ definition coherent_rt ::
   "coherent_rt \<pi> S \<longleftrightarrow>
      (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
                                              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
-     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
@@ -421,9 +421,9 @@ lemma coh_Pred_absent:
 
 lemma coh_Equality:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Equality t1 t2)"
-  shows "r\<tau> \<pi> i \<noteq> None"
+  shows "known \<pi> i"
 proof -
-  have "S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+  have "S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}"
     using c unfolding coherent_rt_def by auto
   thus ?thesis using m by auto
 qed
@@ -706,8 +706,8 @@ proof -
       using coh_Pred[OF c] st g by fastforce
   next
     fix t1 t2
-    show "S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi>' i \<noteq> None}"
-      using coh_Equality[OF c] tp by fastforce
+    show "S (Equality t1 t2) \<subseteq> {(v, i). known \<pi>' i}"
+      using coh_Equality[OF c] known_rextends[OF e] by fastforce
   next
     fix \<alpha> :: tra and x t
     show "S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>"
@@ -1065,7 +1065,7 @@ next
       using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
     have e2: "eval_trm m t2 = Formula.eval_trm v t2"
       using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have "r\<tau> \<pi> i \<noteq> None" using coh s by (rule coh_Equality)
+    have "known \<pi> i" using coh s by (rule coh_Equality)
     thus "ooomon_rt S \<pi> m i (Equality t1 t2)" using sat e1 e2 by (auto simp: ooosat_def)
   qed
 next
@@ -1483,7 +1483,7 @@ primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarro
                                        (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
 | "finest_rt \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> \<alpha>"
 | "finest_rt \<pi> (FilterEq \<alpha> n t1 t2) = finest_rt \<pi> \<alpha>"
-| "finest_rt \<pi> (Equality t1 t2) = {(v, i). r\<tau> \<pi> i \<noteq> None}"
+| "finest_rt \<pi> (Equality t1 t2) = {(v, i). known \<pi> i}"
 | "finest_rt \<pi> (tra.Union \<alpha> \<beta>) =
      (finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}"
 | "finest_rt \<pi> (Join \<alpha> \<beta>) = finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>"
@@ -1556,7 +1556,7 @@ next
   with FilterEq.IH show ?case by simp
 next
   case (Equality t1 t2)
-  have "S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+  have "S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}"
     using c unfolding coherent_rt_def by auto
   thus ?case by simp
 next
@@ -1746,9 +1746,9 @@ proof (intro conjI allI, goal_cases)
   from a b show ?case by (auto simp: subset_eq)
 next
   case (2 t1 t2)
-  have a: "S1 (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+  have a: "S1 (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}"
     using c1 unfolding coherent_rt_def by auto
-  have b: "S2 (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+  have b: "S2 (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1879,9 +1879,9 @@ next
   show ?case
   proof (rule UN_least)
     fix q assume q: "q \<in> K"
-    have h: "S q (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+    have h: "S q (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}"
       using assms[OF q] unfolding coherent_rt_def by auto
-    show "S q (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}"
+    show "S q (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -2058,7 +2058,7 @@ proof -
   next
     case (2 t1 t2)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Equality t1 t2) \<subseteq>
-          {(v, i). r\<tau> \<pi> i \<noteq> None}"
+          {(v, i). known \<pi> i}"
       using h unfolding coherent_rt_def by auto
     show ?case using a q0 by blast
   next
@@ -2548,13 +2548,13 @@ text \<open>The containment is strict, and the separation is finality by logic r
   network achieves is bounded further by what its tokens can say.\<close>
 
 theorem frontier_beyond_finest:
-  assumes undated: "r\<tau> \<pi> i = None"
+  assumes unheard: "\<not> known \<pi> i"
   shows "(m, i) \<in> frontier_rt \<pi> (Equality t t)"
     and "(m, i) \<notin> finest_rt \<pi> (Equality t t)"
 proof -
   show "(m, i) \<in> frontier_rt \<pi> (Equality t t)"
     unfolding frontier_rt_def by (simp add: ooosat_def)
-  show "(m, i) \<notin> finest_rt \<pi> (Equality t t)" using undated by simp
+  show "(m, i) \<notin> finest_rt \<pi> (Equality t t)" using unheard by simp
 qed
 
 end

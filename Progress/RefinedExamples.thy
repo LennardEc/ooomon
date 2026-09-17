@@ -579,6 +579,9 @@ lemma r\<Gamma>_pred_trace_ge: "1 \<le> i \<Longrightarrow> r\<Gamma> pred_trace
 lemma r\<tau>_pred_trace_0: "r\<tau> pred_trace 0 = Some 0"
   by transfer simp
 
+lemma known_pred_trace_0 [simp]: "known pred_trace 0"
+  unfolding known_def using r\<tau>_pred_trace_0 by blast
+
 lemma r\<tau>_pred_trace_ge: "1 \<le> i \<Longrightarrow> r\<tau> pred_trace i = None"
   by transfer simp
 
@@ -1127,7 +1130,7 @@ text \<open>Three of the four shape classes are separated by the examples above.
   all of them.\<close>
 
 definition eq_S :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
-  "eq_S \<pi> = (\<lambda>\<phi>. case \<phi> of Equality t1 t2 \<Rightarrow> {(v, i). r\<tau> \<pi> i \<noteq> None \<and> the (v 0) = EInt 0}
+  "eq_S \<pi> = (\<lambda>\<phi>. case \<phi> of Equality t1 t2 \<Rightarrow> {(v, i). known \<pi> i \<and> the (v 0) = EInt 0}
                           | _ \<Rightarrow> {})"
 
 lemma coherent_rt_eq_S: "coherent_rt \<pi> (eq_S \<pi>)"
@@ -1294,7 +1297,7 @@ text \<open>Coherence is a licence, so the natural doubt is whether it licenses 
 definition coherent_rt_drop_Pred ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_Pred \<pi> S \<longleftrightarrow>
-     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
@@ -1333,7 +1336,7 @@ definition coherent_rt_drop_AntiJoin ::
   "coherent_rt_drop_AntiJoin \<pi> S \<longleftrightarrow>
      (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
                                              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
-     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
@@ -1370,7 +1373,7 @@ definition coherent_rt_drop_Exists ::
   "coherent_rt_drop_Exists \<pi> S \<longleftrightarrow>
      (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
                                              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
-     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
@@ -1408,7 +1411,7 @@ definition coherent_rt_drop_Since ::
   "coherent_rt_drop_Since \<pi> S \<longleftrightarrow>
      (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
                                              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
-     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). r\<tau> \<pi> i \<noteq> None}) \<and>
+     (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
