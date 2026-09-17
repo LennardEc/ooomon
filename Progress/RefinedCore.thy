@@ -491,6 +491,37 @@ proof -
   show ?thesis unfolding rlower_def using sub fin by (intro Max_mono) auto
 qed
 
+text \<open>Time-point monotonicity of the two bounds, as opposed to the trace-growth monotonicity
+  below.  The lower bound takes a @{const Max} over a GROWING index set and the upper bound a
+  @{const Min} over a SHRINKING one, so both are monotone in the time-point.  These are the
+  substrate any window sweep needs, and they read off the definitions of the bounds rather than
+  off the type invariant.\<close>
+
+lemma rlower_mono_tp:
+  assumes "j \<le> j'"
+  shows "rlower \<pi> j \<le> rlower \<pi> j'"
+proof -
+  have "insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> j}))
+        \<subseteq> insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> j'}))"
+    using assms by (force simp: Option.these_def)
+  moreover have "finite (insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> j'})))"
+    by (simp add: Option.these_def)
+  ultimately show ?thesis unfolding rlower_def by (intro Max_mono) auto
+qed
+
+lemma rupper_mono_tp:
+  assumes "j \<le> j'"
+  shows "rupper \<pi> j \<le> rupper \<pi> j'"
+proof -
+  have "insert \<infinity> (enat ` (Option.these (r\<tau> \<pi> ` {x. x \<ge> j' \<and> x < rlength \<pi>})))
+        \<subseteq> insert \<infinity> (enat ` (Option.these (r\<tau> \<pi> ` {x. x \<ge> j \<and> x < rlength \<pi>})))"
+    using assms by (force simp: Option.these_def)
+  moreover have "finite (insert \<infinity> (enat ` (Option.these
+                     (r\<tau> \<pi> ` {x. x \<ge> j \<and> x < rlength \<pi>}))))"
+    by (simp add: Option.these_def)
+  ultimately show ?thesis unfolding rupper_def by (intro Min_antimono) auto
+qed
+
 lemma rupper_rextends:
   assumes e: "rextends \<pi>' \<pi>"
   shows "rupper \<pi>' i \<le> rupper \<pi> i"

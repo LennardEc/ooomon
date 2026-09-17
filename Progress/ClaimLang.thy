@@ -761,6 +761,165 @@ proof -
   qed
 qed
 
+subsection \<open>The window sweeps\<close>
+
+text \<open>A sweep is NOT a claim operation: @{const nreach_past} and @{const nreach} read the trace
+  through @{const rlower} and @{const rupper}, so the window must take trace data as a parameter.
+  Everything else in this theory is trace-free; these four are not, and that is intrinsic.
+
+  The output is bounded, so it is a region.  Every claim's region is finite and
+  @{const rvalid_pin} admits a payload only below @{const rlength}, so the sweep is always taken
+  inside a window.\<close>
+
+definition region_of_pred :: "nat \<Rightarrow> (nat \<Rightarrow> bool) \<Rightarrow> region" where
+  "region_of_pred N P = Region 0 (map (\<lambda>i. (i, i)) (filter P [0 ..< N]))"
+
+lemma region_of_pred_correct: "rdenot (region_of_pred N P) = {i. i < N \<and> P i}"
+  by (auto simp: region_of_pred_def rdenot_def ivls_set_def ivl_set_def)
+
+subsubsection \<open>The past direction, which the cofinality objection never reaches\<close>
+
+text \<open>@{const nreach_past} is bounded by construction, since it lists only @{term "j \<le> i"}.\<close>
+
+definition since_pred ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> region \<Rightarrow> region \<Rightarrow> nat \<Rightarrow> bool" where
+  "since_pred \<pi> I Ra Rb i \<longleftrightarrow>
+     r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and>
+        (\<forall>k \<in> {j <.. i}. k \<in> rdenot Ra))"
+
+definition region_since ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
+  "region_since N \<pi> I Ra Rb = region_of_pred N (since_pred \<pi> I Ra Rb)"
+
+lemma region_since_correct:
+  "rdenot (region_since N \<pi> I Ra Rb)
+     = {i. i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+           (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and>
+              (\<forall>k \<in> {j <.. i}. k \<in> rdenot Ra))}"
+  by (simp add: region_since_def since_pred_def region_of_pred_correct)
+
+text \<open>The past sweep is already a FINITE check, because the quantifier ranges below @{term i}.\<close>
+
+lemma since_pred_finite:
+  "since_pred \<pi> I Ra Rb i \<longleftrightarrow>
+     r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<le> i. j \<in> nreach_past \<pi> I i \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and>
+        (\<forall>k \<in> {j <.. i}. k \<in> rdenot Ra))"
+  unfolding since_pred_def nreach_past_def by auto
+
+subsubsection \<open>The future direction, where the reach set is cofinal\<close>
+
+text \<open>Beyond @{const rlength} every time-point carries the SAME box: the upper bound is
+  @{term \<infinity>} by @{thm [source] rupper_beyond}, and the lower bound is constant because every dated
+  time-point lies below @{const rlength} by @{thm [source] r\<tau>_rlength}.  So the future test has one
+  truth value across the whole tail, and the infinite quantifier collapses to a single check.\<close>
+
+lemma rlower_beyond_eq:
+  assumes jl: "rlength \<pi> \<le> j" and jl': "rlength \<pi> \<le> j'"
+  shows "rlower \<pi> j = rlower \<pi> j'"
+proof -
+  have "Option.these (r\<tau> \<pi> ` {x. x \<le> j}) = Option.these (r\<tau> \<pi> ` {x. x \<le> j'})"
+  proof (intro set_eqI iffI)
+    fix u assume "u \<in> Option.these (r\<tau> \<pi> ` {x. x \<le> j})"
+    then obtain k where kt: "r\<tau> \<pi> k = Some u" by (auto simp: Option.these_def)
+    have "k < rlength \<pi>" using kt by (simp add: r\<tau>_rlength)
+    hence "k \<le> j'" using jl' by simp
+    thus "u \<in> Option.these (r\<tau> \<pi> ` {x. x \<le> j'})" using kt by (force simp: Option.these_def)
+  next
+    fix u assume "u \<in> Option.these (r\<tau> \<pi> ` {x. x \<le> j'})"
+    then obtain k where kt: "r\<tau> \<pi> k = Some u" by (auto simp: Option.these_def)
+    have "k < rlength \<pi>" using kt by (simp add: r\<tau>_rlength)
+    hence "k \<le> j" using jl by simp
+    thus "u \<in> Option.these (r\<tau> \<pi> ` {x. x \<le> j})" using kt by (force simp: Option.these_def)
+  qed
+  thus ?thesis unfolding rlower_def by simp
+qed
+
+lemma ufail_beyond_eq:
+  assumes jl: "rlength \<pi> \<le> j" and jl': "rlength \<pi> \<le> j'"
+      and ij: "i < j" and ij': "i < j'"
+  shows "ufail \<pi> i j I = ufail \<pi> i j' I"
+  using rlower_beyond_eq[OF jl jl'] rupper_beyond[OF jl] rupper_beyond[OF jl'] ij ij'
+  unfolding ufail_def by simp
+
+definition tailpt :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> nat \<Rightarrow> nat" where
+  "tailpt \<pi> i = Suc (max i (rlength \<pi>))"
+
+lemma tailpt_gt: "i < tailpt \<pi> i"
+  by (simp add: tailpt_def)
+
+lemma tailpt_beyond: "rlength \<pi> \<le> tailpt \<pi> i"
+  by (simp add: tailpt_def)
+
+definition until_pred ::
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> region \<Rightarrow> region \<Rightarrow> nat \<Rightarrow> bool" where
+  "until_pred \<pi> I Ra Rb i \<longleftrightarrow>
+     r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and>
+        (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra))"
+
+definition region_until ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
+  "region_until N \<pi> I Ra Rb = region_of_pred N (until_pred \<pi> I Ra Rb)"
+
+lemma region_until_correct:
+  "rdenot (region_until N \<pi> I Ra Rb)
+     = {i. i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+           (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and>
+              (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra))}"
+  by (simp add: region_until_def until_pred_def region_of_pred_correct)
+
+text \<open>THE RESOLUTION of the cofinality objection.  A cofinal reach set contains undated
+  time-points, and the clause demands every reached time-point be dated, so cofinality makes the
+  condition FALSE rather than making the output unrepresentable.  One test at
+  @{const tailpt} therefore replaces the infinite quantifier, and the remaining check is finite.\<close>
+
+theorem until_pred_finite:
+  "until_pred \<pi> I Ra Rb i \<longleftrightarrow>
+     r\<tau> \<pi> i \<noteq> None \<and> tailpt \<pi> i \<notin> nreach \<pi> I i \<and>
+     (\<forall>j < rlength \<pi>. j \<in> nreach \<pi> I i \<longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra))"
+proof (intro iffI conjI)
+  assume u: "until_pred \<pi> I Ra Rb i"
+  from u show di: "r\<tau> \<pi> i \<noteq> None" unfolding until_pred_def by simp
+  show "tailpt \<pi> i \<notin> nreach \<pi> I i"
+  proof
+    assume t: "tailpt \<pi> i \<in> nreach \<pi> I i"
+    hence "r\<tau> \<pi> (tailpt \<pi> i) \<noteq> None" using u unfolding until_pred_def by blast
+    hence "tailpt \<pi> i < rlength \<pi>" by (rule r\<tau>_rlength)
+    thus False using tailpt_beyond[where \<pi> = \<pi> and i = i] by simp
+  qed
+  show "\<forall>j < rlength \<pi>. j \<in> nreach \<pi> I i \<longrightarrow>
+          r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra)"
+    using u unfolding until_pred_def by blast
+next
+  assume r: "r\<tau> \<pi> i \<noteq> None \<and> tailpt \<pi> i \<notin> nreach \<pi> I i \<and>
+     (\<forall>j < rlength \<pi>. j \<in> nreach \<pi> I i \<longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra))"
+  hence di: "r\<tau> \<pi> i \<noteq> None" and nt: "tailpt \<pi> i \<notin> nreach \<pi> I i"
+    and fin: "\<And>j. j < rlength \<pi> \<Longrightarrow> j \<in> nreach \<pi> I i \<Longrightarrow>
+        r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra)" by blast+
+  have "r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i ..< j}. k \<in> rdenot Ra)"
+    if jn: "j \<in> nreach \<pi> I i" for j
+  proof (cases "j < rlength \<pi>")
+    case True thus ?thesis using fin[OF True jn] by simp
+  next
+    case False
+    hence jl: "rlength \<pi> \<le> j" by simp
+    have ij: "i \<le> j" using jn unfolding nreach_def by simp
+    have "i \<noteq> j" using di jl r\<tau>_rlength by fastforce
+    hence ijs: "i < j" using ij by simp
+    have "\<not> ufail \<pi> i j I" using jn unfolding nreach_def by simp
+    hence "\<not> ufail \<pi> i (tailpt \<pi> i) I"
+      using ufail_beyond_eq[OF jl tailpt_beyond ijs tailpt_gt] by simp
+    hence "tailpt \<pi> i \<in> nreach \<pi> I i"
+      unfolding nreach_def using tailpt_gt[where \<pi> = \<pi> and i = i] by simp
+    thus ?thesis using nt by simp
+  qed
+  thus "until_pred \<pi> I Ra Rb i" unfolding until_pred_def using di by blast
+qed
+
 corollary acyl_sound_all:
   "nclaim_slice (fv_tra (Exists \<alpha>)) (acyl (fv_tra \<alpha>) c)
      \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c}"
