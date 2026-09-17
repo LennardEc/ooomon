@@ -2137,11 +2137,12 @@ next
 qed
 
 fun asel_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> asel \<Rightarrow> asel list" where
-  "asel_relo xs zs AAny = [AAny]"
+  "asel_relo xs zs AAny = [ACell (any_cell (length zs))]"
 | "asel_relo xs zs (ACell g) =
      (if length g = length xs then [ACell (cell_relo xs zs g)] else [])"
 | "asel_relo xs zs (ANot gs) =
-     [ANot (map (cell_relo xs zs) (filter (\<lambda>h. length h = length xs) gs))]"
+     [ACellNot (any_cell (length zs))
+        (map (cell_relo xs zs) (filter (\<lambda>h. length h = length xs) gs))]"
 | "asel_relo xs zs (ACellNot g gs) =
      (if length g = length xs
       then [ACellNot (cell_relo xs zs g)
@@ -2154,7 +2155,7 @@ lemma asel_relo_correct:
   shows "(\<exists>a' \<in> set (asel_relo xs zs a). t \<in> adenot a')
            \<longleftrightarrow> map (\<lambda>x. t ! index zs x) xs \<in> adenot a"
 proof (cases a)
-  case AAny thus ?thesis by simp
+  case AAny thus ?thesis using lt by simp
 next
   case (ACell g)
   show ?thesis
@@ -2176,7 +2177,7 @@ next
   have vac: "\<not> cell_match h (map (\<lambda>x. t ! index zs x) xs)"
     if h: "h \<in> set gs" "length h \<noteq> length xs" for h
     using that(2) cell_match_length by fastforce
-  show ?thesis unfolding ANot using per vac by auto
+  show ?thesis unfolding ANot using per vac lt by auto
 next
   case (ACellNot g gs)
   have per: "\<not> cell_match (cell_relo xs zs h) t \<longleftrightarrow> \<not> cell_match h (map (\<lambda>x. t ! index zs x) xs)"
@@ -2239,6 +2240,70 @@ proof -
   proof (rule set_eqI)
     fix x show "x \<in> nclaim_slice zs (claim_relo xs zs c) \<longleftrightarrow> x \<in> nclaim_slice xs c"
       by (cases x) (simp add: main)
+  qed
+qed
+
+lemma asel_relo_arity:
+  assumes "a' \<in> set (asel_relo xs zs a)" and "t \<in> adenot a'"
+  shows "length t = length zs"
+proof (cases a)
+  case AAny thus ?thesis using assms by auto
+next
+  case (ACell g)
+  from assms have "cell_match (cell_relo xs zs g) t"
+    unfolding ACell by (auto split: if_splits)
+  thus ?thesis using cell_match_length by (fastforce simp: cell_relo_def)
+next
+  case (ANot gs) thus ?thesis using assms by auto
+next
+  case (ACellNot g gs)
+  from assms have "cell_match (cell_relo xs zs g) t"
+    unfolding ACellNot by (auto split: if_splits)
+  thus ?thesis using cell_match_length by (fastforce simp: cell_relo_def)
+qed
+
+lemma claim_relo_claimd:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+  shows "A.claimd (claim_relo xs zs c)
+     = {(t, i). length t = length zs \<and> (perm_tuple zs xs t, i) \<in> A.claimd c}"
+proof -
+  have pt: "perm_tuple zs xs t = map (\<lambda>x. t ! index zs x) xs" for t
+    by (simp add: perm_tuple_def comp_def)
+  have main: "(t, i) \<in> A.claimd (claim_relo xs zs c)
+                \<longleftrightarrow> length t = length zs \<and> (perm_tuple zs xs t, i) \<in> A.claimd c" for t i
+  proof
+    assume "(t, i) \<in> A.claimd (claim_relo xs zs c)"
+    then obtain p a' where p: "p \<in> set c" and a': "a' \<in> set (asel_relo xs zs (fst p))"
+      and ta: "t \<in> adenot a'" and iq: "i \<in> rdenot (snd p)"
+      unfolding A.claimd_def claim_relo_def by auto
+    have lt: "length t = length zs" by (rule asel_relo_arity[OF a' ta])
+    have "map (\<lambda>x. t ! index zs x) xs \<in> adenot (fst p)"
+      using asel_relo_correct[OF sub dx dz lt, of "fst p"] a' ta by auto
+    thus "length t = length zs \<and> (perm_tuple zs xs t, i) \<in> A.claimd c"
+      using lt p iq unfolding A.claimd_def pt by auto
+  next
+    assume a: "length t = length zs \<and> (perm_tuple zs xs t, i) \<in> A.claimd c"
+    hence lt: "length t = length zs" by simp
+    from a obtain p where p: "p \<in> set c"
+      and ma: "perm_tuple zs xs t \<in> adenot (fst p)" and iq: "i \<in> rdenot (snd p)"
+      unfolding A.claimd_def by auto
+    obtain a' where a': "a' \<in> set (asel_relo xs zs (fst p))" and ta: "t \<in> adenot a'"
+      using asel_relo_correct[OF sub dx dz lt, of "fst p"] ma unfolding pt by auto
+    have "(a', snd p) \<in> set (claim_relo xs zs c)"
+      unfolding claim_relo_def
+      by (rule in_set_concat_map[OF p])
+         (use imageI[OF a', of "\<lambda>a. (a, snd p)"] in simp)
+    thus "(t, i) \<in> A.claimd (claim_relo xs zs c)"
+      using ta iq by (auto simp: A.claimd_def intro!: bexI[of _ "(a', snd p)"])
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> A.claimd (claim_relo xs zs c)
+                  \<longleftrightarrow> x \<in> {(t, i). length t = length zs \<and> (perm_tuple zs xs t, i) \<in> A.claimd c}"
+    proof (cases x)
+      case (Pair t i)
+      show ?thesis unfolding Pair using main[of t i] by simp
+    qed
   qed
 qed
 
@@ -4249,5 +4314,217 @@ text \<open>What remains of the operator wave is MECHANICAL: two stations are gr
   @{const rlower}, @{const rupper} and @{const known_bound}, and executable refinements of the
   membership tests inside @{const csels_cover} and the windows, the infrastructure the frozen
   pipeline's export set up once for the whole stack.\<close>
+
+section \<open>The third station: @{const Union} over claims\<close>
+
+text \<open>The first binary station, and the first consumer of relocation inside an operator: the
+  advance emission is the incoming claim intersected with the OTHER child's accumulated claim
+  under the sibling column permutation, which is @{const claim_relo} composed with
+  @{const selector.claim_inter} through @{thm [source] claim_relo_claimd}.  The station surfaces
+  the network's ARITY PURITY invariant: the operators only ever exchange claims whose tuples have
+  the speaker's arity, and the length guard the relocation carries is absorbed by exactly that.\<close>
+
+definition tpure :: "nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
+  "tpure L c \<longleftrightarrow> (\<forall>(t, i) \<in> A.claimd c. length t = L)"
+
+lemma tpure_union: "tpure L c \<Longrightarrow> tpure L d \<Longrightarrow> tpure L (A.claim_union c d)"
+  by (auto simp: tpure_def A.claim_union_correct)
+
+lemma claim_inter_relo:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+      and pc: "tpure (length zs) c"
+  shows "A.claimd (A.claim_inter c (claim_relo xs zs d))
+           = {(u, i). (u, i) \<in> A.claimd c \<and> (perm_tuple zs xs u, i) \<in> A.claimd d}"
+  unfolding A.claim_inter_correct claim_relo_claimd[OF sub dx dz]
+  using pc unfolding tpure_def by auto
+
+datatype 'k crinput =
+    CrVal 'k tp "event_data list"
+  | CrAdv 'k "(asel \<times> region) list"
+  | CrTS tp ts
+
+primrec rin_of :: "'k crinput \<Rightarrow> ('k, event_data) rinput" where
+  "rin_of (CrVal k i v) = rinput.Val k i v"
+| "rin_of (CrAdv k c) = rinput.Adv k (A.claimd c)"
+| "rin_of (CrTS i t) = rinput.TS i t"
+
+fun union_step_c ::
+  "(2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set)
+     \<Rightarrow> 2 crinput
+     \<Rightarrow> croutput list \<times> ((2 \<Rightarrow> (asel \<times> region) list) \<times> (tp \<rightharpoonup> event_data list set))" where
+  "union_step_c DN attrs X (CrVal k i v) =
+     (let v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) in
+      ((if v' \<in> (case X i of Some S \<Rightarrow> S | None \<Rightarrow> {}) then [] else [CoVal i v']),
+       (DN, X(i \<mapsto> (case X i of Some S \<Rightarrow> insert v' S | None \<Rightarrow> {v'})))))"
+| "union_step_c DN attrs X (CrAdv k c) =
+     ([CoAdv (if k = 1 then A.claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2))
+              else A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))],
+      (DN(k := A.claim_union (DN k) c), X))"
+| "union_step_c DN attrs X (CrTS i t) = ([], (DN, X))"
+
+primcorec union_op_c ::
+  "(2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set)
+     \<Rightarrow> (2 crinput, croutput) op" where
+  "union_op_c DN attrs X = Op (\<lambda>x.
+     (fst (union_step_c DN attrs X x),
+      union_op_c (fst (snd (union_step_c DN attrs X x))) attrs
+                 (snd (snd (union_step_c DN attrs X x)))))"
+
+lemma union_op_c_step:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c. m = CrAdv k c \<Longrightarrow>
+                 tpure (length (attrs 1)) c \<or> k \<noteq> 1"
+      and mb2: "\<And>k c. m = CrAdv k c \<Longrightarrow> k = 1 \<or> tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+  obtains DN' X' where
+    "map rout_of (fst (step (union_op_c DN attrs X) m))
+       = fst (step (union_op_r dn attrs X) (rin_of m))"
+    and "snd (step (union_op_c DN attrs X) m) = union_op_c DN' attrs X'"
+    and "snd (step (union_op_r dn attrs X) (rin_of m))
+           = union_op_r (\<lambda>k. A.claimd (DN' k)) attrs X'"
+    and "tpure (length (attrs 1)) (DN' 1)"
+proof -
+  have dneq: "dn = (\<lambda>k. A.claimd (DN k))" using DN by (auto simp: fun_eq_iff)
+  show ?thesis
+  proof (cases m)
+  case (CrVal k i v)
+  show ?thesis
+  proof (rule that[of DN "X(i \<mapsto> (case X i of Some S \<Rightarrow>
+      insert (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) S
+    | None \<Rightarrow> {if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v}))"])
+    show "map rout_of (fst (step (union_op_c DN attrs X) m))
+            = fst (step (union_op_r dn attrs X) (rin_of m))"
+      unfolding CrVal by (simp add: Let_def)
+    show "snd (step (union_op_c DN attrs X) m) = union_op_c DN attrs (X(i \<mapsto> (case X i of
+        Some S \<Rightarrow> insert (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) S
+      | None \<Rightarrow> {if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v})))"
+      unfolding CrVal by (simp add: Let_def)
+    show "snd (step (union_op_r dn attrs X) (rin_of m))
+            = union_op_r (\<lambda>k. A.claimd (DN k)) attrs (X(i \<mapsto> (case X i of
+        Some S \<Rightarrow> insert (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) S
+      | None \<Rightarrow> {if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v})))"
+      unfolding CrVal dneq by (simp add: Let_def)
+    show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+  qed
+next
+  case (CrAdv k c)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    have pc: "tpure (length (attrs 1)) c" using mb CrAdv True by blast
+    show ?thesis
+    proof (rule that[of "DN(k := A.claim_union (DN k) c)" X])
+      have "A.claimd (A.claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2)))
+              = {(u, i). (u, i) \<in> A.claimd c
+                  \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> A.claimd (DN 2)}"
+        by (rule claim_inter_relo[OF sub d2 d1 pc])
+      thus "map rout_of (fst (step (union_op_c DN attrs X) m))
+              = fst (step (union_op_r dn attrs X) (rin_of m))"
+        unfolding CrAdv dneq using True by simp
+      show "snd (step (union_op_c DN attrs X) m)
+              = union_op_c (DN(k := A.claim_union (DN k) c)) attrs X"
+        unfolding CrAdv by simp
+      show "snd (step (union_op_r dn attrs X) (rin_of m))
+              = union_op_r (\<lambda>k'. A.claimd ((DN(k := A.claim_union (DN k) c)) k')) attrs X"
+        unfolding CrAdv dneq
+        by (auto simp: fun_eq_iff A.claim_union_correct
+              intro!: arg_cong[where f = "\<lambda>d. union_op_r d attrs X"])
+      show "tpure (length (attrs 1)) ((DN(k := A.claim_union (DN k) c)) 1)"
+        using True p1 pc by (simp add: tpure_union)
+    qed
+  next
+    case False
+    have pc2: "tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+      using mb2 CrAdv False by blast
+    show ?thesis
+    proof (rule that[of "DN(k := A.claim_union (DN k) c)" X])
+      have "A.claimd (A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))
+              = {(u, i). (u, i) \<in> A.claimd (DN 1)
+                  \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> A.claimd c}"
+        by (rule claim_inter_relo[OF sub d2 d1 p1])
+      thus "map rout_of (fst (step (union_op_c DN attrs X) m))
+              = fst (step (union_op_r dn attrs X) (rin_of m))"
+        unfolding CrAdv dneq using False by simp
+      show "snd (step (union_op_c DN attrs X) m)
+              = union_op_c (DN(k := A.claim_union (DN k) c)) attrs X"
+        unfolding CrAdv by simp
+      show "snd (step (union_op_r dn attrs X) (rin_of m))
+              = union_op_r (\<lambda>k'. A.claimd ((DN(k := A.claim_union (DN k) c)) k')) attrs X"
+        unfolding CrAdv dneq
+        by (auto simp: fun_eq_iff A.claim_union_correct
+              intro!: arg_cong[where f = "\<lambda>d. union_op_r d attrs X"])
+      show "tpure (length (attrs 1)) ((DN(k := A.claim_union (DN k) c)) 1)"
+        using False p1 by simp
+    qed
+  qed
+next
+  case (CrTS i t)
+  show ?thesis
+  proof (rule that[of DN X])
+    show "map rout_of (fst (step (union_op_c DN attrs X) m))
+            = fst (step (union_op_r dn attrs X) (rin_of m))"
+      unfolding CrTS by simp
+    show "snd (step (union_op_c DN attrs X) m) = union_op_c DN attrs X"
+      unfolding CrTS by simp
+    show "snd (step (union_op_r dn attrs X) (rin_of m))
+            = union_op_r (\<lambda>k. A.claimd (DN k)) attrs X"
+      unfolding CrTS dneq by simp
+    show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+  qed
+  qed
+qed
+
+theorem union_op_c_steps:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and mbs: "\<forall>c. CrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+      and mbs2: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+                   tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+  shows "map rout_of (fst (steps (union_op_c DN attrs X) ms))
+           = fst (steps (union_op_r dn attrs X) (map rin_of ms))
+       \<and> (\<exists>DN' X'. snd (steps (union_op_c DN attrs X) ms) = union_op_c DN' attrs X'
+             \<and> snd (steps (union_op_r dn attrs X) (map rin_of ms))
+                 = union_op_r (\<lambda>k. A.claimd (DN' k)) attrs X')"
+  using DN p1 mbs mbs2
+proof (induct ms arbitrary: DN dn X)
+  case Nil
+  have "union_op_r dn attrs X = union_op_r (\<lambda>k. A.claimd (DN k)) attrs X"
+    by (simp add: fun_eq_iff Nil.prems(1))
+  thus ?case by auto
+next
+  case (Cons m ms)
+  have mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> tpure (length (attrs 1)) c \<or> k \<noteq> 1"
+    using Cons.prems(3) by auto
+  have mb2: "\<And>k c. m = CrAdv k c \<Longrightarrow> k = 1 \<or>
+               tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+    using Cons.prems(4) by auto
+  obtain DN1 X1 where
+    o1: "map rout_of (fst (step (union_op_c DN attrs X) m))
+           = fst (step (union_op_r dn attrs X) (rin_of m))"
+    and s1: "snd (step (union_op_c DN attrs X) m) = union_op_c DN1 attrs X1"
+    and r1: "snd (step (union_op_r dn attrs X) (rin_of m))
+               = union_op_r (\<lambda>k. A.claimd (DN1 k)) attrs X1"
+    and pp1: "tpure (length (attrs 1)) (DN1 1)"
+    using union_op_c_step[where DN = DN and dn = dn and attrs = attrs and X = X and m = m,
+            OF Cons.prems(1) sub d1 d2 Cons.prems(2) mb mb2] by blast
+  have tails: "\<forall>c. CrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+    and tails2: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+                   tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+    using Cons.prems(3,4) by auto
+  have IH: "map rout_of (fst (steps (union_op_c DN1 attrs X1) ms))
+              = fst (steps (union_op_r (\<lambda>k. A.claimd (DN1 k)) attrs X1) (map rin_of ms))
+          \<and> (\<exists>DN' X'. snd (steps (union_op_c DN1 attrs X1) ms) = union_op_c DN' attrs X'
+                \<and> snd (steps (union_op_r (\<lambda>k. A.claimd (DN1 k)) attrs X1) (map rin_of ms))
+                    = union_op_r (\<lambda>k. A.claimd (DN' k)) attrs X')"
+    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)", OF refl pp1 tails tails2])
+  show ?case
+    unfolding steps_Cons[of "union_op_c DN attrs X" m]
+              list.map(2) steps_Cons[of "union_op_r dn attrs X" "rin_of m"]
+    using o1 s1 r1 IH by auto
+qed
 
 end
