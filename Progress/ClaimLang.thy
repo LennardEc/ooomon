@@ -176,7 +176,9 @@ text \<open>A selector denotes a set of keys and has a complement expressible as
 locale selector =
   fixes sdenot :: "'s \<Rightarrow> 'k set"
     and scompl :: "'s \<Rightarrow> 's list"
+    and sinter :: "'s \<Rightarrow> 's \<Rightarrow> 's list"
   assumes scompl_correct: "- sdenot s = (\<Union>t \<in> set (scompl s). sdenot t)"
+      and sinter_correct: "(\<Union>t \<in> set (sinter s s'). sdenot t) = sdenot s \<inter> sdenot s'"
 begin
 
 definition claimd :: "('s \<times> region) list \<Rightarrow> ('k \<times> nat) set" where
@@ -191,6 +193,9 @@ lemma claimd_append: "claimd (c @ d) = claimd c \<union> claimd d"
 lemma claimd_stripe: "claimd [(s, R)] = sdenot s \<times> rdenot R"
   by (auto simp: claimd_def)
 
+lemma claimd_single: "claimd [p] = sdenot (fst p) \<times> rdenot (snd p)"
+  by (auto simp: claimd_def)
+
 lemma claimd_mono: "set c \<subseteq> set d \<Longrightarrow> claimd c \<subseteq> claimd d"
   by (auto simp: claimd_def)
 
@@ -201,6 +206,98 @@ text \<open>The complement of one stripe, as a claim: everything outside the sel
 lemma claimd_stripe_compl:
   "claimd (map (\<lambda>t. (t, R)) (scompl s)) = (- sdenot s) \<times> rdenot R"
   by (auto simp: claimd_def scompl_correct)
+
+subsubsection \<open>The claim operations\<close>
+
+text \<open>Union is concatenation, by @{thm [source] claimd_append}.  Intersection is pairwise on
+  stripes, meeting the selectors with @{term sinter} and the regions with @{const region_inter}.
+  Both are proved here, ONCE, and every instantiation inherits them.\<close>
+
+definition claim_union :: "('s \<times> region) list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
+  "claim_union c d = c @ d"
+
+lemma claim_union_correct: "claimd (claim_union c d) = claimd c \<union> claimd d"
+  by (simp add: claim_union_def claimd_append)
+
+definition claim_inter :: "('s \<times> region) list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
+  "claim_inter c d =
+     concat (map (\<lambda>p. concat (map (\<lambda>q.
+        map (\<lambda>t. (t, region_inter (snd p) (snd q))) (sinter (fst p) (fst q))) d)) c)"
+
+lemma claim_inter_correct: "claimd (claim_inter c d) = claimd c \<inter> claimd d"
+proof (intro set_eqI iffI)
+  fix y assume "y \<in> claimd (claim_inter c d)"
+  then obtain x i p q t where y: "y = (x, i)" and p: "p \<in> set c" and q: "q \<in> set d"
+    and t: "t \<in> set (sinter (fst p) (fst q))"
+    and xt: "x \<in> sdenot t" and ir: "i \<in> rdenot (region_inter (snd p) (snd q))"
+    unfolding claimd_def claim_inter_def by auto
+  from xt t have "x \<in> sdenot (fst p) \<inter> sdenot (fst q)" using sinter_correct by blast
+  moreover from ir have "i \<in> rdenot (snd p) \<inter> rdenot (snd q)" by (simp add: region_inter_correct)
+  ultimately show "y \<in> claimd c \<inter> claimd d" using y p q unfolding claimd_def by auto
+next
+  fix y assume "y \<in> claimd c \<inter> claimd d"
+  then obtain x i p q where y: "y = (x, i)" and p: "p \<in> set c" "x \<in> sdenot (fst p)" "i \<in> rdenot (snd p)"
+    and q: "q \<in> set d" "x \<in> sdenot (fst q)" "i \<in> rdenot (snd q)"
+    unfolding claimd_def by auto
+  from p q have "x \<in> sdenot (fst p) \<inter> sdenot (fst q)" by simp
+  then obtain t where t: "t \<in> set (sinter (fst p) (fst q))" and xt: "x \<in> sdenot t"
+    using sinter_correct by blast
+  have "i \<in> rdenot (region_inter (snd p) (snd q))"
+    using p q by (simp add: region_inter_correct)
+  thus "y \<in> claimd (claim_inter c d)"
+    unfolding y claimd_def claim_inter_def using p q t xt by auto
+qed
+
+text \<open>And the DIFFERENCE, which the delta protocol needs.  A stripe minus a stripe splits two ways:
+  the part of the selector outside the subtrahend's selector over the whole region, and the part
+  inside it over the region's bounded complement.  The bound is not an artefact: a claim's region
+  is finite, so the subtraction happens inside a window, and @{const rvalid_pin} admits a payload
+  only below @{const rlength} anyway.\<close>
+
+definition stripe_minus ::
+  "nat \<Rightarrow> ('s \<times> region) \<Rightarrow> ('s \<times> region) \<Rightarrow> ('s \<times> region) list" where
+  "stripe_minus N p q =
+     map (\<lambda>u. (u, snd p)) (concat (map (sinter (fst p)) (scompl (fst q))))
+   @ map (\<lambda>u. (u, region_inter (snd p) (region_compl_upto N (snd q)))) (sinter (fst p) (fst q))"
+
+lemma claimd_map_same_region:
+  "claimd (map (\<lambda>u. (u, R)) us) = (\<Union>u \<in> set us. sdenot u) \<times> rdenot R"
+  by (auto simp: claimd_def)
+
+lemma sinter_concat_scompl:
+  "(\<Union>u \<in> set (concat (map (sinter s) (scompl s'))). sdenot u) = sdenot s \<inter> - sdenot s'"
+proof -
+  have "(\<Union>u \<in> set (concat (map (sinter s) (scompl s'))). sdenot u)
+          = (\<Union>y \<in> set (scompl s'). \<Union>u \<in> set (sinter s y). sdenot u)" by auto
+  also have "... = (\<Union>y \<in> set (scompl s'). sdenot s \<inter> sdenot y)"
+    using sinter_correct by simp
+  also have "... = sdenot s \<inter> (\<Union>y \<in> set (scompl s'). sdenot y)" by auto
+  also have "... = sdenot s \<inter> - sdenot s'" using scompl_correct by simp
+  finally show ?thesis .
+qed
+
+lemma stripe_minus_correct:
+  assumes N: "rdenot (snd p) \<subseteq> {0 ..< N}"
+  shows "claimd (stripe_minus N p q) = claimd [p] - claimd [q]"
+proof -
+  have L: "claimd (map (\<lambda>u. (u, snd p)) (concat (map (sinter (fst p)) (scompl (fst q)))))
+             = (sdenot (fst p) \<inter> - sdenot (fst q)) \<times> rdenot (snd p)"
+    unfolding claimd_map_same_region sinter_concat_scompl ..
+  have R: "claimd (map (\<lambda>u. (u, region_inter (snd p) (region_compl_upto N (snd q))))
+                       (sinter (fst p) (fst q)))
+             = (sdenot (fst p) \<inter> sdenot (fst q))
+                 \<times> (rdenot (snd p) \<inter> ({0 ..< N} - rdenot (snd q)))"
+    by (simp add: claimd_map_same_region sinter_correct region_inter_correct
+                  region_compl_upto_correct)
+  have "claimd (stripe_minus N p q)
+          = ((sdenot (fst p) \<inter> - sdenot (fst q)) \<times> rdenot (snd p))
+            \<union> ((sdenot (fst p) \<inter> sdenot (fst q))
+                 \<times> (rdenot (snd p) \<inter> ({0 ..< N} - rdenot (snd q))))"
+    unfolding stripe_minus_def claimd_append L R ..
+  also have "... = claimd [p] - claimd [q]"
+    unfolding claimd_single[of p] claimd_single[of q] using N by auto
+  finally show ?thesis .
+qed
 
 end
 
@@ -221,8 +318,19 @@ primrec csel_compl :: "csel \<Rightarrow> csel list" where
 lemma csel_compl_correct: "- cdenot s = (\<Union>t \<in> set (csel_compl s). cdenot t)"
   by (cases s) auto
 
-interpretation C: selector cdenot csel_compl
-  by unfold_locales (rule csel_compl_correct)
+fun csel_inter :: "csel \<Rightarrow> csel \<Rightarrow> csel list" where
+  "csel_inter CAny t = [t]"
+| "csel_inter s CAny = [s]"
+| "csel_inter (CIs c) (CIs d) = (if c = d then [CIs c] else [])"
+| "csel_inter (CIs c) (CNot ds) = (if c \<in> set ds then [] else [CIs c])"
+| "csel_inter (CNot cs) (CIs d) = (if d \<in> set cs then [] else [CIs d])"
+| "csel_inter (CNot cs) (CNot ds) = [CNot (cs @ ds)]"
+
+lemma csel_inter_correct: "(\<Union>t \<in> set (csel_inter s s'). cdenot t) = cdenot s \<inter> cdenot s'"
+  by (cases s; cases s') auto
+
+interpretation C: selector cdenot csel_compl csel_inter
+  by unfold_locales (rule csel_compl_correct, rule csel_inter_correct)
 
 subsection \<open>Cells: products of column selectors\<close>
 
@@ -234,8 +342,77 @@ definition cell_match :: "cell \<Rightarrow> event_data list \<Rightarrow> bool"
 abbreviation any_cell :: "nat \<Rightarrow> cell" where
   "any_cell n \<equiv> replicate n CAny"
 
+lemma cell_match_Nil [simp]: "cell_match [] t \<longleftrightarrow> t = []"
+  by (auto simp: cell_match_def)
+
+lemma cell_match_Nil2 [simp]: "cell_match g [] \<longleftrightarrow> g = []"
+  by (auto simp: cell_match_def)
+
+lemma cell_match_Cons [simp]:
+  "cell_match (a # as) (x # xs) \<longleftrightarrow> x \<in> cdenot a \<and> cell_match as xs"
+proof -
+  have "(\<forall>k < Suc (length xs). (x # xs) ! k \<in> cdenot ((a # as) ! k))
+          \<longleftrightarrow> (x \<in> cdenot a \<and> (\<forall>k < length xs. xs ! k \<in> cdenot (as ! k)))"
+    by (auto simp: nth_Cons' less_Suc_eq_0_disj)
+  thus ?thesis by (auto simp: cell_match_def)
+qed
+
 lemma cell_match_any [simp]: "cell_match (any_cell n) t \<longleftrightarrow> length t = n"
   by (auto simp: cell_match_def)
+
+text \<open>Cells meet column by column.  Because each column selector meets in AT MOST ONE selector,
+  a cell meets another in at most one cell, so there is no combinatorial blow-up here.\<close>
+
+fun cell_inter :: "cell \<Rightarrow> cell \<Rightarrow> cell list" where
+  "cell_inter [] [] = [[]]"
+| "cell_inter (a # as) (b # bs) =
+     concat (map (\<lambda>c. map (\<lambda>g. c # g) (cell_inter as bs)) (csel_inter a b))"
+| "cell_inter _ _ = []"
+
+lemma cell_inter_correct:
+  "{t. \<exists>g \<in> set (cell_inter g1 g2). cell_match g t}
+     = {t. cell_match g1 t} \<inter> {t. cell_match g2 t}"
+proof (induct g1 g2 rule: cell_inter.induct)
+  case 1 show ?case by auto
+next
+  case (2 a as b bs)
+  show ?case
+  proof (intro set_eqI iffI)
+    fix t assume "t \<in> {t. \<exists>g \<in> set (cell_inter (a # as) (b # bs)). cell_match g t}"
+    then obtain c g where c: "c \<in> set (csel_inter a b)" and g: "g \<in> set (cell_inter as bs)"
+      and m: "cell_match (c # g) t" by auto
+    then obtain x xs where t: "t = x # xs" by (cases t) auto
+    from m t have xc: "x \<in> cdenot c" and mg: "cell_match g xs" by simp_all
+    from xc c have "x \<in> cdenot a \<inter> cdenot b" using csel_inter_correct by blast
+    moreover from mg g have "xs \<in> {t. cell_match as t} \<inter> {t. cell_match bs t}"
+      using 2(1)[OF c] by blast
+    ultimately show "t \<in> {t. cell_match (a # as) t} \<inter> {t. cell_match (b # bs) t}"
+      unfolding t by simp
+  next
+    fix t assume "t \<in> {t. cell_match (a # as) t} \<inter> {t. cell_match (b # bs) t}"
+    then obtain x xs where t: "t = x # xs" by (cases t) auto
+    with \<open>t \<in> {t. cell_match (a # as) t} \<inter> {t. cell_match (b # bs) t}\<close>
+    have xab: "x \<in> cdenot a \<inter> cdenot b" and mab: "cell_match as xs" "cell_match bs xs"
+      by simp_all
+    from xab obtain c where c: "c \<in> set (csel_inter a b)" and xc: "x \<in> cdenot c"
+      using csel_inter_correct by blast
+    from mab have "xs \<in> {t. \<exists>g \<in> set (cell_inter as bs). cell_match g t}"
+      using 2(1)[OF c] by blast
+    then obtain g where g: "g \<in> set (cell_inter as bs)" and mg: "cell_match g xs" by blast
+    show "t \<in> {t. \<exists>g \<in> set (cell_inter (a # as) (b # bs)). cell_match g t}"
+      unfolding t using c xc g mg by auto
+  qed
+qed auto
+
+lemma cell_inter_iff:
+  "(\<exists>g \<in> set (cell_inter g1 g2). cell_match g t) \<longleftrightarrow> cell_match g1 t \<and> cell_match g2 t"
+  using cell_inter_correct[of g1 g2] by blast
+
+lemma cell_inter_D1: "g \<in> set (cell_inter g1 g2) \<Longrightarrow> cell_match g t \<Longrightarrow> cell_match g1 t"
+  using cell_inter_iff by blast
+
+lemma cell_inter_D2: "g \<in> set (cell_inter g1 g2) \<Longrightarrow> cell_match g t \<Longrightarrow> cell_match g2 t"
+  using cell_inter_iff by blast
 
 lemma cell_match_concrete: "cell_match (map CIs u) t \<longleftrightarrow> t = u"
   by (auto simp: cell_match_def list_eq_iff_nth_eq)
@@ -270,23 +447,55 @@ text \<open>@{term AAny} is what a completed time-point needs, since it ranges o
   arity, and a fixed-width cell cannot.  @{term ANot} is what the delta discipline needs, since a
   claim must be disjoint from what is already settled.\<close>
 
-datatype asel = AAny | ACell cell | ANot "cell list"
+text \<open>@{term ACellNot} is what CLOSES this algebra under intersection: a fixed-arity cell met with
+  an arity-blind exclusion is neither a cell nor an exclusion, and without it @{term sinter} could
+  not be total.  @{term ACell} and @{term ANot} remain as the cases the ladder uses.\<close>
+
+datatype asel = AAny | ACell cell | ANot "cell list" | ACellNot cell "cell list"
 
 primrec adenot :: "asel \<Rightarrow> event_data list set" where
   "adenot AAny = UNIV"
 | "adenot (ACell g) = {t. cell_match g t}"
 | "adenot (ANot gs) = {t. \<forall>g \<in> set gs. \<not> cell_match g t}"
+| "adenot (ACellNot g gs) = {t. cell_match g t \<and> (\<forall>g' \<in> set gs. \<not> cell_match g' t)}"
 
 primrec asel_compl :: "asel \<Rightarrow> asel list" where
   "asel_compl AAny = []"
 | "asel_compl (ACell g) = [ANot [g]]"
 | "asel_compl (ANot gs) = map ACell gs"
+| "asel_compl (ACellNot g gs) = ANot [g] # map ACell gs"
 
 lemma asel_compl_correct: "- adenot s = (\<Union>t \<in> set (asel_compl s). adenot t)"
   by (cases s) auto
 
-interpretation A: selector adenot asel_compl
-  by unfold_locales (rule asel_compl_correct)
+fun asel_inter :: "asel \<Rightarrow> asel \<Rightarrow> asel list" where
+  "asel_inter AAny t = [t]"
+| "asel_inter s AAny = [s]"
+| "asel_inter (ACell g) (ACell h) = map ACell (cell_inter g h)"
+| "asel_inter (ACell g) (ANot hs) = [ACellNot g hs]"
+| "asel_inter (ANot gs) (ACell h) = [ACellNot h gs]"
+| "asel_inter (ANot gs) (ANot hs) = [ANot (gs @ hs)]"
+| "asel_inter (ACell g) (ACellNot h hs) = map (\<lambda>k. ACellNot k hs) (cell_inter g h)"
+| "asel_inter (ACellNot g gs) (ACell h) = map (\<lambda>k. ACellNot k gs) (cell_inter g h)"
+| "asel_inter (ANot gs) (ACellNot h hs) = [ACellNot h (gs @ hs)]"
+| "asel_inter (ACellNot g gs) (ANot hs) = [ACellNot g (gs @ hs)]"
+| "asel_inter (ACellNot g gs) (ACellNot h hs) =
+     map (\<lambda>k. ACellNot k (gs @ hs)) (cell_inter g h)"
+
+lemma asel_inter_correct: "(\<Union>t \<in> set (asel_inter s s'). adenot t) = adenot s \<inter> adenot s'"
+  by (cases s; cases s')
+     (auto simp: cell_inter_iff dest: cell_inter_D1 cell_inter_D2)
+
+lemma asel_inter_iff:
+  "(\<exists>t \<in> set (asel_inter s s'). u \<in> adenot t) \<longleftrightarrow> u \<in> adenot s \<and> u \<in> adenot s'"
+  using asel_inter_correct[of s s'] by blast
+
+lemma asel_inter_D: "t \<in> set (asel_inter s s') \<Longrightarrow> u \<in> adenot t
+    \<Longrightarrow> u \<in> adenot s \<and> u \<in> adenot s'"
+  using asel_inter_iff by blast
+
+interpretation A: selector adenot asel_compl asel_inter
+  by unfold_locales (rule asel_compl_correct, rule asel_inter_correct)
 
 subsection \<open>Fact selectors: the INPUT layer's keys\<close>
 
@@ -304,6 +513,25 @@ primrec nsel_compl :: "nsel \<Rightarrow> nsel list" where
 
 lemma nsel_compl_correct: "- ndenot s = (\<Union>t \<in> set (nsel_compl s). ndenot t)"
   by (cases s) auto
+
+fun nsel_inter :: "nsel \<Rightarrow> nsel \<Rightarrow> nsel list" where
+  "nsel_inter NAny t = [t]"
+| "nsel_inter s NAny = [s]"
+| "nsel_inter (NIs p) (NIs q) = (if p = q then [NIs p] else [])"
+| "nsel_inter (NIs p) (NNot qs) = (if p \<in> set qs then [] else [NIs p])"
+| "nsel_inter (NNot ps) (NIs q) = (if q \<in> set ps then [] else [NIs q])"
+| "nsel_inter (NNot ps) (NNot qs) = [NNot (ps @ qs)]"
+
+lemma nsel_inter_correct: "(\<Union>t \<in> set (nsel_inter s s'). ndenot t) = ndenot s \<inter> ndenot s'"
+  by (cases s; cases s') auto
+
+lemma nsel_inter_iff:
+  "(\<exists>t \<in> set (nsel_inter s s'). p \<in> ndenot t) \<longleftrightarrow> p \<in> ndenot s \<and> p \<in> ndenot s'"
+  using nsel_inter_correct[of s s'] by blast
+
+lemma nsel_inter_D: "t \<in> set (nsel_inter s s') \<Longrightarrow> p \<in> ndenot t
+    \<Longrightarrow> p \<in> ndenot s \<and> p \<in> ndenot s'"
+  using nsel_inter_iff by blast
 
 text \<open>A fact selector is the PRODUCT of a name selector and an arity-blind tuple selector, and a
   product of complement-closed algebras is complement-closed, by
@@ -326,8 +554,21 @@ proof (cases s)
     using nsel_compl_correct[of ns] asel_compl_correct[of as] by auto
 qed
 
-interpretation F: selector fdenot fsel_compl
-  by unfold_locales (rule fsel_compl_correct)
+primrec fsel_inter :: "fsel \<Rightarrow> fsel \<Rightarrow> fsel list" where
+  "fsel_inter (FSel n a) s' =
+     (case s' of FSel n' a' \<Rightarrow>
+        concat (map (\<lambda>m. map (\<lambda>b. FSel m b) (asel_inter a a')) (nsel_inter n n')))"
+
+lemma fsel_inter_correct: "(\<Union>t \<in> set (fsel_inter s s'). fdenot t) = fdenot s \<inter> fdenot s'"
+proof -
+  obtain n a where s: "s = FSel n a" by (cases s) auto
+  obtain n' a' where s': "s' = FSel n' a'" by (cases s') auto
+  show ?thesis unfolding s s'
+    by (auto simp: nsel_inter_iff asel_inter_iff dest: nsel_inter_D asel_inter_D)
+qed
+
+interpretation F: selector fdenot fsel_compl fsel_inter
+  by unfold_locales (rule fsel_compl_correct, rule fsel_inter_correct)
 
 subsection \<open>The granularity ladder, at the input layer\<close>
 
