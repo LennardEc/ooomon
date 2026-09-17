@@ -4220,4 +4220,34 @@ next
     using o1 s1 r1 Cons.hyps[of n1] by auto
 qed
 
+section \<open>The wave manifest\<close>
+
+text \<open>What remains of the operator wave is MECHANICAL: two stations are green, and every advance
+  emission an operator makes is one of the shapes this theory already handles exactly.
+
+  \<^item> @{const pred_op_r}: preimage of the incoming claim, minus the state.  DONE, via
+    @{const pred_slice} and @{const selector.claim_minus} (@{thm [source] pred_op_c_steps}).
+  \<^item> @{const equality_op_r}: the arity slab over the crossed stretch.  DONE, via one
+    any-cell stripe (@{thm [source] equality_op_c_steps}).
+  \<^item> Union and Join: the incoming claim intersected with the OTHER child's accumulated claim,
+    under the sibling column permutation.  @{const claim_relo} composed with
+    @{const selector.claim_inter}; the relocation needs the same arity purification
+    @{const asel_pre} received, and the station introduces the child-indexed finite input type
+    mirroring \<open>rinput\<close>.
+  \<^item> AntiJoin: the same intersection, plus the batch part as a @{const selector.claim_union}
+    with point stripes, exactly as in @{const claim_RSS}'s clause.
+  \<^item> ExtendEq and FilterEq: pass-through relocation, @{const claim_relo} alone.
+  \<^item> Exists: @{const acyl_exact}.  Prev and Next: @{const claim_prev}, @{const claim_next}.
+  \<^item> Since and Until: @{const claim_since}, @{const claim_until} at relocated children;
+    NegSince and NegUntil additionally @{const claim_wit_since}, @{const claim_wit_until} over
+    the batch claims.
+  \<^item> The composed network: \<open>build_c\<close> mirroring \<open>build_r\<close>'s wiring, its run simulation composed
+    from the station lemmas, and @{thm [source] claim_store_sound_complete} already waiting at
+    the semantic end.
+
+  Code generation needs, beyond this, an executable trace representation with code equations for
+  @{const rlower}, @{const rupper} and @{const known_bound}, and executable refinements of the
+  membership tests inside @{const csels_cover} and the windows, the infrastructure the frozen
+  pipeline's export set up once for the whole stack.\<close>
+
 end
