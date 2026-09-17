@@ -676,12 +676,39 @@ lemma csel_univ_UNIV: "csel_univ s \<Longrightarrow> cdenot s = UNIV"
 definition cell_covers0 :: "nat list \<Rightarrow> cell \<Rightarrow> bool" where
   "cell_covers0 xs g \<longleftrightarrow> (\<forall>p < length xs. xs ! p = 0 \<longrightarrow> csel_univ (g ! p))"
 
-text \<open>The core: if the projected cell accepts the projected tuple and the bound column covers
-  everything, then the full cell accepts the full tuple, whatever sits in the bound column.\<close>
+text \<open>Splitting a match along the bound columns: a cell accepts a tuple exactly when the
+  projected cell accepts the projected tuple AND the bound columns accept the tuple's values there.
+  The under-approximating cylinder uses only the right-to-left half; the exact cylinder needs
+  both.\<close>
 
-lemma cell_match_cyl:
+lemma cell_match_proj:
+  assumes m: "cell_match g t"
+      and lg: "length xs = length g" and lt: "length xs = length t"
+  shows "cell_match (cyl_proj xs g) (cyl_proj xs t)"
+proof -
+  have step: "cyl_proj xs t ! q \<in> cdenot (cyl_proj xs g ! q)"
+    if q: "q < length (nz_cols xs)" for q
+  proof -
+    have mem: "nz_cols xs ! q \<in> set xs"
+      using nth_mem[OF q] unfolding nz_cols_def by auto
+    have pl: "index xs (nz_cols xs ! q) < length xs"
+      using mem by (simp add: index_less_size_conv)
+    have gq: "cyl_proj xs g ! q = g ! index xs (nz_cols xs ! q)"
+      and tq: "cyl_proj xs t ! q = t ! index xs (nz_cols xs ! q)"
+      using q unfolding cyl_proj_def perm_tuple_def by simp_all
+    have "t ! index xs (nz_cols xs ! q) \<in> cdenot (g ! index xs (nz_cols xs ! q))"
+      using m pl lt unfolding cell_match_def by simp
+    thus ?thesis using gq tq by simp
+  qed
+  have lens: "length (cyl_proj xs g) = length (nz_cols xs)"
+             "length (cyl_proj xs t) = length (nz_cols xs)"
+    unfolding cyl_proj_def perm_tuple_def by simp_all
+  show ?thesis unfolding cell_match_def using step lens by simp
+qed
+
+lemma cell_match_unsplit:
   assumes m: "cell_match (cyl_proj xs g) (cyl_proj xs t)"
-      and cov: "cell_covers0 xs g"
+      and bnd: "\<And>p. p < length xs \<Longrightarrow> xs ! p = 0 \<Longrightarrow> t ! p \<in> cdenot (g ! p)"
       and lg: "length xs = length g" and lt: "length xs = length t"
       and d: "distinct xs"
   shows "cell_match g t"
@@ -690,8 +717,7 @@ proof -
   have step: "t ! q \<in> cdenot (g ! q)" if q: "q < length t" for q
   proof (cases "xs ! q = 0")
     case True
-    hence "csel_univ (g ! q)" using cov q lt unfolding cell_covers0_def by simp
-    thus ?thesis using csel_univ_UNIV by simp
+    thus ?thesis using bnd q lt by simp
   next
     case False
     have qx: "q < length xs" using q lt by simp
@@ -706,6 +732,45 @@ proof -
     thus ?thesis unfolding cyl_proj_def perm_tuple_def using pl nthp ix by simp
   qed
   show ?thesis unfolding cell_match_def using len step by simp
+qed
+
+lemma cell_match_split:
+  assumes lg: "length xs = length g" and lt: "length xs = length t" and d: "distinct xs"
+  shows "cell_match g t \<longleftrightarrow>
+           cell_match (cyl_proj xs g) (cyl_proj xs t)
+           \<and> (\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p))"
+proof (rule iffI)
+  assume m: "cell_match g t"
+  have "cell_match (cyl_proj xs g) (cyl_proj xs t)" by (rule cell_match_proj[OF m lg lt])
+  moreover have "\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p)"
+    using m lt unfolding cell_match_def by simp
+  ultimately show "cell_match (cyl_proj xs g) (cyl_proj xs t)
+      \<and> (\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p))" ..
+next
+  assume a: "cell_match (cyl_proj xs g) (cyl_proj xs t)
+      \<and> (\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p))"
+  show "cell_match g t"
+  proof (rule cell_match_unsplit[OF _ _ lg lt d])
+    show "cell_match (cyl_proj xs g) (cyl_proj xs t)" using a by blast
+  next
+    fix p assume "p < length xs" and "xs ! p = 0"
+    thus "t ! p \<in> cdenot (g ! p)" using a by blast
+  qed
+qed
+
+text \<open>The under-approximation's half: if the bound column covers everything, the split's second
+  conjunct is free.\<close>
+
+lemma cell_match_cyl:
+  assumes m: "cell_match (cyl_proj xs g) (cyl_proj xs t)"
+      and cov: "cell_covers0 xs g"
+      and lg: "length xs = length g" and lt: "length xs = length t"
+      and d: "distinct xs"
+  shows "cell_match g t"
+proof (rule cell_match_unsplit[OF m _ lg lt d])
+  fix p assume "p < length xs" and "xs ! p = 0"
+  hence "csel_univ (g ! p)" using cov unfolding cell_covers0_def by simp
+  thus "t ! p \<in> cdenot (g ! p)" using csel_univ_UNIV by auto
 qed
 
 definition acyl :: "nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
@@ -924,6 +989,741 @@ corollary acyl_sound_all:
   "nclaim_slice (fv_tra (Exists \<alpha>)) (acyl (fv_tra \<alpha>) c)
      \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c}"
   using acyl_sound by auto
+
+subsection \<open>The exact @{const Exists} cylinder\<close>
+
+text \<open>@{const acyl} keeps a stripe only when its bound column ALONE covers the value type.  The
+  true cylinder is weaker: the bound columns of SEVERAL stripes may cover jointly, each applying on
+  its own part of the parent space and its own region.  The exact operation therefore branches on
+  WHICH stripes apply and keeps a branch when the applying stripes' bound columns cover.  The cost
+  is exponential in the stripe count, and inherently so: the cylinder is a universal quantifier,
+  and eliminating it over a union of stripes is a conjunctive normal form.\<close>
+
+lemma infinite_event_data: "infinite (UNIV :: event_data set)"
+proof
+  assume fin: "finite (UNIV :: event_data set)"
+  have "finite (EString ` (UNIV :: String.literal set))"
+    by (rule finite_subset[OF _ fin]) simp
+  moreover have "inj EString" by (auto intro: injI)
+  ultimately have "finite (UNIV :: String.literal set)" by (rule finite_imageD)
+  thus False using infinite_literal by simp
+qed
+
+text \<open>Joint coverage of the value type by finitely many column selectors is decidable: a union of
+  column selectors is everything exactly when a wildcard occurs, or some exclusion list is itself
+  covered point by point.  Only the necessity direction needs
+  @{thm [source] infinite_event_data}.\<close>
+
+definition csels_cover :: "csel list \<Rightarrow> bool" where
+  "csels_cover ss \<longleftrightarrow> CAny \<in> set ss \<or>
+     (\<exists>cs. CNot cs \<in> set ss \<and> (\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s))"
+
+lemma csels_cover_correct: "csels_cover ss \<longleftrightarrow> (\<Union>s \<in> set ss. cdenot s) = UNIV"
+proof
+  assume "csels_cover ss"
+  then consider (any) "CAny \<in> set ss"
+    | (cnot) cs where "CNot cs \<in> set ss" "\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s"
+    unfolding csels_cover_def by blast
+  thus "(\<Union>s \<in> set ss. cdenot s) = UNIV"
+  proof cases
+    case any thus ?thesis by force
+  next
+    case cnot
+    have "x \<in> (\<Union>s \<in> set ss. cdenot s)" for x
+    proof (cases "x \<in> set cs")
+      case True thus ?thesis using cnot(2) by auto
+    next
+      case False
+      show ?thesis by (rule UN_I[OF cnot(1)]) (simp add: False)
+    qed
+    thus ?thesis by blast
+  qed
+next
+  assume U: "(\<Union>s \<in> set ss. cdenot s) = UNIV"
+  show "csels_cover ss"
+  proof (cases "CAny \<in> set ss")
+    case True thus ?thesis unfolding csels_cover_def by blast
+  next
+    case False
+    have "\<exists>cs. CNot cs \<in> set ss"
+    proof (rule ccontr)
+      assume n: "\<nexists>cs. CNot cs \<in> set ss"
+      have "(\<Union>s \<in> set ss. cdenot s) \<subseteq> (\<lambda>s. case s of CIs c \<Rightarrow> c) ` set ss"
+      proof
+        fix x assume "x \<in> (\<Union>s \<in> set ss. cdenot s)"
+        then obtain s where s: "s \<in> set ss" "x \<in> cdenot s" by blast
+        obtain c where "s = CIs c" using False n s(1) by (cases s) auto
+        thus "x \<in> (\<lambda>s. case s of CIs c \<Rightarrow> c) ` set ss" using s by force
+      qed
+      hence "finite (\<Union>s \<in> set ss. cdenot s)"
+        using finite_imageI[of "set ss" "\<lambda>s. case s of CIs c \<Rightarrow> c"] finite_subset by blast
+      thus False using U infinite_event_data by simp
+    qed
+    then obtain cs where "CNot cs \<in> set ss" by blast
+    moreover have "\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s" using U by auto
+    ultimately show ?thesis unfolding csels_cover_def by blast
+  qed
+qed
+
+text \<open>Subtracting one cell from another, column by column: the difference is the union, over the
+  columns, of the minuend narrowed to the complement of the subtrahend's selector there.\<close>
+
+definition cell_minus :: "cell \<Rightarrow> cell \<Rightarrow> cell list" where
+  "cell_minus g h = concat (map (\<lambda>j. concat (map (\<lambda>s.
+       map (\<lambda>u. g[j := u]) (csel_inter (g ! j) s)) (csel_compl (h ! j)))) [0 ..< length g])"
+
+lemma cell_minus_length: "k \<in> set (cell_minus g h) \<Longrightarrow> length k = length g"
+  by (auto simp: cell_minus_def)
+
+lemma cell_match_length: "cell_match g t \<Longrightarrow> length t = length g"
+  unfolding cell_match_def by simp
+
+lemma cell_minus_correct:
+  assumes lh: "length h = length g"
+  shows "(\<exists>k \<in> set (cell_minus g h). cell_match k t) \<longleftrightarrow> cell_match g t \<and> \<not> cell_match h t"
+proof
+  assume "\<exists>k \<in> set (cell_minus g h). cell_match k t"
+  then obtain j s u where j: "j < length g" and s: "s \<in> set (csel_compl (h ! j))"
+    and u: "u \<in> set (csel_inter (g ! j) s)" and m: "cell_match (g[j := u]) t"
+    unfolding cell_minus_def by auto
+  have lt: "length t = length g" using m unfolding cell_match_def by simp
+  have jt: "j < length t" using j lt by simp
+  have tj: "t ! j \<in> cdenot (g[j := u] ! j)"
+    using m jt unfolding cell_match_def by blast
+  hence tju: "t ! j \<in> cdenot u" using j by simp
+  have gj: "t ! j \<in> cdenot (g ! j)" and sj: "t ! j \<in> cdenot s"
+    using tju u csel_inter_correct[of "g ! j" s] by blast+
+  have hj: "t ! j \<notin> cdenot (h ! j)"
+    using sj s csel_compl_correct[of "h ! j"] by blast
+  have mg: "cell_match g t"
+  proof -
+    have "t ! q \<in> cdenot (g ! q)" if q: "q < length t" for q
+    proof (cases "q = j")
+      case True thus ?thesis using gj by simp
+    next
+      case False
+      have "t ! q \<in> cdenot (g[j := u] ! q)" using m q unfolding cell_match_def by blast
+      thus ?thesis using False by simp
+    qed
+    thus ?thesis using lt unfolding cell_match_def by simp
+  qed
+  have "\<not> cell_match h t"
+    using hj j lt lh unfolding cell_match_def by auto
+  thus "cell_match g t \<and> \<not> cell_match h t" using mg by simp
+next
+  assume a: "cell_match g t \<and> \<not> cell_match h t"
+  hence mg: "cell_match g t" and nh: "\<not> cell_match h t" by simp_all
+  have lt: "length t = length g" using mg unfolding cell_match_def by simp
+  obtain j where j: "j < length t" and hj: "t ! j \<notin> cdenot (h ! j)"
+    using nh lt lh unfolding cell_match_def by auto
+  have "t ! j \<in> - cdenot (h ! j)" using hj by simp
+  then obtain s where s: "s \<in> set (csel_compl (h ! j))" and ts: "t ! j \<in> cdenot s"
+    using csel_compl_correct[of "h ! j"] by auto
+  have tg: "t ! j \<in> cdenot (g ! j)" using mg j unfolding cell_match_def by blast
+  obtain u where u: "u \<in> set (csel_inter (g ! j) s)" and tu: "t ! j \<in> cdenot u"
+    using tg ts csel_inter_correct[of "g ! j" s] by auto
+  have mk: "cell_match (g[j := u]) t"
+  proof -
+    have "t ! q \<in> cdenot (g[j := u] ! q)" if q: "q < length t" for q
+    proof (cases "q = j")
+      case True thus ?thesis using tu j lt by simp
+    next
+      case False
+      have "t ! q \<in> cdenot (g ! q)" using mg q unfolding cell_match_def by blast
+      thus ?thesis using False by simp
+    qed
+    thus ?thesis using lt unfolding cell_match_def by simp
+  qed
+  have "g[j := u] \<in> set (cell_minus g h)"
+    unfolding cell_minus_def using j lt s u by fastforce
+  thus "\<exists>k \<in> set (cell_minus g h). cell_match k t" using mk by blast
+qed
+
+fun cells_diff :: "cell list \<Rightarrow> cell list \<Rightarrow> cell list" where
+  "cells_diff ks [] = ks"
+| "cells_diff ks (h # hs) = cells_diff (concat (map (\<lambda>k. cell_minus k h) ks)) hs"
+
+lemma cells_diff_length:
+  assumes "k \<in> set (cells_diff ks hs)" and "\<forall>k' \<in> set ks. length k' = m"
+  shows "length k = m"
+  using assms
+proof (induct hs arbitrary: ks)
+  case Nil thus ?case by simp
+next
+  case (Cons h hs)
+  show ?case
+  proof (rule Cons.hyps)
+    show "k \<in> set (cells_diff (concat (map (\<lambda>k. cell_minus k h) ks)) hs)"
+      using Cons.prems(1) by simp
+    show "\<forall>k' \<in> set (concat (map (\<lambda>k. cell_minus k h) ks)). length k' = m"
+      using Cons.prems(2) cell_minus_length by fastforce
+  qed
+qed
+
+lemma cells_diff_correct:
+  assumes lks: "\<forall>k \<in> set ks. length k = m" and lhs: "\<forall>h \<in> set hs. length h = m"
+  shows "(\<exists>k \<in> set (cells_diff ks hs). cell_match k t)
+           \<longleftrightarrow> (\<exists>k \<in> set ks. cell_match k t) \<and> (\<forall>h \<in> set hs. \<not> cell_match h t)"
+  using assms
+proof (induct hs arbitrary: ks)
+  case Nil thus ?case by simp
+next
+  case (Cons h hs)
+  have lstep: "\<forall>k' \<in> set (concat (map (\<lambda>k. cell_minus k h) ks)). length k' = m"
+    using Cons.prems(1) cell_minus_length by fastforce
+  have lhs': "\<forall>h' \<in> set hs. length h' = m" using Cons.prems(2) by simp
+  have IH: "(\<exists>k \<in> set (cells_diff (concat (map (\<lambda>k. cell_minus k h) ks)) hs). cell_match k t)
+              \<longleftrightarrow> (\<exists>k' \<in> set (concat (map (\<lambda>k. cell_minus k h) ks)). cell_match k' t)
+                  \<and> (\<forall>h' \<in> set hs. \<not> cell_match h' t)"
+    by (rule Cons.hyps[OF lstep lhs'])
+  have mid: "(\<exists>k' \<in> set (concat (map (\<lambda>k. cell_minus k h) ks)). cell_match k' t)
+               \<longleftrightarrow> (\<exists>k \<in> set ks. cell_match k t) \<and> \<not> cell_match h t"
+  proof
+    assume "\<exists>k' \<in> set (concat (map (\<lambda>k. cell_minus k h) ks)). cell_match k' t"
+    then obtain k k' where k: "k \<in> set ks" and k': "k' \<in> set (cell_minus k h)"
+      and m: "cell_match k' t" by auto
+    have "length h = length k" using Cons.prems(1) Cons.prems(2) k by simp
+    thus "(\<exists>k \<in> set ks. cell_match k t) \<and> \<not> cell_match h t"
+      using cell_minus_correct[where g = k and h = h] k k' m by blast
+  next
+    assume a: "(\<exists>k \<in> set ks. cell_match k t) \<and> \<not> cell_match h t"
+    then obtain k where k: "k \<in> set ks" and mk: "cell_match k t" by blast
+    have "length h = length k" using Cons.prems(1) Cons.prems(2) k by simp
+    hence "\<exists>k' \<in> set (cell_minus k h). cell_match k' t"
+      using cell_minus_correct[where g = k and h = h] mk a by blast
+    thus "\<exists>k' \<in> set (concat (map (\<lambda>k. cell_minus k h) ks)). cell_match k' t"
+      using k by auto
+  qed
+  show ?case using IH mid by simp
+qed
+
+text \<open>Every arity-blind selector, restricted to one arity, is a finite union of CELLS of that
+  arity.  This is what lets the exact cylinder assume positive stripes.\<close>
+
+fun anorm :: "nat \<Rightarrow> asel \<Rightarrow> cell list" where
+  "anorm m AAny = [any_cell m]"
+| "anorm m (ACell g) = (if length g = m then [g] else [])"
+| "anorm m (ANot gs) = cells_diff [any_cell m] (filter (\<lambda>h. length h = m) gs)"
+| "anorm m (ACellNot g gs) =
+     (if length g = m then cells_diff [g] (filter (\<lambda>h. length h = m) gs) else [])"
+
+lemma anorm_length:
+  assumes "g \<in> set (anorm m a)"
+  shows "length g = m"
+proof (cases a)
+  case AAny thus ?thesis using assms by simp
+next
+  case (ACell h) thus ?thesis using assms by (auto split: if_splits)
+next
+  case (ANot hs)
+  have "g \<in> set (cells_diff [any_cell m] (filter (\<lambda>h. length h = m) hs))"
+    using assms ANot by simp
+  thus ?thesis by (rule cells_diff_length) simp
+next
+  case (ACellNot h hs)
+  have lh: "length h = m" and g: "g \<in> set (cells_diff [h] (filter (\<lambda>h'. length h' = m) hs))"
+    using assms ACellNot by (auto split: if_splits)
+  from g show ?thesis by (rule cells_diff_length) (simp add: lh)
+qed
+
+lemma anorm_correct:
+  "(\<exists>g \<in> set (anorm m a). cell_match g t) \<longleftrightarrow> length t = m \<and> t \<in> adenot a"
+proof (cases a)
+  case AAny thus ?thesis by auto
+next
+  case (ACell h)
+  thus ?thesis using cell_match_length by (auto split: if_splits)
+next
+  case (ANot hs)
+  have A: "(\<exists>k \<in> set (cells_diff [any_cell m] (filter (\<lambda>h. length h = m) hs)). cell_match k t)
+         \<longleftrightarrow> (\<exists>k \<in> set [any_cell m]. cell_match k t)
+             \<and> (\<forall>h \<in> set (filter (\<lambda>h. length h = m) hs). \<not> cell_match h t)"
+    by (rule cells_diff_correct[where m = m]) auto
+  have B: "length t = m \<Longrightarrow>
+      (\<forall>h \<in> set (filter (\<lambda>h. length h = m) hs). \<not> cell_match h t)
+        \<longleftrightarrow> (\<forall>h \<in> set hs. \<not> cell_match h t)"
+    by (fastforce dest: cell_match_length)
+  show ?thesis unfolding ANot anorm.simps adenot.simps using A B by auto
+next
+  case (ACellNot h hs)
+  show ?thesis
+  proof (cases "length h = m")
+    case True
+    have A: "(\<exists>k \<in> set (cells_diff [h] (filter (\<lambda>h'. length h' = m) hs)). cell_match k t)
+           \<longleftrightarrow> (\<exists>k \<in> set [h]. cell_match k t)
+               \<and> (\<forall>h' \<in> set (filter (\<lambda>h'. length h' = m) hs). \<not> cell_match h' t)"
+      by (rule cells_diff_correct[where m = m]) (auto simp: True)
+    have B: "length t = m \<Longrightarrow>
+        (\<forall>h' \<in> set (filter (\<lambda>h'. length h' = m) hs). \<not> cell_match h' t)
+          \<longleftrightarrow> (\<forall>h' \<in> set hs. \<not> cell_match h' t)"
+      by (fastforce dest: cell_match_length)
+    have C: "cell_match h t \<Longrightarrow> length t = m" using True cell_match_length by fastforce
+    show ?thesis unfolding ACellNot using A B C True by auto
+  next
+    case False
+    hence "\<not> (length t = m \<and> t \<in> adenot (ACellNot h hs))"
+      using cell_match_length by fastforce
+    thus ?thesis unfolding ACellNot using False by auto
+  qed
+qed
+
+text \<open>The bound-column selector of a cell.  The bound variable is de Bruijn @{term "0 :: nat"},
+  and on a distinct column list it sits at @{term "index xs (0 :: nat)"} if anywhere.\<close>
+
+definition zsel :: "nat list \<Rightarrow> cell \<Rightarrow> csel" where
+  "zsel xs g = (if 0 \<in> set xs then g ! index xs 0 else CAny)"
+
+lemma zsel_correct:
+  assumes d: "distinct xs"
+      and z: "\<And>p. p < length xs \<Longrightarrow> xs ! p = 0 \<Longrightarrow> t ! p = z"
+  shows "(\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p)) \<longleftrightarrow> z \<in> cdenot (zsel xs g)"
+proof (cases "0 \<in> set xs")
+  case False
+  have L: "\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p)"
+  proof (intro allI impI)
+    fix p assume p: "p < length xs" and x: "xs ! p = 0"
+    have "0 \<in> set xs" using nth_mem[OF p] x by simp
+    thus "t ! p \<in> cdenot (g ! p)" using False by simp
+  qed
+  show ?thesis using L unfolding zsel_def by (simp add: False)
+next
+  case True
+  have p0: "index xs 0 < length xs" using True by (simp add: index_less_size_conv)
+  have x0: "xs ! index xs 0 = 0" using True by simp
+  show ?thesis
+  proof
+    assume "\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p)"
+    hence "t ! index xs 0 \<in> cdenot (g ! index xs 0)" using p0 x0 by blast
+    moreover have "t ! index xs 0 = z" using z[OF p0 x0] .
+    ultimately show "z \<in> cdenot (zsel xs g)" using True unfolding zsel_def by simp
+  next
+    assume a: "z \<in> cdenot (zsel xs g)"
+    show "\<forall>p < length xs. xs ! p = 0 \<longrightarrow> t ! p \<in> cdenot (g ! p)"
+    proof (intro allI impI)
+      fix p assume p: "p < length xs" and x: "xs ! p = 0"
+      have "index xs (xs ! p) = p" using d p by (rule index_nth_id)
+      hence "p = index xs 0" using x by simp
+      thus "t ! p \<in> cdenot (g ! p)" using a z[OF p x] True unfolding zsel_def by simp
+    qed
+  qed
+qed
+
+context selector
+begin
+
+lemma claimd_concat: "claimd (concat cs) = (\<Union>c \<in> set cs. claimd c)"
+  by (auto simp: claimd_def)
+
+end
+
+subsubsection \<open>The branch construction\<close>
+
+text \<open>One branch per subset of the normalised, positive stripes: the branch's claim confines a
+  parent pair to EXACTLY the pairs whose applying stripes are that subset, and the branch's
+  selector list collects the bound columns of the subset.  A branch survives when those bound
+  columns jointly cover the value type.\<close>
+
+fun ecyl_branches ::
+  "nat \<Rightarrow> nat list \<Rightarrow> (cell \<times> region) list \<Rightarrow> (csel list \<times> (asel \<times> region) list) list" where
+  "ecyl_branches N xs [] = [([], [(AAny, Region N [])])]"
+| "ecyl_branches N xs (p # ps) = concat (map (\<lambda>(ss, c).
+     [(zsel xs (fst p) # ss, A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c),
+      (ss, A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+                          (AAny, region_compl_upto N (snd p))] c)])
+     (ecyl_branches N xs ps))"
+
+lemma ecyl_branches_ConsI1:
+  "(ss', c') \<in> set (ecyl_branches N xs ps) \<Longrightarrow>
+   (zsel xs (fst p) # ss', A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c')
+     \<in> set (ecyl_branches N xs (p # ps))"
+  by force
+
+lemma ecyl_branches_ConsI2:
+  "(ss', c') \<in> set (ecyl_branches N xs ps) \<Longrightarrow>
+   (ss', A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+         (AAny, region_compl_upto N (snd p))] c')
+     \<in> set (ecyl_branches N xs (p # ps))"
+  by force
+
+lemma ecyl_branches_ConsD:
+  assumes "(ss, c) \<in> set (ecyl_branches N xs (p # ps))"
+  obtains ss' c' where "(ss', c') \<in> set (ecyl_branches N xs ps)"
+    and "(ss, c) = (zsel xs (fst p) # ss',
+           A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c')
+       \<or> (ss, c) = (ss', A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+           (AAny, region_compl_upto N (snd p))] c')"
+proof -
+  from assms obtain x where x: "x \<in> set (ecyl_branches N xs ps)"
+    and m: "(ss, c) \<in> set ((\<lambda>(ss', c').
+        [(zsel xs (fst p) # ss',
+          A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c'),
+         (ss', A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+               (AAny, region_compl_upto N (snd p))] c')]) x)"
+    by auto
+  obtain ss' c' where xeq: "x = (ss', c')" by (cases x) auto
+  from m have "(ss, c) = (zsel xs (fst p) # ss',
+                  A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c')
+             \<or> (ss, c) = (ss', A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+                  (AAny, region_compl_upto N (snd p))] c')"
+    unfolding xeq by auto
+  thus ?thesis using that[of ss' c'] x[unfolded xeq] by blast
+qed
+
+text \<open>The recursion equation leaves the simpset here: inside an elimination premise it unfolds
+  into a tuple-pattern existential that no automation re-proves.  Membership is handled ONLY
+  through the three lemmas above.\<close>
+
+declare ecyl_branches.simps(2) [simp del]
+
+lemma ecyl_branches_bounded:
+  assumes "(ss, c) \<in> set (ecyl_branches N xs ps)" and "(t, i) \<in> A.claimd c"
+  shows "i < N"
+  using assms
+proof (induct ps arbitrary: ss c)
+  case Nil
+  thus ?case unfolding A.claimd_def by auto
+next
+  case (Cons p ps)
+  from Cons.prems(1) obtain ss' c' where sc': "(ss', c') \<in> set (ecyl_branches N xs ps)"
+    and disj: "(ss, c) = (zsel xs (fst p) # ss',
+                  A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c')
+             \<or> (ss, c) = (ss', A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+                  (AAny, region_compl_upto N (snd p))] c')"
+    by (rule ecyl_branches_ConsD)
+  from disj have "(t, i) \<in> A.claimd c'"
+    using Cons.prems(2) A.claim_inter_correct by auto
+  thus ?case using Cons.hyps[OF sc'] by simp
+qed
+
+text \<open>The partition property, stated once for an ARBITRARY branch predicate: a parent pair below
+  the bound lies in exactly the branch indexed by its applying stripes, so testing any predicate
+  over the surviving branches is testing it on that one selector list.\<close>
+
+lemma ecyl_branches_split:
+  assumes iN: "i < N"
+  shows "(\<exists>(ss, c) \<in> set (ecyl_branches N xs ps). P ss \<and> (t, i) \<in> A.claimd c)
+           \<longleftrightarrow> P (map (\<lambda>p. zsel xs (fst p))
+                  (filter (\<lambda>p. cell_match (cyl_proj xs (fst p)) t \<and> i \<in> rdenot (snd p)) ps))"
+proof (induct ps arbitrary: P)
+  case Nil
+  have "(t, i) \<in> A.claimd [(AAny, Region N [])]" using iN unfolding A.claimd_def by auto
+  thus ?case by simp
+next
+  case (Cons p ps)
+  let ?pos = "[(ACell (cyl_proj xs (fst p)), snd p)]"
+  let ?neg = "[(ANot [cyl_proj xs (fst p)], Region N []),
+               (AAny, region_compl_upto N (snd p))]"
+  have posd: "(t, i) \<in> A.claimd ?pos
+                \<longleftrightarrow> cell_match (cyl_proj xs (fst p)) t \<and> i \<in> rdenot (snd p)"
+    unfolding A.claimd_def by auto
+  have negd: "(t, i) \<in> A.claimd ?neg
+                \<longleftrightarrow> \<not> (cell_match (cyl_proj xs (fst p)) t \<and> i \<in> rdenot (snd p))"
+    using iN unfolding A.claimd_def by (auto simp: region_compl_upto_correct)
+  show ?case
+  proof (cases "cell_match (cyl_proj xs (fst p)) t \<and> i \<in> rdenot (snd p)")
+    case True
+    have "(\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)). P ss \<and> (t, i) \<in> A.claimd c)
+            \<longleftrightarrow> (\<exists>(ss, c) \<in> set (ecyl_branches N xs ps).
+                   P (zsel xs (fst p) # ss) \<and> (t, i) \<in> A.claimd c)"
+    proof
+      assume "\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)). P ss \<and> (t, i) \<in> A.claimd c"
+      then obtain ss c where sc: "(ss, c) \<in> set (ecyl_branches N xs (p # ps))"
+        and Ps: "P ss" and mc: "(t, i) \<in> A.claimd c" by auto
+      from sc obtain ss' c' where sc': "(ss', c') \<in> set (ecyl_branches N xs ps)"
+        and disj: "(ss, c) = (zsel xs (fst p) # ss', A.claim_inter ?pos c')
+                 \<or> (ss, c) = (ss', A.claim_inter ?neg c')"
+        by (rule ecyl_branches_ConsD)
+      from disj have "P (zsel xs (fst p) # ss') \<and> (t, i) \<in> A.claimd c'"
+        using Ps mc True posd negd A.claim_inter_correct by auto
+      thus "\<exists>(ss, c) \<in> set (ecyl_branches N xs ps).
+              P (zsel xs (fst p) # ss) \<and> (t, i) \<in> A.claimd c"
+        using sc' by auto
+    next
+      assume "\<exists>(ss, c) \<in> set (ecyl_branches N xs ps).
+                P (zsel xs (fst p) # ss) \<and> (t, i) \<in> A.claimd c"
+      then obtain ss' c' where sc': "(ss', c') \<in> set (ecyl_branches N xs ps)"
+        and Ps: "P (zsel xs (fst p) # ss')" and mc: "(t, i) \<in> A.claimd c'" by auto
+      have "(t, i) \<in> A.claimd (A.claim_inter ?pos c')"
+        using A.claim_inter_correct posd True mc by auto
+      moreover have "(zsel xs (fst p) # ss', A.claim_inter ?pos c')
+                       \<in> set (ecyl_branches N xs (p # ps))"
+        by (rule ecyl_branches_ConsI1[OF sc'])
+      ultimately show "\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)).
+                         P ss \<and> (t, i) \<in> A.claimd c"
+        using Ps by auto
+    qed
+    also have "... \<longleftrightarrow> P (zsel xs (fst p) # map (\<lambda>p. zsel xs (fst p))
+                     (filter (\<lambda>p. cell_match (cyl_proj xs (fst p)) t
+                                  \<and> i \<in> rdenot (snd p)) ps))"
+      by (rule Cons.hyps)
+    finally show ?thesis using True by simp
+  next
+    case False
+    have "(\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)). P ss \<and> (t, i) \<in> A.claimd c)
+            \<longleftrightarrow> (\<exists>(ss, c) \<in> set (ecyl_branches N xs ps). P ss \<and> (t, i) \<in> A.claimd c)"
+    proof
+      assume "\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)). P ss \<and> (t, i) \<in> A.claimd c"
+      then obtain ss c where sc: "(ss, c) \<in> set (ecyl_branches N xs (p # ps))"
+        and Ps: "P ss" and mc: "(t, i) \<in> A.claimd c" by auto
+      from sc obtain ss' c' where sc': "(ss', c') \<in> set (ecyl_branches N xs ps)"
+        and disj: "(ss, c) = (zsel xs (fst p) # ss', A.claim_inter ?pos c')
+                 \<or> (ss, c) = (ss', A.claim_inter ?neg c')"
+        by (rule ecyl_branches_ConsD)
+      from disj have "P ss' \<and> (t, i) \<in> A.claimd c'"
+        using Ps mc False posd negd A.claim_inter_correct by auto
+      thus "\<exists>(ss, c) \<in> set (ecyl_branches N xs ps). P ss \<and> (t, i) \<in> A.claimd c"
+        using sc' by auto
+    next
+      assume "\<exists>(ss, c) \<in> set (ecyl_branches N xs ps). P ss \<and> (t, i) \<in> A.claimd c"
+      then obtain ss' c' where sc': "(ss', c') \<in> set (ecyl_branches N xs ps)"
+        and Ps: "P ss'" and mc: "(t, i) \<in> A.claimd c'" by auto
+      have "(t, i) \<in> A.claimd (A.claim_inter ?neg c')"
+        using A.claim_inter_correct negd False mc by auto
+      moreover have "(ss', A.claim_inter ?neg c') \<in> set (ecyl_branches N xs (p # ps))"
+        by (rule ecyl_branches_ConsI2[OF sc'])
+      ultimately show "\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)).
+                         P ss \<and> (t, i) \<in> A.claimd c"
+        using Ps by auto
+    qed
+    also have "... \<longleftrightarrow> P (map (\<lambda>p. zsel xs (fst p))
+                     (filter (\<lambda>p. cell_match (cyl_proj xs (fst p)) t
+                                  \<and> i \<in> rdenot (snd p)) ps))"
+      by (rule Cons.hyps)
+    finally have C: "(\<exists>(ss, c) \<in> set (ecyl_branches N xs (p # ps)).
+                        P ss \<and> (t, i) \<in> A.claimd c)
+        \<longleftrightarrow> P (map (\<lambda>q. zsel xs (fst q))
+             (filter (\<lambda>q. cell_match (cyl_proj xs (fst q)) t \<and> i \<in> rdenot (snd q)) ps))" .
+    have F: "filter (\<lambda>q. cell_match (cyl_proj xs (fst q)) t \<and> i \<in> rdenot (snd q)) (p # ps)
+               = filter (\<lambda>q. cell_match (cyl_proj xs (fst q)) t \<and> i \<in> rdenot (snd q)) ps"
+      using False by auto
+    show ?thesis unfolding F using C by simp
+  qed
+qed
+
+definition acyl_exact :: "nat \<Rightarrow> nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "acyl_exact N xs c = concat (map snd (filter (\<lambda>b. csels_cover (fst b))
+     (ecyl_branches N xs
+        (concat (map (\<lambda>p. map (\<lambda>g. (g, snd p)) (anorm (length xs) (fst p))) c)))))"
+
+text \<open>THE EXACTNESS THEOREM.  Under the window bound that every claim's region respects anyway,
+  the operation's output is EQUAL to the true cylinder, the same set that
+  @{thm [source] acyl_sound_all} only bounds from above.  What was lost at @{const Exists} by
+  under-approximating is recovered; the remaining gaps to @{const finest_rt} are the escapes.\<close>
+
+theorem acyl_exact_correct:
+  assumes bnd: "\<forall>p \<in> set c. rdenot (snd p) \<subseteq> {0 ..< N}"
+  shows "nclaim_slice (fv_tra (Exists \<alpha>)) (acyl_exact N (fv_tra \<alpha>) c)
+           = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c}"
+proof -
+  let ?xs = "fv_tra \<alpha>"
+  let ?m = "length ?xs"
+  define ps where ps_def: "ps = concat (map (\<lambda>p. map (\<lambda>g. (g, snd p)) (anorm ?m (fst p))) c)"
+  have psL: "length g = ?m" if "(g, R) \<in> set ps" for g R
+    using that unfolding ps_def by (auto dest: anorm_length)
+  have main: "(v, i) \<in> nclaim_slice (fv_tra (Exists \<alpha>)) (acyl_exact N ?xs c)
+                \<longleftrightarrow> (\<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice ?xs c)" for v i
+  proof -
+    let ?pt = "map (the \<circ> v) (fv_tra (Exists \<alpha>))"
+    have LHSd: "(v, i) \<in> nclaim_slice (fv_tra (Exists \<alpha>)) (acyl_exact N ?xs c)
+                  \<longleftrightarrow> (\<exists>(ss, cl) \<in> set (ecyl_branches N ?xs ps).
+                        csels_cover ss \<and> (?pt, i) \<in> A.claimd cl)"
+      unfolding nclaim_slice_def acyl_exact_def A.claimd_concat ps_def[symmetric] by auto
+    show ?thesis
+    proof (cases "i < N")
+      case False
+      have L: "\<not> (v, i) \<in> nclaim_slice (fv_tra (Exists \<alpha>)) (acyl_exact N ?xs c)"
+        using LHSd ecyl_branches_bounded False by auto
+      have R: "\<not> (\<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice ?xs c)"
+      proof
+        assume "\<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice ?xs c"
+        hence "(case_nat (Some undefined) v, i) \<in> nclaim_slice ?xs c" by blast
+        then obtain p where p: "p \<in> set c" and ip: "i \<in> rdenot (snd p)"
+          unfolding nclaim_slice_def A.claimd_def by auto
+        have "rdenot (snd p) \<subseteq> {0 ..< N}" using bnd p by blast
+        thus False using ip False by auto
+      qed
+      show ?thesis using L R by blast
+    next
+      case True
+      have bridge: "cyl_proj ?xs (map (the \<circ> case_nat (Some z) v) ?xs) = ?pt" for z
+        unfolding cyl_proj_def nz_cols_def
+        using exists_tuple[of \<alpha> "case_nat (Some z) v"] by simp
+      have step: "(case_nat (Some z) v, i) \<in> nclaim_slice ?xs c
+                    \<longleftrightarrow> (\<exists>(g, R) \<in> set ps.
+                          (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                          \<and> z \<in> cdenot (zsel ?xs g))" for z
+      proof -
+        let ?ct = "map (the \<circ> case_nat (Some z) v) ?xs"
+        have lct: "length ?ct = ?m" by simp
+        have "(case_nat (Some z) v, i) \<in> nclaim_slice ?xs c
+                \<longleftrightarrow> (\<exists>p \<in> set c. ?ct \<in> adenot (fst p) \<and> i \<in> rdenot (snd p))"
+          unfolding nclaim_slice_def A.claimd_def by auto
+        also have "... \<longleftrightarrow> (\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R)"
+        proof
+          assume "\<exists>p \<in> set c. ?ct \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)"
+          then obtain p where p: "p \<in> set c" "?ct \<in> adenot (fst p)" "i \<in> rdenot (snd p)"
+            by blast
+          obtain g where "g \<in> set (anorm ?m (fst p))" "cell_match g ?ct"
+            using anorm_correct[of ?m "fst p" ?ct] p(2) lct by auto
+          thus "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+            using p unfolding ps_def by force
+        next
+          assume "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+          then obtain g R where gR: "(g, R) \<in> set ps" "cell_match g ?ct" "i \<in> rdenot R"
+            by force
+          from gR(1)[unfolded ps_def] obtain p
+            where p: "p \<in> set c" "g \<in> set (anorm ?m (fst p))" "R = snd p"
+            by auto
+          have "?ct \<in> adenot (fst p)"
+            using anorm_correct[of ?m "fst p" ?ct] p(2) gR(2) by auto
+          thus "\<exists>p \<in> set c. ?ct \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)"
+            using p gR(3) by auto
+        qed
+        also have "... \<longleftrightarrow> (\<exists>(g, R) \<in> set ps.
+                          (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                          \<and> z \<in> cdenot (zsel ?xs g))"
+        proof -
+          have per: "cell_match g ?ct
+                       \<longleftrightarrow> cell_match (cyl_proj ?xs g) ?pt \<and> z \<in> cdenot (zsel ?xs g)"
+            if gR: "(g, R) \<in> set ps" for g R
+          proof -
+            have lg: "length ?xs = length g" using psL[OF gR] by simp
+            have zv: "\<And>q. q < length ?xs \<Longrightarrow> ?xs ! q = 0 \<Longrightarrow> ?ct ! q = z" by simp
+            have "cell_match g ?ct \<longleftrightarrow>
+                    cell_match (cyl_proj ?xs g) (cyl_proj ?xs ?ct)
+                    \<and> (\<forall>q < length ?xs. ?xs ! q = 0 \<longrightarrow> ?ct ! q \<in> cdenot (g ! q))"
+              by (rule cell_match_split[OF lg _ distinct_fv_tra]) simp
+            also have "... \<longleftrightarrow> cell_match (cyl_proj ?xs g) ?pt \<and> z \<in> cdenot (zsel ?xs g)"
+              using bridge zsel_correct[OF distinct_fv_tra zv] by simp
+            finally show ?thesis .
+          qed
+          show ?thesis
+          proof
+            assume "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+            then obtain g R where gR: "(g, R) \<in> set ps"
+              and mg: "cell_match g ?ct" and iR: "i \<in> rdenot R" by auto
+            have "cell_match (cyl_proj ?xs g) ?pt \<and> z \<in> cdenot (zsel ?xs g)"
+              using per[OF gR] mg by simp
+            thus "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel ?xs g)"
+              using gR iR by auto
+          next
+            assume "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                      \<and> z \<in> cdenot (zsel ?xs g)"
+            then obtain g R where gR: "(g, R) \<in> set ps"
+              and mp: "cell_match (cyl_proj ?xs g) ?pt" and iR: "i \<in> rdenot R"
+              and zz: "z \<in> cdenot (zsel ?xs g)" by auto
+            have "cell_match g ?ct" using per[OF gR] mp zz by simp
+            thus "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+              using gR iR by auto
+          qed
+        qed
+        finally show ?thesis .
+      qed
+      have cover: "(\<forall>z. \<exists>(g, R) \<in> set ps.
+                       (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                       \<and> z \<in> cdenot (zsel ?xs g))
+                     \<longleftrightarrow> csels_cover (map (\<lambda>p. zsel ?xs (fst p))
+                          (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                       \<and> i \<in> rdenot (snd p)) ps))"
+      proof -
+        have E: "(\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel ?xs g))
+                   \<longleftrightarrow> (\<exists>s \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                          (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                       \<and> i \<in> rdenot (snd p)) ps)). z \<in> cdenot s)" for z
+        proof
+          assume "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel ?xs g)"
+          then obtain g R where gR: "(g, R) \<in> set ps"
+            and c1: "cell_match (cyl_proj ?xs g) ?pt" and c2: "i \<in> rdenot R"
+            and c3: "z \<in> cdenot (zsel ?xs g)" by auto
+          have "(g, R) \<in> set (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                          \<and> i \<in> rdenot (snd p)) ps)"
+            using gR c1 c2 by simp
+          hence "zsel ?xs g \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                   (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                \<and> i \<in> rdenot (snd p)) ps))"
+            by force
+          thus "\<exists>s \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                  (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                               \<and> i \<in> rdenot (snd p)) ps)). z \<in> cdenot s"
+            using c3 by blast
+        next
+          assume "\<exists>s \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                    (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                 \<and> i \<in> rdenot (snd p)) ps)). z \<in> cdenot s"
+          then obtain p where pf: "p \<in> set ps"
+            and pc1: "cell_match (cyl_proj ?xs (fst p)) ?pt" and pc2: "i \<in> rdenot (snd p)"
+            and zs: "z \<in> cdenot (zsel ?xs (fst p))" by auto
+          thus "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                  \<and> z \<in> cdenot (zsel ?xs g)"
+            by (cases p) auto
+        qed
+        show ?thesis
+        proof (rule iffI)
+          assume A: "\<forall>z. \<exists>(g, R) \<in> set ps.
+                       (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                       \<and> z \<in> cdenot (zsel ?xs g)"
+          have "(\<Union>s \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                   (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                \<and> i \<in> rdenot (snd p)) ps)). cdenot s) = UNIV"
+          proof (rule set_eqI)
+            fix z show "z \<in> (\<Union>s \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                     (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                  \<and> i \<in> rdenot (snd p)) ps)). cdenot s) \<longleftrightarrow> z \<in> UNIV"
+              using A[rule_format, of z] E[of z] by auto
+          qed
+          thus "csels_cover (map (\<lambda>p. zsel ?xs (fst p))
+                  (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                               \<and> i \<in> rdenot (snd p)) ps))"
+            unfolding csels_cover_correct .
+        next
+          assume A: "csels_cover (map (\<lambda>p. zsel ?xs (fst p))
+                       (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                    \<and> i \<in> rdenot (snd p)) ps))"
+          show "\<forall>z. \<exists>(g, R) \<in> set ps.
+                  (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                  \<and> z \<in> cdenot (zsel ?xs g)"
+          proof (rule allI)
+            fix z
+            have "z \<in> (\<Union>s \<in> set (map (\<lambda>p. zsel ?xs (fst p))
+                     (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                  \<and> i \<in> rdenot (snd p)) ps)). cdenot s)"
+              using A unfolding csels_cover_correct by simp
+            thus "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel ?xs g)"
+              using E[of z] by auto
+          qed
+        qed
+      qed
+      have branch: "(\<exists>(ss, cl) \<in> set (ecyl_branches N ?xs ps).
+                       csels_cover ss \<and> (?pt, i) \<in> A.claimd cl)
+                      \<longleftrightarrow> csels_cover (map (\<lambda>p. zsel ?xs (fst p))
+                           (filter (\<lambda>p. cell_match (cyl_proj ?xs (fst p)) ?pt
+                                        \<and> i \<in> rdenot (snd p)) ps))"
+        by (rule ecyl_branches_split[OF True])
+      have X: "(\<exists>(ss, cl) \<in> set (ecyl_branches N ?xs ps).
+               csels_cover ss \<and> (?pt, i) \<in> A.claimd cl)
+              \<longleftrightarrow> (\<forall>z. \<exists>(g, R) \<in> set ps.
+                    (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel ?xs g))"
+        using branch cover by simp
+      have Y: "(\<forall>z. \<exists>(g, R) \<in> set ps.
+                    (cell_match (cyl_proj ?xs g) ?pt \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel ?xs g))
+              \<longleftrightarrow> (\<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice ?xs c)"
+        by (simp add: step)
+      show ?thesis unfolding LHSd X Y ..
+    qed
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> nclaim_slice (fv_tra (Exists \<alpha>)) (acyl_exact N ?xs c)
+                  \<longleftrightarrow> x \<in> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice ?xs c}"
+      by (cases x) (simp add: main)
+  qed
+qed
 
 subsection \<open>Exactness at the time-point-uniform clauses\<close>
 
