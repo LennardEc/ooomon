@@ -4132,4 +4132,92 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The second station: @{const Equality} over claims\<close>
+
+text \<open>The high-water-mark operator's claim twin.  The stretch batch's advance is ONE stripe: the
+  any-cell of the node's arity over the interval the horizon just crossed.  The state is the same
+  number on both sides, so the simulation carries no side conditions at all.\<close>
+
+definition eq_batch_c ::
+  "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> croutput list" where
+  "eq_batch_c t1 t2 n m =
+     concat (map (\<lambda>j. map (CoVal j) (eq_witness t1 t2)) [n ..< m])
+     @ [CoAdv (if n < m
+          then [(ACell (any_cell (length (fv_tra (Equality t1 t2)))), Region 0 [(n, m - 1)])]
+          else [])]"
+
+lemma claimd_slab:
+  "A.claimd (if n < m
+       then [(ACell (any_cell L), Region 0 [(n, m - 1)])] else [])
+     = {(v, j). j \<in> {n ..< m} \<and> length v = L}"
+proof (cases "n < m")
+  case True
+  show ?thesis using True by (auto simp: A.claimd_def rdenot_alt)
+next
+  case False
+  thus ?thesis by auto
+qed
+
+lemma eq_batch_c_erase:
+  "map rout_of (eq_batch_c t1 t2 n m) = eq_batch_r t1 t2 n m"
+proof -
+  have v: "map rout_of (concat (map (\<lambda>j. map (CoVal j) (eq_witness t1 t2)) [n ..< m]))
+             = concat (map (\<lambda>j. map (routput.Val j) (eq_witness t1 t2)) [n ..< m])"
+    by (simp add: map_concat comp_def)
+  show ?thesis
+    unfolding eq_batch_c_def eq_batch_r_def
+    by (simp add: v claimd_slab)
+qed
+
+fun eq_step_c ::
+  "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> cpin \<Rightarrow> croutput list \<times> nat" where
+  "eq_step_c t1 t2 n (CVal q i v) = (eq_batch_c t1 t2 n (max n (Suc i)), max n (Suc i))"
+| "eq_step_c t1 t2 n (CAdv c) = ([], n)"
+| "eq_step_c t1 t2 n (CTS i t) = (eq_batch_c t1 t2 n (max n (Suc i)), max n (Suc i))"
+
+primcorec equality_op_c ::
+  "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> (cpin, croutput) op" where
+  "equality_op_c t1 t2 n = Op (\<lambda>x.
+     (fst (eq_step_c t1 t2 n x), equality_op_c t1 t2 (snd (eq_step_c t1 t2 n x))))"
+
+lemma equality_op_c_step:
+  obtains n' where
+    "map rout_of (fst (step (equality_op_c t1 t2 n) m))
+       = fst (step (equality_op_r t1 t2 n) (pin_of m))"
+    and "snd (step (equality_op_c t1 t2 n) m) = equality_op_c t1 t2 n'"
+    and "snd (step (equality_op_r t1 t2 n) (pin_of m)) = equality_op_r t1 t2 n'"
+proof (cases m)
+  case (CVal q i v)
+  show ?thesis
+    by (rule that[of "max n (Suc i)"]) (simp_all add: CVal eq_batch_c_erase)
+next
+  case (CAdv c)
+  show ?thesis by (rule that[of n]) (simp_all add: CAdv)
+next
+  case (CTS i t)
+  show ?thesis
+    by (rule that[of "max n (Suc i)"]) (simp_all add: CTS eq_batch_c_erase)
+qed
+
+theorem equality_op_c_steps:
+  "map rout_of (fst (steps (equality_op_c t1 t2 n) ms))
+     = fst (steps (equality_op_r t1 t2 n) (map pin_of ms))
+   \<and> (\<exists>n'. snd (steps (equality_op_c t1 t2 n) ms) = equality_op_c t1 t2 n'
+         \<and> snd (steps (equality_op_r t1 t2 n) (map pin_of ms)) = equality_op_r t1 t2 n')"
+proof (induct ms arbitrary: n)
+  case Nil thus ?case by auto
+next
+  case (Cons m ms)
+  obtain n1 where
+    o1: "map rout_of (fst (step (equality_op_c t1 t2 n) m))
+           = fst (step (equality_op_r t1 t2 n) (pin_of m))"
+    and s1: "snd (step (equality_op_c t1 t2 n) m) = equality_op_c t1 t2 n1"
+    and r1: "snd (step (equality_op_r t1 t2 n) (pin_of m)) = equality_op_r t1 t2 n1"
+    using equality_op_c_step by blast
+  show ?case
+    unfolding steps_Cons[of "equality_op_c t1 t2 n" m]
+              list.map(2) steps_Cons[of "equality_op_r t1 t2 n" "pin_of m"]
+    using o1 s1 r1 Cons.hyps[of n1] by auto
+qed
+
 end
