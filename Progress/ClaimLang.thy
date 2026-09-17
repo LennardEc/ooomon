@@ -5109,4 +5109,85 @@ proof -
   show ?thesis by (simp add: disj bnd)
 qed
 
+section \<open>The relabeler stations: @{const ExtendEq} and @{const FilterEq} over claims\<close>
+
+text \<open>@{const CYL} is verbatim the right-hand side of @{thm [source] claim_relo_claimd}, so the
+  extension operator's advance is ONE relocation, and the filter's advance passes the claim
+  through untouched.  Both operators are stateless, so the run simulations need no threading.\<close>
+
+lemma claim_relo_CYL:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "A.claimd (claim_relo attrs out_attrs c) = CYL out_attrs attrs (A.claimd c)"
+  unfolding CYL_def claim_relo_claimd[OF sub da do_] ..
+
+fun exeq_step_c ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> 1 crinput \<Rightarrow> croutput list" where
+  "exeq_step_c attrs out_attrs x t (CrVal k i v) =
+     (if ext_ok attrs x t v then [CoVal i (ext_tuple attrs out_attrs x t v)] else [])"
+| "exeq_step_c attrs out_attrs x t (CrAdv k c) = [CoAdv (claim_relo attrs out_attrs c)]"
+| "exeq_step_c attrs out_attrs x t (CrTS i s) = []"
+
+primcorec extendeq_op_c ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> (1 crinput, croutput) op" where
+  "extendeq_op_c attrs out_attrs x t = Op (\<lambda>y.
+     (exeq_step_c attrs out_attrs x t y, extendeq_op_c attrs out_attrs x t))"
+
+lemma extendeq_op_c_step:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "map rout_of (fst (step (extendeq_op_c attrs out_attrs x t) m))
+           = fst (step (extendeq_op_r attrs out_attrs x t) (rin_of m))"
+    and "snd (step (extendeq_op_c attrs out_attrs x t) m) = extendeq_op_c attrs out_attrs x t"
+    and "snd (step (extendeq_op_r attrs out_attrs x t) (rin_of m))
+           = extendeq_op_r attrs out_attrs x t"
+  by (cases m; simp add: claim_relo_CYL[OF sub da do_])+
+
+theorem extendeq_op_c_steps:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "map rout_of (fst (steps (extendeq_op_c attrs out_attrs x t) ms))
+           = fst (steps (extendeq_op_r attrs out_attrs x t) (map rin_of ms))"
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  show ?case
+    unfolding steps_Cons[of "extendeq_op_c attrs out_attrs x t" m]
+              list.map(2) steps_Cons[of "extendeq_op_r attrs out_attrs x t" "rin_of m"]
+    using extendeq_op_c_step[OF sub da do_, where m = m and x = x and t = t] Cons.hyps by simp
+qed
+
+fun feq_step_c ::
+  "nat list \<Rightarrow> bool \<Rightarrow> Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> 1 crinput \<Rightarrow> croutput list" where
+  "feq_step_c attrs neg t1 t2 (CrVal k i v) =
+     (if cond_eq neg t1 t2 attrs v then [CoVal i v] else [])"
+| "feq_step_c attrs neg t1 t2 (CrAdv k c) = [CoAdv c]"
+| "feq_step_c attrs neg t1 t2 (CrTS i s) = []"
+
+primcorec filtereq_op_c ::
+  "nat list \<Rightarrow> bool \<Rightarrow> Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> (1 crinput, croutput) op" where
+  "filtereq_op_c attrs neg t1 t2 = Op (\<lambda>y.
+     (feq_step_c attrs neg t1 t2 y, filtereq_op_c attrs neg t1 t2))"
+
+lemma filtereq_op_c_step:
+  "map rout_of (fst (step (filtereq_op_c attrs neg t1 t2) m))
+     = fst (step (filtereq_op_r attrs neg t1 t2) (rin_of m))"
+  "snd (step (filtereq_op_c attrs neg t1 t2) m) = filtereq_op_c attrs neg t1 t2"
+  "snd (step (filtereq_op_r attrs neg t1 t2) (rin_of m)) = filtereq_op_r attrs neg t1 t2"
+  by (cases m; simp)+
+
+theorem filtereq_op_c_steps:
+  "map rout_of (fst (steps (filtereq_op_c attrs neg t1 t2) ms))
+     = fst (steps (filtereq_op_r attrs neg t1 t2) (map rin_of ms))"
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  show ?case
+    unfolding steps_Cons[of "filtereq_op_c attrs neg t1 t2" m]
+              list.map(2) steps_Cons[of "filtereq_op_r attrs neg t1 t2" "rin_of m"]
+    using filtereq_op_c_step[of attrs neg t1 t2 m] Cons.hyps by simp
+qed
+
 end
