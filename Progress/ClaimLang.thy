@@ -4527,4 +4527,324 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The fourth station: @{const Join} over claims\<close>
+
+text \<open>The join operator's advance emission is the DELTA of the relational join of the two
+  accumulated sets.  At claim level the join is relocation of both children to the merged layout
+  followed by intersection, the delta is @{const selector.claim_minus}, and the bound the
+  difference needs is the state's own @{const bclaim}, threaded from the inputs.  The bridge from
+  @{const JOIN}'s map-restriction equations to @{const perm_tuple} is @{thm [source] map_of_zip_nth}
+  turned pointwise.\<close>
+
+lemma map_upds_index:
+  assumes d: "distinct xs" and l: "length ys = length xs"
+  shows "[xs [\<mapsto>] ys] x = (if x \<in> set xs then Some (ys ! index xs x) else None)"
+proof (cases "x \<in> set xs")
+  case True
+  have il: "index xs x < length xs" using True by (simp add: index_less_size_conv)
+  have "map_of (zip xs ys) (xs ! index xs x) = Some (ys ! index xs x)"
+    by (rule map_of_zip_nth) (use l d il in auto)
+  thus ?thesis using True map_upds_eq_map_of_zip[OF d l[symmetric]] by simp
+next
+  case False
+  have "map_of (zip xs ys) x = None"
+    using False l by (simp add: map_of_zip_is_None)
+  thus ?thesis using False map_upds_eq_map_of_zip[OF d l[symmetric]] by simp
+qed
+
+lemma map_upds_restrict_perm:
+  assumes da: "distinct a" and dz: "distinct az" and sub: "set a \<subseteq> set az"
+      and lu: "length u = length az" and lv: "length v = length a"
+  shows "([a [\<mapsto>] v] = ([az [\<mapsto>] u] |` set a)) \<longleftrightarrow> v = perm_tuple az a u"
+proof
+  assume e: "[a [\<mapsto>] v] = ([az [\<mapsto>] u] |` set a)"
+  show "v = perm_tuple az a u"
+  proof (rule nth_equalityI)
+    show "length v = length (perm_tuple az a u)" using lv by simp
+    fix q assume "q < length v"
+    hence q: "q < length a" using lv by simp
+    have xa: "a ! q \<in> set a" using q by (rule nth_mem)
+    have xz: "a ! q \<in> set az" using xa sub by blast
+    have lhs: "[a [\<mapsto>] v] (a ! q) = Some (v ! q)"
+      using map_upds_index[OF da lv] xa index_nth_id[OF da q] by simp
+    have rhs: "([az [\<mapsto>] u] |` set a) (a ! q) = Some (u ! index az (a ! q))"
+      using map_upds_index[OF dz lu] xa xz by simp
+    have "v ! q = u ! index az (a ! q)" using e lhs rhs by simp
+    thus "v ! q = perm_tuple az a u ! q" using q by (simp add: perm_tuple_def)
+  qed
+next
+  assume e: "v = perm_tuple az a u"
+  show "[a [\<mapsto>] v] = ([az [\<mapsto>] u] |` set a)"
+  proof
+    fix x
+    show "[a [\<mapsto>] v] x = ([az [\<mapsto>] u] |` set a) x"
+    proof (cases "x \<in> set a")
+      case True
+      have xz: "x \<in> set az" using True sub by blast
+      have il: "index a x < length a" using True by (simp add: index_less_size_conv)
+      have "v ! index a x = u ! index az (a ! index a x)"
+        using e il by (simp add: perm_tuple_def)
+      hence vx: "v ! index a x = u ! index az x" using True by simp
+      show ?thesis
+        using map_upds_index[OF da lv] map_upds_index[OF dz lu] True xz vx by simp
+    next
+      case False
+      thus ?thesis using map_upds_index[OF da lv] by simp
+    qed
+  qed
+qed
+
+lemma JOIN_perm:
+  assumes d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and pA: "\<And>v i. (v, i) \<in> A \<Longrightarrow> length v = length (attrs 1)"
+      and pB: "\<And>w i. (w, i) \<in> B \<Longrightarrow> length w = length (attrs 2)"
+  shows "JOIN attrs A B
+     = {(u, i). length u = length (sane_union (attrs 1) (attrs 2))
+         \<and> (perm_tuple (sane_union (attrs 1) (attrs 2)) (attrs 1) u, i) \<in> A
+         \<and> (perm_tuple (sane_union (attrs 1) (attrs 2)) (attrs 2) u, i) \<in> B}"
+proof -
+  let ?az = "sane_union (attrs 1) (attrs 2)"
+  have dz: "distinct ?az" using d1 by simp
+  have s1: "set (attrs 1) \<subseteq> set ?az" and s2: "set (attrs 2) \<subseteq> set ?az" by auto
+  have main: "(u, i) \<in> JOIN attrs A B
+                \<longleftrightarrow> length u = length ?az
+                    \<and> (perm_tuple ?az (attrs 1) u, i) \<in> A
+                    \<and> (perm_tuple ?az (attrs 2) u, i) \<in> B" for u i
+  proof
+    assume "(u, i) \<in> JOIN attrs A B"
+    then obtain v w where lu: "length u = length ?az"
+      and vA: "(v, i) \<in> A" and wB: "(w, i) \<in> B"
+      and mv: "[attrs 1 [\<mapsto>] v] = ([?az [\<mapsto>] u] |` set (attrs 1))"
+      and mw: "[attrs 2 [\<mapsto>] w] = ([?az [\<mapsto>] u] |` set (attrs 2))"
+      unfolding JOIN_def by auto
+    have "v = perm_tuple ?az (attrs 1) u"
+      using map_upds_restrict_perm[OF d1 dz s1 lu pA[OF vA]] mv by simp
+    moreover have "w = perm_tuple ?az (attrs 2) u"
+      using map_upds_restrict_perm[OF d2 dz s2 lu pB[OF wB]] mw by simp
+    ultimately show "length u = length ?az
+        \<and> (perm_tuple ?az (attrs 1) u, i) \<in> A \<and> (perm_tuple ?az (attrs 2) u, i) \<in> B"
+      using lu vA wB by simp
+  next
+    assume a: "length u = length ?az
+        \<and> (perm_tuple ?az (attrs 1) u, i) \<in> A \<and> (perm_tuple ?az (attrs 2) u, i) \<in> B"
+    hence lu: "length u = length ?az" by simp
+    have mv: "[attrs 1 [\<mapsto>] perm_tuple ?az (attrs 1) u] = ([?az [\<mapsto>] u] |` set (attrs 1))"
+      using map_upds_restrict_perm[OF d1 dz s1 lu] by simp
+    have mw: "[attrs 2 [\<mapsto>] perm_tuple ?az (attrs 2) u] = ([?az [\<mapsto>] u] |` set (attrs 2))"
+      using map_upds_restrict_perm[OF d2 dz s2 lu] by simp
+    show "(u, i) \<in> JOIN attrs A B"
+      unfolding JOIN_def using a mv mw by auto
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> JOIN attrs A B
+                  \<longleftrightarrow> x \<in> {(u, i). length u = length ?az
+                       \<and> (perm_tuple ?az (attrs 1) u, i) \<in> A
+                       \<and> (perm_tuple ?az (attrs 2) u, i) \<in> B}"
+    proof (cases x)
+      case (Pair u i)
+      show ?thesis unfolding Pair using main[of u i] by simp
+    qed
+  qed
+qed
+
+definition claim_join ::
+  "(2 \<Rightarrow> nat list) \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list
+     \<Rightarrow> (asel \<times> region) list" where
+  "claim_join attrs ca cb =
+     A.claim_inter (claim_relo (attrs 1) (sane_union (attrs 1) (attrs 2)) ca)
+                   (claim_relo (attrs 2) (sane_union (attrs 1) (attrs 2)) cb)"
+
+lemma claim_join_JOIN:
+  assumes d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and pa: "tpure (length (attrs 1)) ca" and pb: "tpure (length (attrs 2)) cb"
+  shows "A.claimd (claim_join attrs ca cb) = JOIN attrs (A.claimd ca) (A.claimd cb)"
+proof -
+  let ?az = "sane_union (attrs 1) (attrs 2)"
+  have dz: "distinct ?az" using d1 by simp
+  have s1: "set (attrs 1) \<subseteq> set ?az" and s2: "set (attrs 2) \<subseteq> set ?az" by auto
+  have pA: "\<And>v i. (v, i) \<in> A.claimd ca \<Longrightarrow> length v = length (attrs 1)"
+    using pa unfolding tpure_def by auto
+  have pB: "\<And>w i. (w, i) \<in> A.claimd cb \<Longrightarrow> length w = length (attrs 2)"
+    using pb unfolding tpure_def by auto
+  have "A.claimd (claim_join attrs ca cb)
+          = {(u, i). length u = length ?az
+              \<and> (perm_tuple ?az (attrs 1) u, i) \<in> A.claimd ca
+              \<and> (perm_tuple ?az (attrs 2) u, i) \<in> A.claimd cb}"
+    unfolding claim_join_def A.claim_inter_correct
+      claim_relo_claimd[OF s1 d1 dz] claim_relo_claimd[OF s2 d2 dz] by auto
+  also have "... = JOIN attrs (A.claimd ca) (A.claimd cb)"
+    using JOIN_perm[OF d1 d2 pA pB] by simp
+  finally show ?thesis .
+qed
+
+lemma bclaim_claim_join: "bclaim N ca \<Longrightarrow> bclaim N (claim_join attrs ca cb)"
+  unfolding claim_join_def by (intro bclaim_inter1 bclaim_relo)
+
+lemma tpure_claim_join:
+  assumes d1: "distinct (attrs 1)"
+  shows "tpure (length (sane_union (attrs 1) (attrs 2))) (claim_join attrs ca cb)"
+proof -
+  let ?az = "sane_union (attrs 1) (attrs 2)"
+  have dz: "distinct ?az" using d1 by simp
+  have s1: "set (attrs 1) \<subseteq> set ?az" by auto
+  show ?thesis
+    unfolding tpure_def claim_join_def A.claim_inter_correct
+      claim_relo_claimd[OF s1 d1 dz] by auto
+qed
+
+fun join_step_c ::
+  "nat \<Rightarrow> (2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
+     \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> 2 crinput
+     \<Rightarrow> croutput list \<times> ((2 \<Rightarrow> (asel \<times> region) list) \<times> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)))" where
+  "join_step_c N DN attrs bufs (CrVal k i v) =
+     (let k' = (if k = 1 then 2 else 1);
+          join_res = (if k = 1
+            then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i bufs)
+            else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i bufs) (attrs k) v)
+      in ((if v \<in> case_option {} set (bufs k i) then [] else map (CoVal i) join_res),
+          (DN, add_to_buf k i v bufs)))"
+| "join_step_c N DN attrs bufs (CrAdv k c) =
+     ([CoAdv (A.claim_minus N
+        (claim_join attrs ((DN(k := A.claim_union (DN k) c)) 1)
+                          ((DN(k := A.claim_union (DN k) c)) 2))
+        (claim_join attrs (DN 1) (DN 2)))],
+      (DN(k := A.claim_union (DN k) c), bufs))"
+| "join_step_c N DN attrs bufs (CrTS i t) = ([], (DN, bufs))"
+
+primcorec join_op_c ::
+  "nat \<Rightarrow> (2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
+     \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> (2 crinput, croutput) op" where
+  "join_op_c N DN attrs bufs = Op (\<lambda>x.
+     (fst (join_step_c N DN attrs bufs x),
+      join_op_c N (fst (snd (join_step_c N DN attrs bufs x))) attrs
+                  (snd (snd (join_step_c N DN attrs bufs x)))))"
+
+lemma join_op_c_step:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and b1: "bclaim N (DN 1)" and b2: "bclaim N (DN 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
+      and mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
+  obtains DN' bufs' where
+    "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+       = fst (step (join_op_r dn attrs bufs) (rin_of m))"
+    and "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N DN' attrs bufs'"
+    and "snd (step (join_op_r dn attrs bufs) (rin_of m))
+           = join_op_r (\<lambda>k. A.claimd (DN' k)) attrs bufs'"
+    and "bclaim N (DN' 1)" and "bclaim N (DN' 2)"
+    and "tpure (length (attrs 1)) (DN' 1)" and "tpure (length (attrs 2)) (DN' 2)"
+proof -
+  have dneq: "dn = (\<lambda>k. A.claimd (DN k))" using DN by (auto simp: fun_eq_iff)
+  show ?thesis
+  proof (cases m)
+    case (CrVal k i v)
+    show ?thesis
+    proof (rule that[of DN "add_to_buf k i v bufs"])
+      show "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+              = fst (step (join_op_r dn attrs bufs) (rin_of m))"
+        unfolding CrVal by (simp add: Let_def comp_def)
+      show "snd (step (join_op_c N DN attrs bufs) m)
+              = join_op_c N DN attrs (add_to_buf k i v bufs)"
+        unfolding CrVal by (simp add: Let_def)
+      show "snd (step (join_op_r dn attrs bufs) (rin_of m))
+              = join_op_r (\<lambda>k. A.claimd (DN k)) attrs (add_to_buf k i v bufs)"
+        unfolding CrVal dneq by (simp add: Let_def)
+    qed (rule b1 b2 p1 p2)+
+  next
+    case (CrAdv k c)
+    have bc: "bclaim N c" and pc: "tpure (length (attrs k)) c" using mb CrAdv by blast+
+    let ?DN' = "DN(k := A.claim_union (DN k) c)"
+    have b1': "bclaim N (?DN' 1)" using b1 bc bclaim_union by (cases "k = 1") auto
+    have b2': "bclaim N (?DN' 2)" using b2 bc bclaim_union by (cases "k = 2") auto
+    have p1': "tpure (length (attrs 1)) (?DN' 1)"
+      using p1 pc tpure_union by (cases "k = 1") auto
+    have p2': "tpure (length (attrs 2)) (?DN' 2)"
+      using p2 pc tpure_union by (cases "k = 2") auto
+    show ?thesis
+    proof (rule that[of ?DN' bufs])
+      have newb: "bclaim N (claim_join attrs (?DN' 1) (?DN' 2))"
+        by (rule bclaim_claim_join[OF b1'])
+      have "A.claimd (A.claim_minus N
+              (claim_join attrs (?DN' 1) (?DN' 2)) (claim_join attrs (DN 1) (DN 2)))
+              = JOIN attrs (A.claimd (?DN' 1)) (A.claimd (?DN' 2))
+                - JOIN attrs (A.claimd (DN 1)) (A.claimd (DN 2))"
+        unfolding A.claim_minus_correct[OF newb]
+          claim_join_JOIN[OF d1 d2 p1' p2'] claim_join_JOIN[OF d1 d2 p1 p2] ..
+      moreover have "A.claimd (?DN' 1) = (dn(k := dn k \<union> A.claimd c)) 1"
+        and "A.claimd (?DN' 2) = (dn(k := dn k \<union> A.claimd c)) 2"
+        by (auto simp: A.claim_union_correct DN)
+      ultimately show "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+              = fst (step (join_op_r dn attrs bufs) (rin_of m))"
+        unfolding CrAdv dneq by (simp add: A.claim_union_correct)
+      show "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N ?DN' attrs bufs"
+        unfolding CrAdv by simp
+      show "snd (step (join_op_r dn attrs bufs) (rin_of m))
+              = join_op_r (\<lambda>k'. A.claimd (?DN' k')) attrs bufs"
+        unfolding CrAdv dneq
+        by (auto simp: fun_eq_iff A.claim_union_correct
+              intro!: arg_cong[where f = "\<lambda>d. join_op_r d attrs bufs"])
+    qed (rule b1' b2' p1' p2')+
+  next
+    case (CrTS i t)
+    show ?thesis
+    proof (rule that[of DN bufs])
+      show "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+              = fst (step (join_op_r dn attrs bufs) (rin_of m))"
+        unfolding CrTS by simp
+      show "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N DN attrs bufs"
+        unfolding CrTS by simp
+      show "snd (step (join_op_r dn attrs bufs) (rin_of m))
+              = join_op_r (\<lambda>k. A.claimd (DN k)) attrs bufs"
+        unfolding CrTS dneq by simp
+    qed (rule b1 b2 p1 p2)+
+  qed
+qed
+
+theorem join_op_c_steps:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and b1: "bclaim N (DN 1)" and b2: "bclaim N (DN 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
+      and mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
+  shows "map rout_of (fst (steps (join_op_c N DN attrs bufs) ms))
+           = fst (steps (join_op_r dn attrs bufs) (map rin_of ms))
+       \<and> (\<exists>DN' bufs'. snd (steps (join_op_c N DN attrs bufs) ms) = join_op_c N DN' attrs bufs'
+             \<and> snd (steps (join_op_r dn attrs bufs) (map rin_of ms))
+                 = join_op_r (\<lambda>k. A.claimd (DN' k)) attrs bufs')"
+  using DN b1 b2 p1 p2 mbs
+proof (induct ms arbitrary: DN dn bufs)
+  case Nil
+  have "join_op_r dn attrs bufs = join_op_r (\<lambda>k. A.claimd (DN k)) attrs bufs"
+    by (simp add: fun_eq_iff Nil.prems(1))
+  thus ?case by auto
+next
+  case (Cons m ms)
+  have mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
+    using Cons.prems(6) by auto
+  obtain DN1 bufs1 where
+    o1: "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+           = fst (step (join_op_r dn attrs bufs) (rin_of m))"
+    and s1: "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N DN1 attrs bufs1"
+    and r1: "snd (step (join_op_r dn attrs bufs) (rin_of m))
+               = join_op_r (\<lambda>k. A.claimd (DN1 k)) attrs bufs1"
+    and bb1: "bclaim N (DN1 1)" and bb2: "bclaim N (DN1 2)"
+    and pp1: "tpure (length (attrs 1)) (DN1 1)" and pp2: "tpure (length (attrs 2)) (DN1 2)"
+    using join_op_c_step[where DN = DN and dn = dn and attrs = attrs and bufs = bufs and m = m,
+            OF Cons.prems(1) d1 d2 Cons.prems(2,3,4,5) mb] by blast
+  have tails: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
+    using Cons.prems(6) by auto
+  have IH: "map rout_of (fst (steps (join_op_c N DN1 attrs bufs1) ms))
+              = fst (steps (join_op_r (\<lambda>k. A.claimd (DN1 k)) attrs bufs1) (map rin_of ms))
+          \<and> (\<exists>DN' bufs'. snd (steps (join_op_c N DN1 attrs bufs1) ms)
+                = join_op_c N DN' attrs bufs'
+             \<and> snd (steps (join_op_r (\<lambda>k. A.claimd (DN1 k)) attrs bufs1) (map rin_of ms))
+                 = join_op_r (\<lambda>k. A.claimd (DN' k)) attrs bufs')"
+    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)", OF refl bb1 bb2 pp1 pp2 tails])
+  show ?case
+    unfolding steps_Cons[of "join_op_c N DN attrs bufs" m]
+              list.map(2) steps_Cons[of "join_op_r dn attrs bufs" "rin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
 end
