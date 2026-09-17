@@ -1725,6 +1725,361 @@ proof -
   qed
 qed
 
+subsection \<open>The sweeps, lifted to claims\<close>
+
+text \<open>@{const region_since} and @{const region_until} take ONE region per child, but a claim
+  gives each TUPLE its own region: the union of the regions of the stripes the tuple matches.  The
+  lift therefore partitions the tuple space by the match vector, sweeps once per branch pair with
+  the branch's folded regions, and guards each output stripe by the branch.  The cost is again
+  exponential in the stripe count, and again inherently so, since the swept region genuinely
+  depends on which stripes apply.  For stripes that are pairwise disjoint it degenerates to one
+  live branch per tuple.\<close>
+
+definition aden :: "asel list \<Rightarrow> event_data list set" where
+  "aden as = (\<Union>a \<in> set as. adenot a)"
+
+lemma aden_single [simp]: "aden [a] = adenot a"
+  by (simp add: aden_def)
+
+lemma aden_compl: "aden (asel_compl a) = - adenot a"
+  by (simp add: aden_def asel_compl_correct[symmetric])
+
+definition asels_inter :: "asel list \<Rightarrow> asel list \<Rightarrow> asel list" where
+  "asels_inter as bs = concat (map (\<lambda>a. concat (map (asel_inter a) bs)) as)"
+
+lemma asels_inter_correct: "aden (asels_inter as bs) = aden as \<inter> aden bs"
+proof (intro set_eqI iffI)
+  fix x assume "x \<in> aden (asels_inter as bs)"
+  then obtain a b u where a: "a \<in> set as" and b: "b \<in> set bs"
+    and u: "u \<in> set (asel_inter a b)" and xu: "x \<in> adenot u"
+    unfolding aden_def asels_inter_def by auto
+  have "x \<in> adenot a \<inter> adenot b" using u xu asel_inter_correct by blast
+  thus "x \<in> aden as \<inter> aden bs" using a b unfolding aden_def by auto
+next
+  fix x assume "x \<in> aden as \<inter> aden bs"
+  then obtain a b where a: "a \<in> set as" "x \<in> adenot a" and b: "b \<in> set bs" "x \<in> adenot b"
+    unfolding aden_def by auto
+  have "x \<in> adenot a \<inter> adenot b" using a b by simp
+  then obtain u where "u \<in> set (asel_inter a b)" and "x \<in> adenot u"
+    using asel_inter_correct by blast
+  thus "x \<in> aden (asels_inter as bs)" using a b unfolding aden_def asels_inter_def by force
+qed
+
+text \<open>The region a claim assigns to one tuple, as a SYNTACTIC fold, so that the partition lemma
+  can speak about it under an arbitrary predicate.\<close>
+
+definition tregion :: "event_data list \<Rightarrow> (asel \<times> region) list \<Rightarrow> region" where
+  "tregion t ps = foldr (\<lambda>p R. region_union (snd p) R)
+                    (filter (\<lambda>p. t \<in> adenot (fst p)) ps) (Region 0 [])"
+
+lemma tregion_Nil [simp]: "tregion t [] = Region 0 []"
+  by (simp add: tregion_def)
+
+lemma tregion_Cons_in:
+  "t \<in> adenot (fst p) \<Longrightarrow> tregion t (p # ps) = region_union (snd p) (tregion t ps)"
+  by (simp add: tregion_def)
+
+lemma tregion_Cons_out:
+  "t \<notin> adenot (fst p) \<Longrightarrow> tregion t (p # ps) = tregion t ps"
+  by (simp add: tregion_def)
+
+lemma tregion_denot: "rdenot (tregion t ps) = {i. (t, i) \<in> A.claimd ps}"
+proof (induct ps)
+  case Nil show ?case by simp
+next
+  case (Cons p ps)
+  have C: "A.claimd (p # ps) = adenot (fst p) \<times> rdenot (snd p) \<union> A.claimd ps"
+    using A.claimd_append[of "[p]" ps] A.claimd_single[of p] by simp
+  show ?case
+  proof (cases "t \<in> adenot (fst p)")
+    case True
+    have "rdenot (tregion t (p # ps)) = rdenot (snd p) \<union> rdenot (tregion t ps)"
+      by (simp add: tregion_Cons_in[OF True] region_union_correct)
+    also have "... = rdenot (snd p) \<union> {i. (t, i) \<in> A.claimd ps}" using Cons.hyps by simp
+    also have "... = {i. (t, i) \<in> A.claimd (p # ps)}" using C True by auto
+    finally show ?thesis .
+  next
+    case False
+    have "rdenot (tregion t (p # ps)) = {i. (t, i) \<in> A.claimd ps}"
+      by (simp add: tregion_Cons_out[OF False] Cons.hyps)
+    also have "... = {i. (t, i) \<in> A.claimd (p # ps)}" using C False by auto
+    finally show ?thesis .
+  qed
+qed
+
+subsubsection \<open>The tuple-space partition\<close>
+
+fun tbranches :: "(asel \<times> region) list \<Rightarrow> (asel list \<times> region) list" where
+  "tbranches [] = [([AAny], Region 0 [])]"
+| "tbranches (p # ps) = concat (map (\<lambda>(as, R).
+     [(asels_inter [fst p] as, region_union (snd p) R),
+      (asels_inter (asel_compl (fst p)) as, R)]) (tbranches ps))"
+
+lemma tbranches_ConsI1:
+  "(as, R) \<in> set (tbranches ps) \<Longrightarrow>
+   (asels_inter [fst p] as, region_union (snd p) R) \<in> set (tbranches (p # ps))"
+  by force
+
+lemma tbranches_ConsI2:
+  "(as, R) \<in> set (tbranches ps) \<Longrightarrow>
+   (asels_inter (asel_compl (fst p)) as, R) \<in> set (tbranches (p # ps))"
+  by force
+
+lemma tbranches_ConsD:
+  assumes "(as, R) \<in> set (tbranches (p # ps))"
+  obtains as' R' where "(as', R') \<in> set (tbranches ps)"
+    and "(as, R) = (asels_inter [fst p] as', region_union (snd p) R')
+       \<or> (as, R) = (asels_inter (asel_compl (fst p)) as', R')"
+proof -
+  from assms obtain x where x: "x \<in> set (tbranches ps)"
+    and m: "(as, R) \<in> set ((\<lambda>(as', R').
+        [(asels_inter [fst p] as', region_union (snd p) R'),
+         (asels_inter (asel_compl (fst p)) as', R')]) x)"
+    by auto
+  obtain as' R' where xeq: "x = (as', R')" by (cases x) auto
+  from m have "(as, R) = (asels_inter [fst p] as', region_union (snd p) R')
+             \<or> (as, R) = (asels_inter (asel_compl (fst p)) as', R')"
+    unfolding xeq by auto
+  thus ?thesis using that[of as' R'] x[unfolded xeq] by blast
+qed
+
+declare tbranches.simps(2) [simp del]
+
+text \<open>The partition property, again for an ARBITRARY branch predicate: a tuple lies in exactly
+  the branch of its match vector, and that branch's region is the tuple's @{const tregion}.\<close>
+
+lemma tbranches_split:
+  "(\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P R) \<longleftrightarrow> P (tregion t ps)"
+proof (induct ps arbitrary: P)
+  case Nil
+  have "t \<in> aden [AAny]" by simp
+  thus ?case by simp
+next
+  case (Cons p ps)
+  show ?case
+  proof (cases "t \<in> adenot (fst p)")
+    case True
+    have "(\<exists>(as, R) \<in> set (tbranches (p # ps)). t \<in> aden as \<and> P R)
+            \<longleftrightarrow> (\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P (region_union (snd p) R))"
+    proof
+      assume "\<exists>(as, R) \<in> set (tbranches (p # ps)). t \<in> aden as \<and> P R"
+      then obtain as R where m: "(as, R) \<in> set (tbranches (p # ps))"
+        and ta: "t \<in> aden as" and PR: "P R" by auto
+      from m obtain as' R' where m': "(as', R') \<in> set (tbranches ps)"
+        and disj: "(as, R) = (asels_inter [fst p] as', region_union (snd p) R')
+                 \<or> (as, R) = (asels_inter (asel_compl (fst p)) as', R')"
+        by (rule tbranches_ConsD)
+      from disj have "t \<in> aden as' \<and> P (region_union (snd p) R')"
+      proof
+        assume e: "(as, R) = (asels_inter [fst p] as', region_union (snd p) R')"
+        have "t \<in> aden (asels_inter [fst p] as')" using ta e by simp
+        hence "t \<in> aden as'" unfolding asels_inter_correct by simp
+        thus ?thesis using PR e by simp
+      next
+        assume e: "(as, R) = (asels_inter (asel_compl (fst p)) as', R')"
+        have "t \<in> aden (asels_inter (asel_compl (fst p)) as')" using ta e by simp
+        hence "t \<in> aden (asel_compl (fst p))" unfolding asels_inter_correct by simp
+        hence False using True by (simp add: aden_compl)
+        thus ?thesis ..
+      qed
+      thus "\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P (region_union (snd p) R)"
+        using m' by auto
+    next
+      assume "\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P (region_union (snd p) R)"
+      then obtain as' R' where m': "(as', R') \<in> set (tbranches ps)"
+        and ta: "t \<in> aden as'" and PR: "P (region_union (snd p) R')" by auto
+      have g: "t \<in> aden (asels_inter [fst p] as')"
+        unfolding asels_inter_correct using True ta by simp
+      show "\<exists>(as, R) \<in> set (tbranches (p # ps)). t \<in> aden as \<and> P R"
+        using tbranches_ConsI1[OF m', of p] g PR by auto
+    qed
+    also have "... \<longleftrightarrow> P (region_union (snd p) (tregion t ps))" by (rule Cons.hyps)
+    finally show ?thesis by (simp add: tregion_Cons_in[OF True])
+  next
+    case False
+    have "(\<exists>(as, R) \<in> set (tbranches (p # ps)). t \<in> aden as \<and> P R)
+            \<longleftrightarrow> (\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P R)"
+    proof
+      assume "\<exists>(as, R) \<in> set (tbranches (p # ps)). t \<in> aden as \<and> P R"
+      then obtain as R where m: "(as, R) \<in> set (tbranches (p # ps))"
+        and ta: "t \<in> aden as" and PR: "P R" by auto
+      from m obtain as' R' where m': "(as', R') \<in> set (tbranches ps)"
+        and disj: "(as, R) = (asels_inter [fst p] as', region_union (snd p) R')
+                 \<or> (as, R) = (asels_inter (asel_compl (fst p)) as', R')"
+        by (rule tbranches_ConsD)
+      from disj have "t \<in> aden as' \<and> P R'"
+      proof
+        assume e: "(as, R) = (asels_inter [fst p] as', region_union (snd p) R')"
+        have "t \<in> aden (asels_inter [fst p] as')" using ta e by simp
+        hence "t \<in> aden [fst p]" unfolding asels_inter_correct by simp
+        hence False using False by simp
+        thus ?thesis ..
+      next
+        assume e: "(as, R) = (asels_inter (asel_compl (fst p)) as', R')"
+        have "t \<in> aden (asels_inter (asel_compl (fst p)) as')" using ta e by simp
+        hence "t \<in> aden as'" unfolding asels_inter_correct by simp
+        thus ?thesis using PR e by auto
+      qed
+      thus "\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P R"
+        using m' by auto
+    next
+      assume "\<exists>(as, R) \<in> set (tbranches ps). t \<in> aden as \<and> P R"
+      then obtain as' R' where m': "(as', R') \<in> set (tbranches ps)"
+        and ta: "t \<in> aden as'" and PR: "P R'" by auto
+      have g: "t \<in> aden (asels_inter (asel_compl (fst p)) as')"
+        unfolding asels_inter_correct using False ta by (simp add: aden_compl)
+      show "\<exists>(as, R) \<in> set (tbranches (p # ps)). t \<in> aden as \<and> P R"
+        using tbranches_ConsI2[OF m', of p] g PR by auto
+    qed
+    also have "... \<longleftrightarrow> P (tregion t ps)" by (rule Cons.hyps)
+    finally show ?thesis by (simp add: tregion_Cons_out[OF False])
+  qed
+qed
+
+subsubsection \<open>The generic sweep and its two instances\<close>
+
+definition claim_sweep ::
+  "(region \<Rightarrow> region \<Rightarrow> region) \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list
+     \<Rightarrow> (asel \<times> region) list" where
+  "claim_sweep W ca cb = concat (map (\<lambda>(as, Ra). concat (map (\<lambda>(bs, Rb).
+       map (\<lambda>g. (g, W Ra Rb)) (asels_inter as bs)) (tbranches cb))) (tbranches ca))"
+
+lemma claim_sweep_memD:
+  assumes "q \<in> set (claim_sweep W ca cb)"
+  obtains as Ra bs Rb g where "(as, Ra) \<in> set (tbranches ca)"
+    and "(bs, Rb) \<in> set (tbranches cb)" and "g \<in> set (asels_inter as bs)"
+    and "q = (g, W Ra Rb)"
+proof -
+  show thesis using assms that unfolding claim_sweep_def by auto
+qed
+
+lemma in_set_concat_map:
+  "x \<in> set L \<Longrightarrow> q \<in> set (F x) \<Longrightarrow> q \<in> set (concat (map F L))"
+  by (induct L) auto
+
+lemma claim_sweep_memI:
+  assumes a: "(as, Ra) \<in> set (tbranches ca)" and b: "(bs, Rb) \<in> set (tbranches cb)"
+    and g: "g \<in> set (asels_inter as bs)"
+  shows "(g, W Ra Rb) \<in> set (claim_sweep W ca cb)"
+proof -
+  have 1: "(g, W Ra Rb) \<in> set (map (\<lambda>g. (g, W Ra Rb)) (asels_inter as bs))"
+    using imageI[OF g, of "\<lambda>g. (g, W Ra Rb)"] by simp
+  have 2: "(g, W Ra Rb) \<in> set (concat (map (\<lambda>(bs', Rb').
+      map (\<lambda>g. (g, W Ra Rb')) (asels_inter as bs')) (tbranches cb)))"
+    by (rule in_set_concat_map[OF b]) (use 1 in simp)
+  show ?thesis
+    unfolding claim_sweep_def
+    by (rule in_set_concat_map[OF a]) (use 2 in simp)
+qed
+
+theorem claim_sweep_correct:
+  "A.claimd (claim_sweep W ca cb) = {(t, i). i \<in> rdenot (W (tregion t ca) (tregion t cb))}"
+proof -
+  have main: "(t, i) \<in> A.claimd (claim_sweep W ca cb)
+                \<longleftrightarrow> i \<in> rdenot (W (tregion t ca) (tregion t cb))" for t i
+  proof
+    assume "(t, i) \<in> A.claimd (claim_sweep W ca cb)"
+    then obtain q where q: "q \<in> set (claim_sweep W ca cb)"
+      and tq: "t \<in> adenot (fst q)" and iq: "i \<in> rdenot (snd q)"
+      unfolding A.claimd_def by auto
+    from q obtain as Ra bs Rb g where a: "(as, Ra) \<in> set (tbranches ca)"
+      and b: "(bs, Rb) \<in> set (tbranches cb)" and g: "g \<in> set (asels_inter as bs)"
+      and qe: "q = (g, W Ra Rb)" by (rule claim_sweep_memD)
+    have "t \<in> aden (asels_inter as bs)" using tq qe g unfolding aden_def by auto
+    hence ta: "t \<in> aden as" and tb: "t \<in> aden bs"
+      unfolding asels_inter_correct by simp_all
+    have iq': "i \<in> rdenot (W Ra Rb)" using iq qe by simp
+    have "\<exists>(as', R') \<in> set (tbranches ca). t \<in> aden as' \<and> i \<in> rdenot (W R' Rb)"
+      using a ta iq' by auto
+    hence "i \<in> rdenot (W (tregion t ca) Rb)"
+      using tbranches_split[of ca t "\<lambda>R'. i \<in> rdenot (W R' Rb)"] by blast
+    hence "\<exists>(bs', R') \<in> set (tbranches cb). t \<in> aden bs' \<and> i \<in> rdenot (W (tregion t ca) R')"
+      using b tb by auto
+    thus "i \<in> rdenot (W (tregion t ca) (tregion t cb))"
+      using tbranches_split[of cb t "\<lambda>R'. i \<in> rdenot (W (tregion t ca) R')"] by blast
+  next
+    assume i: "i \<in> rdenot (W (tregion t ca) (tregion t cb))"
+    have "\<exists>(as, R) \<in> set (tbranches ca). t \<in> aden as \<and> i \<in> rdenot (W R (tregion t cb))"
+      using tbranches_split[of ca t "\<lambda>R. i \<in> rdenot (W R (tregion t cb))"] i by blast
+    then obtain as Ra where a: "(as, Ra) \<in> set (tbranches ca)"
+      and ta: "t \<in> aden as" and i2: "i \<in> rdenot (W Ra (tregion t cb))" by auto
+    have "\<exists>(bs, R) \<in> set (tbranches cb). t \<in> aden bs \<and> i \<in> rdenot (W Ra R)"
+      using tbranches_split[of cb t "\<lambda>R. i \<in> rdenot (W Ra R)"] i2 by blast
+    then obtain bs Rb where b: "(bs, Rb) \<in> set (tbranches cb)"
+      and tb: "t \<in> aden bs" and i3: "i \<in> rdenot (W Ra Rb)" by auto
+    have "t \<in> aden (asels_inter as bs)" unfolding asels_inter_correct using ta tb by simp
+    then obtain g where g: "g \<in> set (asels_inter as bs)" and tg: "t \<in> adenot g"
+      unfolding aden_def by auto
+    have "(g, W Ra Rb) \<in> set (claim_sweep W ca cb)" by (rule claim_sweep_memI[OF a b g])
+    thus "(t, i) \<in> A.claimd (claim_sweep W ca cb)"
+      using tg i3 unfolding A.claimd_def by force
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> A.claimd (claim_sweep W ca cb)
+                  \<longleftrightarrow> x \<in> {(t, i). i \<in> rdenot (W (tregion t ca) (tregion t cb))}"
+      by (cases x) (simp add: main)
+  qed
+qed
+
+definition claim_since ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I>
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_since N \<pi> I = claim_sweep (region_since N \<pi> I)"
+
+definition claim_until ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I>
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_until N \<pi> I = claim_sweep (region_until N \<pi> I)"
+
+text \<open>Exactness of both lifts: the right-hand sides are the @{const RSS} clauses for
+  @{const Since} and @{const Until} verbatim, with the recursive occurrences replaced by the child
+  claims' denotations and the window bound in front.\<close>
+
+theorem claim_since_correct:
+  "A.claimd (claim_since N \<pi> I ca cb)
+     = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> A.claimd cb \<and>
+            (\<forall>k \<in> {j <.. i}. (t, k) \<in> A.claimd ca))}"
+proof -
+  have "A.claimd (claim_since N \<pi> I ca cb)
+          = {(t, i). i \<in> rdenot (region_since N \<pi> I (tregion t ca) (tregion t cb))}"
+    unfolding claim_since_def by (rule claim_sweep_correct)
+  also have "... = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> A.claimd cb \<and>
+            (\<forall>k \<in> {j <.. i}. (t, k) \<in> A.claimd ca))}"
+  proof (rule set_eqI)
+    fix x show "x \<in> {(t, i). i \<in> rdenot (region_since N \<pi> I (tregion t ca) (tregion t cb))}
+                  \<longleftrightarrow> x \<in> {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                       (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> A.claimd cb \<and>
+                          (\<forall>k \<in> {j <.. i}. (t, k) \<in> A.claimd ca))}"
+      by (cases x) (simp add: region_since_correct tregion_denot)
+  qed
+  finally show ?thesis .
+qed
+
+theorem claim_until_correct:
+  "A.claimd (claim_until N \<pi> I ca cb)
+     = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> A.claimd cb \<and>
+            (\<forall>k \<in> {i ..< j}. (t, k) \<in> A.claimd ca))}"
+proof -
+  have "A.claimd (claim_until N \<pi> I ca cb)
+          = {(t, i). i \<in> rdenot (region_until N \<pi> I (tregion t ca) (tregion t cb))}"
+    unfolding claim_until_def by (rule claim_sweep_correct)
+  also have "... = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> A.claimd cb \<and>
+            (\<forall>k \<in> {i ..< j}. (t, k) \<in> A.claimd ca))}"
+  proof (rule set_eqI)
+    fix x show "x \<in> {(t, i). i \<in> rdenot (region_until N \<pi> I (tregion t ca) (tregion t cb))}
+                  \<longleftrightarrow> x \<in> {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                       (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> A.claimd cb \<and>
+                          (\<forall>k \<in> {i ..< j}. (t, k) \<in> A.claimd ca))}"
+      by (cases x) (simp add: region_until_correct tregion_denot)
+  qed
+  finally show ?thesis .
+qed
+
 subsection \<open>Exactness at the time-point-uniform clauses\<close>
 
 text \<open>The arity now lives in the SELECTOR, so an all-tuples-of-this-arity claim is one stripe and
