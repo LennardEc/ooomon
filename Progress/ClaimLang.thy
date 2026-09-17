@@ -3441,4 +3441,113 @@ proof (rule claim_RSS_correct[OF _ _ _ _ _ NL wf])
     by (rule bclaim_pred_slice[OF bclaim_gamma_claim[OF NL]])
 qed
 
+section \<open>The finite input protocol\<close>
+
+text \<open>@{const rpin.Adv} carries a SET of settled pairs, which no wire can.  The finite protocol
+  speaks @{term cpin}: the same fact and timestamp tokens, and an advance token carrying an INPUT
+  CLAIM whose denotation is the settled set it announces.  The erasure @{term pin_of} maps it to
+  the spec-level token, so every spec-level notion applies verbatim, and a finite PRESENTATION
+  (the accumulated input claim and the per-time-point batch lists) is maintained alongside the
+  trace: its denotations are exactly @{const rsettled} and @{const r\<Gamma>} at every step.  Through
+  @{thm [source] claim_RSS_discharged} that hands every reachable trace its computed
+  @{const RSS}.\<close>
+
+datatype cpin =
+    CVal Formula.name tp "event_data list"
+  | CAdv "(fsel \<times> region) list"
+  | CTS tp ts
+
+primrec pin_of :: "cpin \<Rightarrow> event_data rpin" where
+  "pin_of (CVal p i v) = rpin.Val p i v"
+| "pin_of (CAdv c) = rpin.Adv (F.claimd c)"
+| "pin_of (CTS i t) = rpin.TS i t"
+
+type_synonym presentation =
+  "(fsel \<times> region) list \<times> (nat \<Rightarrow> (Formula.name \<times> event_data list) list)"
+
+fun pres_step :: "cpin \<Rightarrow> presentation \<Rightarrow> presentation" where
+  "pres_step (CVal p i v) P = (fst P, (snd P)(i := (p, v) # snd P i))"
+| "pres_step (CAdv c) P = (F.claim_union (fst P) c, snd P)"
+| "pres_step (CTS i t) P = P"
+
+fun pres_run :: "cpin list \<Rightarrow> presentation \<Rightarrow> presentation" where
+  "pres_run [] P = P"
+| "pres_run (m # ms) P = pres_run ms (pres_step m P)"
+
+definition presents :: "presentation \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> bool" where
+  "presents P \<pi> \<longleftrightarrow> F.claimd (fst P) = rsettled \<pi> \<and> (\<forall>i. set (snd P i) = r\<Gamma> \<pi> i)"
+
+lemma rsettled_rempty [simp]: "rsettled rempty = {}"
+  by transfer simp
+
+lemma r\<Gamma>_rempty [simp]: "r\<Gamma> rempty i = {}"
+  by transfer simp
+
+lemma presents_empty: "presents ([], \<lambda>_. []) rempty"
+  by (simp add: presents_def)
+
+lemma presents_step:
+  assumes p: "presents P \<pi>" and ext: "extend_rt (pin_of m) \<pi> = Some \<pi>'"
+  shows "presents (pres_step m P) \<pi>'"
+proof (cases m)
+  case (CVal q i v)
+  have ext': "extend_rt (rpin.Val q i v) \<pi> = Some \<pi>'" using ext unfolding CVal by simp
+  note f = extend_rt_Val_facts[OF ext']
+  have "set (((snd P)(i := (q, v) # snd P i)) j) = r\<Gamma> \<pi>' j" for j
+    using p unfolding presents_def by (simp add: f(1))
+  thus ?thesis using p unfolding CVal presents_def by (simp add: f(3))
+next
+  case (CAdv c)
+  have ext': "extend_rt (rpin.Adv (F.claimd c)) \<pi> = Some \<pi>'" using ext unfolding CAdv by simp
+  note f = extend_rt_Adv_facts[OF ext']
+  show ?thesis using p unfolding CAdv presents_def
+    by (simp add: f(1) f(4) F.claim_union_correct)
+next
+  case (CTS i t)
+  have ext': "extend_rt (rpin.TS i t) \<pi> = Some \<pi>'" using ext unfolding CTS by simp
+  note f = extend_rt_TS_facts[OF ext']
+  show ?thesis using p unfolding CTS presents_def by (simp add: f(2) f(3))
+qed
+
+lemma presents_run:
+  assumes "presents P \<pi>" and "extend_rts (map pin_of ms) \<pi> = Some \<pi>'"
+  shows "presents (pres_run ms P) \<pi>'"
+  using assms
+proof (induct ms arbitrary: P \<pi>)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  from Cons.prems(2) obtain \<pi>1 where e1: "extend_rt (pin_of m) \<pi> = Some \<pi>1"
+    and es: "extend_rts (map pin_of ms) \<pi>1 = Some \<pi>'"
+    by (auto split: option.splits)
+  show ?case using Cons.hyps[OF presents_step[OF Cons.prems(1) e1] es] by simp
+qed
+
+text \<open>THE REACHABILITY CAPSTONE of the input side: after any finite-protocol run from the empty
+  trace, the maintained presentation computes @{const RSS} of the reached trace at every
+  well-formed formula.  The only residual obligation on the sender is the syntactic window bound
+  on its advance claims, since a semantically bounded claim may still carry an empty stripe with
+  a stray region.\<close>
+
+theorem reachable_RSS_computed:
+  assumes run: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and P: "pres_run ms ([], \<lambda>_. []) = (ic, bs)"
+      and icb: "bclaim N ic"
+      and NL: "rlength \<pi> \<le> N"
+      and wf: "wf_tra \<alpha>"
+  shows "nclaim_slice (fv_tra \<alpha>)
+           (claim_RSS (\<lambda>r ts. pred_slice r ts (F.claim_union ic (gamma_claim bs (rlength \<pi>))))
+                      (\<lambda>r ts. pred_slice r ts (gamma_claim bs (rlength \<pi>)))
+                      (Region (known_bound \<pi>) []) N \<pi> \<alpha>)
+         = RSS \<pi> \<alpha>"
+proof -
+  have pr: "presents (ic, bs) \<pi>"
+    using presents_run[OF presents_empty run] P by simp
+  have icd: "F.claimd ic = rsettled \<pi>"
+    and bsd: "\<And>i. set (bs i) = r\<Gamma> \<pi> i"
+    using pr unfolding presents_def by auto
+  show ?thesis
+    by (rule claim_RSS_discharged[OF icd icb _ NL wf]) (rule bsd)
+qed
+
 end
