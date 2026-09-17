@@ -2080,6 +2080,427 @@ proof -
   finally show ?thesis .
 qed
 
+subsection \<open>Column relocation\<close>
+
+text \<open>A child of a binary clause speaks over its own free-variable list, the parent over the
+  merged one.  Relocation moves a claim from columns @{term xs} to columns @{term zs} with
+  @{term "set xs \<subseteq> set zs"}: each cell keeps its selector at the column of the same VARIABLE and
+  is wildcard on the new columns.  A cell of the wrong arity denotes nothing on the child's
+  tuples, so a positive one drops its stripe and a negated one drops out of its exclusion list,
+  the same discipline as @{const anorm}.\<close>
+
+definition cell_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> cell \<Rightarrow> cell" where
+  "cell_relo xs zs g = map (\<lambda>y. if y \<in> set xs then g ! index xs y else CAny) zs"
+
+lemma cell_relo_match:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+      and lg: "length g = length xs" and lt: "length t = length zs"
+  shows "cell_match (cell_relo xs zs g) t
+           \<longleftrightarrow> cell_match g (map (\<lambda>x. t ! index zs x) xs)"
+proof
+  assume m: "cell_match (cell_relo xs zs g) t"
+  have step: "map (\<lambda>x. t ! index zs x) xs ! q \<in> cdenot (g ! q)" if q: "q < length xs" for q
+  proof -
+    have mem: "xs ! q \<in> set zs" using sub q nth_mem by blast
+    have pl: "index zs (xs ! q) < length zs" using mem by (simp add: index_less_size_conv)
+    have zp: "zs ! index zs (xs ! q) = xs ! q" using mem by simp
+    have sel: "cell_relo xs zs g ! index zs (xs ! q) = g ! index xs (xs ! q)"
+      unfolding cell_relo_def using pl zp q nth_mem by simp
+    have ix: "index xs (xs ! q) = q" using dx q by (rule index_nth_id)
+    have "t ! index zs (xs ! q) \<in> cdenot (cell_relo xs zs g ! index zs (xs ! q))"
+      using m pl lt unfolding cell_match_def cell_relo_def by simp
+    thus ?thesis using sel ix q by simp
+  qed
+  show "cell_match g (map (\<lambda>x. t ! index zs x) xs)"
+    unfolding cell_match_def using lg step by simp
+next
+  assume m: "cell_match g (map (\<lambda>x. t ! index zs x) xs)"
+  have step: "t ! p \<in> cdenot (cell_relo xs zs g ! p)" if p: "p < length zs" for p
+  proof (cases "zs ! p \<in> set xs")
+    case False
+    thus ?thesis unfolding cell_relo_def using p by simp
+  next
+    case True
+    have ql: "index xs (zs ! p) < length xs" using True by (simp add: index_less_size_conv)
+    have xq: "xs ! index xs (zs ! p) = zs ! p" using True by simp
+    have sel: "cell_relo xs zs g ! p = g ! index xs (zs ! p)"
+      unfolding cell_relo_def using p True by simp
+    have "map (\<lambda>x. t ! index zs x) xs ! index xs (zs ! p)
+            \<in> cdenot (g ! index xs (zs ! p))"
+      using m ql unfolding cell_match_def by simp
+    hence "t ! index zs (zs ! p) \<in> cdenot (g ! index xs (zs ! p))"
+      using ql xq by simp
+    thus ?thesis using sel index_nth_id[OF dz p] by simp
+  qed
+  show "cell_match (cell_relo xs zs g) t"
+    unfolding cell_match_def using lt step by (simp add: cell_relo_def)
+qed
+
+fun asel_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> asel \<Rightarrow> asel list" where
+  "asel_relo xs zs AAny = [AAny]"
+| "asel_relo xs zs (ACell g) =
+     (if length g = length xs then [ACell (cell_relo xs zs g)] else [])"
+| "asel_relo xs zs (ANot gs) =
+     [ANot (map (cell_relo xs zs) (filter (\<lambda>h. length h = length xs) gs))]"
+| "asel_relo xs zs (ACellNot g gs) =
+     (if length g = length xs
+      then [ACellNot (cell_relo xs zs g)
+              (map (cell_relo xs zs) (filter (\<lambda>h. length h = length xs) gs))]
+      else [])"
+
+lemma asel_relo_correct:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+      and lt: "length t = length zs"
+  shows "(\<exists>a' \<in> set (asel_relo xs zs a). t \<in> adenot a')
+           \<longleftrightarrow> map (\<lambda>x. t ! index zs x) xs \<in> adenot a"
+proof (cases a)
+  case AAny thus ?thesis by simp
+next
+  case (ACell g)
+  show ?thesis
+  proof (cases "length g = length xs")
+    case True
+    thus ?thesis unfolding ACell
+      using cell_relo_match[OF sub dx dz True lt] by simp
+  next
+    case False
+    have "\<not> cell_match g (map (\<lambda>x. t ! index zs x) xs)"
+      using False cell_match_length by fastforce
+    thus ?thesis unfolding ACell using False by simp
+  qed
+next
+  case (ANot gs)
+  have per: "\<not> cell_match (cell_relo xs zs h) t \<longleftrightarrow> \<not> cell_match h (map (\<lambda>x. t ! index zs x) xs)"
+    if h: "h \<in> set gs" "length h = length xs" for h
+    using cell_relo_match[OF sub dx dz that(2) lt] by simp
+  have vac: "\<not> cell_match h (map (\<lambda>x. t ! index zs x) xs)"
+    if h: "h \<in> set gs" "length h \<noteq> length xs" for h
+    using that(2) cell_match_length by fastforce
+  show ?thesis unfolding ANot using per vac by auto
+next
+  case (ACellNot g gs)
+  have per: "\<not> cell_match (cell_relo xs zs h) t \<longleftrightarrow> \<not> cell_match h (map (\<lambda>x. t ! index zs x) xs)"
+    if h: "h \<in> set gs" "length h = length xs" for h
+    using cell_relo_match[OF sub dx dz that(2) lt] by simp
+  have vac: "\<not> cell_match h (map (\<lambda>x. t ! index zs x) xs)"
+    if h: "h \<in> set gs" "length h \<noteq> length xs" for h
+    using that(2) cell_match_length by fastforce
+  show ?thesis
+  proof (cases "length g = length xs")
+    case True
+    thus ?thesis unfolding ACellNot
+      using cell_relo_match[OF sub dx dz True lt] per vac by auto
+  next
+    case False
+    have "\<not> cell_match g (map (\<lambda>x. t ! index zs x) xs)"
+      using False cell_match_length by fastforce
+    thus ?thesis unfolding ACellNot using False by simp
+  qed
+qed
+
+definition claim_relo ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_relo xs zs c = concat (map (\<lambda>p. map (\<lambda>a. (a, snd p)) (asel_relo xs zs (fst p))) c)"
+
+lemma proj_map_the:
+  assumes "set xs \<subseteq> set zs"
+  shows "map (\<lambda>x. map (the \<circ> v) zs ! index zs x) xs = map (the \<circ> v) xs"
+proof (rule map_cong[OF refl])
+  fix x assume x: "x \<in> set xs"
+  hence xz: "x \<in> set zs" using assms by blast
+  have "index zs x < length zs" using xz by (simp add: index_less_size_conv)
+  thus "map (the \<circ> v) zs ! index zs x = (the \<circ> v) x" using xz by simp
+qed
+
+lemma nclaim_slice_relo:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+  shows "nclaim_slice zs (claim_relo xs zs c) = nclaim_slice xs c"
+proof -
+  have main: "(v, i) \<in> nclaim_slice zs (claim_relo xs zs c)
+                \<longleftrightarrow> (v, i) \<in> nclaim_slice xs c" for v i
+  proof -
+    have lt: "length (map (the \<circ> v) zs) = length zs" by simp
+    have "(v, i) \<in> nclaim_slice zs (claim_relo xs zs c)
+            \<longleftrightarrow> (\<exists>p \<in> set c. (\<exists>a' \<in> set (asel_relo xs zs (fst p)).
+                  map (the \<circ> v) zs \<in> adenot a') \<and> i \<in> rdenot (snd p))"
+      unfolding nclaim_slice_def A.claimd_def claim_relo_def by auto
+    also have "... \<longleftrightarrow> (\<exists>p \<in> set c. map (the \<circ> v) xs \<in> adenot (fst p) \<and> i \<in> rdenot (snd p))"
+    proof -
+      have per: "(\<exists>a' \<in> set (asel_relo xs zs a). map (the \<circ> v) zs \<in> adenot a')
+                   \<longleftrightarrow> map (the \<circ> v) xs \<in> adenot a" for a
+        using asel_relo_correct[OF sub dx dz lt, of a] unfolding proj_map_the[OF sub] .
+      show ?thesis by (simp add: per)
+    qed
+    also have "... \<longleftrightarrow> (v, i) \<in> nclaim_slice xs c"
+      unfolding nclaim_slice_def A.claimd_def by auto
+    finally show ?thesis .
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> nclaim_slice zs (claim_relo xs zs c) \<longleftrightarrow> x \<in> nclaim_slice xs c"
+      by (cases x) (simp add: main)
+  qed
+qed
+
+subsection \<open>Window bounds, as an invariant\<close>
+
+definition bclaim :: "nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
+  "bclaim N c \<longleftrightarrow> (\<forall>p \<in> set c. rdenot (snd p) \<subseteq> {0 ..< N})"
+
+lemma bclaim_union: "bclaim N c \<Longrightarrow> bclaim N d \<Longrightarrow> bclaim N (A.claim_union c d)"
+  by (auto simp: bclaim_def A.claim_union_def)
+
+context selector
+begin
+
+lemma claim_inter_regionsE:
+  assumes "q \<in> set (claim_inter c d)"
+  obtains p p' where "p \<in> set c" and "p' \<in> set d"
+    and "snd q = region_inter (snd p) (snd p')"
+proof -
+  from assms obtain p p' t where p: "p \<in> set c" and p': "p' \<in> set d"
+    and qe: "q = (t, region_inter (snd p) (snd p'))"
+    unfolding claim_inter_def by auto
+  show thesis using that[OF p p'] qe by simp
+qed
+
+end
+
+lemma bclaim_inter1: "bclaim N c \<Longrightarrow> bclaim N (A.claim_inter c d)"
+proof (unfold bclaim_def, intro ballI)
+  fix q assume b: "\<forall>p \<in> set c. rdenot (snd p) \<subseteq> {0 ..< N}"
+    and q: "q \<in> set (A.claim_inter c d)"
+  from q obtain p p' where p: "p \<in> set c" and "p' \<in> set d"
+    and eq: "snd q = region_inter (snd p) (snd p')"
+    by (rule A.claim_inter_regionsE)
+  have "rdenot (snd p) \<subseteq> {0 ..< N}" using b p by blast
+  thus "rdenot (snd q) \<subseteq> {0 ..< N}" unfolding eq region_inter_correct by blast
+qed
+
+lemma bclaim_inter2: "bclaim N d \<Longrightarrow> bclaim N (A.claim_inter c d)"
+proof (unfold bclaim_def, intro ballI)
+  fix q assume b: "\<forall>p \<in> set d. rdenot (snd p) \<subseteq> {0 ..< N}"
+    and q: "q \<in> set (A.claim_inter c d)"
+  from q obtain p p' where "p \<in> set c" and p: "p' \<in> set d"
+    and eq: "snd q = region_inter (snd p) (snd p')"
+    by (rule A.claim_inter_regionsE)
+  have "rdenot (snd p') \<subseteq> {0 ..< N}" using b p by blast
+  thus "rdenot (snd q) \<subseteq> {0 ..< N}" unfolding eq region_inter_correct by blast
+qed
+
+lemma bclaim_relo: "bclaim N c \<Longrightarrow> bclaim N (claim_relo xs zs c)"
+  by (auto simp: bclaim_def claim_relo_def)
+
+lemma bclaim_sweep:
+  assumes W: "\<And>Ra Rb. rdenot (W Ra Rb) \<subseteq> {0 ..< N}"
+  shows "bclaim N (claim_sweep W ca cb)"
+proof (unfold bclaim_def, intro ballI)
+  fix q assume "q \<in> set (claim_sweep W ca cb)"
+  then obtain as Ra bs Rb g where "q = (g, W Ra Rb)" by (rule claim_sweep_memD)
+  thus "rdenot (snd q) \<subseteq> {0 ..< N}" using W by simp
+qed
+
+lemma ecyl_branches_bclaim:
+  assumes "(ss, cl) \<in> set (ecyl_branches N xs ps)"
+  shows "bclaim N cl"
+  using assms
+proof (induct ps arbitrary: ss cl)
+  case Nil
+  thus ?case by (auto simp: bclaim_def)
+next
+  case (Cons p ps)
+  from Cons.prems obtain ss' cl' where sc': "(ss', cl') \<in> set (ecyl_branches N xs ps)"
+    and disj: "(ss, cl) = (zsel xs (fst p) # ss',
+                  A.claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] cl')
+             \<or> (ss, cl) = (ss', A.claim_inter [(ANot [cyl_proj xs (fst p)], Region N []),
+                  (AAny, region_compl_upto N (snd p))] cl')"
+    by (rule ecyl_branches_ConsD)
+  from disj show ?case using bclaim_inter2[OF Cons.hyps[OF sc']] by auto
+qed
+
+lemma bclaim_acyl_exact: "bclaim N (acyl_exact N xs c)"
+proof (unfold bclaim_def, intro ballI)
+  fix q assume "q \<in> set (acyl_exact N xs c)"
+  then obtain ss cl where "(ss, cl) \<in> set (ecyl_branches N xs
+      (concat (map (\<lambda>p. map (\<lambda>g. (g, snd p)) (anorm (length xs) (fst p))) c)))"
+    and "q \<in> set cl"
+    unfolding acyl_exact_def by auto
+  thus "rdenot (snd q) \<subseteq> {0 ..< N}"
+    using ecyl_branches_bclaim unfolding bclaim_def by blast
+qed
+
+subsection \<open>The clause operations at the slice level\<close>
+
+lemma nclaim_slice_inter:
+  "nclaim_slice zs (A.claim_inter c d) = nclaim_slice zs c \<inter> nclaim_slice zs d"
+  by (auto simp: nclaim_slice_def A.claim_inter_correct)
+
+lemma nclaim_slice_union:
+  "nclaim_slice zs (A.claim_union c d) = nclaim_slice zs c \<union> nclaim_slice zs d"
+  by (auto simp: nclaim_slice_def A.claim_union_correct)
+
+lemma tregion_slice:
+  "rdenot (tregion (map (the \<circ> v) zs) c) = {k. (v, k) \<in> nclaim_slice zs c}"
+  by (auto simp: tregion_denot nclaim_slice_def)
+
+lemma nclaim_slice_sweep:
+  "nclaim_slice zs (claim_sweep W ca cb)
+     = {(v, i). i \<in> rdenot (W (tregion (map (the \<circ> v) zs) ca)
+                              (tregion (map (the \<circ> v) zs) cb))}"
+  by (auto simp: nclaim_slice_def claim_sweep_correct)
+
+lemma nclaim_slice_since:
+  "nclaim_slice zs (claim_since N \<pi> I ca cb)
+     = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> nclaim_slice zs cb \<and>
+            (\<forall>k \<in> {j <.. i}. (v, k) \<in> nclaim_slice zs ca))}"
+proof (rule set_eqI)
+  fix x show "x \<in> nclaim_slice zs (claim_since N \<pi> I ca cb)
+                \<longleftrightarrow> x \<in> {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                     (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> nclaim_slice zs cb \<and>
+                        (\<forall>k \<in> {j <.. i}. (v, k) \<in> nclaim_slice zs ca))}"
+    by (cases x) (simp add: nclaim_slice_def claim_since_correct)
+qed
+
+lemma nclaim_slice_until:
+  "nclaim_slice zs (claim_until N \<pi> I ca cb)
+     = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> nclaim_slice zs cb \<and>
+            (\<forall>k \<in> {i ..< j}. (v, k) \<in> nclaim_slice zs ca))}"
+proof (rule set_eqI)
+  fix x show "x \<in> nclaim_slice zs (claim_until N \<pi> I ca cb)
+                \<longleftrightarrow> x \<in> {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                     (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> nclaim_slice zs cb \<and>
+                        (\<forall>k \<in> {i ..< j}. (v, k) \<in> nclaim_slice zs ca))}"
+    by (cases x) (simp add: nclaim_slice_def claim_until_correct)
+qed
+
+subsection \<open>The four unary windows\<close>
+
+text \<open>@{const Prev} and @{const Next} settledness reads only the child, so their lifts are the
+  unary case of @{const claim_sweep}, one live branch guarded by @{const AAny}.  The two witness
+  windows are the batch-hit parts of the @{const NegSince} and @{const NegUntil} clauses.\<close>
+
+definition region_prev ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> region \<Rightarrow> region" where
+  "region_prev N \<pi> Rb = region_of_pred N (\<lambda>i. r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> j \<in> rdenot Rb))"
+
+definition region_next ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> region \<Rightarrow> region" where
+  "region_next N \<pi> Rb = region_of_pred N (\<lambda>i. r\<tau> \<pi> i \<noteq> None \<and>
+     r\<tau> \<pi> (Suc i) \<noteq> None \<and> Suc i \<in> rdenot Rb)"
+
+definition region_wit_since ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> region \<Rightarrow> region" where
+  "region_wit_since N \<pi> I Rb = region_of_pred N (\<lambda>i. r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. k \<in> rdenot Rb))"
+
+definition region_wit_until ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> region \<Rightarrow> region" where
+  "region_wit_until N \<pi> I Rb = region_of_pred N (\<lambda>i. r\<tau> \<pi> i \<noteq> None \<and>
+     (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. k \<in> rdenot Rb))"
+
+definition claim_prev ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_prev N \<pi> cb = claim_sweep (\<lambda>Ra Rb. region_prev N \<pi> Rb) [] cb"
+
+definition claim_next ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_next N \<pi> cb = claim_sweep (\<lambda>Ra Rb. region_next N \<pi> Rb) [] cb"
+
+definition claim_wit_since ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I>
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_wit_since N \<pi> I cb = claim_sweep (\<lambda>Ra Rb. region_wit_since N \<pi> I Rb) [] cb"
+
+definition claim_wit_until ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I>
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_wit_until N \<pi> I cb = claim_sweep (\<lambda>Ra Rb. region_wit_until N \<pi> I Rb) [] cb"
+
+lemma nclaim_slice_prev:
+  "nclaim_slice zs (claim_prev N \<pi> cb)
+     = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> nclaim_slice zs cb)}"
+proof (rule set_eqI)
+  fix x show "x \<in> nclaim_slice zs (claim_prev N \<pi> cb)
+                \<longleftrightarrow> x \<in> {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                     (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> nclaim_slice zs cb)}"
+    by (cases x)
+       (simp add: claim_prev_def region_prev_def nclaim_slice_sweep
+                  region_of_pred_correct tregion_slice)
+qed
+
+lemma nclaim_slice_next:
+  "nclaim_slice zs (claim_next N \<pi> cb)
+     = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and>
+         (v, Suc i) \<in> nclaim_slice zs cb}"
+proof (rule set_eqI)
+  fix x show "x \<in> nclaim_slice zs (claim_next N \<pi> cb)
+                \<longleftrightarrow> x \<in> {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and>
+                     (v, Suc i) \<in> nclaim_slice zs cb}"
+    by (cases x)
+       (simp add: claim_next_def region_next_def nclaim_slice_sweep
+                  region_of_pred_correct tregion_slice)
+qed
+
+lemma nclaim_slice_wit_since:
+  "nclaim_slice zs (claim_wit_since N \<pi> I cb)
+     = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. (v, k) \<in> nclaim_slice zs cb)}"
+proof (rule set_eqI)
+  fix x show "x \<in> nclaim_slice zs (claim_wit_since N \<pi> I cb)
+                \<longleftrightarrow> x \<in> {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                     (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. (v, k) \<in> nclaim_slice zs cb)}"
+    by (cases x)
+       (simp add: claim_wit_since_def region_wit_since_def nclaim_slice_sweep
+                  region_of_pred_correct tregion_slice)
+qed
+
+lemma nclaim_slice_wit_until:
+  "nclaim_slice zs (claim_wit_until N \<pi> I cb)
+     = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. (v, k) \<in> nclaim_slice zs cb)}"
+proof (rule set_eqI)
+  fix x show "x \<in> nclaim_slice zs (claim_wit_until N \<pi> I cb)
+                \<longleftrightarrow> x \<in> {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                     (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. (v, k) \<in> nclaim_slice zs cb)}"
+    by (cases x)
+       (simp add: claim_wit_until_def region_wit_until_def nclaim_slice_sweep
+                  region_of_pred_correct tregion_slice)
+qed
+
+lemma bclaim_region_of_pred_sweep:
+  "bclaim N (claim_sweep (\<lambda>Ra Rb. region_of_pred N (P Rb)) ca cb)"
+  by (rule bclaim_sweep) (auto simp: region_of_pred_correct)
+
+lemma bclaim_since: "bclaim N (claim_since N \<pi> I ca cb)"
+  unfolding claim_since_def
+  by (rule bclaim_sweep) (auto simp: region_since_def region_of_pred_correct)
+
+lemma bclaim_until: "bclaim N (claim_until N \<pi> I ca cb)"
+  unfolding claim_until_def
+  by (rule bclaim_sweep) (auto simp: region_until_def region_of_pred_correct)
+
+lemma bclaim_prev: "bclaim N (claim_prev N \<pi> cb)"
+  unfolding claim_prev_def
+  by (rule bclaim_sweep) (auto simp: region_prev_def region_of_pred_correct)
+
+lemma bclaim_next: "bclaim N (claim_next N \<pi> cb)"
+  unfolding claim_next_def
+  by (rule bclaim_sweep) (auto simp: region_next_def region_of_pred_correct)
+
+lemma bclaim_wit_since: "bclaim N (claim_wit_since N \<pi> I cb)"
+  unfolding claim_wit_since_def
+  by (rule bclaim_sweep) (auto simp: region_wit_since_def region_of_pred_correct)
+
+lemma bclaim_wit_until: "bclaim N (claim_wit_until N \<pi> I cb)"
+  unfolding claim_wit_until_def
+  by (rule bclaim_sweep) (auto simp: region_wit_until_def region_of_pred_correct)
+
 subsection \<open>Exactness at the time-point-uniform clauses\<close>
 
 text \<open>The arity now lives in the SELECTOR, so an all-tuples-of-this-arity claim is one stripe and
@@ -2132,5 +2553,366 @@ proof (rule ext)
   finally show "claim_family (\<lambda>\<alpha>. [(ACell (any_cell (length (fv_tra \<alpha>))), Rg \<alpha>)]) \<alpha>
                   = tp_settled D \<alpha>" .
 qed
+
+section \<open>@{const RSS} as a claim family\<close>
+
+text \<open>The composition.  It is PARAMETRIC in the two atomic suppliers and the heard-of region,
+  because they are the only places @{const RSS} reads the trace's CONTENT: @{term CP} represents
+  the @{const Pred} clause (settled or in the batch), @{term CB} the bare batch presence that the
+  anti-join and the two negated temporal clauses consult, and @{term RE} the heard-of prefix.
+  Everything above the atoms is the claim algebra: relocation to the merged columns, intersection,
+  union, the exact cylinder, and the six windows.\<close>
+
+lemma nclaim_slice_Nil [simp]: "nclaim_slice zs [] = {}"
+  by (auto simp: nclaim_slice_def)
+
+primrec claim_RSS ::
+  "(Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (asel \<times> region) list)
+   \<Rightarrow> (Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (asel \<times> region) list)
+   \<Rightarrow> region \<Rightarrow> nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> tra
+   \<Rightarrow> (asel \<times> region) list" where
+  "claim_RSS CP CB RE N \<pi> (Pred r ts) = CP r ts"
+| "claim_RSS CP CB RE N \<pi> (ExtendEq \<alpha> x t) =
+     claim_relo (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) (claim_RSS CP CB RE N \<pi> \<alpha>)"
+| "claim_RSS CP CB RE N \<pi> (FilterEq \<alpha> n t1 t2) =
+     claim_relo (fv_tra \<alpha>) (fv_tra (FilterEq \<alpha> n t1 t2)) (claim_RSS CP CB RE N \<pi> \<alpha>)"
+| "claim_RSS CP CB RE N \<pi> (Equality t1 t2) = [(AAny, RE)]"
+| "claim_RSS CP CB RE N \<pi> (Union \<alpha> \<beta>) =
+     A.claim_inter
+       (claim_relo (fv_tra \<alpha>) (fv_tra (Union \<alpha> \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+       (claim_relo (fv_tra \<beta>) (fv_tra (Union \<alpha> \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>))"
+| "claim_RSS CP CB RE N \<pi> (Join \<alpha> \<beta>) =
+     A.claim_inter
+       (claim_relo (fv_tra \<alpha>) (fv_tra (Join \<alpha> \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+       (claim_relo (fv_tra \<beta>) (fv_tra (Join \<alpha> \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>))"
+| "claim_RSS CP CB RE N \<pi> (AntiJoin \<alpha> \<beta>) =
+     A.claim_union
+       (A.claim_inter
+         (claim_relo (fv_tra \<alpha>) (fv_tra (AntiJoin \<alpha> \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+         (claim_relo (fv_tra \<beta>) (fv_tra (AntiJoin \<alpha> \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+       (case \<beta> of Pred r ts \<Rightarrow>
+          claim_relo (fv_tra (Pred r ts)) (fv_tra (AntiJoin \<alpha> \<beta>)) (CB r ts) | _ \<Rightarrow> [])"
+| "claim_RSS CP CB RE N \<pi> (Exists \<alpha>) = acyl_exact N (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>)"
+| "claim_RSS CP CB RE N \<pi> (Next I \<beta>) = claim_next N \<pi> (claim_RSS CP CB RE N \<pi> \<beta>)"
+| "claim_RSS CP CB RE N \<pi> (Prev I \<beta>) = claim_prev N \<pi> (claim_RSS CP CB RE N \<pi> \<beta>)"
+| "claim_RSS CP CB RE N \<pi> (Since \<alpha> I \<beta>) =
+     claim_since N \<pi> I
+       (claim_relo (fv_tra \<alpha>) (fv_tra (Since \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+       (claim_relo (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>))"
+| "claim_RSS CP CB RE N \<pi> (Until \<alpha> I \<beta>) =
+     claim_until N \<pi> I
+       (claim_relo (fv_tra \<alpha>) (fv_tra (Until \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+       (claim_relo (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>))"
+| "claim_RSS CP CB RE N \<pi> (NegSince \<alpha> I \<beta>) =
+     A.claim_union
+       (claim_since N \<pi> I
+         (claim_relo (fv_tra \<alpha>) (fv_tra (NegSince \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+         (claim_relo (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+       (case \<alpha> of Pred r ts \<Rightarrow>
+          claim_wit_since N \<pi> I
+            (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegSince \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])"
+| "claim_RSS CP CB RE N \<pi> (NegUntil \<alpha> I \<beta>) =
+     A.claim_union
+       (claim_until N \<pi> I
+         (claim_relo (fv_tra \<alpha>) (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+         (claim_relo (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+       (case \<alpha> of Pred r ts \<Rightarrow>
+          claim_wit_until N \<pi> I
+            (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegUntil \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])"
+
+lemma claim_RSS_bounded:
+  assumes CPb: "\<And>r ts. bclaim N (CP r ts)" and CBb: "\<And>r ts. bclaim N (CB r ts)"
+      and REb: "rdenot RE \<subseteq> {0 ..< N}"
+  shows "bclaim N (claim_RSS CP CB RE N \<pi> \<alpha>)"
+proof (induct \<alpha>)
+  case (Pred r ts) show ?case by (simp add: CPb)
+next
+  case (ExtendEq \<alpha> x t) thus ?case by (simp add: bclaim_relo)
+next
+  case (FilterEq \<alpha> n t1 t2) thus ?case by (simp add: bclaim_relo)
+next
+  case (Equality t1 t2) show ?case using REb by (simp add: bclaim_def)
+next
+  case (Union \<alpha> \<beta>) thus ?case by (simp add: bclaim_inter1 bclaim_relo)
+next
+  case (Join \<alpha> \<beta>) thus ?case by (simp add: bclaim_inter1 bclaim_relo)
+next
+  case (AntiJoin \<alpha> \<beta>)
+  have p2: "bclaim N (case \<beta> of Pred r ts \<Rightarrow>
+      claim_relo (fv_tra (Pred r ts)) (fv_tra (AntiJoin \<alpha> \<beta>)) (CB r ts) | _ \<Rightarrow> [])"
+  proof (cases \<beta>)
+    case (Pred r ts)
+    show ?thesis unfolding Pred by (simp add: bclaim_relo[OF CBb])
+  qed (auto simp: bclaim_def)
+  show ?case
+    by (simp add: bclaim_union[OF bclaim_inter1[OF bclaim_relo[OF AntiJoin.hyps(1)]] p2])
+next
+  case (Exists \<alpha>) show ?case by (simp add: bclaim_acyl_exact)
+next
+  case (Next I \<beta>) show ?case by (simp add: bclaim_next)
+next
+  case (Prev I \<beta>) show ?case by (simp add: bclaim_prev)
+next
+  case (Since \<alpha> I \<beta>) show ?case by (simp add: bclaim_since)
+next
+  case (Until \<alpha> I \<beta>) show ?case by (simp add: bclaim_until)
+next
+  case (NegSince \<alpha> I \<beta>)
+  have p2: "bclaim N (case \<alpha> of Pred r ts \<Rightarrow>
+      claim_wit_since N \<pi> I
+        (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegSince \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])"
+  proof (cases \<alpha>)
+    case (Pred r ts)
+    show ?thesis unfolding Pred by (simp add: bclaim_wit_since)
+  qed (auto simp: bclaim_def)
+  show ?case by (simp add: bclaim_union[OF bclaim_since p2])
+next
+  case (NegUntil \<alpha> I \<beta>)
+  have p2: "bclaim N (case \<alpha> of Pred r ts \<Rightarrow>
+      claim_wit_until N \<pi> I
+        (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegUntil \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])"
+  proof (cases \<alpha>)
+    case (Pred r ts)
+    show ?thesis unfolding Pred by (simp add: bclaim_wit_until)
+  qed (auto simp: bclaim_def)
+  show ?case by (simp add: bclaim_union[OF bclaim_until p2])
+qed
+
+text \<open>THE COMPOSITION THEOREM.  Given exact and bounded claims for the two atomic readings and
+  the heard-of region, the composed claim is EXACTLY @{const RSS} at every node.  The window
+  bound needs only @{term "rlength \<pi> \<le> N"}: every temporal clause carries
+  @{term "r\<tau> \<pi> i \<noteq> None"}, which puts @{term i} below @{const rlength} by
+  @{thm [source] r\<tau>_rlength}, so the @{term "i < N"} the sweeps report is absorbed.\<close>
+
+theorem claim_RSS_correct:
+  assumes CP: "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CP r ts) = RSS \<pi> (Pred r ts)"
+      and CB: "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CB r ts)
+                 = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+      and RE: "rdenot RE = {i. known \<pi> i}"
+      and CPb: "\<And>r ts. bclaim N (CP r ts)" and CBb: "\<And>r ts. bclaim N (CB r ts)"
+      and NL: "rlength \<pi> \<le> N"
+  shows "nclaim_slice (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>) = RSS \<pi> \<alpha>"
+proof -
+  have REb: "rdenot RE \<subseteq> {0 ..< N}" using RE known_rlength NL by fastforce
+  have BND: "\<And>\<beta>. bclaim N (claim_RSS CP CB RE N \<pi> \<beta>)"
+    by (rule claim_RSS_bounded[OF CPb CBb REb])
+  have dN: "\<And>i. r\<tau> \<pi> i \<noteq> None \<Longrightarrow> i < N" using NL r\<tau>_rlength by fastforce
+  show ?thesis
+  proof (induct \<alpha>)
+    case (Pred r ts) show ?case using CP[of r ts] by simp
+  next
+    case (ExtendEq \<alpha> x t)
+    have sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (ExtendEq \<alpha> x t))" by (auto simp: fv_tra_def)
+    show ?case
+      by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sub distinct_fv_tra distinct_fv_tra] ExtendEq.hyps)
+  next
+    case (FilterEq \<alpha> n t1 t2)
+    have sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (FilterEq \<alpha> n t1 t2))" by (auto simp: fv_tra_def)
+    show ?case
+      by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sub distinct_fv_tra distinct_fv_tra] FilterEq.hyps)
+  next
+    case (Equality t1 t2)
+    have "nclaim_slice (fv_tra (Equality t1 t2)) [(AAny, RE)] = {(v, i). i \<in> rdenot RE}"
+      by (auto simp: nclaim_slice_def A.claimd_def)
+    thus ?case by (simp add: RE)
+  next
+    case (Union \<alpha> \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Union \<alpha> \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Union \<alpha> \<beta>))" by (auto simp: fv_tra_def)
+    show ?case
+      by (simp del: fv_tra_simps add: nclaim_slice_inter
+            nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Union.hyps)
+  next
+    case (Join \<alpha> \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Join \<alpha> \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Join \<alpha> \<beta>))" by (auto simp: fv_tra_def)
+    show ?case
+      by (simp del: fv_tra_simps add: nclaim_slice_inter
+            nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Join.hyps)
+  next
+    case (AntiJoin \<alpha> \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (AntiJoin \<alpha> \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (AntiJoin \<alpha> \<beta>))" by (auto simp: fv_tra_def)
+    have p2: "nclaim_slice (fv_tra (AntiJoin \<alpha> \<beta>))
+        (case \<beta> of Pred r ts \<Rightarrow>
+           claim_relo (fv_tra (Pred r ts)) (fv_tra (AntiJoin \<alpha> \<beta>)) (CB r ts) | _ \<Rightarrow> [])
+        = (case \<beta> of Pred r ts \<Rightarrow> {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i} | _ \<Rightarrow> {})"
+    proof (cases \<beta>)
+      case (Pred r ts)
+      have sb: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra (AntiJoin \<alpha> (Pred r ts)))"
+        using s2 unfolding Pred by simp
+      show ?thesis unfolding Pred
+        using CB[of r ts]
+        by (simp del: fv_tra_simps add: nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
+    qed auto
+    show ?case
+      by (simp del: fv_tra_simps add: nclaim_slice_union nclaim_slice_inter
+            nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] AntiJoin.hyps p2)
+  next
+    case (Exists \<alpha>)
+    have "nclaim_slice (fv_tra (Exists \<alpha>))
+            (acyl_exact N (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>))
+            = {(v, i). \<forall>z. (case_nat (Some z) v, i)
+                 \<in> nclaim_slice (fv_tra \<alpha>) (claim_RSS CP CB RE N \<pi> \<alpha>)}"
+      using BND[of \<alpha>] unfolding bclaim_def by (rule acyl_exact_correct)
+    thus ?case by (simp add: Exists.hyps)
+  next
+    case (Next I \<beta>)
+    have fveq: "fv_tra (Next I \<beta>) = fv_tra \<beta>" by (simp add: fv_tra_def)
+    have "nclaim_slice (fv_tra (Next I \<beta>)) (claim_RSS CP CB RE N \<pi> (Next I \<beta>))
+            = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> RSS \<pi> \<beta>}"
+      by (simp del: fv_tra_simps add: nclaim_slice_next fveq Next.hyps)
+    also have "... = RSS \<pi> (Next I \<beta>)" using dN by auto
+    finally show ?case .
+  next
+    case (Prev I \<beta>)
+    have fveq: "fv_tra (Prev I \<beta>) = fv_tra \<beta>" by (simp add: fv_tra_def)
+    have "nclaim_slice (fv_tra (Prev I \<beta>)) (claim_RSS CP CB RE N \<pi> (Prev I \<beta>))
+            = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta>)}"
+      by (simp del: fv_tra_simps add: nclaim_slice_prev fveq Prev.hyps)
+    also have "... = RSS \<pi> (Prev I \<beta>)" using dN by auto
+    finally show ?case .
+  next
+    case (Since \<alpha> I \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Since \<alpha> I \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Since \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
+    have "nclaim_slice (fv_tra (Since \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> (Since \<alpha> I \<beta>))
+            = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                   (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+      by (simp del: fv_tra_simps add: nclaim_slice_since
+            nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Since.hyps)
+    also have "... = RSS \<pi> (Since \<alpha> I \<beta>)" using dN by auto
+    finally show ?case .
+  next
+    case (Until \<alpha> I \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (Until \<alpha> I \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (Until \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
+    have "nclaim_slice (fv_tra (Until \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> (Until \<alpha> I \<beta>))
+            = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                   (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+      by (simp del: fv_tra_simps add: nclaim_slice_until
+            nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+            nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] Until.hyps)
+    also have "... = RSS \<pi> (Until \<alpha> I \<beta>)" using dN by auto
+    finally show ?case .
+  next
+    case (NegSince \<alpha> I \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (NegSince \<alpha> I \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (NegSince \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
+    have p1: "nclaim_slice (fv_tra (NegSince \<alpha> I \<beta>)) (claim_since N \<pi> I
+        (claim_relo (fv_tra \<alpha>) (fv_tra (NegSince \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+        (claim_relo (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+        = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+            (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+               (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+    proof -
+      have "nclaim_slice (fv_tra (NegSince \<alpha> I \<beta>)) (claim_since N \<pi> I
+          (claim_relo (fv_tra \<alpha>) (fv_tra (NegSince \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+          (claim_relo (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+          = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+        by (simp del: fv_tra_simps add: nclaim_slice_since
+              nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+              nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] NegSince.hyps)
+      also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+            (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+               (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS \<pi> \<alpha>))}" using dN by auto
+      finally show ?thesis .
+    qed
+    have p2: "nclaim_slice (fv_tra (NegSince \<alpha> I \<beta>))
+        (case \<alpha> of Pred r ts \<Rightarrow>
+           claim_wit_since N \<pi> I
+             (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegSince \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])
+        = (case \<alpha> of Pred r ts \<Rightarrow>
+             {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}
+           | _ \<Rightarrow> {})"
+    proof (cases \<alpha>)
+      case (Pred r ts)
+      have sb: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra (NegSince \<alpha> I \<beta>))"
+        using s1 unfolding Pred by simp
+      have "nclaim_slice (fv_tra (NegSince \<alpha> I \<beta>)) (claim_wit_since N \<pi> I
+          (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegSince \<alpha> I \<beta>)) (CB r ts)))
+          = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}"
+        using CB[of r ts]
+        by (simp del: fv_tra_simps add: nclaim_slice_wit_since
+              nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
+      also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}"
+        using dN by auto
+      finally show ?thesis unfolding Pred by simp
+    qed auto
+    show ?case by (simp del: fv_tra_simps add: nclaim_slice_union p1 p2)
+  next
+    case (NegUntil \<alpha> I \<beta>)
+    have s1: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (NegUntil \<alpha> I \<beta>))"
+      and s2: "set (fv_tra \<beta>) \<subseteq> set (fv_tra (NegUntil \<alpha> I \<beta>))" by (auto simp: fv_tra_def)
+    have p1: "nclaim_slice (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_until N \<pi> I
+        (claim_relo (fv_tra \<alpha>) (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+        (claim_relo (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+        = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+            (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+               (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+    proof -
+      have "nclaim_slice (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_until N \<pi> I
+          (claim_relo (fv_tra \<alpha>) (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<alpha>))
+          (claim_relo (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_RSS CP CB RE N \<pi> \<beta>)))
+          = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+                 (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
+        by (simp del: fv_tra_simps add: nclaim_slice_until
+              nclaim_slice_relo[OF s1 distinct_fv_tra distinct_fv_tra]
+              nclaim_slice_relo[OF s2 distinct_fv_tra distinct_fv_tra] NegUntil.hyps)
+      also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+            (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
+               (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}" using dN by auto
+      finally show ?thesis .
+    qed
+    have p2: "nclaim_slice (fv_tra (NegUntil \<alpha> I \<beta>))
+        (case \<alpha> of Pred r ts \<Rightarrow>
+           claim_wit_until N \<pi> I
+             (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegUntil \<alpha> I \<beta>)) (CB r ts)) | _ \<Rightarrow> [])
+        = (case \<alpha> of Pred r ts \<Rightarrow>
+             {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+                (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}
+           | _ \<Rightarrow> {})"
+    proof (cases \<alpha>)
+      case (Pred r ts)
+      have sb: "set (fv_tra (Pred r ts)) \<subseteq> set (fv_tra (NegUntil \<alpha> I \<beta>))"
+        using s1 unfolding Pred by simp
+      have "nclaim_slice (fv_tra (NegUntil \<alpha> I \<beta>)) (claim_wit_until N \<pi> I
+          (claim_relo (fv_tra (Pred r ts)) (fv_tra (NegUntil \<alpha> I \<beta>)) (CB r ts)))
+          = {(v, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}"
+        using CB[of r ts]
+        by (simp del: fv_tra_simps add: nclaim_slice_wit_until
+              nclaim_slice_relo[OF sb distinct_fv_tra distinct_fv_tra])
+      also have "... = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
+              (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k)}"
+        using dN by auto
+      finally show ?thesis unfolding Pred by simp
+    qed auto
+    show ?case by (simp del: fv_tra_simps add: nclaim_slice_union p1 p2)
+  qed
+qed
+
+corollary claim_RSS_family:
+  assumes "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CP r ts) = RSS \<pi> (Pred r ts)"
+      and "\<And>r ts. nclaim_slice (fv_tra (Pred r ts)) (CB r ts)
+             = {(v, i). (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+      and "rdenot RE = {i. known \<pi> i}"
+      and "\<And>r ts. bclaim N (CP r ts)" and "\<And>r ts. bclaim N (CB r ts)"
+      and "rlength \<pi> \<le> N"
+  shows "claim_family (claim_RSS CP CB RE N \<pi>) = RSS \<pi>"
+  unfolding claim_family_def using claim_RSS_correct[OF assms] by blast
 
 end
