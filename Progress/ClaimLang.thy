@@ -1,5 +1,5 @@
 theory ClaimLang
-  imports AdequacyRefined RefinedTruth
+  imports AdequacyRefined RefinedTruth EndToEndRefined
 begin
 
 section \<open>A finitely representable claim language\<close>
@@ -3548,6 +3548,125 @@ proof -
     using pr unfolding presents_def by auto
   show ?thesis
     by (rule claim_RSS_discharged[OF icd icb _ NL wf]) (rule bsd)
+qed
+
+section \<open>The claim store\<close>
+
+text \<open>The per-node settledness of a monitor run, STORED as claims: one claim per node, compiled
+  by @{const claim_RSS} from the run's presentation.  Because @{const ooomon_rt} consults the
+  settledness family only at subformulas, pointwise agreement on well-formed formulas transports
+  the whole correctness capstone from @{const RSS} to the store, with no separate coherence proof
+  for the store.\<close>
+
+lemma ooomon_rt_family_cong:
+  assumes ag: "\<And>\<beta>. wf_tra \<beta> \<Longrightarrow> S \<beta> = S' \<beta>"
+      and wf: "wf_tra \<alpha>"
+  shows "ooomon_rt S \<pi> v i \<alpha> = ooomon_rt S' \<pi> v i \<alpha>"
+  using wf
+proof (induct \<alpha> arbitrary: v i)
+  case (Pred r ts) show ?case by simp
+next
+  case (ExtendEq \<alpha> x t)
+  have wa: "wf_tra \<alpha>" using ExtendEq.prems by simp
+  show ?case by (simp add: ExtendEq.hyps[OF wa])
+next
+  case (FilterEq \<alpha> n t1 t2)
+  have wa: "wf_tra \<alpha>" using FilterEq.prems by simp
+  show ?case by (simp add: FilterEq.hyps[OF wa])
+next
+  case (Equality t1 t2) show ?case by simp
+next
+  case (Union \<alpha> \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Union.prems by simp_all
+  show ?case by (simp add: Union.hyps(1)[OF wa] Union.hyps(2)[OF wb])
+next
+  case (Join \<alpha> \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Join.prems by simp_all
+  show ?case by (simp add: Join.hyps(1)[OF wa] Join.hyps(2)[OF wb])
+next
+  case (AntiJoin \<alpha> \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using AntiJoin.prems by simp_all
+  show ?case
+    by (simp add: AntiJoin.hyps(1)[OF wa] AntiJoin.hyps(2)[OF wb] ag[OF wb])
+next
+  case (Exists \<alpha>)
+  have wa: "wf_tra \<alpha>" using Exists.prems by simp
+  show ?case by (simp add: Exists.hyps[OF wa])
+next
+  case (Next I \<beta>)
+  have wb: "wf_tra \<beta>" using Next.prems by simp
+  show ?case by (simp add: Next.hyps[OF wb])
+next
+  case (Prev I \<beta>)
+  have wb: "wf_tra \<beta>" using Prev.prems by simp
+  show ?case by (simp add: Prev.hyps[OF wb] split: nat.split)
+next
+  case (Since \<alpha> I \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Since.prems by simp_all
+  show ?case by (simp add: Since.hyps(1)[OF wa] Since.hyps(2)[OF wb])
+next
+  case (Until \<alpha> I \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using Until.prems by simp_all
+  show ?case by (simp add: Until.hyps(1)[OF wa] Until.hyps(2)[OF wb])
+next
+  case (NegSince \<alpha> I \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using NegSince.prems by simp_all
+  show ?case
+    by (simp add: NegSince.hyps(1)[OF wa] NegSince.hyps(2)[OF wb] ag[OF wa])
+next
+  case (NegUntil \<alpha> I \<beta>)
+  have wa: "wf_tra \<alpha>" and wb: "wf_tra \<beta>" using NegUntil.prems by simp_all
+  show ?case
+    by (simp add: NegUntil.hyps(1)[OF wa] NegUntil.hyps(2)[OF wb] ag[OF wa])
+qed
+
+definition claim_store ::
+  "presentation \<Rightarrow> nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> tra
+     \<Rightarrow> (asel \<times> region) list" where
+  "claim_store P N \<pi> = claim_RSS
+      (\<lambda>r ts. pred_slice r ts (F.claim_union (fst P) (gamma_claim (snd P) (rlength \<pi>))))
+      (\<lambda>r ts. pred_slice r ts (gamma_claim (snd P) (rlength \<pi>)))
+      (Region (known_bound \<pi>) []) N \<pi>"
+
+theorem claim_store_RSS:
+  assumes run: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and P: "pres_run ms ([], \<lambda>_. []) = (ic, bs)"
+      and icb: "bclaim N ic"
+      and NL: "rlength \<pi> \<le> N"
+      and wf: "wf_tra \<beta>"
+  shows "claim_family (claim_store (ic, bs) N \<pi>) \<beta> = RSS \<pi> \<beta>"
+  unfolding claim_family_def claim_store_def
+  using reachable_RSS_computed[OF run P icb NL wf] by simp
+
+text \<open>THE TRANSPORTED CAPSTONE: on any reachable trace, the monitor semantics at the STORED
+  claims is sound and complete against @{const ooosat}, at every well-formed formula.  The
+  settledness notion of the run is now a finite object end to end: received as claims, kept as
+  claims, and consulted as claims.\<close>
+
+theorem claim_store_sound_complete:
+  assumes run: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and P: "pres_run ms ([], \<lambda>_. []) = (ic, bs)"
+      and icb: "bclaim N ic"
+      and NL: "rlength \<pi> \<le> N"
+      and emb: "rembed \<pi> \<sigma>"
+      and wf: "wf_tra \<alpha>"
+      and ag: "env_agree (FV_tra \<alpha>) m v"
+  shows "ooomon_rt (claim_family (claim_store (ic, bs) N \<pi>)) \<pi> m i \<alpha> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+    and "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> claim_family (claim_store (ic, bs) N \<pi>) \<alpha> \<Longrightarrow>
+           ooomon_rt (claim_family (claim_store (ic, bs) N \<pi>)) \<pi> m i \<alpha>"
+proof -
+  have ags: "\<And>\<beta>. wf_tra \<beta> \<Longrightarrow> claim_family (claim_store (ic, bs) N \<pi>) \<beta> = RSS \<pi> \<beta>"
+    by (rule claim_store_RSS[OF run P icb NL])
+  have cong: "ooomon_rt (claim_family (claim_store (ic, bs) N \<pi>)) \<pi> m i \<alpha>
+                = ooomon_rt (RSS \<pi>) \<pi> m i \<alpha>"
+    by (rule ooomon_rt_family_cong[OF ags wf])
+  have mem: "(m, i) \<in> claim_family (claim_store (ic, bs) N \<pi>) \<alpha> \<longleftrightarrow> (m, i) \<in> RSS \<pi> \<alpha>"
+    using ags[OF wf] by simp
+  show "ooomon_rt (claim_family (claim_store (ic, bs) N \<pi>)) \<pi> m i \<alpha> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+    unfolding cong by (rule ooomon_rt_sound[OF _ emb coherent_rt_RSS ag])
+  show "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> claim_family (claim_store (ic, bs) N \<pi>) \<alpha> \<Longrightarrow>
+          ooomon_rt (claim_family (claim_store (ic, bs) N \<pi>)) \<pi> m i \<alpha>"
+    unfolding cong mem by (rule ooomon_rt_complete[OF _ _ emb coherent_rt_RSS ag])
 qed
 
 end
