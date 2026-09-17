@@ -21,6 +21,7 @@ session OOOMonitor = MFODL_Monitor_Optimized +
     AntiJoin
     Correct
     EndToEnd
+    Translation
     Payoff
     Export
   export_files (in "generated") "OOOMonitor.Export:code/ooomon.ocaml"
