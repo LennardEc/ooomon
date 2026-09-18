@@ -244,10 +244,49 @@ let tm_is_watermark line =
      | exception _ -> None)
   else None
 
+let tm_is_elapsed line =
+  (* ">ELAPSED tp @ ts<": TimelyMon's native point-completeness claim.  The
+     ts is the claimed time-point's timestamp (a valid stream carries every
+     tp's ts, empty time-points included). *)
+  let l = String.trim (tm_strip_prefix line) in
+  let l = if String.length l > 0 && l.[0] = '>' then String.trim (String.sub l 1 (String.length l - 1)) else l in
+  let l =
+    if String.length l > 0 && l.[String.length l - 1] = '<'
+    then String.trim (String.sub l 0 (String.length l - 1))
+    else l
+  in
+  let lower = String.lowercase_ascii l in
+  if String.length lower >= 7 && String.sub lower 0 7 = "elapsed" then
+    let rest = String.trim (String.sub l 7 (String.length l - 7)) in
+    match String.index_opt rest '@' with
+    | Some i ->
+        let tp = String.trim (String.sub rest 0 i) in
+        let ts = String.trim (String.sub rest (i + 1) (String.length rest - i - 1)) in
+        (match (int_of_string tp, int_of_string ts) with
+         | tp, ts -> Some (max tp 0, max ts 0)
+         | exception _ -> None)
+    | None -> None
+  else None
+
 let tm_parse_line lineno line : M.event_data M.pinput list =
   let line = String.trim line in
   if line = "" || line.[0] = '#' || line = ";;" then []
-  else match tm_is_watermark line with
+  else match tm_is_elapsed line with
+  | Some (tp, ts) ->
+      let pts =
+        match Hashtbl.find_opt tm_seen_ts tp with
+        | None -> Hashtbl.add tm_seen_ts tp ts;
+                  [M.PTS (nat tp, nat ts)]
+        | Some ts' when ts' = ts -> []
+        | Some ts' ->
+            Printf.eprintf "line %d: tp %d claim re-stamped %d (was %d)\n%!"
+              lineno tp ts ts';
+            exit 1
+      in
+      if tp > !tm_max_tp then tm_max_tp := tp;
+      pts @ [M.PCmp (nat tp, nat (tp + 1))]
+  | None ->
+  match tm_is_watermark line with
     | Some w ->
         if w > !tm_last_wm then begin
           let lo = !tm_last_wm in
@@ -322,6 +361,7 @@ let raw_of_data = function
 
 let show_claims = ref true
 let canon = ref false
+let ack = ref false
 
 let print_output = function
   | M.OVal (tp, args) ->
@@ -367,8 +407,9 @@ let run phi ic =
               op')
             op toks
         in
+        if !ack then Printf.printf "Event count %d\n" lineno;
         flush stdout;
-        loop op lineno
+        loop op (lineno + 1)
     | exception End_of_file ->
         if !tm_format then begin
           let hi = !tm_max_tp + 1 in
@@ -392,6 +433,8 @@ let () =
       ("-sig", Arg.Set_string sig_file, "signature file (arity checks)");
       ("-log", Arg.Set_string log_file, "token log file (default: stdin)");
       ("-no-claims", Arg.Clear show_claims, "suppress completion claims");
+      ("-ack", Arg.Set ack,
+       "acknowledge every input line (Event count N) for lockstep drivers");
       ("-format", Arg.String (fun s ->
            match s with
            | "timelymon" -> tm_format := true
