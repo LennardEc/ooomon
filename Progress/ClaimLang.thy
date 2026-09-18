@@ -5530,4 +5530,205 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The temporal windows over observation sequences\<close>
+
+text \<open>The temporal operators sweep over their OWN record of the trace's timestamps, the
+  observation sequence, not over the trace.  @{const obs_known} demands a @{const Literal} hit,
+  and an observation sequence holds finitely many literals, so the settled sets are bounded by
+  the largest literal time-point and @{const region_of_pred} applies.  The two windows below are
+  the bodies of @{const since_settled_o} and @{const until_settled_o} verbatim, and by
+  @{const neg_settled_o} they serve all four temporal operators.\<close>
+
+definition obs_lit_bound :: "obs_seq \<Rightarrow> nat" where
+  "obs_lit_bound obs = foldr (\<lambda>ob m. case ob of Literal a t \<Rightarrow> max (Suc a) m | _ \<Rightarrow> m) obs 0"
+
+lemma obs_lit_bound_ge: "Literal i t \<in> set obs \<Longrightarrow> Suc i \<le> obs_lit_bound obs"
+  by (induction obs) (auto simp: obs_lit_bound_def split: obs.splits)
+
+lemma obs_known_lt_bound:
+  assumes "obs_known obs i"
+  shows "i < obs_lit_bound obs"
+proof -
+  from assms obtain t where "find (inside_tp i) obs = Some (Literal i t)"
+    unfolding obs_known_def by blast
+  hence "Literal i t \<in> set obs" by (metis find_Some_iff nth_mem)
+  thus ?thesis using obs_lit_bound_ge by fastforce
+qed
+
+definition region_since_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
+  "region_since_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
+     (\<lambda>i. obs_known obs i \<and> (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
+            obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {j<..i}. k \<in> rdenot Ra)))"
+
+definition region_until_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
+  "region_until_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
+     (\<lambda>i. obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+            obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)))"
+
+definition claim_since_o ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_since_o a\<alpha> a\<beta> I obs CA CB =
+     A.claim_inter [(ACell (any_cell (length a\<beta>)), Region (obs_lit_bound obs) [])]
+       (claim_sweep (region_since_o I obs) (claim_relo a\<alpha> a\<beta> CA) CB)"
+
+definition claim_until_o ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_until_o a\<alpha> a\<beta> I obs CA CB =
+     A.claim_inter [(ACell (any_cell (length a\<beta>)), Region (obs_lit_bound obs) [])]
+       (claim_sweep (region_until_o I obs) (claim_relo a\<alpha> a\<beta> CA) CB)"
+
+lemma claimd_arity_slab:
+  "A.claimd [(ACell (any_cell L), Region B [])] = {(t, i). length t = L \<and> i < B}"
+  by (auto simp: A.claimd_def)
+
+theorem claim_since_o_settled:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "A.claimd (claim_since_o a\<alpha> a\<beta> I obs CA CB)
+           = since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+               (A.claimd CA) (A.claimd CB)"
+proof -
+  have main: "(t, i) \<in> A.claimd (claim_since_o a\<alpha> a\<beta> I obs CA CB)
+                \<longleftrightarrow> (t, i) \<in> since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                      (A.claimd CA) (A.claimd CB)" for t i
+  proof
+    assume "(t, i) \<in> A.claimd (claim_since_o a\<alpha> a\<beta> I obs CA CB)"
+    hence slab: "(t, i) \<in> A.claimd [(ACell (any_cell (length a\<beta>)),
+                    Region (obs_lit_bound obs) [])]"
+      and swp: "(t, i) \<in> A.claimd (claim_sweep (region_since_o I obs)
+                    (claim_relo a\<alpha> a\<beta> CA) CB)"
+      unfolding claim_since_o_def A.claim_inter_correct by auto
+    have lt: "length t = length a\<beta>" using slab unfolding claimd_arity_slab by simp
+    have RA: "rdenot (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                = {k. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA}"
+      unfolding tregion_denot claim_relo_claimd[OF sub da db] using lt by auto
+    have RB: "rdenot (tregion t CB) = {j. (t, j) \<in> A.claimd CB}"
+      by (rule tregion_denot)
+    have "i \<in> rdenot (region_since_o I obs (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                       (tregion t CB))"
+      using swp unfolding claim_sweep_correct by simp
+    hence P: "obs_known obs i \<and> (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
+            obs_known obs j \<and> (t, j) \<in> A.claimd CB
+            \<and> (\<forall>k \<in> {j<..i}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA))"
+      unfolding region_since_o_def region_of_pred_correct RA RB by auto
+    show "(t, i) \<in> since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+            (A.claimd CA) (A.claimd CB)"
+      unfolding since_settled_o_def using lt P by auto
+  next
+    assume "(t, i) \<in> since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+              (A.claimd CA) (A.claimd CB)"
+    hence lt: "length t = length a\<beta>"
+      and P: "obs_known obs i \<and> (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
+            obs_known obs j \<and> (t, j) \<in> A.claimd CB
+            \<and> (\<forall>k \<in> {j<..i}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA))"
+      unfolding since_settled_o_def by auto
+    have ib: "i < obs_lit_bound obs" using P obs_known_lt_bound by blast
+    have slab: "(t, i) \<in> A.claimd [(ACell (any_cell (length a\<beta>)),
+                    Region (obs_lit_bound obs) [])]"
+      unfolding claimd_arity_slab using lt ib by simp
+    have RA: "rdenot (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                = {k. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA}"
+      unfolding tregion_denot claim_relo_claimd[OF sub da db] using lt by auto
+    have RB: "rdenot (tregion t CB) = {j. (t, j) \<in> A.claimd CB}"
+      by (rule tregion_denot)
+    have "i \<in> rdenot (region_since_o I obs (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                       (tregion t CB))"
+      unfolding region_since_o_def region_of_pred_correct RA RB using ib P by auto
+    hence "(t, i) \<in> A.claimd (claim_sweep (region_since_o I obs)
+                    (claim_relo a\<alpha> a\<beta> CA) CB)"
+      unfolding claim_sweep_correct by simp
+    thus "(t, i) \<in> A.claimd (claim_since_o a\<alpha> a\<beta> I obs CA CB)"
+      unfolding claim_since_o_def A.claim_inter_correct using slab by auto
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> A.claimd (claim_since_o a\<alpha> a\<beta> I obs CA CB)
+                  \<longleftrightarrow> x \<in> since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                        (A.claimd CA) (A.claimd CB)"
+    proof (cases x)
+      case (Pair t i)
+      show ?thesis unfolding Pair using main[of t i] by simp
+    qed
+  qed
+qed
+
+theorem claim_until_o_settled:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "A.claimd (claim_until_o a\<alpha> a\<beta> I obs CA CB)
+           = until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+               (A.claimd CA) (A.claimd CB)"
+proof -
+  have main: "(t, i) \<in> A.claimd (claim_until_o a\<alpha> a\<beta> I obs CA CB)
+                \<longleftrightarrow> (t, i) \<in> until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                      (A.claimd CA) (A.claimd CB)" for t i
+  proof
+    assume "(t, i) \<in> A.claimd (claim_until_o a\<alpha> a\<beta> I obs CA CB)"
+    hence slab: "(t, i) \<in> A.claimd [(ACell (any_cell (length a\<beta>)),
+                    Region (obs_lit_bound obs) [])]"
+      and swp: "(t, i) \<in> A.claimd (claim_sweep (region_until_o I obs)
+                    (claim_relo a\<alpha> a\<beta> CA) CB)"
+      unfolding claim_until_o_def A.claim_inter_correct by auto
+    have lt: "length t = length a\<beta>" using slab unfolding claimd_arity_slab by simp
+    have RA: "rdenot (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                = {k. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA}"
+      unfolding tregion_denot claim_relo_claimd[OF sub da db] using lt by auto
+    have RB: "rdenot (tregion t CB) = {j. (t, j) \<in> A.claimd CB}"
+      by (rule tregion_denot)
+    have "i \<in> rdenot (region_until_o I obs (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                       (tregion t CB))"
+      using swp unfolding claim_sweep_correct by simp
+    hence P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+            obs_known obs j \<and> (t, j) \<in> A.claimd CB
+            \<and> (\<forall>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA))"
+      unfolding region_until_o_def region_of_pred_correct RA RB by auto
+    show "(t, i) \<in> until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+            (A.claimd CA) (A.claimd CB)"
+      unfolding until_settled_o_def using lt P by auto
+  next
+    assume "(t, i) \<in> until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+              (A.claimd CA) (A.claimd CB)"
+    hence lt: "length t = length a\<beta>"
+      and P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+            obs_known obs j \<and> (t, j) \<in> A.claimd CB
+            \<and> (\<forall>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA))"
+      unfolding until_settled_o_def by auto
+    have ib: "i < obs_lit_bound obs" using P obs_known_lt_bound by blast
+    have slab: "(t, i) \<in> A.claimd [(ACell (any_cell (length a\<beta>)),
+                    Region (obs_lit_bound obs) [])]"
+      unfolding claimd_arity_slab using lt ib by simp
+    have RA: "rdenot (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                = {k. (perm_tuple a\<beta> a\<alpha> t, k) \<in> A.claimd CA}"
+      unfolding tregion_denot claim_relo_claimd[OF sub da db] using lt by auto
+    have RB: "rdenot (tregion t CB) = {j. (t, j) \<in> A.claimd CB}"
+      by (rule tregion_denot)
+    have "i \<in> rdenot (region_until_o I obs (tregion t (claim_relo a\<alpha> a\<beta> CA))
+                       (tregion t CB))"
+      unfolding region_until_o_def region_of_pred_correct RA RB using ib P by auto
+    hence "(t, i) \<in> A.claimd (claim_sweep (region_until_o I obs)
+                    (claim_relo a\<alpha> a\<beta> CA) CB)"
+      unfolding claim_sweep_correct by simp
+    thus "(t, i) \<in> A.claimd (claim_until_o a\<alpha> a\<beta> I obs CA CB)"
+      unfolding claim_until_o_def A.claim_inter_correct using slab by auto
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> A.claimd (claim_until_o a\<alpha> a\<beta> I obs CA CB)
+                  \<longleftrightarrow> x \<in> until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                        (A.claimd CA) (A.claimd CB)"
+    proof (cases x)
+      case (Pair t i)
+      show ?thesis unfolding Pair using main[of t i] by simp
+    qed
+  qed
+qed
+
+lemma bclaim_claim_since_o:
+  "bclaim (obs_lit_bound obs) (claim_since_o a\<alpha> a\<beta> I obs CA CB)"
+  unfolding claim_since_o_def by (intro bclaim_inter1) (auto simp: bclaim_def)
+
+lemma bclaim_claim_until_o:
+  "bclaim (obs_lit_bound obs) (claim_until_o a\<alpha> a\<beta> I obs CA CB)"
+  unfolding claim_until_o_def by (intro bclaim_inter1) (auto simp: bclaim_def)
+
 end
