@@ -11030,4 +11030,422 @@ lemma claim_next_o_code [code]:
           (\<lambda>i. obs_known obs i \<and> obs_known obs (Suc i) \<and> region_mem (snd p) (Suc i)))) CB)"
   unfolding claim_next_o_def by (simp add: region_mem_correct)
 
+lemma obs_known_code [code]:
+  "obs_known obs i \<longleftrightarrow> (case find (inside_tp i) obs of
+      Some (Literal a t) \<Rightarrow> a = i | _ \<Rightarrow> False)"
+  unfolding obs_known_def by (auto split: option.splits obs.splits)
+
+subsection \<open>The approximate-timestamp window tests\<close>
+
+text \<open>@{const ofail} and @{const oufail} ask whether NO admissible pair of timestamps puts two
+  time-points inside the interval.  Each time-point contributes a box of admissible timestamps,
+  and the achievable differences of two boxes form one interval again, whose endpoints are plain
+  arithmetic on the box bounds.  The quantifier over timestamps is therefore a disjointness test
+  between two intervals.\<close>
+
+definition box_lo :: "enat \<Rightarrow> nat \<Rightarrow> nat" where
+  "box_lo b c = (case b of enat bb \<Rightarrow> c - bb | \<infinity> \<Rightarrow> 0)"
+
+definition box_ok :: "nat \<Rightarrow> enat \<Rightarrow> nat \<Rightarrow> enat \<Rightarrow> \<I> \<Rightarrow> bool" where
+  "box_ok a b c d I \<longleftrightarrow> \<not> enat a \<le> b \<or> \<not> enat c \<le> d
+     \<or> d - enat a < enat (left I) \<or> right I < enat (box_lo b c)"
+
+lemma box_diff_lo:
+  assumes "a \<le> sA" and "enat sA \<le> b" and "c \<le> sB"
+  shows "box_lo b c \<le> sB - sA"
+proof (cases b)
+  case (enat bb)
+  have tb: "sA \<le> bb" using assms(2) enat by simp
+  have "c - bb \<le> sB - bb" using assms(3) by (rule diff_le_mono)
+  also have "\<dots> \<le> sB - sA" using tb by (rule diff_le_mono2)
+  finally show ?thesis unfolding box_lo_def enat by simp
+next
+  case infinity
+  show ?thesis unfolding box_lo_def infinity by simp
+qed
+
+lemma box_diff_hi:
+  assumes "a \<le> sA" and "enat sB \<le> d"
+  shows "enat (sB - sA) \<le> d - enat a"
+proof -
+  have "sB - sA \<le> sB - a" using assms(1) by (rule diff_le_mono2)
+  hence "enat (sB - sA) \<le> enat (sB - a)" by simp
+  also have "enat (sB - a) \<le> d - enat a" using assms(2) by (cases d) auto
+  finally show ?thesis .
+qed
+
+lemma box_ok_correct:
+  "box_ok a b c d I
+     \<longleftrightarrow> (\<forall>sA sB. a \<le> sA \<longrightarrow> enat sA \<le> b \<longrightarrow> c \<le> sB \<longrightarrow> enat sB \<le> d
+            \<longrightarrow> \<not> mem (sB - sA) I)"
+proof (cases "enat a \<le> b \<and> enat c \<le> d")
+  case False
+  have R: "\<forall>sA sB. a \<le> sA \<longrightarrow> enat sA \<le> b \<longrightarrow> c \<le> sB \<longrightarrow> enat sB \<le> d
+             \<longrightarrow> \<not> mem (sB - sA) I"
+  proof (intro allI impI)
+    fix sA sB
+    assume t: "a \<le> sA" and tb: "enat sA \<le> b" and t': "c \<le> sB" and t'd: "enat sB \<le> d"
+    have A0: "enat a \<le> enat sA" using t by simp
+    have A1: "enat a \<le> b" using A0 tb by (rule order_trans)
+    have B0: "enat c \<le> enat sB" using t' by simp
+    have A2: "enat c \<le> d" using B0 t'd by (rule order_trans)
+    show "\<not> mem (sB - sA) I" using A1 A2 False by simp
+  qed
+  have "box_ok a b c d I" using False unfolding box_ok_def by auto
+  thus ?thesis using R by blast
+next
+  case True
+  hence ab: "enat a \<le> b" and cd: "enat c \<le> d" by auto
+  show ?thesis
+  proof
+    assume "box_ok a b c d I"
+    hence D: "d - enat a < enat (left I) \<or> right I < enat (box_lo b c)"
+      using True unfolding box_ok_def by simp
+    show "\<forall>sA sB. a \<le> sA \<longrightarrow> enat sA \<le> b \<longrightarrow> c \<le> sB \<longrightarrow> enat sB \<le> d
+            \<longrightarrow> \<not> mem (sB - sA) I"
+    proof (intro allI impI)
+      fix sA sB
+      assume t: "a \<le> sA" and tb: "enat sA \<le> b" and t': "c \<le> sB" and t'd: "enat sB \<le> d"
+      from D show "\<not> mem (sB - sA) I"
+      proof
+        assume H: "d - enat a < enat (left I)"
+        have "enat (sB - sA) \<le> d - enat a" by (rule box_diff_hi[OF t t'd])
+        also note H
+        finally have "sB - sA < left I" by simp
+        thus ?thesis by simp
+      next
+        assume H: "right I < enat (box_lo b c)"
+        have "box_lo b c \<le> sB - sA" by (rule box_diff_lo[OF t tb t'])
+        hence "enat (box_lo b c) \<le> enat (sB - sA)" by simp
+        with H have "right I < enat (sB - sA)" by (rule less_le_trans)
+        thus ?thesis by (simp add: linorder_not_le)
+      qed
+    qed
+  next
+    assume R: "\<forall>sA sB. a \<le> sA \<longrightarrow> enat sA \<le> b \<longrightarrow> c \<le> sB \<longrightarrow> enat sB \<le> d
+                 \<longrightarrow> \<not> mem (sB - sA) I"
+    show "box_ok a b c d I"
+    proof (rule ccontr)
+      assume NC: "\<not> box_ok a b c d I"
+      hence h1: "enat (left I) \<le> d - enat a" and h2: "enat (box_lo b c) \<le> right I"
+        unfolding box_ok_def by auto
+      define n where "n = max (left I) (box_lo b c)"
+      have nleft: "left I \<le> n" and nlo: "box_lo b c \<le> n" unfolding n_def by auto
+      have nright: "enat n \<le> right I"
+        unfolding n_def using h2 left_right by (simp add: max_def)
+      have lohi: "enat (box_lo b c) \<le> d - enat a"
+      proof (cases b)
+        case (enat bb)
+        have abb: "a \<le> bb" using ab enat by simp
+        show ?thesis
+        proof (cases d)
+          case (enat dd)
+          have cdd: "c \<le> dd" using cd enat by simp
+          have "c - bb \<le> dd - bb" using cdd by (rule diff_le_mono)
+          also have "\<dots> \<le> dd - a" using abb by (rule diff_le_mono2)
+          finally show ?thesis unfolding box_lo_def \<open>b = enat bb\<close> enat by simp
+        next
+          case infinity
+          show ?thesis unfolding infinity by simp
+        qed
+      next
+        case infinity
+        show ?thesis unfolding box_lo_def infinity using zero_enat_def by auto
+      qed
+      have nhi: "enat n \<le> d - enat a" unfolding n_def using h1 lohi by (simp add: max_def)
+      show False
+      proof (cases "enat a \<le> d")
+        case True
+        define t' where "t' = max c (a + n)"
+        define t where "t = t' - n"
+        have an: "enat (a + n) \<le> d" using nhi True by (cases d) auto
+        have tc: "c \<le> t'" unfolding t'_def by simp
+        have td: "enat t' \<le> d" unfolding t'_def using an cd by (simp add: max_def)
+        have ge: "a + n \<le> t'" unfolding t'_def by simp
+        have ta: "a \<le> t" unfolding t_def using ge by simp
+        have tb: "enat t \<le> b"
+        proof (cases b)
+          case (enat bb)
+          have abb: "a \<le> bb" using ab enat by simp
+          have "t = max (c - n) a" unfolding t_def t'_def by simp
+          moreover have "c - n \<le> bb"
+          proof -
+            have "c - bb \<le> n" using nlo unfolding box_lo_def enat by simp
+            thus ?thesis by simp
+          qed
+          ultimately show ?thesis unfolding enat using abb by simp
+        next
+          case infinity
+          show ?thesis unfolding infinity by simp
+        qed
+        have diff: "t' - t = n" unfolding t_def using ge by simp
+        have "\<not> mem (t' - t) I" using R ta tb tc td by blast
+        thus False unfolding diff using nleft nright by simp
+      next
+        case False
+        then obtain dd where dde: "d = enat dd" by (cases d) auto
+        have dda: "dd < a" using False dde by simp
+        have "d - enat a = 0" unfolding dde using dda by (simp add: zero_enat_def)
+        hence n0: "n = 0" using nhi by (simp add: zero_enat_def)
+        have cda: "c \<le> a" using cd dde dda by simp
+        have "\<not> mem (c - a) I" using R ab cd by blast
+        moreover have "c - a = n" unfolding n0 using cda by simp
+        ultimately show False using nleft nright by simp
+      qed
+    qed
+  qed
+qed
+
+lemma ofail_code [code]:
+  "ofail I obs i j \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+     box_ok (fst (approximate_ts j obs)) (snd (approximate_ts j obs))
+            (fst (approximate_ts i obs)) (snd (approximate_ts i obs)) I"
+  unfolding ofail_def box_ok_correct by blast
+
+lemma oufail_code [code]:
+  "oufail I obs i j \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+     box_ok (fst (approximate_ts i obs)) (snd (approximate_ts i obs))
+            (fst (approximate_ts j obs)) (snd (approximate_ts j obs)) I"
+  unfolding oufail_def box_ok_correct by blast
+
+subsection \<open>The unbounded future quantifiers\<close>
+
+text \<open>The future-directed window predicates quantify over ALL later time-points.  Two facts make
+  that finite.  An observation sequence selects its ranges by a @{const find}, and past the last
+  literal and the last finite interval every time-point selects the SAME entry, so the timestamp
+  box, and with it @{const oufail}, is stationary there.  And the body is decided beyond that
+  point too, because @{const obs_known} fails and a kill witness is either already present or
+  never appears.  So each quantifier splits into a bounded scan and one test at the bound.\<close>
+
+definition obs_stat_bound :: "obs_seq \<Rightarrow> nat" where
+  "obs_stat_bound obs = foldr (\<lambda>ob m. case ob of
+       Literal a _ \<Rightarrow> max (Suc a) m
+     | Interval a _ b _ \<Rightarrow> max (Suc b) m
+     | InfInterval a _ \<Rightarrow> max a m) obs 0"
+
+lemma obs_stat_bound_Nil [simp]: "obs_stat_bound [] = 0"
+  by (simp add: obs_stat_bound_def)
+
+lemma obs_stat_bound_Cons:
+  "obs_stat_bound (ob # obs) = (case ob of
+       Literal a _ \<Rightarrow> max (Suc a) (obs_stat_bound obs)
+     | Interval a _ b _ \<Rightarrow> max (Suc b) (obs_stat_bound obs)
+     | InfInterval a _ \<Rightarrow> max a (obs_stat_bound obs))"
+  by (cases ob) (simp_all add: obs_stat_bound_def)
+
+lemma approximate_ts_stationary:
+  assumes "obs_stat_bound obs \<le> i" and "obs_stat_bound obs \<le> j"
+  shows "approximate_ts i obs = approximate_ts j obs"
+  using assms
+proof (induct obs)
+  case Nil
+  show ?case by (simp add: approximate_ts_def)
+next
+  case (Cons ob obs)
+  have le: "obs_stat_bound obs \<le> obs_stat_bound (ob # obs)"
+    unfolding obs_stat_bound_Cons by (cases ob) auto
+  show ?case
+  proof (cases ob)
+    case (Literal a x)
+    have ni: "\<not> inside_tp i ob" and nj: "\<not> inside_tp j ob"
+      using Cons.prems unfolding Literal obs_stat_bound_Cons by auto
+    have "approximate_ts i obs = approximate_ts j obs"
+      by (rule Cons.hyps) (use Cons.prems le in auto)
+    thus ?thesis using ni nj unfolding approximate_ts_def by simp
+  next
+    case (Interval a x b y)
+    have ni: "\<not> inside_tp i ob" and nj: "\<not> inside_tp j ob"
+      using Cons.prems unfolding Interval obs_stat_bound_Cons by auto
+    have "approximate_ts i obs = approximate_ts j obs"
+      by (rule Cons.hyps) (use Cons.prems le in auto)
+    thus ?thesis using ni nj unfolding approximate_ts_def by simp
+  next
+    case (InfInterval a x)
+    have "inside_tp i ob" and "inside_tp j ob"
+      using Cons.prems unfolding InfInterval obs_stat_bound_Cons by auto
+    thus ?thesis unfolding approximate_ts_def by simp
+  qed
+qed
+
+lemma oufail_stationary:
+  assumes "obs_stat_bound obs \<le> j" and "obs_stat_bound obs \<le> j'"
+      and "i \<noteq> j" and "i \<noteq> j'"
+  shows "oufail I obs i j = oufail I obs i j'"
+  unfolding oufail_code
+  using approximate_ts_stationary[OF assms(1,2)] assms(3,4) by simp
+
+definition until_scan_bound :: "obs_seq \<Rightarrow> nat \<Rightarrow> nat" where
+  "until_scan_bound obs i = max (max (obs_lit_bound obs) (obs_stat_bound obs)) (Suc i)"
+
+lemma region_until_o_code [code]:
+  "region_until_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
+     (\<lambda>i. obs_known obs i \<and>
+        (let B = until_scan_bound obs i in
+         (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+             obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
+         \<and> oufail I obs i B))"
+proof -
+  have key: "(\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+                obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra))
+           \<longleftrightarrow> (let B = until_scan_bound obs i in
+                 (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                    obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
+                 \<and> oufail I obs i B)" for i
+  proof -
+    define B where "B = until_scan_bound obs i"
+    have Bi: "Suc i \<le> B" and Blit: "obs_lit_bound obs \<le> B"
+      and Bstat: "obs_stat_bound obs \<le> B"
+      unfolding B_def until_scan_bound_def by auto
+    show ?thesis
+    proof
+      assume L: "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+                   obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
+      have bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                   obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
+      proof (intro ballI impI)
+        fix j assume jm: "j \<in> {i..<B}" and nf: "\<not> oufail I obs i j"
+        have ij: "i \<le> j" using jm by simp
+        have H: "obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
+          using L ij nf by blast
+        thus "obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
+          by (simp add: region_mem_correct)
+      qed
+      have top: "oufail I obs i B"
+      proof (rule ccontr)
+        assume nf: "\<not> oufail I obs i B"
+        have "i \<le> B" using Bi by simp
+        hence "obs_known obs B" using L nf by blast
+        hence "B < obs_lit_bound obs" by (rule obs_known_lt_bound)
+        thus False using Blit by simp
+      qed
+      show "let B = until_scan_bound obs i in
+              (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                 obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
+              \<and> oufail I obs i B"
+        using bnd top unfolding B_def[symmetric] by (simp add: Let_def)
+    next
+      assume "let B = until_scan_bound obs i in
+                (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                   obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
+                \<and> oufail I obs i B"
+      hence bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                    obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
+        and top: "oufail I obs i B"
+        unfolding B_def[symmetric] by (simp_all add: Let_def)
+      show "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+              obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
+      proof (intro allI impI)
+        fix j assume ij: "i \<le> j" and nf: "\<not> oufail I obs i j"
+        show "obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
+        proof (cases "j < B")
+          case True
+          have jm: "j \<in> {i..<B}" using ij True by simp
+          have "obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
+            using bnd jm nf by blast
+          thus ?thesis by (simp add: region_mem_correct)
+        next
+          case False
+          have "oufail I obs i j = oufail I obs i B"
+            by (rule oufail_stationary) (use False Bstat Bi in auto)
+          thus ?thesis using nf top by simp
+        qed
+      qed
+    qed
+  qed
+  show ?thesis unfolding region_until_o_def using key by simp
+qed
+
+lemma foldr_max_ge: "k \<in> set K \<Longrightarrow> k \<le> foldr max K (0::nat)"
+  by (induct K) auto
+
+definition kill_scan_bound :: "obs_seq \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> nat" where
+  "kill_scan_bound obs K i =
+     max (max (obs_stat_bound obs) (Suc (foldr max K 0))) (Suc i)"
+
+lemma nkill_pred_Past_code [code]:
+  "nkill_pred Temporal.Past I obs K i =
+     (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow> (\<exists>k \<in> set K. j < k \<and> k \<le> i))"
+proof -
+  have "(\<exists>k \<in> {j<..i}. k \<in> set K) \<longleftrightarrow> (\<exists>k \<in> set K. j < k \<and> k \<le> i)" for j
+    by auto
+  thus ?thesis by simp
+qed
+
+lemma nkill_pred_Future_code [code]:
+  "nkill_pred Temporal.Future I obs K i =
+     (let B = kill_scan_bound obs K i in
+      (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
+      \<and> (\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)))"
+proof -
+  define B where "B = kill_scan_bound obs K i"
+  have Bi: "Suc i \<le> B" and Bstat: "obs_stat_bound obs \<le> B"
+    and BK: "Suc (foldr max K 0) \<le> B"
+    unfolding B_def kill_scan_bound_def by auto
+  have far: "(\<exists>k \<in> {i..<j}. k \<in> set K) \<longleftrightarrow> (\<exists>k \<in> set K. i \<le> k)" if "B \<le> j" for j
+  proof
+    assume "\<exists>k \<in> {i..<j}. k \<in> set K"
+    thus "\<exists>k \<in> set K. i \<le> k" by auto
+  next
+    assume "\<exists>k \<in> set K. i \<le> k"
+    then obtain k where k: "k \<in> set K" and ik: "i \<le> k" by blast
+    have "k < B" using foldr_max_ge[OF k] BK by simp
+    hence "k < j" using that by simp
+    thus "\<exists>k \<in> {i..<j}. k \<in> set K" using k ik by auto
+  qed
+  show ?thesis
+  proof
+    assume L: "nkill_pred Temporal.Future I obs K i"
+    hence L': "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K)" by simp
+    have bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j)"
+    proof (intro ballI impI)
+      fix j assume jm: "j \<in> {i..<B}" and nf: "\<not> oufail I obs i j"
+      have "\<exists>k \<in> {i..<j}. k \<in> set K" using L' jm nf by auto
+      thus "\<exists>k \<in> set K. i \<le> k \<and> k < j" by auto
+    qed
+    have top: "\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)"
+      using L' Bi far[of B] by auto
+    show "let B = kill_scan_bound obs K i in
+            (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
+            \<and> (\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k))"
+      using bnd top unfolding B_def[symmetric] by (simp add: Let_def)
+  next
+    assume "let B = kill_scan_bound obs K i in
+              (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
+              \<and> (\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k))"
+    hence bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j)"
+      and top: "\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)"
+      unfolding B_def[symmetric] by (simp_all add: Let_def)
+    have "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K)"
+    proof (intro allI impI)
+      fix j assume ij: "i \<le> j" and nf: "\<not> oufail I obs i j"
+      show "\<exists>k \<in> {i..<j}. k \<in> set K"
+      proof (cases "j < B")
+        case True
+        have jm: "j \<in> {i..<B}" using ij True by simp
+        have "\<exists>k \<in> set K. i \<le> k \<and> k < j" using bnd jm nf by blast
+        thus ?thesis by auto
+      next
+        case False
+        have "oufail I obs i j = oufail I obs i B"
+          by (rule oufail_stationary) (use False Bstat Bi in auto)
+        hence "\<not> oufail I obs i B" using nf by simp
+        thus ?thesis using top far[of j] False by auto
+      qed
+    qed
+    thus "nkill_pred Temporal.Future I obs K i" by simp
+  qed
+qed
+
+subsection \<open>The selector algebra's operations\<close>
+
+text \<open>The claim operations live in the @{locale selector} locale, whose definitions are not
+  registered for code by default.  Their bodies mention only the locale's PARAMETERS, so their
+  defining equations are unconditional and serve directly.\<close>
+
+declare selector.claim_union_def [code]
+declare selector.claim_inter_def [code]
+declare selector.stripe_minus_def [code]
+declare selector.cstripe_minus_def [code]
+declare selector.claim_minus.simps [code]
+
 end
