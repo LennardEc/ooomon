@@ -9383,4 +9383,518 @@ theorem equality_op_c_csim:
   unfolding csim_def
   using equality_op_c_steps equality_op_c_pure_run by blast
 
+subsection \<open>The binary stations as csim instances\<close>
+
+lemma tpure_inter1: "tpure n a \<Longrightarrow> tpure n (A.claim_inter a b)"
+  unfolding tpure_def A.claim_inter_correct by auto
+
+lemma tpure_esc1:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+  shows "tpure (length (attrs 1)) (esc1 attrs v i)"
+  unfolding tpure_def esc1_claimd[OF sub d1 d2] by auto
+
+lemma union_step_c_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+      and mem: "CoAdv c \<in> set (fst (union_step_c DN attrs X m))"
+  shows "tpure (length (attrs 1)) c"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis using mem unfolding CrVal by (auto simp: Let_def split: if_splits)
+next
+  case (CrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    have ceq: "c = A.claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2))"
+      using mem unfolding CrAdv using True by auto
+    have "tpure (length (attrs 1)) c'" using mb[OF CrAdv] True by simp
+    thus ?thesis unfolding ceq by (rule tpure_inter1)
+  next
+    case False
+    have ceq: "c = A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c')"
+      using mem unfolding CrAdv using False by auto
+    show ?thesis unfolding ceq by (rule tpure_inter1[OF p1])
+  qed
+next
+  case (CrTS i t)
+  show ?thesis using mem unfolding CrTS by simp
+qed
+
+lemma union_state_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+  shows "tpure (length (attrs 1)) (fst (snd (union_step_c DN attrs X m)) 1)"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis unfolding CrVal by (simp add: Let_def p1)
+next
+  case (CrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis unfolding CrAdv using True
+      by (simp add: tpure_union[OF p1 mb[OF CrAdv, unfolded True]])
+  next
+    case False
+    show ?thesis unfolding CrAdv using False by (simp add: p1)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis unfolding CrTS by (simp add: p1)
+qed
+
+lemma union_op_c_pure_run:
+  shows "tpure (length (attrs 1)) (DN 1) \<Longrightarrow>
+    (\<forall>m \<in> set ms. (case m of CrAdv k c' \<Rightarrow> tpure (length (attrs k)) c' | _ \<Rightarrow> True)) \<Longrightarrow>
+    CoAdv c \<in> set (fst (steps (union_op_c DN attrs X) ms))
+      \<Longrightarrow> tpure (length (attrs 1)) c"
+proof (induct ms arbitrary: DN X)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+    using Cons.prems(2) by auto
+  have nx: "snd (step (union_op_c DN attrs X) m)
+              = union_op_c (fst (snd (union_step_c DN attrs X m))) attrs
+                           (snd (snd (union_step_c DN attrs X m)))"
+    by simp
+  from Cons.prems(3) consider
+      (hd) "CoAdv c \<in> set (fst (step (union_op_c DN attrs X) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (union_op_c DN attrs X) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "CoAdv c \<in> set (fst (union_step_c DN attrs X m))" using hd by simp
+    show ?thesis
+      by (rule union_step_c_pure[where DN = DN and attrs = attrs and X = X and m = m,
+            OF Cons.prems(1) mb memh])
+  next
+    case tl
+    show ?thesis
+      by (rule Cons.hyps[OF
+            union_state_pure[where DN = DN and attrs = attrs and X = X and m = m,
+              OF Cons.prems(1) mb] _ tl[unfolded nx]])
+         (use Cons.prems(2) in auto)
+  qed
+qed
+
+theorem union_op_c_csim:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "csim rin_of P (length (attrs 1)) (union_op_c DN attrs X) (union_op_r dn attrs X)"
+  unfolding csim_def
+proof (intro allI impI)
+  fix ms :: "2 crinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>c. CrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+    using pmsc by fastforce
+  have mbs2: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+                tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+    using tpure_claim_relo[OF sub d2 d1] by blast
+  show "map rout_of (fst (steps (union_op_c DN attrs X) ms))
+          = fst (steps (union_op_r dn attrs X) (map rin_of ms))
+      \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (union_op_c DN attrs X) ms))
+           \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro conjI allI impI)
+    show "map rout_of (fst (steps (union_op_c DN attrs X) ms))
+            = fst (steps (union_op_r dn attrs X) (map rin_of ms))"
+      using union_op_c_steps[where DN = DN and dn = dn and attrs = attrs and X = X
+              and ms = ms, OF DN sub d1 d2 p1 mbs mbs2] by blast
+  next
+    fix c assume "CoAdv c \<in> set (fst (steps (union_op_c DN attrs X) ms))"
+    thus "tpure (length (attrs 1)) c"
+      by (rule union_op_c_pure_run[where DN = DN and attrs = attrs and X = X and ms = ms,
+            OF p1 pmsc])
+  qed
+qed
+
+lemma join_step_c_pure:
+  assumes d1: "distinct (attrs 1)"
+      and mem: "CoAdv c \<in> set (fst (join_step_c DN attrs bufs m))"
+  shows "tpure (length (sane_union (attrs 1) (attrs 2))) c"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis using mem unfolding CrVal by (auto simp: Let_def split: if_splits)
+next
+  case (CrAdv k c')
+  have ceq: "c = A.claim_minus
+      (cbound (claim_join attrs ((DN(k := A.claim_union (DN k) c')) 1)
+                                ((DN(k := A.claim_union (DN k) c')) 2)))
+      (claim_join attrs ((DN(k := A.claim_union (DN k) c')) 1)
+                        ((DN(k := A.claim_union (DN k) c')) 2))
+      (claim_join attrs (DN 1) (DN 2))"
+    using mem unfolding CrAdv by auto
+  show ?thesis unfolding ceq
+    by (rule tpure_minus_bounded[OF bclaim_cbound
+          tpure_claim_join[where attrs = attrs, OF d1]])
+next
+  case (CrTS i t)
+  show ?thesis using mem unfolding CrTS by simp
+qed
+
+lemma join_op_c_pure_run:
+  assumes d1: "distinct (attrs 1)"
+  shows "CoAdv c \<in> set (fst (steps (join_op_c DN attrs bufs) ms))
+           \<Longrightarrow> tpure (length (sane_union (attrs 1) (attrs 2))) c"
+proof (induct ms arbitrary: DN bufs)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (join_op_c DN attrs bufs) m)
+              = join_op_c (fst (snd (join_step_c DN attrs bufs m))) attrs
+                          (snd (snd (join_step_c DN attrs bufs m)))"
+    by simp
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (join_op_c DN attrs bufs) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (join_op_c DN attrs bufs) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "CoAdv c \<in> set (fst (join_step_c DN attrs bufs m))" using hd by simp
+    show ?thesis
+      by (rule join_step_c_pure[where DN = DN and attrs = attrs and bufs = bufs and m = m,
+            OF d1 memh])
+  next
+    case tl
+    show ?thesis by (rule Cons.hyps[OF tl[unfolded nx]])
+  qed
+qed
+
+theorem join_op_c_csim:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "csim rin_of P (length (sane_union (attrs 1) (attrs 2)))
+           (join_op_c DN attrs bufs) (join_op_r dn attrs bufs)"
+  unfolding csim_def
+proof (intro allI impI)
+  fix ms :: "2 crinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> tpure (length (attrs k)) c"
+    using pmsc by fastforce
+  show "map rout_of (fst (steps (join_op_c DN attrs bufs) ms))
+          = fst (steps (join_op_r dn attrs bufs) (map rin_of ms))
+      \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (join_op_c DN attrs bufs) ms))
+           \<longrightarrow> tpure (length (sane_union (attrs 1) (attrs 2))) c)"
+  proof (intro conjI allI impI)
+    show "map rout_of (fst (steps (join_op_c DN attrs bufs) ms))
+            = fst (steps (join_op_r dn attrs bufs) (map rin_of ms))"
+      using join_op_c_steps[where DN = DN and dn = dn and attrs = attrs and bufs = bufs
+              and ms = ms, OF DN d1 d2 p1 p2 mbs] by blast
+  next
+    fix c assume "CoAdv c \<in> set (fst (steps (join_op_c DN attrs bufs) ms))"
+    thus "tpure (length (sane_union (attrs 1) (attrs 2))) c"
+      by (rule join_op_c_pure_run[where DN = DN and attrs = attrs and bufs = bufs
+            and ms = ms, OF d1])
+  qed
+qed
+
+lemma antijoin_step_c_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+      and mem: "CoAdv c \<in> set (fst (antijoin_step_c DN attrs bufs m))"
+  shows "tpure (length (attrs 1)) c"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis using mem unfolding CrVal by (auto split: if_splits)
+next
+  case (CrAdv k c')
+  show ?thesis
+  proof (cases "k = 2")
+    case True
+    have ceq: "c = A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c')"
+      using mem unfolding CrAdv using True by auto
+    show ?thesis unfolding ceq by (rule tpure_inter1[OF p1])
+  next
+    case False
+    have ceq: "c = A.claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2))"
+      using mem unfolding CrAdv using False by auto
+    have k1: "k = 1" using exhaust_2'[of k] False by simp
+    have "tpure (length (attrs 1)) c'" using mb[OF CrAdv] k1 by simp
+    thus ?thesis unfolding ceq by (rule tpure_inter1)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis using mem unfolding CrTS by simp
+qed
+
+lemma antijoin_state_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+  shows "tpure (length (attrs 1)) (fst (snd (antijoin_step_c DN attrs bufs m)) 1)"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis unfolding CrVal by (simp add: p1)
+next
+  case (CrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis unfolding CrAdv using True
+      by (simp add: tpure_union[OF p1 mb[OF CrAdv, unfolded True]])
+  next
+    case False
+    show ?thesis unfolding CrAdv using False by (simp add: p1)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis unfolding CrTS by (simp add: p1)
+qed
+
+lemma antijoin_op_c_pure_run:
+  shows "tpure (length (attrs 1)) (DN 1) \<Longrightarrow>
+    (\<forall>m \<in> set ms. (case m of CrAdv k c' \<Rightarrow> tpure (length (attrs k)) c' | _ \<Rightarrow> True)) \<Longrightarrow>
+    CoAdv c \<in> set (fst (steps (antijoin_op_c DN attrs bufs) ms))
+      \<Longrightarrow> tpure (length (attrs 1)) c"
+proof (induct ms arbitrary: DN bufs)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+    using Cons.prems(2) by auto
+  have nx: "snd (step (antijoin_op_c DN attrs bufs) m)
+              = antijoin_op_c (fst (snd (antijoin_step_c DN attrs bufs m))) attrs
+                              (snd (snd (antijoin_step_c DN attrs bufs m)))"
+    by simp
+  from Cons.prems(3) consider
+      (hd) "CoAdv c \<in> set (fst (step (antijoin_op_c DN attrs bufs) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (antijoin_op_c DN attrs bufs) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "CoAdv c \<in> set (fst (antijoin_step_c DN attrs bufs m))" using hd by simp
+    show ?thesis
+      by (rule antijoin_step_c_pure[where DN = DN and attrs = attrs and bufs = bufs
+            and m = m, OF Cons.prems(1) mb memh])
+  next
+    case tl
+    show ?thesis
+      by (rule Cons.hyps[OF
+            antijoin_state_pure[where DN = DN and attrs = attrs and bufs = bufs and m = m,
+              OF Cons.prems(1) mb] _ tl[unfolded nx]])
+         (use Cons.prems(2) in auto)
+  qed
+qed
+
+theorem antijoin_op_c_csim:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "csim rin_of P (length (attrs 1))
+           (antijoin_op_c DN attrs bufs)
+           (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs)"
+  unfolding csim_def
+proof (intro allI impI)
+  fix ms :: "2 crinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow>
+               tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro allI impI)
+    fix k c assume mem: "CrAdv k c \<in> set ms"
+    have t: "tpure (length (attrs k)) c" using pmsc mem by fastforce
+    have "k \<noteq> 2 \<Longrightarrow> tpure (length (attrs 1)) c"
+      using exhaust_2'[of k] t by auto
+    thus "tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+      using t by blast
+  qed
+  show "map rout_of (fst (steps (antijoin_op_c DN attrs bufs) ms))
+          = fst (steps (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs) (map rin_of ms))
+      \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (antijoin_op_c DN attrs bufs) ms))
+           \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro conjI allI impI)
+    show "map rout_of (fst (steps (antijoin_op_c DN attrs bufs) ms))
+            = fst (steps (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs)
+                         (map rin_of ms))"
+      using antijoin_op_c_steps[where DN = DN and dn = dn and attrs = attrs
+              and bufs = bufs and ms = ms, OF DN sub d1 d2 p1 mbs] by blast
+  next
+    fix c assume "CoAdv c \<in> set (fst (steps (antijoin_op_c DN attrs bufs) ms))"
+    thus "tpure (length (attrs 1)) c"
+      by (rule antijoin_op_c_pure_run[where DN = DN and attrs = attrs and bufs = bufs
+            and ms = ms, OF p1 pmsc])
+  qed
+qed
+
+lemma antijoin_atom_step_c_pure:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+      and mem: "CoAdv c \<in> set (fst (antijoin_atom_step_c DN attrs vbl bufs m))"
+  shows "tpure (length (attrs 1)) c"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis using mem unfolding CrVal using True by (auto split: if_splits)
+  next
+    case False
+    have ceq: "c = esc1 attrs v i"
+      using mem unfolding CrVal using False by (auto split: if_splits)
+    show ?thesis unfolding ceq by (rule tpure_esc1[where attrs = attrs, OF sub d1 d2])
+  qed
+next
+  case (CrAdv k c')
+  show ?thesis
+  proof (cases "k = 2")
+    case True
+    have ceq: "c = A.claim_minus
+        (cbound (A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c')))
+        (A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c'))
+        (escl attrs vbl)"
+      using mem unfolding CrAdv using True by auto
+    show ?thesis unfolding ceq
+      by (rule tpure_minus_bounded[OF bclaim_cbound tpure_inter1[OF p1]])
+  next
+    case False
+    have ceq: "c = A.claim_minus
+        (cbound (A.claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2))))
+        (A.claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2)))
+        (escl attrs vbl)"
+      using mem unfolding CrAdv using False by auto
+    have k1: "k = 1" using exhaust_2'[of k] False by simp
+    have "tpure (length (attrs 1)) c'" using mb[OF CrAdv] k1 by simp
+    thus ?thesis unfolding ceq
+      by (intro tpure_minus_bounded[OF bclaim_cbound tpure_inter1])
+  qed
+next
+  case (CrTS i t)
+  show ?thesis using mem unfolding CrTS by simp
+qed
+
+lemma antijoin_atom_state_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+  shows "tpure (length (attrs 1)) (fst (snd (antijoin_atom_step_c DN attrs vbl bufs m)) 1)"
+proof (cases m)
+  case (CrVal k i v)
+  show ?thesis unfolding CrVal by (auto simp: p1 split: if_splits)
+next
+  case (CrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis unfolding CrAdv using True
+      by (simp add: tpure_union[OF p1 mb[OF CrAdv, unfolded True]])
+  next
+    case False
+    show ?thesis unfolding CrAdv using False by (simp add: p1)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis unfolding CrTS by (simp add: p1)
+qed
+
+lemma antijoin_atom_op_c_next:
+  obtains DN' vbl' bufs' where
+    "snd (step (antijoin_atom_op_c DN attrs vbl bufs) m)
+       = antijoin_atom_op_c DN' attrs vbl' bufs'"
+    and "DN' = fst (snd (antijoin_atom_step_c DN attrs vbl bufs m))"
+proof -
+  obtain DN' vbl' bufs' where e:
+    "snd (antijoin_atom_step_c DN attrs vbl bufs m) = (DN', vbl', bufs')"
+    using prod_cases3 by blast
+  show thesis by (rule that[of DN' vbl' bufs']) (simp_all add: e)
+qed
+
+lemma antijoin_atom_op_c_pure_run:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+  shows "tpure (length (attrs 1)) (DN 1) \<Longrightarrow>
+    (\<forall>m \<in> set ms. (case m of CrAdv k c' \<Rightarrow> tpure (length (attrs k)) c' | _ \<Rightarrow> True)) \<Longrightarrow>
+    CoAdv c \<in> set (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))
+           \<Longrightarrow> tpure (length (attrs 1)) c"
+proof (induct ms arbitrary: DN vbl bufs)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have mb: "\<And>k c'. m = CrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+    using Cons.prems(2) by auto
+  obtain DN1 vbl1 bufs1 where nx:
+    "snd (step (antijoin_atom_op_c DN attrs vbl bufs) m)
+       = antijoin_atom_op_c DN1 attrs vbl1 bufs1"
+    and DN1: "DN1 = fst (snd (antijoin_atom_step_c DN attrs vbl bufs m))"
+    by (rule antijoin_atom_op_c_next)
+  have pp1: "tpure (length (attrs 1)) (DN1 1)"
+    unfolding DN1
+    by (rule antijoin_atom_state_pure[where DN = DN and attrs = attrs and vbl = vbl
+          and bufs = bufs and m = m, OF Cons.prems(1) mb])
+  from Cons.prems(3) consider
+      (hd) "CoAdv c \<in> set (fst (step (antijoin_atom_op_c DN attrs vbl bufs) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (antijoin_atom_op_c DN attrs vbl bufs) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "CoAdv c \<in> set (fst (antijoin_atom_step_c DN attrs vbl bufs m))"
+      using hd by simp
+    show ?thesis
+      by (rule antijoin_atom_step_c_pure[where DN = DN and attrs = attrs and vbl = vbl
+            and bufs = bufs and m = m, OF sub d1 d2 Cons.prems(1) mb memh])
+  next
+    case tl
+    show ?thesis
+      by (rule Cons.hyps[OF pp1 _ tl[unfolded nx]]) (use Cons.prems(2) in auto)
+  qed
+qed
+
+theorem antijoin_atom_op_c_csim:
+  assumes DN: "\<And>k. A.claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "csim rin_of P (length (attrs 1))
+           (antijoin_atom_op_c DN attrs vbl bufs)
+           (antijoin_atom_op_r (length (attrs 1)) dn
+              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs)"
+  unfolding csim_def
+proof (intro allI impI)
+  fix ms :: "2 crinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow>
+               tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro allI impI)
+    fix k c assume mem: "CrAdv k c \<in> set ms"
+    have t: "tpure (length (attrs k)) c" using pmsc mem by fastforce
+    have "k \<noteq> 2 \<Longrightarrow> tpure (length (attrs 1)) c"
+      using exhaust_2'[of k] t by auto
+    thus "tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+      using t by blast
+  qed
+  show "map rout_of (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))
+          = fst (steps (antijoin_atom_op_r (length (attrs 1)) dn
+                         (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map rin_of ms))
+      \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))
+           \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro conjI allI impI)
+    show "map rout_of (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))
+            = fst (steps (antijoin_atom_op_r (length (attrs 1)) dn
+                           (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map rin_of ms))"
+      using antijoin_atom_op_c_steps[where DN = DN and dn = dn and attrs = attrs
+              and vbl = vbl and bufs = bufs and ms = ms, OF DN sub d1 d2 p1 mbs] by blast
+  next
+    fix c assume "CoAdv c \<in> set (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))"
+    thus "tpure (length (attrs 1)) c"
+      by (rule antijoin_atom_op_c_pure_run[where DN = DN and attrs = attrs and vbl = vbl
+            and bufs = bufs and ms = ms, OF sub d1 d2 p1 pmsc])
+  qed
+qed
+
 end
