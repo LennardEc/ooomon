@@ -9897,4 +9897,154 @@ proof (intro allI impI)
   qed
 qed
 
+section \<open>The claim network: @{term build_c} and its simulation\<close>
+
+text \<open>@{term build_c} mirrors @{const build_r} constructor for constructor, with empty claims for
+  empty sets and the claim combinators for the reference ones.  One helper lemma per constructor
+  lifts the station simulation through the wiring, abstract in the children, and the capstone
+  induction instantiates them with the compiled subnetworks.\<close>
+
+fun build_c :: "tra \<Rightarrow> (cpin, croutput) op" where
+  "build_c (Pred p ts) = pred_op_c p ts []"
+| "build_c (Equality t1 t2) = equality_op_c t1 t2 0"
+| "build_c (Exists \<alpha>) = comp_op_c (\<lambda>k::1. build_c \<alpha>) (exists_op_c (fv_tra \<alpha>) [] Map.empty)"
+| "build_c (FilterEq \<alpha> neg t1 t2) =
+     comp_op_c (\<lambda>k::1. build_c \<alpha>) (filtereq_op_c (fv_tra \<alpha>) neg t1 t2)"
+| "build_c (ExtendEq \<alpha> x t) =
+     comp_op_c (\<lambda>k::1. build_c \<alpha>) (extendeq_op_c (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
+| "build_c (Union \<alpha> \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (union_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
+| "build_c (Join \<alpha> \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (join_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
+| "build_c (AntiJoin \<alpha> \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (if atomic_tra \<beta>
+        then antijoin_atom_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) []
+               (\<lambda>_. Map.empty)
+        else antijoin_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)
+               (\<lambda>_. Map.empty))"
+| "build_c (Prev I \<beta>) =
+     comp_op_c (\<lambda>k::1. build_c \<beta>) (prev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])"
+| "build_c (Next I \<beta>) =
+     comp_op_c (\<lambda>k::1. build_c \<beta>) (next_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])"
+| "build_c (Since \<alpha> I \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (relayout_op_c (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))
+         (since_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+| "build_c (Until \<alpha> I \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (relayout_op_c (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))
+         (until_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+| "build_c (NegSince \<alpha> I \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (relayout_op_c (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))
+         (if atomic_tra \<alpha>
+          then neg_atom_op_c Temporal.Past (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []
+          else neg_op_c Temporal.Past (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+| "build_c (NegUntil \<alpha> I \<beta>) =
+     comp_op_c (\<lambda>k. if k = 1 then build_c \<alpha> else build_c \<beta>)
+       (relayout_op_c (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))
+         (if atomic_tra \<alpha>
+          then neg_atom_op_c Temporal.Future (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []
+          else neg_op_c Temporal.Future (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+
+subsection \<open>Case helpers, abstract in the children\<close>
+
+lemma inP_Pex: "inP na m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (na k) c | _ \<Rightarrow> True)"
+  by (cases m) auto
+
+lemma card_FV_len: "card (FV_tra \<gamma>) = length (fv_tra \<gamma>)"
+  by (simp add: distinct_card)
+
+lemma build_c_Exists:
+  assumes ch: "csim pin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+  shows "csim pin_of PP (length (fv_tra (Exists \<alpha>)))
+           (comp_op_c (\<lambda>k::1. Ca) (exists_op_c (fv_tra \<alpha>) [] Map.empty))
+           (comp_op_r (\<lambda>k::1. Ra) (exists_op_r (fv_tra \<alpha>) {} Map.empty))"
+proof -
+  have nd: "csim rin_of (inP (\<lambda>_ :: 1. length (fv_tra \<alpha>))) (length (nz_cols (fv_tra \<alpha>)))
+              (exists_op_c (fv_tra \<alpha>) [] Map.empty) (exists_op_r (fv_tra \<alpha>) {} Map.empty)"
+    by (rule exists_op_c_csim[OF A.claimd_Nil distinct_fv_tra])
+  have main: "csim pin_of PP (length (nz_cols (fv_tra \<alpha>)))
+                (comp_op_c (\<lambda>k::1. Ca) (exists_op_c (fv_tra \<alpha>) [] Map.empty))
+                (comp_op_r (\<lambda>k::1. Ra) (exists_op_r (fv_tra \<alpha>) {} Map.empty))"
+    by (rule comp_op_c_sim_1[OF ch nd])
+  have aeq: "length (fv_tra (Exists \<alpha>)) = length (nz_cols (fv_tra \<alpha>))"
+    by (simp add: fv_tra_Exists_shift nz_cols_def)
+  show ?thesis unfolding aeq by (rule main)
+qed
+
+lemma build_c_FilterEq:
+  assumes wft1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and wft2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+      and ch: "csim pin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+  shows "csim pin_of PP (length (fv_tra (FilterEq \<alpha> neg t1 t2)))
+           (comp_op_c (\<lambda>k::1. Ca) (filtereq_op_c (fv_tra \<alpha>) neg t1 t2))
+           (comp_op_r (\<lambda>k::1. Ra) (filtereq_op_r (fv_tra \<alpha>) neg t1 t2))"
+proof -
+  have fvF: "fv_tra (FilterEq \<alpha> neg t1 t2) = fv_tra \<alpha>"
+    by (rule fv_tra_FilterEq[OF wft1 wft2])
+  have nd: "csim rin_of (inP (\<lambda>_ :: 1. length (fv_tra \<alpha>))) (length (fv_tra \<alpha>))
+              (filtereq_op_c (fv_tra \<alpha>) neg t1 t2) (filtereq_op_r (fv_tra \<alpha>) neg t1 t2)"
+  proof (rule filtereq_op_c_csim)
+    fix k :: 1 and c
+    assume "inP (\<lambda>_ :: 1. length (fv_tra \<alpha>)) (CrAdv k c)"
+    thus "tpure (length (fv_tra \<alpha>)) c" by simp
+  qed
+  show ?thesis unfolding fvF by (rule comp_op_c_sim_1[OF ch nd])
+qed
+
+lemma build_c_ExtendEq:
+  assumes sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (ExtendEq \<alpha> x t))"
+      and ch: "csim pin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+  shows "csim pin_of PP (length (fv_tra (ExtendEq \<alpha> x t)))
+           (comp_op_c (\<lambda>k::1. Ca) (extendeq_op_c (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t))
+           (comp_op_r (\<lambda>k::1. Ra) (extendeq_op_r (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t))"
+proof -
+  have nd: "csim rin_of (inP (\<lambda>_ :: 1. length (fv_tra \<alpha>))) (length (fv_tra (ExtendEq \<alpha> x t)))
+              (extendeq_op_c (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)
+              (extendeq_op_r (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
+    by (rule extendeq_op_c_csim[OF sub distinct_fv_tra distinct_fv_tra])
+  show ?thesis by (rule comp_op_c_sim_1[OF ch nd])
+qed
+
+lemma build_c_Prev:
+  assumes ch: "csim pin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "csim pin_of PP (length (fv_tra (Prev I \<beta>)))
+           (comp_op_c (\<lambda>k::1. Cb) (prev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+           (comp_op_r (\<lambda>k::1. Rb) (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+proof -
+  have nd: "csim rin_of (inP (\<lambda>_ :: 1. length (fv_tra \<beta>))) (card (FV_tra \<beta>))
+              (prev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])
+              (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} [])"
+    by (rule prev_op_c_csim[OF A.claimd_Nil])
+  have main: "csim pin_of PP (card (FV_tra \<beta>))
+                (comp_op_c (\<lambda>k::1. Cb) (prev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+                (comp_op_r (\<lambda>k::1. Rb) (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+    by (rule comp_op_c_sim_1[OF ch nd])
+  have aeq: "length (fv_tra (Prev I \<beta>)) = card (FV_tra \<beta>)"
+    unfolding card_FV_len by (simp add: fv_tra_def)
+  show ?thesis unfolding aeq by (rule main)
+qed
+
+lemma build_c_Next:
+  assumes ch: "csim pin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "csim pin_of PP (length (fv_tra (Next I \<beta>)))
+           (comp_op_c (\<lambda>k::1. Cb) (next_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+           (comp_op_r (\<lambda>k::1. Rb) (next_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+proof -
+  have nd: "csim rin_of (inP (\<lambda>_ :: 1. length (fv_tra \<beta>))) (card (FV_tra \<beta>))
+              (next_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])
+              (next_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} [])"
+    by (rule next_op_c_csim[OF A.claimd_Nil])
+  have main: "csim pin_of PP (card (FV_tra \<beta>))
+                (comp_op_c (\<lambda>k::1. Cb) (next_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+                (comp_op_r (\<lambda>k::1. Rb) (next_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+    by (rule comp_op_c_sim_1[OF ch nd])
+  have aeq: "length (fv_tra (Next I \<beta>)) = card (FV_tra \<beta>)"
+    unfolding card_FV_len by (simp add: fv_tra_def)
+  show ?thesis unfolding aeq by (rule main)
+qed
+
 end
