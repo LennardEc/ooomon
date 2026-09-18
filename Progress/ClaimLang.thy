@@ -8611,4 +8611,128 @@ theorem comp_op_c_sim_1:
   shows "csim pin_of PP nn (comp_op_c cops copN) (comp_op_r rops ropN)"
   unfolding csim_def using comp_op_c_sim_1_run[OF assms] by blast
 
+subsection \<open>The relayout twin\<close>
+
+text \<open>@{const relayout_op} pushes a column permutation over every output; on the claim side the
+  permutation of an advance is @{const claim_relo}, exact on arity-pure claims, and the wrapped
+  station's own purity IS that hypothesis, so the simulation composes without a side condition.\<close>
+
+fun co_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> croutput \<Rightarrow> croutput" where
+  "co_relo src dst (CoVal i v) = CoVal i (perm_tuple src dst v)"
+| "co_relo src dst (CoAdv c) = CoAdv (claim_relo src dst c)"
+
+lemma claim_relo_image:
+  assumes seq: "set src = set dst" and ds: "distinct src" and dd: "distinct dst"
+      and pc: "tpure (length src) c"
+  shows "A.claimd (claim_relo src dst c) = apfst (perm_tuple src dst) ` A.claimd c"
+proof -
+  have sub: "set src \<subseteq> set dst" and bus: "set dst \<subseteq> set src" using seq by auto
+  show ?thesis
+  proof (intro set_eqI)
+    fix q :: "event_data list \<times> nat"
+    obtain u i where qe: "q = (u, i)" by (cases q) auto
+    show "q \<in> A.claimd (claim_relo src dst c)
+            \<longleftrightarrow> q \<in> apfst (perm_tuple src dst) ` A.claimd c"
+    proof
+      assume "q \<in> A.claimd (claim_relo src dst c)"
+      hence lu: "length u = length dst"
+        and mem: "(perm_tuple dst src u, i) \<in> A.claimd c"
+        unfolding qe claim_relo_claimd[OF sub ds dd] by auto
+      have "u = perm_tuple src dst (perm_tuple dst src u)"
+        using perm_tuple_cancel[OF dd bus lu] by simp
+      thus "q \<in> apfst (perm_tuple src dst) ` A.claimd c"
+        unfolding qe using mem by (metis apfst_conv imageI)
+    next
+      assume "q \<in> apfst (perm_tuple src dst) ` A.claimd c"
+      then obtain t j where tj: "(t, j) \<in> A.claimd c"
+        and qi: "q = (perm_tuple src dst t, j)" by auto
+      have lt: "length t = length src" using pc tj by (auto simp: tpure_def)
+      have bk: "perm_tuple dst src (perm_tuple src dst t) = t"
+        by (rule perm_tuple_cancel[OF ds sub lt])
+      show "q \<in> A.claimd (claim_relo src dst c)"
+        unfolding qi claim_relo_claimd[OF sub ds dd] by (simp add: bk tj)
+    qed
+  qed
+qed
+
+lemma tpure_claim_relo:
+  assumes sub: "set src \<subseteq> set dst" and ds: "distinct src" and dd: "distinct dst"
+  shows "tpure (length dst) (claim_relo src dst c)"
+  unfolding tpure_def claim_relo_claimd[OF sub ds dd] by auto
+
+primcorec relayout_op_c :: "nat list \<Rightarrow> nat list \<Rightarrow> ('i, croutput) op \<Rightarrow> ('i, croutput) op" where
+  "relayout_op_c src dst M = Op (\<lambda>x.
+     (map (co_relo src dst) (fst (step M x)), relayout_op_c src dst (snd (step M x))))"
+
+lemma relayout_op_c_step:
+  assumes "step M x = (out, M')"
+  shows "step (relayout_op_c src dst M) x = (map (co_relo src dst) out, relayout_op_c src dst M')"
+  using assms unfolding relayout_op_c.simps by simp
+
+lemma relayout_op_c_steps:
+  "steps M xs = (out, M') \<Longrightarrow>
+   steps (relayout_op_c src dst M) xs
+     = (map (co_relo src dst) out, relayout_op_c src dst M')"
+proof (induct xs arbitrary: M out M')
+  case Nil
+  then show ?case by simp
+next
+  case (Cons x xs)
+  obtain o1 M1 where s1: "step M x = (o1, M1)" by (metis surj_pair)
+  obtain o2 M2 where s2: "steps M1 xs = (o2, M2)" by (metis surj_pair)
+  have dec: "steps M (x # xs) = (o1 @ o2, M2)"
+    by (simp only: steps_Cons prod.sel s1 s2)
+  have OUT: "out = o1 @ o2" and MM: "M' = M2" using Cons.prems dec by auto
+  have rs1: "step (relayout_op_c src dst M) x = (map (co_relo src dst) o1, relayout_op_c src dst M1)"
+    by (rule relayout_op_c_step[OF s1])
+  have rs2: "steps (relayout_op_c src dst M1) xs = (map (co_relo src dst) o2, relayout_op_c src dst M2)"
+    by (rule Cons.hyps[OF s2])
+  show ?case
+    unfolding OUT MM by (simp only: steps_Cons prod.sel rs1 rs2 map_append)
+qed
+
+theorem relayout_op_c_sim:
+  assumes seq: "set src = set dst" and ds: "distinct src" and dd: "distinct dst"
+      and sim: "csim ein P (length src) C R"
+  shows "csim ein P (length dst) (relayout_op_c src dst C)
+           (relayout_op (perm_tuple src dst) R)"
+  unfolding csim_def
+proof (intro allI impI conjI)
+  fix ms assume pms: "\<forall>m \<in> set ms. P m"
+  have sub: "set src \<subseteq> set dst" using seq by auto
+  obtain outC C' where sc: "steps C ms = (outC, C')" by fastforce
+  obtain outR R' where sr: "steps R (map ein ms) = (outR, R')" by fastforce
+  have outE: "map rout_of outC = outR"
+    using csimD_out[OF sim pms, unfolded sc sr] by simp
+  have outP: "\<And>c. CoAdv c \<in> set outC \<Longrightarrow> tpure (length src) c"
+    using csimD_pure[OF sim pms, unfolded sc] by simp
+  have pw: "rout_of (co_relo src dst y) = rout_map (perm_tuple src dst) (rout_of y)"
+    if y: "y \<in> set outC" for y
+  proof (cases y)
+    case (CoVal i v) thus ?thesis by simp
+  next
+    case (CoAdv c)
+    have "A.claimd (claim_relo src dst c) = apfst (perm_tuple src dst) ` A.claimd c"
+      by (rule claim_relo_image[OF seq ds dd outP[OF y[unfolded CoAdv]]])
+    thus ?thesis unfolding CoAdv by simp
+  qed
+  show "map rout_of (fst (steps (relayout_op_c src dst C) ms))
+          = fst (steps (relayout_op (perm_tuple src dst) R) (map ein ms))"
+    unfolding relayout_op_c_steps[OF sc] relayout_op_steps[OF sr] fst_conv
+    unfolding outE[symmetric] map_map
+    by (rule map_cong[OF refl]) (simp add: pw)
+  fix c assume "CoAdv c \<in> set (fst (steps (relayout_op_c src dst C) ms))"
+  hence "CoAdv c \<in> set (map (co_relo src dst) outC)"
+    unfolding relayout_op_c_steps[OF sc] by simp
+  then obtain y where y: "y \<in> set outC" and ye: "CoAdv c = co_relo src dst y" by auto
+  show "tpure (length dst) c"
+  proof (cases y)
+    case (CoVal i v) thus ?thesis using ye unfolding CoVal by simp
+  next
+    case (CoAdv c0)
+    have "c = claim_relo src dst c0" using ye unfolding CoAdv by simp
+    thus ?thesis using tpure_claim_relo[OF sub ds dd] by simp
+  qed
+qed
+
 end
