@@ -53,14 +53,27 @@ proof -
   then show ?thesis unfolding pbnd_def by blast
 qed
 
-definition set_to_list :: "'x set \<Rightarrow> 'x list" where
-  "set_to_list X = (SOME xs. distinct xs \<and> set xs = X)"
+definition set_to_list :: "('x :: ccompare) set \<Rightarrow> 'x list" where
+  "set_to_list X = (if ID CCOMPARE('x) = None \<or> infinite X
+     then (SOME xs. distinct xs \<and> set xs = X) else csorted_list_of_set X)"
 
-lemma set_set_to_list: "finite X \<Longrightarrow> set (set_to_list X) = X"
-  unfolding set_to_list_def by (metis (mono_tags, lifting) finite_distinct_list someI_ex)
+lemma set_set_to_list:
+  fixes X :: "('x :: ccompare) set"
+  assumes fin: "finite X"
+  shows "set (set_to_list X) = X"
+proof (cases "ID CCOMPARE('x)")
+  case None
+  thus ?thesis using fin unfolding set_to_list_def
+    by simp (metis (mono_tags, lifting) finite_distinct_list someI_ex)
+next
+  case (Some c)
+  have "set (csorted_list_of_set X) = X"
+    by (subst csorted_list_of_set_split) (use Some fin in auto)
+  thus ?thesis using Some fin unfolding set_to_list_def by simp
+qed
 
 definition emit_delta ::
-  "('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> 'a routput list" where
+  "(('a :: ccompare) list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> 'a routput list" where
   "emit_delta old new = map (\<lambda>(v, i). routput.Val i v) (set_to_list (new - old))"
 
 lemma emit_delta_val_set:
@@ -458,7 +471,7 @@ fun neg_settled_o ::
 | "neg_settled_o Temporal.Future proj I obs n dn\<alpha> dn\<beta> = until_settled_o proj I obs n dn\<alpha> dn\<beta>"
 
 primcorec neg_op_r ::
-  "Temporal \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow>
+  "Temporal \<Rightarrow> (('a :: ccompare) list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow>
    ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> 'a rbinary_operator" where
   "neg_op_r mode proj I n obs dn\<alpha> dn\<beta> v\<alpha> v\<beta> = Op (\<lambda>y. case y of
      rinput.Val k j v \<Rightarrow>
@@ -578,7 +591,7 @@ qed
 subsection \<open>The negated-Since operator\<close>
 
 definition negsince_op_r ::
-  "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow>
+  "(('a :: ccompare) list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow>
    ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> 'a rbinary_operator" where
   "negsince_op_r = neg_op_r Temporal.Past"
 
@@ -633,7 +646,7 @@ lemma negsince_op_r_step_TS:
 subsection \<open>The negated-Until operator\<close>
 
 definition neguntil_op_r ::
-  "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow>
+  "(('a :: ccompare) list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow>
    ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> 'a rbinary_operator" where
   "neguntil_op_r = neg_op_r Temporal.Future"
 
@@ -943,8 +956,16 @@ lemma neguntil_op_r_step_TS:
 
 subsection \<open>Helpers for the batch capstones\<close>
 
-lemma set_to_list_empty[simp]: "set_to_list {} = []"
-  unfolding set_to_list_def by (rule some_equality) auto
+lemma set_to_list_empty[simp]: "set_to_list ({} :: ('x :: ccompare) set) = []"
+proof (cases "ID CCOMPARE('x)")
+  case None
+  thus ?thesis unfolding set_to_list_def by simp (rule some_equality, auto)
+next
+  case (Some c)
+  have "csorted_list_of_set ({} :: 'x set) = []"
+    by (subst csorted_list_of_set_split) (use Some in auto)
+  thus ?thesis using Some unfolding set_to_list_def by simp
+qed
 
 lemma emit_delta_refl[simp]: "emit_delta X X = []"
   unfolding emit_delta_def by simp
