@@ -6580,4 +6580,542 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The eleventh station: the existential projection over claims\<close>
+
+text \<open>@{const exists_op_r}'s advance emits the growth of @{const SSE}, the pre-image closure of
+  the child's settled set under the column projection.  That closure is EXACTLY the set the exact
+  cylinder computes: @{thm [source] acyl_exact_correct} states it against valuations of a formula,
+  and here the same branch machinery yields the tuple-space form, an unconditional equality
+  between @{term "A.claimd (acyl_exact N xs c)"} and @{term "SSE xs (A.claimd c)"} once the
+  claim's regions sit below the bound.  The bound itself is computable from the claim, so the
+  station needs no window argument at all.\<close>
+
+subsection \<open>A computable bound for any claim\<close>
+
+lemma fold_max_acc: "(a :: nat) \<le> fold max l a"
+proof (induct l arbitrary: a)
+  case Nil show ?case by simp
+next
+  case (Cons x l)
+  have "a \<le> max x a" by simp
+  also have "\<dots> \<le> fold max l (max x a)" by (rule Cons.hyps)
+  finally show ?case by simp
+qed
+
+lemma fold_max_elem:
+  assumes "x \<in> set l"
+  shows "(x :: nat) \<le> fold max l a"
+  using assms
+proof (induct l arbitrary: a)
+  case Nil thus ?case by simp
+next
+  case (Cons y l)
+  show ?case
+  proof (cases "x = y")
+    case True
+    have "x \<le> max y a" using True by simp
+    also have "\<dots> \<le> fold max l (max y a)" by (rule fold_max_acc)
+    finally show ?thesis by simp
+  next
+    case False
+    hence "x \<in> set l" using Cons.prems by simp
+    thus ?thesis using Cons.hyps by simp
+  qed
+qed
+
+definition rbound :: "region \<Rightarrow> nat" where
+  "rbound R = fold max (map (\<lambda>p. Suc (snd p)) (rgaps R)) (rhull R)"
+
+lemma rdenot_rbound: "rdenot R \<subseteq> {0 ..< rbound R}"
+proof
+  fix i assume "i \<in> rdenot R"
+  hence "i < rhull R \<or> (\<exists>p \<in> set (rgaps R). fst p \<le> i \<and> i \<le> snd p)"
+    unfolding rdenot_alt by auto
+  thus "i \<in> {0 ..< rbound R}"
+  proof
+    assume "i < rhull R"
+    also have "rhull R \<le> rbound R" unfolding rbound_def by (rule fold_max_acc)
+    finally show ?thesis by simp
+  next
+    assume "\<exists>p \<in> set (rgaps R). fst p \<le> i \<and> i \<le> snd p"
+    then obtain p where p: "p \<in> set (rgaps R)" and le: "i \<le> snd p" by auto
+    have "Suc (snd p) \<in> set (map (\<lambda>p. Suc (snd p)) (rgaps R))" using p by force
+    hence "Suc (snd p) \<le> rbound R" unfolding rbound_def by (rule fold_max_elem)
+    thus ?thesis using le by simp
+  qed
+qed
+
+definition cbound :: "('s \<times> region) list \<Rightarrow> nat" where
+  "cbound c = fold max (map (\<lambda>p. rbound (snd p)) c) 0"
+
+lemma bclaim_cbound: "bclaim (cbound c) c"
+  unfolding bclaim_def
+proof (intro ballI)
+  fix p assume p: "p \<in> set c"
+  have "rbound (snd p) \<in> set (map (\<lambda>q. rbound (snd q)) c)" using p by force
+  hence "rbound (snd p) \<le> cbound c" unfolding cbound_def by (rule fold_max_elem)
+  thus "rdenot (snd p) \<subseteq> {0 ..< cbound c}" using rdenot_rbound[of "snd p"] by auto
+qed
+
+lemma claimd_bclaim_lt:
+  assumes "bclaim N c" and "(t, i) \<in> A.claimd c"
+  shows "i < N"
+  using assms unfolding bclaim_def A.claimd_def by fastforce
+
+lemma bclaim_unionD1: "bclaim N (A.claim_union c d) \<Longrightarrow> bclaim N c"
+  by (auto simp: bclaim_def A.claim_union_def)
+
+subsection \<open>The exact cylinder in tuple space\<close>
+
+definition ecyl_wit :: "nat list \<Rightarrow> 'b list \<Rightarrow> 'b \<Rightarrow> 'b list" where
+  "ecyl_wit xs u z = map (\<lambda>x. if x = 0 then z else u ! index (nz_cols xs) x) xs"
+
+lemma ecyl_wit_length[simp]: "length (ecyl_wit xs u z) = length xs"
+  by (simp add: ecyl_wit_def)
+
+lemma ecyl_wit_proj:
+  assumes d: "distinct xs" and lu: "length u = length (nz_cols xs)"
+  shows "cyl_proj xs (ecyl_wit xs u z) = u"
+proof (rule nth_equalityI)
+  show "length (cyl_proj xs (ecyl_wit xs u z)) = length u"
+    by (simp add: cyl_proj_def perm_tuple_def lu)
+  fix q assume "q < length (cyl_proj xs (ecyl_wit xs u z))"
+  hence q: "q < length (nz_cols xs)" by (simp add: cyl_proj_def perm_tuple_def)
+  have dnz: "distinct (nz_cols xs)" using d by (simp add: nz_cols_def)
+  have memq: "nz_cols xs ! q \<in> set (nz_cols xs)" using q by (rule nth_mem)
+  have memx: "nz_cols xs ! q \<in> set xs" and pos: "0 < nz_cols xs ! q"
+    using memq by (auto simp: nz_cols_def)
+  have idx: "index xs (nz_cols xs ! q) < length xs"
+    using memx by (simp add: index_less_size_conv)
+  have "cyl_proj xs (ecyl_wit xs u z) ! q = ecyl_wit xs u z ! index xs (nz_cols xs ! q)"
+    unfolding cyl_proj_def perm_tuple_def using q by simp
+  also have "\<dots> = u ! index (nz_cols xs) (nz_cols xs ! q)"
+    unfolding ecyl_wit_def using idx memx pos by simp
+  also have "\<dots> = u ! q"
+    using index_nth_id[OF dnz q] by simp
+  finally show "cyl_proj xs (ecyl_wit xs u z) ! q = u ! q" .
+qed
+
+lemma preimage_eq_wit:
+  assumes d: "distinct xs" and lt: "length t = length xs" and pj: "cyl_proj xs t = u"
+  shows "t = ecyl_wit xs u (if 0 \<in> set xs then t ! index xs 0 else z0)"
+proof (rule nth_equalityI)
+  show "length t = length (ecyl_wit xs u (if 0 \<in> set xs then t ! index xs 0 else z0))"
+    by (simp add: lt)
+  fix p assume "p < length t"
+  hence px: "p < length xs" using lt by simp
+  show "t ! p = ecyl_wit xs u (if 0 \<in> set xs then t ! index xs 0 else z0) ! p"
+  proof (cases "xs ! p = 0")
+    case True
+    have z: "0 \<in> set xs" using nth_mem[OF px] True by simp
+    have "index xs 0 = p" using index_nth_id[OF d px] True by simp
+    thus ?thesis using True z px by (simp add: ecyl_wit_def)
+  next
+    case False
+    have mem: "xs ! p \<in> set (nz_cols xs)"
+      using nth_mem[OF px] False by (simp add: nz_cols_def)
+    have idl: "index (nz_cols xs) (xs ! p) < length (nz_cols xs)"
+      using mem by (simp add: index_less_size_conv)
+    have "u ! index (nz_cols xs) (xs ! p)
+            = t ! index xs (nz_cols xs ! index (nz_cols xs) (xs ! p))"
+      unfolding pj[symmetric] cyl_proj_def perm_tuple_def using idl by simp
+    also have "nz_cols xs ! index (nz_cols xs) (xs ! p) = xs ! p" using mem by simp
+    also have "t ! index xs (xs ! p) = t ! p" using index_nth_id[OF d px] by simp
+    finally have "u ! index (nz_cols xs) (xs ! p) = t ! p" .
+    thus ?thesis using False px by (simp add: ecyl_wit_def)
+  qed
+qed
+
+theorem claimd_acyl_exact:
+  assumes d: "distinct xs"
+  shows "A.claimd (acyl_exact N xs c)
+       = {(u, i). length u = length (nz_cols xs) \<and> i < N \<and>
+            (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c)}"
+proof -
+  define ps where ps_def:
+    "ps = concat (map (\<lambda>p. map (\<lambda>g. (g, snd p)) (anorm (length xs) (fst p))) c)"
+  have psL: "length g = length xs" if "(g, R) \<in> set ps" for g R
+    using that unfolding ps_def by (auto dest: anorm_length)
+  have main: "(u, i) \<in> A.claimd (acyl_exact N xs c)
+                \<longleftrightarrow> (length u = length (nz_cols xs) \<and> i < N \<and>
+                     (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c))"
+    for u i
+  proof -
+    have LHSd: "(u, i) \<in> A.claimd (acyl_exact N xs c)
+                  \<longleftrightarrow> (\<exists>(ss, cl) \<in> set (ecyl_branches N xs ps).
+                        csels_cover ss \<and> (u, i) \<in> A.claimd cl)"
+      unfolding acyl_exact_def A.claimd_concat ps_def[symmetric] by auto
+    show ?thesis
+    proof (cases "i < N")
+      case False
+      have L: "(u, i) \<notin> A.claimd (acyl_exact N xs c)"
+      proof
+        assume "(u, i) \<in> A.claimd (acyl_exact N xs c)"
+        then obtain ss cl where "(ss, cl) \<in> set (ecyl_branches N xs ps)"
+          and "(u, i) \<in> A.claimd cl" using LHSd by auto
+        hence "i < N" by (rule ecyl_branches_bounded)
+        thus False using False by simp
+      qed
+      show ?thesis using L False by simp
+    next
+      case True
+      let ?SS = "map (\<lambda>p. zsel xs (fst p))
+                   (filter (\<lambda>p. cell_match (cyl_proj xs (fst p)) u \<and> i \<in> rdenot (snd p)) ps)"
+      show ?thesis
+      proof (cases "length u = length (nz_cols xs)")
+        case lok: True
+        have step: "(ecyl_wit xs u z, i) \<in> A.claimd c
+                      \<longleftrightarrow> (\<exists>(g, R) \<in> set ps.
+                            (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                            \<and> z \<in> cdenot (zsel xs g))" for z
+        proof -
+          let ?ct = "ecyl_wit xs u z"
+          have lct: "length ?ct = length xs" by simp
+          have bridge: "cyl_proj xs ?ct = u" by (rule ecyl_wit_proj[OF d lok])
+          have "(?ct, i) \<in> A.claimd c
+                  \<longleftrightarrow> (\<exists>p \<in> set c. ?ct \<in> adenot (fst p) \<and> i \<in> rdenot (snd p))"
+            unfolding A.claimd_def by auto
+          also have "\<dots> \<longleftrightarrow> (\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R)"
+          proof
+            assume "\<exists>p \<in> set c. ?ct \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)"
+            then obtain p where p1: "p \<in> set c" and p2: "?ct \<in> adenot (fst p)"
+              and p3: "i \<in> rdenot (snd p)" by blast
+            obtain g where "g \<in> set (anorm (length xs) (fst p))" and "cell_match g ?ct"
+              using anorm_correct[of "length xs" "fst p" ?ct] p2 lct by auto
+            thus "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+              using p1 p3 unfolding ps_def by force
+          next
+            assume "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+            then obtain g R where gR: "(g, R) \<in> set ps" and mg: "cell_match g ?ct"
+              and iR: "i \<in> rdenot R" by force
+            from gR[unfolded ps_def] obtain p where p1: "p \<in> set c"
+              and p2: "g \<in> set (anorm (length xs) (fst p))" and p3: "R = snd p" by auto
+            have "?ct \<in> adenot (fst p)"
+              using anorm_correct[of "length xs" "fst p" ?ct] p2 mg by auto
+            thus "\<exists>p \<in> set c. ?ct \<in> adenot (fst p) \<and> i \<in> rdenot (snd p)"
+              using p1 iR p3 by auto
+          qed
+          also have "\<dots> \<longleftrightarrow> (\<exists>(g, R) \<in> set ps.
+                              (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                              \<and> z \<in> cdenot (zsel xs g))"
+          proof -
+            have per: "cell_match g ?ct
+                         \<longleftrightarrow> cell_match (cyl_proj xs g) u \<and> z \<in> cdenot (zsel xs g)"
+              if gR: "(g, R) \<in> set ps" for g R
+            proof -
+              have lg: "length xs = length g" using psL[OF gR] by simp
+              have zv: "\<And>q. q < length xs \<Longrightarrow> xs ! q = 0 \<Longrightarrow> ?ct ! q = z"
+                by (simp add: ecyl_wit_def)
+              have "cell_match g ?ct \<longleftrightarrow>
+                      cell_match (cyl_proj xs g) (cyl_proj xs ?ct)
+                      \<and> (\<forall>q < length xs. xs ! q = 0 \<longrightarrow> ?ct ! q \<in> cdenot (g ! q))"
+                by (rule cell_match_split[OF lg lct[symmetric] d])
+              also have "\<dots> \<longleftrightarrow> cell_match (cyl_proj xs g) u \<and> z \<in> cdenot (zsel xs g)"
+                using bridge zsel_correct[OF d zv] by simp
+              finally show ?thesis .
+            qed
+            show ?thesis
+            proof
+              assume "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+              then obtain g R where gR: "(g, R) \<in> set ps" and mg: "cell_match g ?ct"
+                and iR: "i \<in> rdenot R" by force
+              show "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                      \<and> z \<in> cdenot (zsel xs g)"
+                using per[OF gR] mg gR iR by auto
+            next
+              assume "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                        \<and> z \<in> cdenot (zsel xs g)"
+              then obtain g R where gR: "(g, R) \<in> set ps"
+                and mp: "cell_match (cyl_proj xs g) u" and iR: "i \<in> rdenot R"
+                and zz: "z \<in> cdenot (zsel xs g)" by force
+              show "\<exists>(g, R) \<in> set ps. cell_match g ?ct \<and> i \<in> rdenot R"
+                using per[OF gR] mp zz gR iR by auto
+            qed
+          qed
+          finally show ?thesis .
+        qed
+        have pre: "(\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c)
+                     \<longleftrightarrow> (\<forall>z. (ecyl_wit xs u z, i) \<in> A.claimd c)"
+        proof
+          assume A: "\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c"
+          show "\<forall>z. (ecyl_wit xs u z, i) \<in> A.claimd c"
+          proof
+            fix z
+            have "length (ecyl_wit xs u z) = length xs" by simp
+            moreover have "cyl_proj xs (ecyl_wit xs u z) = u" by (rule ecyl_wit_proj[OF d lok])
+            ultimately show "(ecyl_wit xs u z, i) \<in> A.claimd c" using A by blast
+          qed
+        next
+          assume B: "\<forall>z. (ecyl_wit xs u z, i) \<in> A.claimd c"
+          show "\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c"
+          proof (intro allI impI)
+            fix t assume "length t = length xs \<and> cyl_proj xs t = u"
+            hence lt: "length t = length xs" and pj: "cyl_proj xs t = u" by auto
+            have "t = ecyl_wit xs u (if 0 \<in> set xs then t ! index xs 0 else undefined)"
+              by (rule preimage_eq_wit[OF d lt pj])
+            thus "(t, i) \<in> A.claimd c" using B by metis
+          qed
+        qed
+        have cover: "(\<forall>z. \<exists>(g, R) \<in> set ps.
+                         (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                         \<and> z \<in> cdenot (zsel xs g))
+                       \<longleftrightarrow> csels_cover ?SS"
+        proof -
+          have E: "(\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                      \<and> z \<in> cdenot (zsel xs g))
+                     \<longleftrightarrow> (\<exists>s \<in> set ?SS. z \<in> cdenot s)" for z
+          proof
+            assume "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                      \<and> z \<in> cdenot (zsel xs g)"
+            then obtain g R where gR: "(g, R) \<in> set ps"
+              and c1: "cell_match (cyl_proj xs g) u" and c2: "i \<in> rdenot R"
+              and c3: "z \<in> cdenot (zsel xs g)" by auto
+            have "(g, R) \<in> set (filter (\<lambda>p. cell_match (cyl_proj xs (fst p)) u
+                                            \<and> i \<in> rdenot (snd p)) ps)"
+              using gR c1 c2 by simp
+            hence "zsel xs g \<in> set ?SS" by force
+            thus "\<exists>s \<in> set ?SS. z \<in> cdenot s" using c3 by blast
+          next
+            assume "\<exists>s \<in> set ?SS. z \<in> cdenot s"
+            then obtain p where pf: "p \<in> set ps"
+              and pc1: "cell_match (cyl_proj xs (fst p)) u" and pc2: "i \<in> rdenot (snd p)"
+              and zs: "z \<in> cdenot (zsel xs (fst p))" by auto
+            thus "\<exists>(g, R) \<in> set ps. (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                    \<and> z \<in> cdenot (zsel xs g)" by force
+          qed
+          have "(\<forall>z. \<exists>(g, R) \<in> set ps. (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                   \<and> z \<in> cdenot (zsel xs g))
+                  \<longleftrightarrow> (\<forall>z. \<exists>s \<in> set ?SS. z \<in> cdenot s)" using E by blast
+          also have "\<dots> \<longleftrightarrow> (\<Union>s \<in> set ?SS. cdenot s) = UNIV"
+          proof
+            assume "\<forall>z. \<exists>s \<in> set ?SS. z \<in> cdenot s"
+            thus "(\<Union>s \<in> set ?SS. cdenot s) = UNIV" by blast
+          next
+            assume U: "(\<Union>s \<in> set ?SS. cdenot s) = UNIV"
+            show "\<forall>z. \<exists>s \<in> set ?SS. z \<in> cdenot s"
+            proof
+              fix z
+              have "z \<in> (\<Union>s \<in> set ?SS. cdenot s)" unfolding U by simp
+              thus "\<exists>s \<in> set ?SS. z \<in> cdenot s" by blast
+            qed
+          qed
+          also have "\<dots> \<longleftrightarrow> csels_cover ?SS" using csels_cover_correct by blast
+          finally show ?thesis .
+        qed
+        have "(u, i) \<in> A.claimd (acyl_exact N xs c)
+                \<longleftrightarrow> (\<exists>(ss, cl) \<in> set (ecyl_branches N xs ps).
+                      csels_cover ss \<and> (u, i) \<in> A.claimd cl)"
+          by (rule LHSd)
+        also have "\<dots> \<longleftrightarrow> csels_cover ?SS"
+          by (rule ecyl_branches_split[OF True])
+        also have "\<dots> \<longleftrightarrow> (\<forall>z. \<exists>(g, R) \<in> set ps.
+                            (cell_match (cyl_proj xs g) u \<and> i \<in> rdenot R)
+                            \<and> z \<in> cdenot (zsel xs g))"
+          by (rule cover[symmetric])
+        also have "\<dots> \<longleftrightarrow> (\<forall>z. (ecyl_wit xs u z, i) \<in> A.claimd c)"
+          using step by blast
+        also have "\<dots> \<longleftrightarrow> (\<forall>t. length t = length xs \<and> cyl_proj xs t = u
+                            \<longrightarrow> (t, i) \<in> A.claimd c)"
+          by (rule pre[symmetric])
+        finally show ?thesis using lok True by simp
+      next
+        case lbad: False
+        have F: "filter (\<lambda>p. cell_match (cyl_proj xs (fst p)) u \<and> i \<in> rdenot (snd p)) ps = []"
+        proof (intro filter_False ballI)
+          fix p assume "p \<in> set ps"
+          show "\<not> (cell_match (cyl_proj xs (fst p)) u \<and> i \<in> rdenot (snd p))"
+          proof
+            assume "cell_match (cyl_proj xs (fst p)) u \<and> i \<in> rdenot (snd p)"
+            hence "length u = length (cyl_proj xs (fst p))" using cell_match_length by auto
+            thus False using lbad by (simp add: cyl_proj_def perm_tuple_def)
+          qed
+        qed
+        have "(u, i) \<in> A.claimd (acyl_exact N xs c)
+                \<longleftrightarrow> (\<exists>(ss, cl) \<in> set (ecyl_branches N xs ps).
+                      csels_cover ss \<and> (u, i) \<in> A.claimd cl)"
+          by (rule LHSd)
+        also have "\<dots> \<longleftrightarrow> csels_cover ?SS"
+          by (rule ecyl_branches_split[OF True])
+        finally have "(u, i) \<in> A.claimd (acyl_exact N xs c) \<longleftrightarrow> csels_cover []"
+          unfolding F by simp
+        thus ?thesis using lbad by (simp add: csels_cover_def)
+      qed
+    qed
+  qed
+  show ?thesis
+  proof (intro set_eqI)
+    fix q :: "event_data list \<times> nat"
+    obtain u i where qe: "q = (u, i)" by (cases q) auto
+    show "q \<in> A.claimd (acyl_exact N xs c)
+            \<longleftrightarrow> q \<in> {(u, i). length u = length (nz_cols xs) \<and> i < N \<and>
+                 (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c)}"
+      unfolding qe using main[of u i] by simp
+  qed
+qed
+
+lemma nz_cols_ne: "nz_cols xs = filter (\<lambda>x. x \<noteq> 0) xs"
+  unfolding nz_cols_def by (rule filter_cong[OF refl]) auto
+
+lemma SSE_alt:
+  "SSE xs dn = {(u, i). length u = length (nz_cols xs) \<and>
+     (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> dn)}"
+  unfolding SSE_def cyl_proj_def nz_cols_ne ..
+
+theorem SSE_acyl_exact:
+  assumes bnd: "bclaim N c" and d: "distinct xs"
+  shows "A.claimd (acyl_exact N xs c) = SSE xs (A.claimd c)"
+proof (intro set_eqI)
+  fix q :: "event_data list \<times> nat"
+  obtain u i where qe: "q = (u, i)" by (cases q) auto
+  show "q \<in> A.claimd (acyl_exact N xs c) \<longleftrightarrow> q \<in> SSE xs (A.claimd c)"
+  proof
+    assume "q \<in> A.claimd (acyl_exact N xs c)"
+    thus "q \<in> SSE xs (A.claimd c)"
+      unfolding claimd_acyl_exact[OF d] SSE_alt qe by simp
+  next
+    assume "q \<in> SSE xs (A.claimd c)"
+    hence lu: "length u = length (nz_cols xs)"
+      and pre: "\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c"
+      unfolding qe SSE_alt by auto
+    have wit: "(ecyl_wit xs u undefined, i) \<in> A.claimd c"
+    proof -
+      have "length (ecyl_wit xs u undefined) = length xs" by simp
+      thus ?thesis using pre ecyl_wit_proj[OF d lu] by blast
+    qed
+    have iN: "i < N" by (rule claimd_bclaim_lt[OF bnd wit])
+    show "q \<in> A.claimd (acyl_exact N xs c)"
+      unfolding qe claimd_acyl_exact[OF d] using lu iN pre by simp
+  qed
+qed
+
+lemma SSE_delta_erase:
+  assumes d: "distinct xs"
+  shows "A.claimd (A.claim_minus (cbound (A.claim_union C c))
+           (acyl_exact (cbound (A.claim_union C c)) xs (A.claim_union C c))
+           (acyl_exact (cbound (A.claim_union C c)) xs C))
+       = SSE xs (A.claimd C \<union> A.claimd c) - SSE xs (A.claimd C)"
+proof -
+  have bU: "bclaim (cbound (A.claim_union C c)) (A.claim_union C c)" by (rule bclaim_cbound)
+  have bC: "bclaim (cbound (A.claim_union C c)) C" by (rule bclaim_unionD1[OF bU])
+  show ?thesis
+    unfolding A.claim_minus_correct[OF bclaim_acyl_exact]
+      SSE_acyl_exact[OF bU d] SSE_acyl_exact[OF bC d] A.claim_union_correct ..
+qed
+
+subsection \<open>The station\<close>
+
+fun exists_step_c ::
+  "nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> 1 crinput
+     \<Rightarrow> croutput list \<times> ((asel \<times> region) list \<times> (tp \<rightharpoonup> event_data list set))" where
+  "exists_step_c attrs C X (CrVal k i v) =
+     (let u = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v
+      in ((if u \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {}) then [] else [CoVal i u]),
+          (C, X(i \<mapsto> (case X i of Some s \<Rightarrow> insert u s | None \<Rightarrow> {u})))))"
+| "exists_step_c attrs C X (CrAdv k c) =
+     (let N = cbound (A.claim_union C c)
+      in ([CoAdv (A.claim_minus N (acyl_exact N attrs (A.claim_union C c))
+                    (acyl_exact N attrs C))],
+          (A.claim_union C c, X)))"
+| "exists_step_c attrs C X (CrTS i t) = ([], (C, X))"
+
+primcorec exists_op_c ::
+  "nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (tp \<rightharpoonup> event_data list set)
+     \<Rightarrow> (1 crinput, croutput) op" where
+  "exists_op_c attrs C X = Op (\<lambda>y.
+     (fst (exists_step_c attrs C X y),
+      (case snd (exists_step_c attrs C X y) of (C', X') \<Rightarrow> exists_op_c attrs C' X')))"
+
+lemma exists_op_c_step:
+  assumes Cd: "A.claimd C = dn" and d: "distinct attrs"
+  obtains C' X' where
+    "map rout_of (fst (step (exists_op_c attrs C X) m))
+       = fst (step (exists_op_r attrs dn X) (rin_of m))"
+    and "snd (step (exists_op_c attrs C X) m) = exists_op_c attrs C' X'"
+    and "snd (step (exists_op_r attrs dn X) (rin_of m)) = exists_op_r attrs (A.claimd C') X'"
+proof (cases m)
+  case (CrVal k i v)
+  let ?u = "perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v"
+  show ?thesis
+  proof (rule that[of C "X(i \<mapsto> (case X i of Some s \<Rightarrow> insert ?u s | None \<Rightarrow> {?u}))"])
+    show "map rout_of (fst (step (exists_op_c attrs C X) m))
+            = fst (step (exists_op_r attrs dn X) (rin_of m))"
+      unfolding CrVal by (simp add: Let_def)
+    show "snd (step (exists_op_c attrs C X) m)
+            = exists_op_c attrs C (X(i \<mapsto> (case X i of Some s \<Rightarrow> insert ?u s | None \<Rightarrow> {?u})))"
+      unfolding CrVal by (simp add: Let_def cong: option.case_cong)
+    show "snd (step (exists_op_r attrs dn X) (rin_of m))
+            = exists_op_r attrs (A.claimd C)
+                (X(i \<mapsto> (case X i of Some s \<Rightarrow> insert ?u s | None \<Rightarrow> {?u})))"
+      unfolding CrVal by (simp add: Let_def Cd)
+  qed
+next
+  case (CrAdv k c)
+  show ?thesis
+  proof (rule that[of "A.claim_union C c" X])
+    have e: "A.claimd (A.claim_minus (cbound (A.claim_union C c))
+               (acyl_exact (cbound (A.claim_union C c)) attrs (A.claim_union C c))
+               (acyl_exact (cbound (A.claim_union C c)) attrs C))
+           = SSE attrs (dn \<union> A.claimd c) - SSE attrs dn"
+      unfolding SSE_delta_erase[OF d] by (simp add: A.claim_union_correct Cd)
+    show "map rout_of (fst (step (exists_op_c attrs C X) m))
+            = fst (step (exists_op_r attrs dn X) (rin_of m))"
+      unfolding CrAdv by (simp add: Let_def e)
+    show "snd (step (exists_op_c attrs C X) m) = exists_op_c attrs (A.claim_union C c) X"
+      unfolding CrAdv by (simp add: Let_def)
+    show "snd (step (exists_op_r attrs dn X) (rin_of m))
+            = exists_op_r attrs (A.claimd (A.claim_union C c)) X"
+      unfolding CrAdv by (simp add: A.claim_union_correct Cd)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis
+  proof (rule that[of C X])
+    show "map rout_of (fst (step (exists_op_c attrs C X) m))
+            = fst (step (exists_op_r attrs dn X) (rin_of m))"
+      unfolding CrTS by simp
+    show "snd (step (exists_op_c attrs C X) m) = exists_op_c attrs C X"
+      unfolding CrTS by simp
+    show "snd (step (exists_op_r attrs dn X) (rin_of m)) = exists_op_r attrs (A.claimd C) X"
+      unfolding CrTS by (simp add: Cd)
+  qed
+qed
+
+theorem exists_op_c_steps:
+  assumes Cd: "A.claimd C = dn" and d: "distinct attrs"
+  shows "map rout_of (fst (steps (exists_op_c attrs C X) ms))
+           = fst (steps (exists_op_r attrs dn X) (map rin_of ms))
+       \<and> (\<exists>C' X'. snd (steps (exists_op_c attrs C X) ms) = exists_op_c attrs C' X'
+            \<and> snd (steps (exists_op_r attrs dn X) (map rin_of ms))
+                = exists_op_r attrs (A.claimd C') X')"
+  using Cd
+proof (induct ms arbitrary: C X dn)
+  case Nil
+  have st: "snd (steps (exists_op_c attrs C X) []) = exists_op_c attrs C X"
+    and str: "snd (steps (exists_op_r attrs dn X) (map rin_of []))
+                = exists_op_r attrs (A.claimd C) X"
+    by (simp_all add: Nil.prems)
+  show ?case using st str by (auto intro!: exI)
+next
+  case (Cons m ms)
+  obtain C1 X1 where
+    o1: "map rout_of (fst (step (exists_op_c attrs C X) m))
+           = fst (step (exists_op_r attrs dn X) (rin_of m))"
+    and s1: "snd (step (exists_op_c attrs C X) m) = exists_op_c attrs C1 X1"
+    and r1: "snd (step (exists_op_r attrs dn X) (rin_of m))
+               = exists_op_r attrs (A.claimd C1) X1"
+    using exists_op_c_step[where C = C and X = X and dn = dn and m = m,
+            OF Cons.prems d] by blast
+  have IH: "map rout_of (fst (steps (exists_op_c attrs C1 X1) ms))
+              = fst (steps (exists_op_r attrs (A.claimd C1) X1) (map rin_of ms))
+          \<and> (\<exists>C' X'. snd (steps (exists_op_c attrs C1 X1) ms) = exists_op_c attrs C' X'
+               \<and> snd (steps (exists_op_r attrs (A.claimd C1) X1) (map rin_of ms))
+                   = exists_op_r attrs (A.claimd C') X')"
+    by (rule Cons.hyps[OF refl])
+  show ?case
+    unfolding steps_Cons[of "exists_op_c attrs C X" m]
+              list.map(2)
+              steps_Cons[of "exists_op_r attrs dn X" "rin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
 end
