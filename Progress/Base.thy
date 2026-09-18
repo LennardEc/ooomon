@@ -318,6 +318,15 @@ abbreviation match where
 definition perm_tuple :: "'a list \<Rightarrow> 'a list \<Rightarrow> 'b list \<Rightarrow> 'b list" where
   "perm_tuple A B X = map (\<lambda>i. X ! i) (map (index A) B)"
 
+text \<open>The definitional equation prints as \<open>map (nth X) \<dots>\<close> in the target language, and the
+  partial application \<open>nth X\<close> already matches \<open>X\<close> against \<open>x # xs\<close> there, so a closed
+  subformula (\<open>X = []\<close>) aborts even though \<open>B = []\<close> means no index is ever taken.  Keep
+  \<open>nth\<close> fully applied under the binder.\<close>
+
+lemma perm_tuple_code [code]:
+  "perm_tuple A B X = map (\<lambda>b. X ! index A b) B"
+  unfolding perm_tuple_def by simp
+
 
 primrec these :: "'a option list \<Rightarrow> 'a list" where
 "these [] = []" |
