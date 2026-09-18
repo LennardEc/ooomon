@@ -57,7 +57,9 @@ t1 integers with SINCE and a watermark, t2 out-of-order strings with SINCE,
 t3 the guarded negation pair `AND NOT` vs `ANTIJOIN`, t4 a Wikimedia slice
 with a constant-filtered predicate and no watermarks, t5 UNTIL across an
 undated gap under jumping watermarks, t6 the same with an unbounded window,
-and t7b (control for the finding below). Policies are paired manually;
+t7b (control for the first finding below), and t9 a fully closed policy
+(ANTIJOIN over PREV/EXISTS and a zero-ary JOIN, the shape that aborted in the
+MonitoringFace campaigns). Policies are paired manually;
 variable order must agree between the two policies (single-variable policies
 are trivially safe).
 
@@ -71,6 +73,18 @@ diagonal case (`i = j` decides membership of delay 0 outright) through the
 spec's timestamp conditions, the operator layer's interval tests and bands,
 and the code equations; the re-exported reference emits the verdict and t7
 passes. t7b (tp 3 stamped) remains the control.
+
+**Repaired abort (t9, now PASS).** A policy with no free variables passed
+`wf_tra`, printed an empty `# columns` header, and then died with
+`Match_failure` on the first tuple reaching an anti-join, union, or temporal
+relayout: those sites go through `perm_tuple`, whose definitional code
+equation prints as `map (nth x) indices`, and OCaml already matches `x`
+against `x :: xs` when building the partial application `nth x` \-- so the
+empty tuple of a closed subformula aborted even though the index list is
+empty and no index is ever taken. `perm_tuple` now carries a `[code]`
+equation that keeps `nth` fully applied under the binder (`OOOMon/Base.thy`);
+closed policies emit their `@tp ()` verdicts like every other tool. t9 is the
+MonitoringFace shape that surfaced it.
 
 Caveats: the reference is quadratic where TimelyMon is incremental, keep logs
 small; verdicts are compared as sets, so duplicate emissions are invisible

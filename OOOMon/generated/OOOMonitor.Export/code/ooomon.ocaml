@@ -3362,7 +3362,7 @@ let rec find_index
 
 let rec index _A xs = (fun a -> find_index (fun x -> eq _A x a) xs);;
 
-let rec perm_tuple _A a b x = map (nth x) (map (index _A a) b);;
+let rec perm_tuple _A a b x = map (fun ba -> nth x (index _A a ba)) b;;
 
 let rec neg_until_op _A
   dn proj i obs attrs back_index sats =
@@ -3768,16 +3768,23 @@ let rec eq_ok
       | Mult (_, _) -> false | Div (_, _) -> false | Mod (_, _) -> false
       | F2i _ -> false | I2f _ -> false);;
 
+let rec eq_batch
+  t1 t2 n m =
+    (if is_Const t1 && is_Const t2
+      then (if eq_ok t1 t2 then map (fun j -> OVal (j, [])) (upt n m) else [])
+      else map (fun j -> OVal (j, [get_val t1 t2])) (upt n m));;
+
 let rec equality_op
-  t1 t2 =
+  t1 t2 n =
     Op (fun a ->
-         (match a with PVal (_, _, _) -> ([], equality_op t1 t2)
+         (match a
+           with PVal (_, i, _) ->
+             (eq_batch t1 t2 n (suc i),
+               equality_op t1 t2 (max ord_nat n (suc i)))
            | PTS (i, _) ->
-             ((if is_Const t1 && is_Const t2
-                then (if eq_ok t1 t2 then [OVal (i, [])] else [])
-                else [OVal (i, [get_val t1 t2])]),
-               equality_op t1 t2)
-           | PCmp (lo, hi) -> ([OCmp (lo, hi)], equality_op t1 t2)));;
+             (eq_batch t1 t2 n (suc i),
+               equality_op t1 t2 (max ord_nat n (suc i)))
+           | PCmp (lo, hi) -> ([OCmp (lo, hi)], equality_op t1 t2 n)));;
 
 let rec buf_clear
   k i bufs =
@@ -4312,7 +4319,7 @@ w))
 
 let rec build
   = function Pred (p, ts) -> pred_op p ts
-    | Equality (t1, t2) -> equality_op t1 t2
+    | Equality (t1, t2) -> equality_op t1 t2 zero_nata
     | FilterEq (alpha, neg, t1, t2) ->
         comp_op (enum_num1, equal_num1) (fun _ -> build alpha)
           (filtereq_op (fv_tra alpha) neg t1 t2)

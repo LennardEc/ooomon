@@ -1,0 +1,6 @@
+P0, tp=0, ts=0, x=1
+P2, tp=1, ts=1
+P0, tp=1, ts=1, x=2
+P0, tp=2, ts=2, x=3
+P0, tp=3, ts=3, x=4
+watermark 4
