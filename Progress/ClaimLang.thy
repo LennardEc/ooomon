@@ -11436,13 +11436,64 @@ proof -
   qed
 qed
 
-text \<open>What remains for a literal @{command export_code} is the selector algebra itself.  Its
-  operations are @{command definition}s inside the @{locale selector} locale, and because that
-  locale carries assumptions every one of their defining equations is guarded by the locale
-  predicate, so none of them is a code equation.  The standard remedy is a
-  @{command global_interpretation} of the tuple instance carrying a \<open>defines\<close> clause,
-  which introduces unconditional constants for the instance; it requires the two operations
-  currently introduced in a later @{command context} block to be moved into the locale body
-  first, so that the \<open>defines\<close> clause can reach them.\<close>
+subsection \<open>The selector algebra's operations\<close>
+
+text \<open>The claim operations are @{command definition}s inside the @{locale selector} locale,
+  which carries assumptions, so the equations exported under the RAW constant name are guarded by
+  the locale predicate and are no code equations.  The INTERPRETATION discharges that predicate,
+  so the same equations under the @{text A} prefix are unconditional.  Naming the tuple
+  instance's operations gives them code equations, and one @{attribute code_unfold} bridge per
+  operation rewrites the locale constant away during code preprocessing.\<close>
+
+definition A_claim_union where "A_claim_union = A.claim_union"
+definition A_claim_inter where "A_claim_inter = A.claim_inter"
+definition A_stripe_minus where "A_stripe_minus = A.stripe_minus"
+definition A_cstripe_minus where "A_cstripe_minus = A.cstripe_minus"
+definition A_claim_minus where "A_claim_minus = A.claim_minus"
+
+lemma A_claim_union_code [code]: "A_claim_union c d = c @ d"
+  unfolding A_claim_union_def by (rule A.claim_union_def)
+
+lemma A_claim_inter_code [code]:
+  "A_claim_inter c d =
+     concat (map (\<lambda>p. concat (map (\<lambda>q.
+        map (\<lambda>t. (t, region_inter (snd p) (snd q))) (asel_inter (fst p) (fst q))) d)) c)"
+  unfolding A_claim_inter_def by (rule A.claim_inter_def)
+
+lemma A_stripe_minus_code [code]:
+  "A_stripe_minus N p q =
+     map (\<lambda>u. (u, snd p)) (concat (map (asel_inter (fst p)) (asel_compl (fst q))))
+   @ map (\<lambda>u. (u, region_inter (snd p) (region_compl_upto N (snd q))))
+         (asel_inter (fst p) (fst q))"
+  unfolding A_stripe_minus_def by (rule A.stripe_minus_def)
+
+lemma A_cstripe_minus_code [code]:
+  "A_cstripe_minus N c q = concat (map (\<lambda>p. A_stripe_minus N p q) c)"
+  unfolding A_cstripe_minus_def A_stripe_minus_def by (rule A.cstripe_minus_def)
+
+lemma A_claim_minus_Nil_code [code]: "A_claim_minus N c [] = c"
+  unfolding A_claim_minus_def by (rule A.claim_minus.simps(1))
+
+lemma A_claim_minus_Cons_code [code]:
+  "A_claim_minus N c (q # d) = A_claim_minus N (A_cstripe_minus N c q) d"
+  unfolding A_claim_minus_def A_cstripe_minus_def by (rule A.claim_minus.simps(2))
+
+lemma A_ops_unfold [code_unfold]:
+  "A.claim_union = A_claim_union"
+  "A.claim_inter = A_claim_inter"
+  "A.stripe_minus = A_stripe_minus"
+  "A.cstripe_minus = A_cstripe_minus"
+  "A.claim_minus = A_claim_minus"
+  by (simp_all add: A_claim_union_def A_claim_inter_def A_stripe_minus_def
+        A_cstripe_minus_def A_claim_minus_def)
+
+export_code
+  build_c
+  nat_of_integer integer_of_nat
+  EInt EFloat EString
+  Formula.Var Formula.Const
+  CVal CAdv CTS CoVal CoAdv
+  step steps
+  in OCaml module_name TimelyMonClaim file_prefix "timelymon_claim"
 
 end
