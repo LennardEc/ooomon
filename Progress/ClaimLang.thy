@@ -10470,4 +10470,78 @@ next
   qed
 qed
 
+subsection \<open>End-to-end correctness of the executable network\<close>
+
+text \<open>Composing the simulation with the reference capstones: running the CLAIM network on any
+  finite token list whose erasure drives the empty trace to @{term \<pi>} emits exactly the semantic
+  verdict set at @{term \<pi>}, every emitted verdict is true of every complete trace the input
+  embeds into, and every true verdict whose @{const RSS} condition holds is emitted.  The
+  network's state is claims end to end, its messages are finite, and no hypothesis mentions the
+  monitor beyond well-formedness of the formula.\<close>
+
+lemma CoVal_erase_mem: "routput.Val i v \<in> rout_of ` set out \<longleftrightarrow> CoVal i v \<in> set out"
+proof
+  assume "routput.Val i v \<in> rout_of ` set out"
+  then obtain y where yin: "y \<in> set out" and ye: "rout_of y = routput.Val i v" by auto
+  have "y = CoVal i v" using ye by (cases y) auto
+  thus "CoVal i v \<in> set out" using yin by simp
+next
+  assume "CoVal i v \<in> set out"
+  thus "routput.Val i v \<in> rout_of ` set out" by force
+qed
+
+corollary monitor_correct_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and run: "steps (build_c \<phi>) ms = (out, M')"
+  shows "{(v, i). CoVal i v \<in> set out} = rverdicts (RSS \<pi>) \<pi> \<phi>"
+proof -
+  obtain outr Mr where runr: "steps (build_r \<phi>) (map pin_of ms) = (outr, Mr)" by fastforce
+  have sim: "csim pin_of (\<lambda>_. True) (length (fv_tra \<phi>)) (build_c \<phi>) (build_r \<phi>)"
+    by (rule build_c_csim[OF wf])
+  have er: "map rout_of out = outr"
+    using csimD_out[OF sim, of ms] run runr by simp
+  have vs: "{(v, i). CoVal i v \<in> set out} = {(v, i). routput.Val i v \<in> set outr}"
+    unfolding er[symmetric] by (auto simp: CoVal_erase_mem)
+  show ?thesis unfolding vs by (rule monitor_correct_build_r[OF wf leg runr])
+qed
+
+corollary monitor_sound_wrt_trace_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and run: "steps (build_c \<phi>) ms = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and o:   "CoVal i t \<in> set out"
+      and v:   "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"
+  shows "ooosat \<sigma> v i \<phi>"
+proof -
+  obtain outr Mr where runr: "steps (build_r \<phi>) (map pin_of ms) = (outr, Mr)" by fastforce
+  have sim: "csim pin_of (\<lambda>_. True) (length (fv_tra \<phi>)) (build_c \<phi>) (build_r \<phi>)"
+    by (rule build_c_csim[OF wf])
+  have er: "map rout_of out = outr"
+    using csimD_out[OF sim, of ms] run runr by simp
+  have o': "routput.Val i t \<in> set outr"
+    unfolding er[symmetric] using o by (simp add: CoVal_erase_mem)
+  show ?thesis by (rule monitor_sound_wrt_trace_build_r[OF wf leg runr emb o' v])
+qed
+
+corollary monitor_complete_wrt_trace_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and run: "steps (build_c \<phi>) ms = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and cov: "(\<lambda>x. Some (v ! x), i) \<in> RSS \<pi> \<phi>"
+      and sat: "ooosat \<sigma> v i \<phi>"
+  shows "CoVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
+proof -
+  obtain outr Mr where runr: "steps (build_r \<phi>) (map pin_of ms) = (outr, Mr)" by fastforce
+  have sim: "csim pin_of (\<lambda>_. True) (length (fv_tra \<phi>)) (build_c \<phi>) (build_r \<phi>)"
+    by (rule build_c_csim[OF wf])
+  have er: "map rout_of out = outr"
+    using csimD_out[OF sim, of ms] run runr by simp
+  have "routput.Val i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set outr"
+    by (rule monitor_complete_wrt_trace_build_r[OF wf leg runr emb cov sat])
+  thus ?thesis unfolding er[symmetric] by (simp add: CoVal_erase_mem)
+qed
+
 end
