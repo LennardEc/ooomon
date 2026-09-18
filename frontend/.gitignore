@@ -1,5 +1,6 @@
-ooomon
-ooomon.ml
+claimcore.ml
+claimmon
 *.cmi
+*.cmo
 *.cmx
 *.o

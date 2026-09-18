@@ -11487,13 +11487,4 @@ lemma A_ops_unfold [code_unfold]:
   by (simp_all add: A_claim_union_def A_claim_inter_def A_stripe_minus_def
         A_cstripe_minus_def A_claim_minus_def)
 
-export_code
-  build_c
-  nat_of_integer integer_of_nat
-  EInt EFloat EString
-  Formula.Var Formula.Const
-  CVal CAdv CTS CoVal CoAdv
-  step steps
-  in OCaml module_name TimelyMonClaim file_prefix "timelymon_claim"
-
 end
