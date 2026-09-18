@@ -8287,4 +8287,328 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The network wiring: composing station simulations\<close>
+
+text \<open>Every station theorem has the same shape: over any admissible run, the claim operator's
+  outputs erase to the reference operator's outputs, and its state stays inside the station
+  family.  @{const comp_op_r} composes children with a node operator, so the wiring layer needs
+  that shape as ONE predicate, closed under steps, together with the claim twin of the
+  composition and a fold invariant: the run-level predicate is transition-closed by prefix
+  cancellation, so no coinduction is needed.  The predicate also carries the output PURITY the
+  consumers demand: every advance claim a subnetwork emits denotes tuples of its own arity.\<close>
+
+definition csim ::
+  "('ci \<Rightarrow> 'ri) \<Rightarrow> ('ci \<Rightarrow> bool) \<Rightarrow> nat
+     \<Rightarrow> ('ci, croutput) op \<Rightarrow> ('ri, event_data routput) op \<Rightarrow> bool" where
+  "csim ein P n C R \<longleftrightarrow> (\<forall>ms. (\<forall>m \<in> set ms. P m) \<longrightarrow>
+       map rout_of (fst (steps C ms)) = fst (steps R (map ein ms))
+     \<and> (\<forall>c. CoAdv c \<in> set (fst (steps C ms)) \<longrightarrow> tpure n c))"
+
+lemma csimD_out:
+  "csim ein P n C R \<Longrightarrow> \<forall>m \<in> set ms. P m \<Longrightarrow>
+   map rout_of (fst (steps C ms)) = fst (steps R (map ein ms))"
+  unfolding csim_def by blast
+
+lemma csimD_pure:
+  "csim ein P n C R \<Longrightarrow> \<forall>m \<in> set ms. P m \<Longrightarrow> CoAdv c \<in> set (fst (steps C ms)) \<Longrightarrow> tpure n c"
+  unfolding csim_def by blast
+
+lemma steps_single: "steps q [m] = (fst (step q m), snd (step q m))"
+  by (simp add: steps_Cons)
+
+lemma csim_step_out:
+  assumes "csim ein P n C R" and "P m"
+  shows "map rout_of (fst (step C m)) = fst (step R (ein m))"
+  using csimD_out[OF assms(1), of "[m]"] assms(2) by (simp add: steps_single)
+
+lemma csim_step_pure:
+  assumes "csim ein P n C R" and "P m" and "CoAdv c \<in> set (fst (step C m))"
+  shows "tpure n c"
+  using csimD_pure[OF assms(1), of "[m]"] assms(2,3) by (simp add: steps_single)
+
+lemma csim_step:
+  assumes sim: "csim ein P n C R" and pm: "P m"
+  shows "csim ein P n (snd (step C m)) (snd (step R (ein m)))"
+  unfolding csim_def
+proof (intro allI impI conjI)
+  fix ms assume pms: "\<forall>m' \<in> set ms. P m'"
+  have pall: "\<forall>m' \<in> set (m # ms). P m'" using pm pms by simp
+  have full: "map rout_of (fst (steps C (m # ms))) = fst (steps R (map ein (m # ms)))"
+    by (rule csimD_out[OF sim pall])
+  have hd: "map rout_of (fst (step C m)) = fst (step R (ein m))"
+    by (rule csim_step_out[OF sim pm])
+  show "map rout_of (fst (steps (snd (step C m)) ms))
+          = fst (steps (snd (step R (ein m))) (map ein ms))"
+    using full hd unfolding steps_Cons[of C m] list.map(2) steps_Cons[of R "ein m"]
+    by (simp add: same_append_eq)
+  fix c assume "CoAdv c \<in> set (fst (steps (snd (step C m)) ms))"
+  hence "CoAdv c \<in> set (fst (steps C (m # ms)))"
+    unfolding steps_Cons[of C m] by simp
+  thus "tpure n c" by (rule csimD_pure[OF sim pall])
+qed
+
+lemma csim_steps:
+  assumes "csim ein P n C R" and "\<forall>m \<in> set ms. P m"
+  shows "csim ein P n (snd (steps C ms)) (snd (steps R (map ein ms)))"
+  using assms
+proof (induct ms arbitrary: C R)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have s: "csim ein P n (snd (step C m)) (snd (step R (ein m)))"
+    using Cons.prems by (intro csim_step) auto
+  show ?case
+    unfolding steps_Cons[of C m] list.map(2) steps_Cons[of R "ein m"]
+    using Cons.hyps[OF s] Cons.prems(2) by simp
+qed
+
+subsection \<open>The claim composition\<close>
+
+fun coi :: "'k \<Rightarrow> croutput \<Rightarrow> 'k crinput" where
+  "coi k (CoVal i v) = CrVal k i v"
+| "coi k (CoAdv c) = CrAdv k c"
+
+fun cii :: "cpin \<Rightarrow> 'k crinput list" where
+  "cii (CTS i t) = [CrTS i t]"
+| "cii _ = []"
+
+lemma rin_of_coi: "rin_of (coi k y) = roi k (rout_of y)"
+  by (cases y) auto
+
+lemma cii_erase: "map rin_of (cii x) = rii (pin_of x)"
+  by (cases x) auto
+
+fun inP :: "('k \<Rightarrow> nat) \<Rightarrow> 'k crinput \<Rightarrow> bool" where
+  "inP na (CrVal k i v) = True"
+| "inP na (CrAdv k c) = tpure (na k) c"
+| "inP na (CrTS i t) = True"
+
+primcorec comp_op_c ::
+  "('k :: enum \<Rightarrow> (cpin, croutput) op) \<Rightarrow> ('k crinput, croutput) op
+     \<Rightarrow> (cpin, croutput) op" where
+  "comp_op_c ops op = Op (\<lambda>x. let (vsi, opi) = steps op (cii x);
+     (vs, ops', op') = fold (\<lambda>k (vs, ops, op).
+     let (vsk, opk) = step (ops k) x;
+         (vs', op') = steps op (map (coi k) vsk)
+     in (vs @ vs', ops(k := opk), op')) Enum.enum (vsi, ops, opi)
+     in (vs, comp_op_c ops' op'))"
+
+text \<open>The composite step, computed concretely per child count exactly as on the reference
+  side: with @{thm enum_2'} the fold visits channel \<open>2\<close> before \<open>1\<close>, and the unary child sits on
+  channel \<open>0\<close>.\<close>
+
+lemma comp_op_c_step_2:
+  fixes ops :: "2 \<Rightarrow> (cpin, croutput) op"
+  assumes a: "step (ops 1) x = (oa, Ma')"
+  assumes b: "step (ops 2) x = (ob, Mb')"
+  assumes inner: "steps op (cii x @ map (coi 2) ob @ map (coi 1) oa) = (out, op')"
+  shows "step (comp_op_c ops op) x = (out, comp_op_c (ops(1 := Ma', 2 := Mb')) op')"
+proof -
+  obtain vsi opi where si: "steps op (cii x) = (vsi, opi)" by (metis surj_pair)
+  obtain vs2 op2 where s2: "steps opi (map (coi 2) ob) = (vs2, op2)" by (metis surj_pair)
+  obtain vs1 op1 where s1: "steps op2 (map (coi 1) oa) = (vs1, op1)" by (metis surj_pair)
+  have io1: "out = vsi @ vs2 @ vs1" and io2: "op' = op1"
+    using inner by (simp_all add: steps_append si s2 s1 Let_def split_beta)
+  have fu: "ops(2 := Mb', 1 := Ma') = ops(1 := Ma', 2 := Mb')"
+    by (rule ext) (auto simp: fun_upd_def)
+  show ?thesis
+    unfolding comp_op_c.sel
+    by (simp add: si enum_2' a b s2 s1 fu io1 io2 Let_def split_beta)
+qed
+
+lemma comp_op_c_step_1:
+  fixes ops :: "1 \<Rightarrow> (cpin, croutput) op"
+  assumes a: "step (ops 0) x = (oa, Ma')"
+  assumes inner: "steps op (cii x @ map (coi 0) oa) = (out, op')"
+  shows "step (comp_op_c ops op) x = (out, comp_op_c (ops(0 := Ma')) op')"
+proof -
+  obtain vsi opi where si: "steps op (cii x) = (vsi, opi)" by (metis surj_pair)
+  obtain vs1 op1 where s1: "steps opi (map (coi 0) oa) = (vs1, op1)" by (metis surj_pair)
+  have io1: "out = vsi @ vs1" and io2: "op' = op1"
+    using inner by (simp_all add: steps_append si s1 Let_def split_beta)
+  show ?thesis
+    unfolding comp_op_c.sel
+    by (simp add: si enum_1 a s1 io1 io2 Let_def split_beta)
+qed
+
+lemma comp_op_c_sim_2_run:
+  fixes cops :: "2 \<Rightarrow> (cpin, croutput) op"
+  assumes ch: "\<And>k. csim pin_of PP (na k) (cops k) (rops k)"
+      and nd: "csim rin_of (inP na) nn copN ropN"
+      and pms: "\<forall>m \<in> set ms. PP m"
+  shows "map rout_of (fst (steps (comp_op_c cops copN) ms))
+           = fst (steps (comp_op_r rops ropN) (map pin_of ms))
+       \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (comp_op_c cops copN) ms)) \<longrightarrow> tpure nn c)"
+  using ch nd pms
+proof (induct ms arbitrary: cops rops copN ropN)
+  case Nil thus ?case by simp
+next
+  case (Cons x ms)
+  note ch1 = Cons.prems(1) and nd1 = Cons.prems(2)
+  have px: "PP x" and pms': "\<forall>m \<in> set ms. PP m" using Cons.prems(3) by auto
+  obtain oaC MaC where sa: "step (cops 1) x = (oaC, MaC)" by fastforce
+  obtain obC MbC where sb: "step (cops 2) x = (obC, MbC)" by fastforce
+  obtain oaR MaR where sar: "step (rops 1) (pin_of x) = (oaR, MaR)" by fastforce
+  obtain obR MbR where sbr: "step (rops 2) (pin_of x) = (obR, MbR)" by fastforce
+  have oaE: "map rout_of oaC = oaR"
+    using csim_step_out[OF ch1[of 1] px, unfolded sa sar] by simp
+  have obE: "map rout_of obC = obR"
+    using csim_step_out[OF ch1[of 2] px, unfolded sb sbr] by simp
+  have Ma: "csim pin_of PP (na 1) MaC MaR"
+    using csim_step[OF ch1[of 1] px, unfolded sa sar] by simp
+  have Mb: "csim pin_of PP (na 2) MbC MbR"
+    using csim_step[OF ch1[of 2] px, unfolded sb sbr] by simp
+  have oaP: "\<And>c. CoAdv c \<in> set oaC \<Longrightarrow> tpure (na 1) c"
+    using csim_step_pure[OF ch1[of 1] px, unfolded sa] by simp
+  have obP: "\<And>c. CoAdv c \<in> set obC \<Longrightarrow> tpure (na 2) c"
+    using csim_step_pure[OF ch1[of 2] px, unfolded sb] by simp
+  let ?msC = "cii x @ map (coi 2) obC @ map (coi 1) oaC :: 2 crinput list"
+  let ?msR = "rii (pin_of x) @ map (roi 2) obR @ map (roi 1) oaR
+                :: (2, event_data) rinput list"
+  have ers: "map rin_of ?msC = ?msR"
+    by (simp add: cii_erase rin_of_coi oaE[symmetric] obE[symmetric] comp_def)
+  have prs: "\<forall>m \<in> set ?msC. inP na m"
+  proof
+    fix m :: "2 crinput" assume "m \<in> set ?msC"
+    then consider (ts) "m \<in> set (cii x :: 2 crinput list)"
+      | (bo) y where "y \<in> set obC" "m = coi 2 y"
+      | (ao) y where "y \<in> set oaC" "m = coi 1 y" by auto
+    then show "inP na m"
+    proof cases
+      case ts thus ?thesis by (cases x) auto
+    next
+      case bo
+      show ?thesis
+      proof (cases y)
+        case (CoVal i v)
+        show ?thesis unfolding bo(2) CoVal by simp
+      next
+        case (CoAdv c)
+        show ?thesis unfolding bo(2) CoAdv using obP[OF bo(1)[unfolded CoAdv]] by simp
+      qed
+    next
+      case ao
+      show ?thesis
+      proof (cases y)
+        case (CoVal i v)
+        show ?thesis unfolding ao(2) CoVal by simp
+      next
+        case (CoAdv c)
+        show ?thesis unfolding ao(2) CoAdv using oaP[OF ao(1)[unfolded CoAdv]] by simp
+      qed
+    qed
+  qed
+  obtain outC opC' where nsc: "steps copN ?msC = (outC, opC')" by fastforce
+  obtain outR opR' where nsr: "steps ropN ?msR = (outR, opR')" by fastforce
+  have outE: "map rout_of outC = outR"
+    using csimD_out[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have outP: "\<And>c. CoAdv c \<in> set outC \<Longrightarrow> tpure nn c"
+    using csimD_pure[OF nd1 prs, unfolded nsc] by simp
+  have opN': "csim rin_of (inP na) nn opC' opR'"
+    using csim_steps[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have stC: "step (comp_op_c cops copN) x = (outC, comp_op_c (cops(1 := MaC, 2 := MbC)) opC')"
+    by (rule comp_op_c_step_2[OF sa sb nsc])
+  have stR: "step (comp_op_r rops ropN) (pin_of x)
+               = (outR, comp_op_r (rops(1 := MaR, 2 := MbR)) opR')"
+    by (rule comp_op_r_step_2[OF sar sbr nsr])
+  have ch': "\<And>k. csim pin_of PP (na k)
+               ((cops(1 := MaC, 2 := MbC)) k) ((rops(1 := MaR, 2 := MbR)) k)"
+    using ch1 Ma Mb by (auto simp: fun_upd_def)
+  have IH: "map rout_of (fst (steps (comp_op_c (cops(1 := MaC, 2 := MbC)) opC') ms))
+              = fst (steps (comp_op_r (rops(1 := MaR, 2 := MbR)) opR') (map pin_of ms))
+          \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (comp_op_c (cops(1 := MaC, 2 := MbC)) opC') ms))
+               \<longrightarrow> tpure nn c)"
+    by (rule Cons.hyps[OF ch' opN' pms'])
+  show ?case
+    unfolding steps_Cons[of "comp_op_c cops copN" x] list.map(2)
+              steps_Cons[of "comp_op_r rops ropN" "pin_of x"]
+    using stC stR outE outP IH by auto
+qed
+
+lemma comp_op_c_sim_1_run:
+  fixes cops :: "1 \<Rightarrow> (cpin, croutput) op"
+  assumes ch: "\<And>k. csim pin_of PP (na k) (cops k) (rops k)"
+      and nd: "csim rin_of (inP na) nn copN ropN"
+      and pms: "\<forall>m \<in> set ms. PP m"
+  shows "map rout_of (fst (steps (comp_op_c cops copN) ms))
+           = fst (steps (comp_op_r rops ropN) (map pin_of ms))
+       \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (comp_op_c cops copN) ms)) \<longrightarrow> tpure nn c)"
+  using ch nd pms
+proof (induct ms arbitrary: cops rops copN ropN)
+  case Nil thus ?case by simp
+next
+  case (Cons x ms)
+  note ch1 = Cons.prems(1) and nd1 = Cons.prems(2)
+  have px: "PP x" and pms': "\<forall>m \<in> set ms. PP m" using Cons.prems(3) by auto
+  obtain oaC MaC where sa: "step (cops 0) x = (oaC, MaC)" by fastforce
+  obtain oaR MaR where sar: "step (rops 0) (pin_of x) = (oaR, MaR)" by fastforce
+  have oaE: "map rout_of oaC = oaR"
+    using csim_step_out[OF ch1[of 0] px, unfolded sa sar] by simp
+  have Ma: "csim pin_of PP (na 0) MaC MaR"
+    using csim_step[OF ch1[of 0] px, unfolded sa sar] by simp
+  have oaP: "\<And>c. CoAdv c \<in> set oaC \<Longrightarrow> tpure (na 0) c"
+    using csim_step_pure[OF ch1[of 0] px, unfolded sa] by simp
+  let ?msC = "cii x @ map (coi 0) oaC :: 1 crinput list"
+  let ?msR = "rii (pin_of x) @ map (roi 0) oaR :: (1, event_data) rinput list"
+  have ers: "map rin_of ?msC = ?msR"
+    by (simp add: cii_erase rin_of_coi oaE[symmetric] comp_def)
+  have prs: "\<forall>m \<in> set ?msC. inP na m"
+  proof
+    fix m :: "1 crinput" assume "m \<in> set ?msC"
+    then consider (ts) "m \<in> set (cii x :: 1 crinput list)"
+      | (ao) y where "y \<in> set oaC" "m = coi 0 y" by auto
+    then show "inP na m"
+    proof cases
+      case ts thus ?thesis by (cases x) auto
+    next
+      case ao
+      show ?thesis
+      proof (cases y)
+        case (CoVal i v)
+        show ?thesis unfolding ao(2) CoVal by simp
+      next
+        case (CoAdv c)
+        show ?thesis unfolding ao(2) CoAdv using oaP[OF ao(1)[unfolded CoAdv]] by simp
+      qed
+    qed
+  qed
+  obtain outC opC' where nsc: "steps copN ?msC = (outC, opC')" by fastforce
+  obtain outR opR' where nsr: "steps ropN ?msR = (outR, opR')" by fastforce
+  have outE: "map rout_of outC = outR"
+    using csimD_out[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have outP: "\<And>c. CoAdv c \<in> set outC \<Longrightarrow> tpure nn c"
+    using csimD_pure[OF nd1 prs, unfolded nsc] by simp
+  have opN': "csim rin_of (inP na) nn opC' opR'"
+    using csim_steps[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have stC: "step (comp_op_c cops copN) x = (outC, comp_op_c (cops(0 := MaC)) opC')"
+    by (rule comp_op_c_step_1[where ops = cops, OF sa nsc])
+  have stR: "step (comp_op_r rops ropN) (pin_of x) = (outR, comp_op_r (rops(0 := MaR)) opR')"
+    by (rule comp_op_r_step_1[where ops = rops, OF sar nsr])
+  have ch': "\<And>k. csim pin_of PP (na k) ((cops(0 := MaC)) k) ((rops(0 := MaR)) k)"
+    using ch1 Ma by (auto simp: fun_upd_def)
+  have IH: "map rout_of (fst (steps (comp_op_c (cops(0 := MaC)) opC') ms))
+              = fst (steps (comp_op_r (rops(0 := MaR)) opR') (map pin_of ms))
+          \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (comp_op_c (cops(0 := MaC)) opC') ms))
+               \<longrightarrow> tpure nn c)"
+    by (rule Cons.hyps[OF ch' opN' pms'])
+  show ?case
+    unfolding steps_Cons[of "comp_op_c cops copN" x] list.map(2)
+              steps_Cons[of "comp_op_r rops ropN" "pin_of x"]
+    using stC stR outE outP IH by auto
+qed
+
+theorem comp_op_c_sim_2:
+  fixes cops :: "2 \<Rightarrow> (cpin, croutput) op"
+  assumes "\<And>k. csim pin_of PP (na k) (cops k) (rops k)"
+      and "csim rin_of (inP na) nn copN ropN"
+  shows "csim pin_of PP nn (comp_op_c cops copN) (comp_op_r rops ropN)"
+  unfolding csim_def using comp_op_c_sim_2_run[OF assms] by blast
+
+theorem comp_op_c_sim_1:
+  fixes cops :: "1 \<Rightarrow> (cpin, croutput) op"
+  assumes "\<And>k. csim pin_of PP (na k) (cops k) (rops k)"
+      and "csim rin_of (inP na) nn copN ropN"
+  shows "csim pin_of PP nn (comp_op_c cops copN) (comp_op_r rops ropN)"
+  unfolding csim_def using comp_op_c_sim_1_run[OF assms] by blast
+
 end
