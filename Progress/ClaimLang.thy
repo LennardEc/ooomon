@@ -9273,4 +9273,114 @@ theorem exists_op_c_csim:
   unfolding csim_def
   using exists_op_c_steps[OF Cd d] exists_op_c_pure_run[OF d] by blast
 
+subsection \<open>The leaf stations as csim instances\<close>
+
+lemma tpure_pred_slice:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "tpure (length (fv_tra (Pred p ts))) (pred_slice p ts ic)"
+  unfolding tpure_def pred_slice_claimd[OF wf] by auto
+
+lemma tpure_pred_minus:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "tpure (length (fv_tra (Pred p ts)))
+           (A.claim_minus (cbound (pred_slice p ts ic)) (pred_slice p ts ic) C)"
+  by (rule tpure_minus_bounded[OF bclaim_cbound tpure_pred_slice[OF wf]])
+
+lemma match_length: "u \<in> set (match ts v) \<Longrightarrow> length u = length (fv_tra (Pred p ts))"
+  by (auto split: option.splits)
+
+lemma tpure_pred_points:
+  "tpure (length (fv_tra (Pred p ts)))
+     (map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) (match ts v))"
+  unfolding tpure_def claimd_points using match_length by fastforce
+
+lemma pred_step_c_pure:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+      and mem: "CoAdv c \<in> set (fst (pred_step_c p ts C m))"
+  shows "tpure (length (fv_tra (Pred p ts))) c"
+proof (cases m)
+  case (CVal q i v)
+  have ceq: "c = map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) (match ts v)"
+    using mem unfolding CVal by (auto split: if_splits)
+  show ?thesis unfolding ceq by (rule tpure_pred_points)
+next
+  case (CAdv c')
+  have ceq: "c = A.claim_minus (cbound (pred_slice p ts c')) (pred_slice p ts c') C"
+    using mem unfolding CAdv by auto
+  show ?thesis unfolding ceq by (rule tpure_pred_minus[OF wf])
+next
+  case (CTS i t)
+  show ?thesis using mem unfolding CTS by simp
+qed
+
+lemma pred_op_c_pure_run:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "CoAdv c \<in> set (fst (steps (pred_op_c p ts C) ms))
+           \<Longrightarrow> tpure (length (fv_tra (Pred p ts))) c"
+proof (induct ms arbitrary: C)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (pred_op_c p ts C) m) = pred_op_c p ts (snd (pred_step_c p ts C m))"
+    by simp
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (pred_op_c p ts C) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (pred_op_c p ts C) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (pred_step_c p ts C m))" by simp
+    thus ?thesis by (rule pred_step_c_pure[OF wf])
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem pred_op_c_csim:
+  assumes C: "A.claimd C = Pd"
+      and wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "csim pin_of P (length (fv_tra (Pred p ts))) (pred_op_c p ts C) (pred_op_r p ts Pd)"
+  unfolding csim_def
+  using pred_op_c_steps[OF C wf] pred_op_c_pure_run[OF wf] by blast
+
+lemma tpure_eq_batch:
+  "CoAdv c \<in> set (eq_batch_c t1 t2 n m) \<Longrightarrow> tpure (length (fv_tra (Equality t1 t2))) c"
+  unfolding eq_batch_c_def tpure_def by (auto simp: claimd_slab)
+
+lemma eq_step_c_pure:
+  "CoAdv c \<in> set (fst (eq_step_c t1 t2 n m)) \<Longrightarrow> tpure (length (fv_tra (Equality t1 t2))) c"
+  by (cases m) (auto dest: tpure_eq_batch)
+
+lemma equality_op_c_pure_run:
+  "CoAdv c \<in> set (fst (steps (equality_op_c t1 t2 n) ms))
+     \<Longrightarrow> tpure (length (fv_tra (Equality t1 t2))) c"
+proof (induct ms arbitrary: n)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (equality_op_c t1 t2 n) m) = equality_op_c t1 t2 (snd (eq_step_c t1 t2 n m))"
+    by simp
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (equality_op_c t1 t2 n) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (equality_op_c t1 t2 n) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (eq_step_c t1 t2 n m))" by simp
+    thus ?thesis by (rule eq_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem equality_op_c_csim:
+  "csim pin_of P (length (fv_tra (Equality t1 t2)))
+     (equality_op_c t1 t2 n) (equality_op_r t1 t2 n)"
+  unfolding csim_def
+  using equality_op_c_steps equality_op_c_pure_run by blast
+
 end
