@@ -6278,4 +6278,306 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The tenth station: the negated temporal operators over claims\<close>
+
+text \<open>@{const neg_settled_o} is the positive settled function per mode, so both negated
+  operators share the two sweeps through one mode-parametric window.  Their extra verdict
+  traffic, the @{const emit_delta} lists over @{const neg_emitted_o}, is concrete and reads the
+  accumulated left claim only through its denotation, which the state correspondence supplies.\<close>
+
+fun claim_neg_o ::
+  "Temporal \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_neg_o Temporal.Past = claim_since_o"
+| "claim_neg_o Temporal.Future = claim_until_o"
+
+lemma claim_neg_o_settled:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "A.claimd (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB)
+           = neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+               (A.claimd CA) (A.claimd CB)"
+  by (cases mode)
+     (simp_all add: claim_since_o_settled[OF assms] claim_until_o_settled[OF assms])
+
+lemma bclaim_claim_neg_o:
+  "bclaim (obs_lit_bound obs) (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB)"
+  by (cases mode) (simp_all add: bclaim_claim_since_o bclaim_claim_until_o)
+
+lemma neg_delta_erase:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "A.claimd (A.claim_minus (obs_lit_bound obs)
+           (claim_neg_o mode a\<alpha> a\<beta> I obs CA' CB') (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))
+       = neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+           (A.claimd CA') (A.claimd CB')
+         - neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+           (A.claimd CA) (A.claimd CB)"
+  unfolding A.claim_minus_correct[OF bclaim_claim_neg_o]
+    claim_neg_o_settled[OF sub da db] ..
+
+lemma neg_delta_erase_ts:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "A.claimd (A.claim_minus (obs_lit_bound obs')
+           (claim_neg_o mode a\<alpha> a\<beta> I obs' CA CB) (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))
+       = neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs' (length a\<beta>)
+           (A.claimd CA) (A.claimd CB)
+         - neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+           (A.claimd CA) (A.claimd CB)"
+  unfolding A.claim_minus_correct[OF bclaim_claim_neg_o]
+    claim_neg_o_settled[OF sub da db] ..
+
+lemma emit_delta_all_Val:
+  "x \<in> set (emit_delta A B) \<Longrightarrow> \<exists>i v. x = routput.Val i v"
+  by (auto simp: emit_delta_def)
+
+fun neg_step_c ::
+  "Temporal \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list
+     \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> 2 crinput
+     \<Rightarrow> croutput list \<times> (obs_seq \<times> ((asel \<times> region) list \<times> (asel \<times> region) list)
+          \<times> (event_data list \<times> nat) list \<times> (event_data list \<times> nat) list)" where
+  "neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> (CrVal k j v) =
+     (if k = 1
+      then (map co_val (emit_delta
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs (A.claimd CA)
+                (set v\<alpha>) (set v\<beta>))
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs (A.claimd CA)
+                (set ((v, j) # v\<alpha>)) (set v\<beta>))),
+            (obs, (CA, CB), (v, j) # v\<alpha>, v\<beta>))
+      else (map co_val (emit_delta
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs (A.claimd CA)
+                (set v\<alpha>) (set v\<beta>))
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs (A.claimd CA)
+                (set v\<alpha>) (set ((v, j) # v\<beta>)))),
+            (obs, (CA, CB), v\<alpha>, (v, j) # v\<beta>)))"
+| "neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> (CrAdv k c) =
+     (if k = 1
+      then (map co_val (emit_delta
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs (A.claimd CA)
+                (set v\<alpha>) (set v\<beta>))
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs
+                (A.claimd (A.claim_union CA c)) (set v\<alpha>) (set v\<beta>)))
+            @ [CoAdv (A.claim_minus (obs_lit_bound obs)
+                (claim_neg_o mode a\<alpha> a\<beta> I obs (A.claim_union CA c) CB)
+                (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))],
+            (obs, (A.claim_union CA c, CB), v\<alpha>, v\<beta>))
+      else ([CoAdv (A.claim_minus (obs_lit_bound obs)
+                (claim_neg_o mode a\<alpha> a\<beta> I obs CA (A.claim_union CB c))
+                (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))],
+            (obs, (CA, A.claim_union CB c), v\<alpha>, v\<beta>)))"
+| "neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> (CrTS i t) =
+     (let obs' = insert_into_obsseq i t obs
+      in (map co_val (emit_delta
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs (A.claimd CA)
+                (set v\<alpha>) (set v\<beta>))
+              (neg_emitted_o mode (perm_tuple a\<beta> a\<alpha>) I obs' (A.claimd CA)
+                (set v\<alpha>) (set v\<beta>)))
+            @ [CoAdv (A.claim_minus (obs_lit_bound obs')
+                (claim_neg_o mode a\<alpha> a\<beta> I obs' CA CB)
+                (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))],
+          (obs', (CA, CB), v\<alpha>, v\<beta>)))"
+
+primcorec neg_op_c ::
+  "Temporal \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list
+     \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> (event_data list \<times> nat) list
+     \<Rightarrow> (2 crinput, croutput) op" where
+  "neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> = Op (\<lambda>y.
+     (fst (neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> y),
+      (case snd (neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> y) of
+        (obs', (CA', CB'), v\<alpha>', v\<beta>') \<Rightarrow> neg_op_c mode a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>')))"
+
+lemma neg_op_c_step:
+  assumes CAd: "A.claimd CA = dn\<alpha>" and CBd: "A.claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+       = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                   (rin_of m))"
+    and "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+           = neg_op_c mode a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+    and "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                   (rin_of m))
+           = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs'
+               (A.claimd CA') (A.claimd CB') v\<alpha>' v\<beta>'"
+proof (cases m)
+  case (CrVal k j v)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis
+    proof (rule that[of obs CA CB "(v, j) # v\<alpha>" v\<beta>])
+      show "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                            dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))"
+        unfolding CrVal using True
+        by (simp add: CAd map_co_val_erase[OF emit_delta_all_Val])
+      show "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = neg_op_c mode a\<alpha> a\<beta> I obs CA CB ((v, j) # v\<alpha>) v\<beta>"
+        unfolding CrVal using True by simp
+      show "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                        dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))
+              = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (A.claimd CA) (A.claimd CB) ((v, j) # v\<alpha>) v\<beta>"
+        unfolding CrVal using True by (simp add: CAd CBd)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of obs CA CB v\<alpha> "(v, j) # v\<beta>"])
+      show "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                            dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))"
+        unfolding CrVal using False
+        by (simp add: CAd map_co_val_erase[OF emit_delta_all_Val])
+      show "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> ((v, j) # v\<beta>)"
+        unfolding CrVal using False by simp
+      show "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                        dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))
+              = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (A.claimd CA) (A.claimd CB) v\<alpha> ((v, j) # v\<beta>)"
+        unfolding CrVal using False by (simp add: CAd CBd)
+    qed
+  qed
+next
+  case (CrAdv k c)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis
+    proof (rule that[of obs "A.claim_union CA c" CB v\<alpha> v\<beta>])
+      have e: "A.claimd (A.claim_minus (obs_lit_bound obs)
+                 (claim_neg_o mode a\<alpha> a\<beta> I obs (A.claim_union CA c) CB)
+                 (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))
+             = neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                 (dn\<alpha> \<union> A.claimd c) dn\<beta>
+               - neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) dn\<alpha> dn\<beta>"
+        unfolding neg_delta_erase[OF sub da db]
+        by (simp add: A.claim_union_correct CAd CBd)
+      show "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                            dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))"
+        unfolding CrAdv using True
+        by (simp add: e CAd A.claim_union_correct
+              map_co_val_erase[OF emit_delta_all_Val])
+      show "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = neg_op_c mode a\<alpha> a\<beta> I obs (A.claim_union CA c) CB v\<alpha> v\<beta>"
+        unfolding CrAdv using True by simp
+      show "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                        dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))
+              = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (A.claimd (A.claim_union CA c)) (A.claimd CB) v\<alpha> v\<beta>"
+        unfolding CrAdv using True by (simp add: A.claim_union_correct CAd CBd)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of obs CA "A.claim_union CB c" v\<alpha> v\<beta>])
+      have e: "A.claimd (A.claim_minus (obs_lit_bound obs)
+                 (claim_neg_o mode a\<alpha> a\<beta> I obs CA (A.claim_union CB c))
+                 (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))
+             = neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                 dn\<alpha> (dn\<beta> \<union> A.claimd c)
+               - neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) dn\<alpha> dn\<beta>"
+        unfolding neg_delta_erase[OF sub da db]
+        by (simp add: A.claim_union_correct CAd CBd)
+      show "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                            dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))"
+        unfolding CrAdv using False by (simp add: e)
+      show "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = neg_op_c mode a\<alpha> a\<beta> I obs CA (A.claim_union CB c) v\<alpha> v\<beta>"
+        unfolding CrAdv using False by simp
+      show "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                        dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))
+              = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (A.claimd CA) (A.claimd (A.claim_union CB c)) v\<alpha> v\<beta>"
+        unfolding CrAdv using False by (simp add: A.claim_union_correct CAd CBd)
+    qed
+  qed
+next
+  case (CrTS i t)
+  show ?thesis
+  proof (rule that[of "insert_into_obsseq i t obs" CA CB v\<alpha> v\<beta>])
+    have e: "A.claimd (A.claim_minus (obs_lit_bound (insert_into_obsseq i t obs))
+               (claim_neg_o mode a\<alpha> a\<beta> I (insert_into_obsseq i t obs) CA CB)
+               (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB))
+           = neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I (insert_into_obsseq i t obs)
+               (length a\<beta>) dn\<alpha> dn\<beta>
+             - neg_settled_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) dn\<alpha> dn\<beta>"
+      unfolding neg_delta_erase_ts[OF sub da db] by (simp add: CAd CBd)
+    show "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+            = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                          dn\<alpha> dn\<beta> v\<alpha> v\<beta>) (rin_of m))"
+      unfolding CrTS
+      by (simp add: Let_def e CAd map_co_val_erase[OF emit_delta_all_Val])
+    show "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+            = neg_op_c mode a\<alpha> a\<beta> I (insert_into_obsseq i t obs) CA CB v\<alpha> v\<beta>"
+      unfolding CrTS by (simp add: Let_def)
+    show "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                    (rin_of m))
+            = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) (insert_into_obsseq i t obs)
+                (A.claimd CA) (A.claimd CB) v\<alpha> v\<beta>"
+      unfolding CrTS by (simp add: Let_def CAd CBd)
+  qed
+qed
+
+theorem neg_op_c_steps:
+  assumes CAd: "A.claimd CA = dn\<alpha>" and CBd: "A.claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "map rout_of (fst (steps (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+           = fst (steps (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                        (map rin_of ms))
+       \<and> (\<exists>obs' CA' CB' v\<alpha>' v\<beta>'.
+            snd (steps (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms)
+              = neg_op_c mode a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'
+          \<and> snd (steps (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                       (map rin_of ms))
+              = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs'
+                  (A.claimd CA') (A.claimd CB') v\<alpha>' v\<beta>')"
+  using CAd CBd
+proof (induct ms arbitrary: obs CA CB dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+  case Nil
+  have st: "snd (steps (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) [])
+              = neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>"
+    and str: "snd (steps (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                    (map rin_of []))
+              = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (A.claimd CA) (A.claimd CB) v\<alpha> v\<beta>"
+    by (simp_all add: Nil.prems)
+  show ?case using st str by (auto intro!: exI)
+next
+  case (Cons m ms)
+  obtain obs1 CA1 CB1 va1 vb1 where
+    o1: "map rout_of (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+           = fst (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                       (rin_of m))"
+    and s1: "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+               = neg_op_c mode a\<alpha> a\<beta> I obs1 CA1 CB1 va1 vb1"
+    and r1: "snd (step (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                       (rin_of m))
+               = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs1
+                   (A.claimd CA1) (A.claimd CB1) va1 vb1"
+    using neg_op_c_step[where CA = CA and CB = CB and dn\<alpha> = dn\<alpha> and dn\<beta> = dn\<beta>
+            and obs = obs and v\<alpha> = v\<alpha> and v\<beta> = v\<beta> and m = m and mode = mode,
+            OF Cons.prems(1) Cons.prems(2) sub da db] by blast
+  have IH: "map rout_of (fst (steps (neg_op_c mode a\<alpha> a\<beta> I obs1 CA1 CB1 va1 vb1) ms))
+              = fst (steps (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs1
+                            (A.claimd CA1) (A.claimd CB1) va1 vb1) (map rin_of ms))
+          \<and> (\<exists>obs' CA' CB' v\<alpha>' v\<beta>'.
+               snd (steps (neg_op_c mode a\<alpha> a\<beta> I obs1 CA1 CB1 va1 vb1) ms)
+                 = neg_op_c mode a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'
+             \<and> snd (steps (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs1
+                           (A.claimd CA1) (A.claimd CB1) va1 vb1) (map rin_of ms))
+                 = neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs'
+                     (A.claimd CA') (A.claimd CB') v\<alpha>' v\<beta>')"
+    by (rule Cons.hyps[OF refl refl])
+  show ?case
+    unfolding steps_Cons[of "neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>" m]
+              list.map(2)
+              steps_Cons[of "neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                              dn\<alpha> dn\<beta> v\<alpha> v\<beta>" "rin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
 end
