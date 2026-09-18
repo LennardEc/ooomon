@@ -8735,4 +8735,282 @@ proof (intro allI impI conjI)
   qed
 qed
 
+subsection \<open>Station purity and the temporal csim corollaries\<close>
+
+text \<open>Each station's advance emissions are bounded claim differences whose minuend carries an
+  arity slab or a relocation, so purity is one lemma per sweep plus a run induction that only
+  tracks the station's own state shape.  Together with the existing run theorems this packages
+  every temporal station as a @{const csim} instance, ready for the composition theorems.\<close>
+
+lemma tpure_empty: "tpure n []"
+  unfolding tpure_def A.claimd_def by auto
+
+lemma co_val_CoAdvD1: "CoAdv c = co_val x \<Longrightarrow> c = []"
+  by (cases x) auto
+
+lemma co_val_CoAdvD2: "co_val x = CoAdv c \<Longrightarrow> c = []"
+  by (cases x) auto
+
+lemma tpure_minus_bounded:
+  assumes b: "bclaim N a" and p: "tpure n a"
+  shows "tpure n (A.claim_minus N a b')"
+proof -
+  have "A.claimd (A.claim_minus N a b') = A.claimd a - A.claimd b'"
+    by (rule A.claim_minus_correct[OF b])
+  thus ?thesis using p unfolding tpure_def by auto
+qed
+
+lemma tpure_claim_since_o: "tpure (length a\<beta>) (claim_since_o a\<alpha> a\<beta> I obs CA CB)"
+  unfolding tpure_def claim_since_o_def A.claim_inter_correct claimd_arity_slab by auto
+
+lemma tpure_claim_until_o: "tpure (length a\<beta>) (claim_until_o a\<alpha> a\<beta> I obs CA CB)"
+  unfolding tpure_def claim_until_o_def A.claim_inter_correct claimd_arity_slab by auto
+
+lemma tpure_claim_neg_o: "tpure (length a\<beta>) (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB)"
+  by (cases mode) (simp_all add: tpure_claim_since_o tpure_claim_until_o)
+
+lemma tpure_nkill_claim:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "tpure (length a\<beta>) (nkill_claim mode a\<alpha> a\<beta> I obs val)"
+  unfolding nkill_claim_def by (rule tpure_claim_relo[OF sub da db])
+
+lemma tpure_nsn_claim:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "tpure (length a\<beta>) (nsn_claim mode a\<alpha> a\<beta> I obs CA CB val)"
+  unfolding nsn_claim_def
+  by (rule tpure_union[OF tpure_claim_neg_o tpure_nkill_claim[OF sub da db]])
+
+lemma tpure_since_minus:
+  "tpure (length a\<beta>) (A.claim_minus (obs_lit_bound obs) (claim_since_o a\<alpha> a\<beta> I obs CA CB) X)"
+  by (rule tpure_minus_bounded[OF bclaim_claim_since_o tpure_claim_since_o])
+
+lemma tpure_until_minus:
+  "tpure (length a\<beta>) (A.claim_minus (obs_lit_bound obs) (claim_until_o a\<alpha> a\<beta> I obs CA CB) X)"
+  by (rule tpure_minus_bounded[OF bclaim_claim_until_o tpure_claim_until_o])
+
+lemma tpure_neg_minus:
+  "tpure (length a\<beta>) (A.claim_minus (obs_lit_bound obs) (claim_neg_o mode a\<alpha> a\<beta> I obs CA CB) X)"
+  by (rule tpure_minus_bounded[OF bclaim_claim_neg_o tpure_claim_neg_o])
+
+lemma tpure_nsn_minus:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "tpure (length a\<beta>)
+           (A.claim_minus (obs_lit_bound obs) (nsn_claim mode a\<alpha> a\<beta> I obs CA CB val) X)"
+  by (rule tpure_minus_bounded[OF bclaim_nsn_claim tpure_nsn_claim[OF sub da db]])
+
+lemma since_step_c_pure:
+  "CoAdv c \<in> set (fst (since_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m)) \<Longrightarrow> tpure (length a\<beta>) c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty tpure_since_minus
+           dest!: co_val_CoAdvD1 co_val_CoAdvD2 split: if_splits)
+
+lemma since_op_c_next:
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "snd (step (since_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = since_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+proof -
+  obtain obs' r2 va' vb' where e:
+    "snd (since_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m) = (obs', r2, va', vb')"
+    using prod_cases4 by blast
+  obtain CA' CB' where r2: "r2 = (CA', CB')" by (cases r2) auto
+  show thesis by (rule that[of obs' CA' CB' va' vb']) (simp add: e r2)
+qed
+
+lemma since_op_c_pure_run:
+  "CoAdv c \<in> set (fst (steps (since_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+     \<Longrightarrow> tpure (length a\<beta>) c"
+proof (induct ms arbitrary: obs CA CB v\<alpha> v\<beta>)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CA' CB' va' vb' where nx:
+    "snd (step (since_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = since_op_c a\<alpha> a\<beta> I obs' CA' CB' va' vb'"
+    by (rule since_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (since_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (since_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (since_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m))" by simp
+    thus ?thesis by (rule since_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem since_op_c_csim:
+  assumes CAd: "A.claimd CA = dn\<alpha>" and CBd: "A.claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "csim rin_of P (length a\<beta>)
+           (since_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>)
+           (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)"
+  unfolding csim_def
+  using since_op_c_steps[OF assms] since_op_c_pure_run by blast
+
+lemma until_step_c_pure:
+  "CoAdv c \<in> set (fst (until_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m)) \<Longrightarrow> tpure (length a\<beta>) c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty tpure_until_minus
+           dest!: co_val_CoAdvD1 co_val_CoAdvD2 split: if_splits)
+
+lemma until_op_c_next:
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "snd (step (until_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = until_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+proof -
+  obtain obs' r2 va' vb' where e:
+    "snd (until_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m) = (obs', r2, va', vb')"
+    using prod_cases4 by blast
+  obtain CA' CB' where r2: "r2 = (CA', CB')" by (cases r2) auto
+  show thesis by (rule that[of obs' CA' CB' va' vb']) (simp add: e r2)
+qed
+
+lemma until_op_c_pure_run:
+  "CoAdv c \<in> set (fst (steps (until_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+     \<Longrightarrow> tpure (length a\<beta>) c"
+proof (induct ms arbitrary: obs CA CB v\<alpha> v\<beta>)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CA' CB' va' vb' where nx:
+    "snd (step (until_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = until_op_c a\<alpha> a\<beta> I obs' CA' CB' va' vb'"
+    by (rule until_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (until_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (until_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (until_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m))" by simp
+    thus ?thesis by (rule until_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem until_op_c_csim:
+  assumes CAd: "A.claimd CA = dn\<alpha>" and CBd: "A.claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "csim rin_of P (length a\<beta>)
+           (until_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>)
+           (until_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)"
+  unfolding csim_def
+  using until_op_c_steps[OF assms] until_op_c_pure_run by blast
+
+lemma neg_step_c_pure:
+  "CoAdv c \<in> set (fst (neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m)) \<Longrightarrow> tpure (length a\<beta>) c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty tpure_neg_minus
+           dest!: co_val_CoAdvD1 co_val_CoAdvD2 split: if_splits)
+
+lemma neg_op_c_next:
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = neg_op_c mode a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+proof -
+  obtain obs' r2 va' vb' where e:
+    "snd (neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m) = (obs', r2, va', vb')"
+    using prod_cases4 by blast
+  obtain CA' CB' where r2: "r2 = (CA', CB')" by (cases r2) auto
+  show thesis by (rule that[of obs' CA' CB' va' vb']) (simp add: e r2)
+qed
+
+lemma neg_op_c_pure_run:
+  "CoAdv c \<in> set (fst (steps (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+     \<Longrightarrow> tpure (length a\<beta>) c"
+proof (induct ms arbitrary: obs CA CB v\<alpha> v\<beta>)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CA' CB' va' vb' where nx:
+    "snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = neg_op_c mode a\<alpha> a\<beta> I obs' CA' CB' va' vb'"
+    by (rule neg_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (neg_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m))" by simp
+    thus ?thesis by (rule neg_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem neg_op_c_csim:
+  assumes CAd: "A.claimd CA = dn\<alpha>" and CBd: "A.claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "csim rin_of P (length a\<beta>)
+           (neg_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>)
+           (neg_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)"
+  unfolding csim_def
+  using neg_op_c_steps[OF assms] neg_op_c_pure_run by blast
+
+lemma neg_atom_step_c_pure:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "CoAdv c \<in> set (fst (neg_atom_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m))
+     \<Longrightarrow> tpure (length a\<beta>) c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty tpure_nsn_minus[OF sub da db]
+           dest!: co_val_CoAdvD1 co_val_CoAdvD2 split: if_splits)
+
+lemma neg_atom_op_c_next:
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "snd (step (neg_atom_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = neg_atom_op_c mode a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+proof -
+  obtain obs' r2 va' vb' where e:
+    "snd (neg_atom_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m) = (obs', r2, va', vb')"
+    using prod_cases4 by blast
+  obtain CA' CB' where r2: "r2 = (CA', CB')" by (cases r2) auto
+  show thesis by (rule that[of obs' CA' CB' va' vb']) (simp add: e r2)
+qed
+
+lemma neg_atom_op_c_pure_run:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "CoAdv c \<in> set (fst (steps (neg_atom_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+     \<Longrightarrow> tpure (length a\<beta>) c"
+proof (induct ms arbitrary: obs CA CB v\<alpha> v\<beta>)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CA' CB' va' vb' where nx:
+    "snd (step (neg_atom_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = neg_atom_op_c mode a\<alpha> a\<beta> I obs' CA' CB' va' vb'"
+    by (rule neg_atom_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (neg_atom_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (neg_atom_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (neg_atom_step_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m))" by simp
+    thus ?thesis by (rule neg_atom_step_c_pure[OF sub da db])
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem neg_atom_op_c_csim:
+  assumes CAd: "A.claimd CA = dn\<alpha>" and CBd: "A.claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "csim rin_of P (length a\<beta>)
+           (neg_atom_op_c mode a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>)
+           (neg_atom_op_r mode (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)"
+  unfolding csim_def
+  using neg_atom_op_c_steps[OF assms] neg_atom_op_c_pure_run[OF sub da db] by blast
+
 end
