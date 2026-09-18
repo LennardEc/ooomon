@@ -2380,6 +2380,11 @@ proof (intro ballI)
   thus "rdenot (snd p) \<subseteq> {0 ..< cbound c}" using rdenot_rbound[of "snd p"] by auto
 qed
 
+lemma claimd_bclaim_lt:
+  assumes "bclaim N c" and "(t, i) \<in> A.claimd c"
+  shows "i < N"
+  using assms unfolding bclaim_def A.claimd_def by fastforce
+
 context selector
 begin
 
@@ -5367,6 +5372,89 @@ text \<open>The last station before the temporal family.  The projection the net
   and @{const claim_full_at}, and the buffer surgery is verbatim.  Only the left channel's arity
   purity is threaded: it is the non-relocated side of both intersections.\<close>
 
+text \<open>The catch-up scan of the two anti-join stations walks the time-points at which
+  \<alpha>-verdicts are buffered, which the reference operator reads off the buffer's DOMAIN.  A domain
+  is not computable from a partial function, but it need not be: a time-point contributes to the
+  scan only when it carries a buffered tuple that the incoming claim settles, and the claim's own
+  @{const cbound} caps those.  Walking @{term "[0 ..< cbound c]"} instead visits a different set
+  of time-points but exactly the same CONTRIBUTING ones, in the same order, so the emitted list is
+  unchanged.\<close>
+
+lemma sorted_filter_id: "sorted xs \<Longrightarrow> sorted (filter P xs)"
+  by (induct xs) auto
+
+lemma concat_map_sorted_cong:
+  assumes s1: "sorted L1" and d1: "distinct L1"
+      and s2: "sorted L2" and d2: "distinct L2"
+      and a1: "\<And>x. f x \<noteq> [] \<Longrightarrow> x \<in> set L1"
+      and a2: "\<And>x. f x \<noteq> [] \<Longrightarrow> x \<in> set L2"
+  shows "concat (map f L1) = concat (map f L2)"
+proof -
+  have F: "concat (map f L) = concat (map f (filter (\<lambda>x. f x \<noteq> []) L))" for L
+    by (induct L) auto
+  have "filter (\<lambda>x. f x \<noteq> []) L1 = filter (\<lambda>x. f x \<noteq> []) L2"
+  proof (rule sorted_distinct_set_unique)
+    show "sorted (filter (\<lambda>x. f x \<noteq> []) L1)" by (rule sorted_filter_id[OF s1])
+    show "distinct (filter (\<lambda>x. f x \<noteq> []) L1)" using d1 by simp
+    show "sorted (filter (\<lambda>x. f x \<noteq> []) L2)" by (rule sorted_filter_id[OF s2])
+    show "distinct (filter (\<lambda>x. f x \<noteq> []) L2)" using d2 by simp
+    show "set (filter (\<lambda>x. f x \<noteq> []) L1) = set (filter (\<lambda>x. f x \<noteq> []) L2)"
+      using a1 a2 by auto
+  qed
+  thus ?thesis using F by metis
+qed
+
+lemma buf_scan_cbound:
+  assumes fin: "finite (dom (bufs (1::2)))"
+      and bnd: "\<And>tp v'. v' \<in> set (get_buf_epoch 1 tp bufs) \<Longrightarrow> P tp v' \<Longrightarrow> tp < N"
+  shows "concat (map (\<lambda>tp. map (h tp) (filter (P tp) (get_buf_epoch 1 tp bufs))) [0 ..< N])
+       = concat (map (\<lambda>tp. map (h tp) (filter (P tp) (get_buf_epoch 1 tp bufs)))
+                     (sorted_list_of_set (dom (bufs (1::2)))))"
+proof (rule concat_map_sorted_cong)
+  show "sorted [0 ..< N]" by simp
+  show "distinct [0 ..< N]" by simp
+  show "sorted (sorted_list_of_set (dom (bufs (1::2))))" by simp
+  show "distinct (sorted_list_of_set (dom (bufs (1::2))))" by simp
+next
+  fix x assume "map (h x) (filter (P x) (get_buf_epoch 1 x bufs)) \<noteq> []"
+  hence "filter (P x) (get_buf_epoch 1 x bufs) \<noteq> []" by auto
+  then obtain v' where v'f: "v' \<in> set (filter (P x) (get_buf_epoch 1 x bufs))"
+    by (cases "filter (P x) (get_buf_epoch 1 x bufs)") auto
+  have v': "v' \<in> set (get_buf_epoch 1 x bufs)" and pv: "P x v'" using v'f by auto
+  show "x \<in> set [0 ..< N]" using bnd[OF v' pv] by simp
+next
+  fix x assume "map (h x) (filter (P x) (get_buf_epoch 1 x bufs)) \<noteq> []"
+  hence "filter (P x) (get_buf_epoch 1 x bufs) \<noteq> []" by auto
+  then obtain v' where v'f: "v' \<in> set (filter (P x) (get_buf_epoch 1 x bufs))"
+    by (cases "filter (P x) (get_buf_epoch 1 x bufs)") auto
+  have vm: "v' \<in> set (get_buf_epoch 1 x bufs)" using v'f by auto
+  have "bufs 1 x \<noteq> None"
+    by (cases "bufs 1 x") (use vm in \<open>auto simp: get_buf_epoch_def\<close>)
+  thus "x \<in> set (sorted_list_of_set (dom (bufs (1::2))))" using fin by (simp add: domIff)
+qed
+
+lemma finite_dom_add_to_buf:
+  assumes "finite (dom (bufs (1::2)))"
+  shows "finite (dom (add_to_buf k i v bufs 1))"
+proof (cases "k = (1::2)")
+  case True
+  have "dom (add_to_buf k i v bufs 1) \<subseteq> insert i (dom (bufs 1))"
+    unfolding add_to_buf_def using True by (auto simp: dom_def split: option.splits)
+  thus ?thesis using assms by (simp add: finite_subset)
+next
+  case False
+  have "add_to_buf k i v bufs 1 = bufs 1" unfolding add_to_buf_def using False by simp
+  thus ?thesis using assms by simp
+qed
+
+lemma finite_dom_mapopt:
+  assumes "finite (dom f)"
+  shows "finite (dom (\<lambda>tp. map_option (g tp) (f tp)))"
+proof -
+  have "dom (\<lambda>tp. map_option (g tp) (f tp)) \<subseteq> dom f" by (auto simp: dom_def)
+  thus ?thesis using assms by (rule finite_subset)
+qed
+
 fun antijoin_step_c ::
   "(2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
      \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> 2 crinput
@@ -5386,7 +5474,7 @@ fun antijoin_step_c ::
      (if k = 2
       then (concat (map (\<lambda>tp. map (CoVal tp) [v' \<leftarrow> get_buf_epoch 1 tp bufs.
                 claim_mem (perm_tuple (attrs 1) (attrs 2) v') tp c])
-              (sorted_list_of_set (dom (bufs 1))))
+              [0 ..< cbound c])
             @ [CoAdv (A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))],
             (DN(k := A.claim_union (DN k) c),
              bufs(1 := (\<lambda>tp. map_option (filter (\<lambda>v'. \<not> claim_mem
@@ -5410,6 +5498,7 @@ lemma antijoin_op_c_step:
       and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
       and mb: "\<And>k c. m = CrAdv k c \<Longrightarrow>
                  tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
   obtains DN' bufs' where
@@ -5419,6 +5508,7 @@ lemma antijoin_op_c_step:
     and "snd (step (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs) (rin_of m))
            = antijoin_op_r (\<lambda>k. A.claimd (DN' k)) (perm_tuple (attrs 1) (attrs 2)) bufs'"
     and "tpure (length (attrs 1)) (DN' 1)"
+    and "finite (dom (bufs' (1::2)))"
 proof -
   have dneq: "dn = (\<lambda>k. A.claimd (DN k))" using DN by (auto simp: fun_eq_iff)
   show ?thesis
@@ -5445,6 +5535,8 @@ proof -
         unfolding CrVal dneq
         by (simp add: claim_mem_correct claim_full_at_correct)
       show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+      show "finite (dom (?bufsR (1::2)))"
+        using fin by (auto simp: finite_dom_add_to_buf)
     qed
   next
     case (CrAdv k c)
@@ -5464,10 +5556,26 @@ proof -
                    = {(u, i). (u, i) \<in> A.claimd (DN 1)
                        \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> A.claimd c}"
           by (rule claim_inter_relo[OF sub d2 d1 p1])
+        have scan: "concat (map (\<lambda>tp. map (routput.Val tp) (filter (\<lambda>v'.
+                       (perm_tuple (attrs 1) (attrs 2) v', tp) \<in> A.claimd c)
+                       (get_buf_epoch 1 tp bufs))) [0 ..< cbound c])
+                  = concat (map (\<lambda>tp. map (routput.Val tp) (filter (\<lambda>v'.
+                       (perm_tuple (attrs 1) (attrs 2) v', tp) \<in> A.claimd c)
+                       (get_buf_epoch 1 tp bufs))) (sorted_list_of_set (dom (bufs (1::2)))))"
+        proof (rule buf_scan_cbound)
+          show "finite (dom (bufs (1::2)))" by (rule fin)
+        next
+          fix tp v'
+          assume "v' \<in> set (get_buf_epoch 1 tp bufs)"
+            and mem: "(perm_tuple (attrs 1) (attrs 2) v', tp) \<in> A.claimd c"
+          show "tp < cbound c" by (rule claimd_bclaim_lt[OF bclaim_cbound mem])
+        qed
         show "map rout_of (fst (step (antijoin_op_c DN attrs bufs) m))
                 = fst (step (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs) (rin_of m))"
           unfolding CrAdv dneq using True
-          by (simp add: e claim_mem_correct map_concat comp_def)
+          by (simp add: e claim_mem_correct map_concat comp_def scan)
+        show "finite (dom (?bufs' (1::2)))"
+          using fin by (simp add: finite_dom_mapopt)
         show "snd (step (antijoin_op_c DN attrs bufs) m) = antijoin_op_c ?DN' attrs ?bufs'"
           unfolding CrAdv using True by (simp add: claim_mem_correct)
         have a1: "((\<lambda>k'. A.claimd (DN k'))(2 := A.claimd (DN 2) \<union> A.claimd c))
@@ -5510,6 +5618,7 @@ proof -
                 = antijoin_op_r (\<lambda>k'. A.claimd (?DN' k')) (perm_tuple (attrs 1) (attrs 2)) ?bufs'"
           unfolding CrAdv dneq using False by (simp add: a1 a2)
         show "tpure (length (attrs 1)) (?DN' 1)" by (rule p1')
+        show "finite (dom (?bufs' (1::2)))" using fin by simp
       qed
     qed
   next
@@ -5525,6 +5634,7 @@ proof -
               = antijoin_op_r (\<lambda>k. A.claimd (DN k)) (perm_tuple (attrs 1) (attrs 2)) bufs"
         unfolding CrTS dneq by simp
       show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+      show "finite (dom (bufs (1::2)))" by (rule fin)
     qed
   qed
 qed
@@ -5534,6 +5644,7 @@ theorem antijoin_op_c_steps:
       and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
       and mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow>
                   tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
   shows "map rout_of (fst (steps (antijoin_op_c DN attrs bufs) ms))
@@ -5544,7 +5655,7 @@ theorem antijoin_op_c_steps:
            \<and> snd (steps (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs)
                         (map rin_of ms))
                = antijoin_op_r (\<lambda>k. A.claimd (DN' k)) (perm_tuple (attrs 1) (attrs 2)) bufs')"
-  using DN p1 mbs
+  using DN p1 fin mbs
 proof (induct ms arbitrary: DN dn bufs)
   case Nil
   have "antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs
@@ -5555,7 +5666,7 @@ next
   case (Cons m ms)
   have mb: "\<And>k c. m = CrAdv k c \<Longrightarrow>
               tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
-    using Cons.prems(3) by auto
+    using Cons.prems(4) by auto
   obtain DN1 bufs1 where
     o1: "map rout_of (fst (step (antijoin_op_c DN attrs bufs) m))
            = fst (step (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs) (rin_of m))"
@@ -5563,11 +5674,13 @@ next
     and r1: "snd (step (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs) (rin_of m))
                = antijoin_op_r (\<lambda>k. A.claimd (DN1 k)) (perm_tuple (attrs 1) (attrs 2)) bufs1"
     and pp1: "tpure (length (attrs 1)) (DN1 1)"
+    and ff1: "finite (dom (bufs1 (1::2)))"
     using antijoin_op_c_step[where DN = DN and dn = dn and attrs = attrs
-            and bufs = bufs and m = m, OF Cons.prems(1) sub d1 d2 Cons.prems(2) mb] by blast
+            and bufs = bufs and m = m,
+            OF Cons.prems(1) sub d1 d2 Cons.prems(2) Cons.prems(3) mb] by blast
   have tails: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow>
                  tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
-    using Cons.prems(3) by auto
+    using Cons.prems(4) by auto
   have IH: "map rout_of (fst (steps (antijoin_op_c DN1 attrs bufs1) ms))
               = fst (steps (antijoin_op_r (\<lambda>k. A.claimd (DN1 k))
                             (perm_tuple (attrs 1) (attrs 2)) bufs1) (map rin_of ms))
@@ -5576,7 +5689,8 @@ next
              \<and> snd (steps (antijoin_op_r (\<lambda>k. A.claimd (DN1 k))
                            (perm_tuple (attrs 1) (attrs 2)) bufs1) (map rin_of ms))
                  = antijoin_op_r (\<lambda>k. A.claimd (DN' k)) (perm_tuple (attrs 1) (attrs 2)) bufs')"
-    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)", OF refl pp1 tails])
+    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)" and DN = DN1 and bufs = bufs1,
+          OF refl pp1 ff1 tails])
   show ?case
     unfolding steps_Cons[of "antijoin_op_c DN attrs bufs" m]
               list.map(2)
@@ -6765,11 +6879,6 @@ text \<open>@{const exists_op_r}'s advance emits the growth of @{const SSE}, the
 
 subsection \<open>A computable bound for any claim\<close>
 
-lemma claimd_bclaim_lt:
-  assumes "bclaim N c" and "(t, i) \<in> A.claimd c"
-  shows "i < N"
-  using assms unfolding bclaim_def A.claimd_def by fastforce
-
 lemma bclaim_unionD1: "bclaim N (A.claim_union c d) \<Longrightarrow> bclaim N c"
   by (auto simp: bclaim_def A.claim_union_def)
 
@@ -7684,7 +7793,7 @@ fun antijoin_atom_step_c ::
      (if k = 2
       then (concat (map (\<lambda>tp. map (CoVal tp) [v' \<leftarrow> get_buf_epoch 1 tp bufs.
                 claim_mem (perm_tuple (attrs 1) (attrs 2) v') tp c])
-              (sorted_list_of_set (dom (bufs 1))))
+              [0 ..< cbound c])
             @ [CoAdv (A.claim_minus
                 (cbound (A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c)))
                 (A.claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))
@@ -7712,6 +7821,7 @@ lemma antijoin_atom_op_c_step:
       and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
       and mb: "\<And>k c. m = CrAdv k c \<Longrightarrow>
                  tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
   obtains DN' vbl' bufs' where
@@ -7725,6 +7835,7 @@ lemma antijoin_atom_op_c_step:
            = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. A.claimd (DN' k))
                (perm_tuple (attrs 1) (attrs 2)) (set vbl') bufs'"
     and "tpure (length (attrs 1)) (DN' 1)"
+    and "finite (dom (bufs' (1::2)))"
 proof -
   have dneq: "dn = (\<lambda>k. A.claimd (DN k))" using DN by (auto simp: fun_eq_iff)
   show ?thesis
@@ -7751,6 +7862,8 @@ proof -
                     (perm_tuple (attrs 1) (attrs 2)) (set vbl) ?bufsR"
           unfolding CrVal dneq using True by (simp add: claim_mem_correct)
         show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+        show "finite (dom (?bufsR (1::2)))"
+          using fin by (auto simp: finite_dom_add_to_buf)
       qed
     next
       case False
@@ -7772,6 +7885,7 @@ proof -
                     (perm_tuple (attrs 1) (attrs 2)) (set ((v, i) # vbl)) ?bufs'"
           unfolding CrVal dneq using False by simp
         show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+        show "finite (dom (?bufs' (1::2)))" using fin by simp
       qed
     qed
   next
@@ -7797,11 +7911,27 @@ proof -
                  - ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
           unfolding A.claim_minus_correct[OF bclaim_cbound]
             claim_inter_relo[OF sub d2 d1 p1] escl_claimd[OF sub d1 d2] ..
+        have scan: "concat (map (\<lambda>tp. map (routput.Val tp) (filter (\<lambda>v'.
+                       (perm_tuple (attrs 1) (attrs 2) v', tp) \<in> A.claimd c)
+                       (get_buf_epoch 1 tp bufs))) [0 ..< cbound c])
+                  = concat (map (\<lambda>tp. map (routput.Val tp) (filter (\<lambda>v'.
+                       (perm_tuple (attrs 1) (attrs 2) v', tp) \<in> A.claimd c)
+                       (get_buf_epoch 1 tp bufs))) (sorted_list_of_set (dom (bufs (1::2)))))"
+        proof (rule buf_scan_cbound)
+          show "finite (dom (bufs (1::2)))" by (rule fin)
+        next
+          fix tp v'
+          assume "v' \<in> set (get_buf_epoch 1 tp bufs)"
+            and mem: "(perm_tuple (attrs 1) (attrs 2) v', tp) \<in> A.claimd c"
+          show "tp < cbound c" by (rule claimd_bclaim_lt[OF bclaim_cbound mem])
+        qed
         show "map rout_of (fst (step (antijoin_atom_op_c DN attrs vbl bufs) m))
                 = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
                               (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (rin_of m))"
           unfolding CrAdv dneq using True
-          by (simp add: e claim_mem_correct map_concat comp_def)
+          by (simp add: e claim_mem_correct map_concat comp_def scan)
+        show "finite (dom (?bufs' (1::2)))"
+          using fin by (simp add: finite_dom_mapopt)
         show "snd (step (antijoin_atom_op_c DN attrs vbl bufs) m)
                 = antijoin_atom_op_c ?DN' attrs vbl ?bufs'"
           unfolding CrAdv using True by (simp add: claim_mem_correct)
@@ -7824,6 +7954,7 @@ proof -
       have pc1: "tpure (length (attrs 1)) c" using pcx False by blast
       show ?thesis
       proof (rule that[of ?DN' vbl bufs])
+        show "finite (dom (bufs (1::2)))" by (rule fin)
         have e: "A.claimd (A.claim_minus
                    (cbound (A.claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2))))
                    (A.claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2)))
@@ -7868,6 +7999,7 @@ proof -
                   (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs"
         unfolding CrTS dneq by simp
       show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+      show "finite (dom (bufs (1::2)))" by (rule fin)
     qed
   qed
 qed
@@ -7877,6 +8009,7 @@ theorem antijoin_atom_op_c_steps:
       and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
       and mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow>
                   tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
   shows "map rout_of (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))
@@ -7888,7 +8021,7 @@ theorem antijoin_atom_op_c_steps:
                           (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map rin_of ms))
                = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. A.claimd (DN' k))
                    (perm_tuple (attrs 1) (attrs 2)) (set vbl') bufs')"
-  using DN p1 mbs
+  using DN p1 fin mbs
 proof (induct ms arbitrary: DN dn vbl bufs)
   case Nil
   have "antijoin_atom_op_r (length (attrs 1)) dn (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs
@@ -7900,7 +8033,7 @@ next
   case (Cons m ms)
   have mb: "\<And>k c. m = CrAdv k c \<Longrightarrow>
               tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
-    using Cons.prems(3) by auto
+    using Cons.prems(4) by auto
   obtain DN1 vbl1 bufs1 where
     o1: "map rout_of (fst (step (antijoin_atom_op_c DN attrs vbl bufs) m))
            = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
@@ -7912,12 +8045,13 @@ next
                = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. A.claimd (DN1 k))
                    (perm_tuple (attrs 1) (attrs 2)) (set vbl1) bufs1"
     and pp1: "tpure (length (attrs 1)) (DN1 1)"
+    and ff1: "finite (dom (bufs1 (1::2)))"
     using antijoin_atom_op_c_step[where DN = DN and dn = dn and attrs = attrs
             and vbl = vbl and bufs = bufs and m = m,
-            OF Cons.prems(1) sub d1 d2 Cons.prems(2) mb] by blast
+            OF Cons.prems(1) sub d1 d2 Cons.prems(2) Cons.prems(3) mb] by blast
   have tails: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow>
                  tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
-    using Cons.prems(3) by auto
+    using Cons.prems(4) by auto
   have IH: "map rout_of (fst (steps (antijoin_atom_op_c DN1 attrs vbl1 bufs1) ms))
               = fst (steps (antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. A.claimd (DN1 k))
                             (perm_tuple (attrs 1) (attrs 2)) (set vbl1) bufs1) (map rin_of ms))
@@ -7927,7 +8061,8 @@ next
                            (perm_tuple (attrs 1) (attrs 2)) (set vbl1) bufs1) (map rin_of ms))
                  = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. A.claimd (DN' k))
                      (perm_tuple (attrs 1) (attrs 2)) (set vbl') bufs')"
-    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)", OF refl pp1 tails])
+    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)" and DN = DN1
+          and vbl = vbl1 and bufs = bufs1, OF refl pp1 ff1 tails])
   show ?case
     unfolding steps_Cons[of "antijoin_atom_op_c DN attrs vbl bufs" m]
               list.map(2)
@@ -9803,6 +9938,7 @@ theorem antijoin_op_c_csim:
       and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
       and Pex: "\<And>m. P m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
   shows "csim rin_of P (length (attrs 1))
            (antijoin_op_c DN attrs bufs)
@@ -9831,7 +9967,7 @@ proof (intro allI impI)
             = fst (steps (antijoin_op_r dn (perm_tuple (attrs 1) (attrs 2)) bufs)
                          (map rin_of ms))"
       using antijoin_op_c_steps[where DN = DN and dn = dn and attrs = attrs
-              and bufs = bufs and ms = ms, OF DN sub d1 d2 p1 mbs] by blast
+              and bufs = bufs and ms = ms, OF DN sub d1 d2 p1 fin mbs] by blast
   next
     fix c assume "CoAdv c \<in> set (fst (steps (antijoin_op_c DN attrs bufs) ms))"
     thus "tpure (length (attrs 1)) c"
@@ -9969,6 +10105,7 @@ theorem antijoin_atom_op_c_csim:
       and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
       and Pex: "\<And>m. P m \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
   shows "csim rin_of P (length (attrs 1))
            (antijoin_atom_op_c DN attrs vbl bufs)
@@ -9999,7 +10136,8 @@ proof (intro allI impI)
             = fst (steps (antijoin_atom_op_r (length (attrs 1)) dn
                            (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map rin_of ms))"
       using antijoin_atom_op_c_steps[where DN = DN and dn = dn and attrs = attrs
-              and vbl = vbl and bufs = bufs and ms = ms, OF DN sub d1 d2 p1 mbs] by blast
+              and vbl = vbl and bufs = bufs and ms = ms,
+              OF DN sub d1 d2 p1 fin mbs] by blast
   next
     fix c assume "CoAdv c \<in> set (fst (steps (antijoin_atom_op_c DN attrs vbl bufs) ms))"
     thus "tpure (length (attrs 1)) c"
@@ -10287,6 +10425,8 @@ proof -
       show "distinct (?fam 1)" by simp
       show "distinct (?fam 2)" by simp
       show "tpure (length (?fam 1)) ((\<lambda>_. []) 1)" by (simp add: tpure_empty)
+      show "finite (dom (((\<lambda>_. Map.empty) :: 2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) (1::2)))"
+        by simp
       show "\<And>m. inP (\<lambda>k. length (?fam k)) m
               \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (?fam k)) c | _ \<Rightarrow> True)"
         by (rule inP_Pex)
@@ -10311,6 +10451,8 @@ proof -
       show "distinct (?fam 1)" by simp
       show "distinct (?fam 2)" by simp
       show "tpure (length (?fam 1)) ((\<lambda>_. []) 1)" by (simp add: tpure_empty)
+      show "finite (dom (((\<lambda>_. Map.empty) :: 2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) (1::2)))"
+        by simp
       show "\<And>m. inP (\<lambda>k. length (?fam k)) m
               \<Longrightarrow> (case m of CrAdv k c \<Rightarrow> tpure (length (?fam k)) c | _ \<Rightarrow> True)"
         by (rule inP_Pex)
