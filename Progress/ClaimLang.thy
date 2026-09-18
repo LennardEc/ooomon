@@ -11436,16 +11436,13 @@ proof -
   qed
 qed
 
-subsection \<open>The selector algebra's operations\<close>
-
-text \<open>The claim operations live in the @{locale selector} locale, whose definitions are not
-  registered for code by default.  Their bodies mention only the locale's PARAMETERS, so their
-  defining equations are unconditional and serve directly.\<close>
-
-declare selector.claim_union_def [code]
-declare selector.claim_inter_def [code]
-declare selector.stripe_minus_def [code]
-declare selector.cstripe_minus_def [code]
-declare selector.claim_minus.simps [code]
+text \<open>What remains for a literal @{command export_code} is the selector algebra itself.  Its
+  operations are @{command definition}s inside the @{locale selector} locale, and because that
+  locale carries assumptions every one of their defining equations is guarded by the locale
+  predicate, so none of them is a code equation.  The standard remedy is a
+  @{command global_interpretation} of the tuple instance carrying a \<open>defines\<close> clause,
+  which introduces unconditional constants for the instance; it requires the two operations
+  currently introduced in a later @{command context} block to be moved into the locale body
+  first, so that the \<open>defines\<close> clause can reach them.\<close>
 
 end
