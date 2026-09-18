@@ -7118,4 +7118,377 @@ next
     using o1 s1 r1 IH by auto
 qed
 
+section \<open>The twelfth and thirteenth stations: @{const Prev} and @{const Next} over claims\<close>
+
+text \<open>Neither settled set needs a sweep: @{const prev_settled_o} shifts each stripe's region up
+  by one under a knownness guard plus a zero slab, and @{const next_settled_o} shifts it down.
+  The verdict traffic, gated by @{const special_certain}, is concrete and untouched.\<close>
+
+definition claim_prev_o :: "obs_seq \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_prev_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
+     ((AAny, region_of_pred (obs_lit_bound obs) (\<lambda>i. i = 0 \<and> obs_known obs i))
+      # map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
+           (\<lambda>i. obs_known obs i \<and> (\<exists>j. i = Suc j \<and> obs_known obs j \<and> j \<in> rdenot (snd p))))) CB)"
+
+definition claim_next_o :: "obs_seq \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "claim_next_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
+     (map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
+          (\<lambda>i. obs_known obs i \<and> obs_known obs (Suc i) \<and> Suc i \<in> rdenot (snd p)))) CB)"
+
+lemma claim_prev_o_settled:
+  "A.claimd (claim_prev_o obs n CB) = prev_settled_o obs n (A.claimd CB)"
+proof (intro set_eqI)
+  fix q :: "event_data list \<times> nat"
+  obtain v i where qe: "q = (v, i)" by (cases q) auto
+  have "(v, i) \<in> A.claimd (claim_prev_o obs n CB)
+          \<longleftrightarrow> (v, i) \<in> prev_settled_o obs n (A.claimd CB)"
+  proof (cases i)
+    case 0
+    show ?thesis
+      unfolding claim_prev_o_def A.claim_inter_correct claimd_arity_slab 0
+        prev_settled_o_def
+      by (auto simp: A.claimd_def region_of_pred_correct dest: obs_known_lt_bound)
+  next
+    case (Suc j)
+    show ?thesis
+      unfolding claim_prev_o_def A.claim_inter_correct claimd_arity_slab Suc
+        prev_settled_o_def
+      by (auto simp: A.claimd_def region_of_pred_correct dest: obs_known_lt_bound)
+  qed
+  thus "q \<in> A.claimd (claim_prev_o obs n CB) \<longleftrightarrow> q \<in> prev_settled_o obs n (A.claimd CB)"
+    unfolding qe .
+qed
+
+lemma claim_next_o_settled:
+  "A.claimd (claim_next_o obs n CB) = next_settled_o obs n (A.claimd CB)"
+proof (intro set_eqI)
+  fix q :: "event_data list \<times> nat"
+  obtain v i where qe: "q = (v, i)" by (cases q) auto
+  have "(v, i) \<in> A.claimd (claim_next_o obs n CB)
+          \<longleftrightarrow> (v, i) \<in> next_settled_o obs n (A.claimd CB)"
+    unfolding claim_next_o_def A.claim_inter_correct claimd_arity_slab
+      next_settled_o_def
+    by (auto simp: A.claimd_def region_of_pred_correct dest: obs_known_lt_bound)
+  thus "q \<in> A.claimd (claim_next_o obs n CB) \<longleftrightarrow> q \<in> next_settled_o obs n (A.claimd CB)"
+    unfolding qe .
+qed
+
+lemma bclaim_claim_prev_o: "bclaim (obs_lit_bound obs) (claim_prev_o obs n CB)"
+  unfolding claim_prev_o_def by (intro bclaim_inter1) (auto simp: bclaim_def)
+
+lemma bclaim_claim_next_o: "bclaim (obs_lit_bound obs) (claim_next_o obs n CB)"
+  unfolding claim_next_o_def by (intro bclaim_inter1) (auto simp: bclaim_def)
+
+lemma prev_delta_erase:
+  "A.claimd (A.claim_minus (obs_lit_bound obs)
+       (claim_prev_o obs n (A.claim_union CB c)) (claim_prev_o obs n CB))
+     = prev_settled_o obs n (A.claimd CB \<union> A.claimd c) - prev_settled_o obs n (A.claimd CB)"
+  unfolding A.claim_minus_correct[OF bclaim_claim_prev_o] claim_prev_o_settled
+    A.claim_union_correct ..
+
+lemma prev_delta_erase_ts:
+  "A.claimd (A.claim_minus (obs_lit_bound obs')
+       (claim_prev_o obs' n CB) (claim_prev_o obs n CB))
+     = prev_settled_o obs' n (A.claimd CB) - prev_settled_o obs n (A.claimd CB)"
+  unfolding A.claim_minus_correct[OF bclaim_claim_prev_o] claim_prev_o_settled ..
+
+lemma next_delta_erase:
+  "A.claimd (A.claim_minus (obs_lit_bound obs)
+       (claim_next_o obs n (A.claim_union CB c)) (claim_next_o obs n CB))
+     = next_settled_o obs n (A.claimd CB \<union> A.claimd c) - next_settled_o obs n (A.claimd CB)"
+  unfolding A.claim_minus_correct[OF bclaim_claim_next_o] claim_next_o_settled
+    A.claim_union_correct ..
+
+lemma next_delta_erase_ts:
+  "A.claimd (A.claim_minus (obs_lit_bound obs')
+       (claim_next_o obs' n CB) (claim_next_o obs n CB))
+     = next_settled_o obs' n (A.claimd CB) - next_settled_o obs n (A.claimd CB)"
+  unfolding A.claim_minus_correct[OF bclaim_claim_next_o] claim_next_o_settled ..
+
+lemma pn_out_all_Val: "x \<in> set (map (\<lambda>(v, j). routput.Val (f j) v) l) \<Longrightarrow> \<exists>i v. x = routput.Val i v"
+  by auto
+
+fun prev_step_c ::
+  "\<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> (asel \<times> region) list \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> 1 crinput
+     \<Rightarrow> croutput list \<times> (obs_seq \<times> (asel \<times> region) list \<times> (event_data list \<times> nat) list)" where
+  "prev_step_c I n obs CB pend (CrVal k j v) =
+     (if special_certain Temporal.Past I obs j
+      then ([CoVal (Suc j) v], (obs, CB, pend))
+      else ([], (obs, CB, pend @ [(v, j)])))"
+| "prev_step_c I n obs CB pend (CrAdv k c) =
+     ([CoAdv (A.claim_minus (obs_lit_bound obs)
+         (claim_prev_o obs n (A.claim_union CB c)) (claim_prev_o obs n CB))],
+      (obs, A.claim_union CB c, pend))"
+| "prev_step_c I n obs CB pend (CrTS i t) =
+     (let obs' = insert_into_obsseq i t obs;
+          fp = List.partition (\<lambda>(v, j). special_certain Temporal.Past I obs' j) pend
+      in (map co_val (map (\<lambda>(v, j). routput.Val (Suc j) v) (fst fp))
+            @ [CoAdv (A.claim_minus (obs_lit_bound obs')
+                (claim_prev_o obs' n CB) (claim_prev_o obs n CB))],
+          (obs', CB, snd fp)))"
+
+primcorec prev_op_c ::
+  "\<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> (asel \<times> region) list \<Rightarrow> (event_data list \<times> nat) list
+     \<Rightarrow> (1 crinput, croutput) op" where
+  "prev_op_c I n obs CB pend = Op (\<lambda>y.
+     (fst (prev_step_c I n obs CB pend y),
+      (case snd (prev_step_c I n obs CB pend y) of
+        (obs', CB', pend') \<Rightarrow> prev_op_c I n obs' CB' pend')))"
+
+lemma prev_op_c_step:
+  assumes CBd: "A.claimd CB = dn\<beta>"
+  obtains obs' CB' pend' where
+    "map rout_of (fst (step (prev_op_c I n obs CB pend) m))
+       = fst (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))"
+    and "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs' CB' pend'"
+    and "snd (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))
+           = prev_op_r I n obs' (A.claimd CB') pend'"
+proof (cases m)
+  case (CrVal k j v)
+  show ?thesis
+  proof (cases "special_certain Temporal.Past I obs j")
+    case True
+    show ?thesis
+    proof (rule that[of obs CB pend])
+      show "map rout_of (fst (step (prev_op_c I n obs CB pend) m))
+              = fst (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))"
+        unfolding CrVal using True by simp
+      show "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs CB pend"
+        unfolding CrVal using True by simp
+      show "snd (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))
+              = prev_op_r I n obs (A.claimd CB) pend"
+        unfolding CrVal using True by (simp add: CBd)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of obs CB "pend @ [(v, j)]"])
+      show "map rout_of (fst (step (prev_op_c I n obs CB pend) m))
+              = fst (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))"
+        unfolding CrVal using False by simp
+      show "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs CB (pend @ [(v, j)])"
+        unfolding CrVal using False by simp
+      show "snd (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))
+              = prev_op_r I n obs (A.claimd CB) (pend @ [(v, j)])"
+        unfolding CrVal using False by (simp add: CBd)
+    qed
+  qed
+next
+  case (CrAdv k c)
+  show ?thesis
+  proof (rule that[of obs "A.claim_union CB c" pend])
+    show "map rout_of (fst (step (prev_op_c I n obs CB pend) m))
+            = fst (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))"
+      unfolding CrAdv by (simp add: prev_delta_erase CBd A.claim_union_correct)
+    show "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs (A.claim_union CB c) pend"
+      unfolding CrAdv by simp
+    show "snd (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))
+            = prev_op_r I n obs (A.claimd (A.claim_union CB c)) pend"
+      unfolding CrAdv by (simp add: CBd A.claim_union_correct)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis
+  proof (rule that[of "insert_into_obsseq i t obs" CB
+      "snd (List.partition (\<lambda>(v, j). special_certain Temporal.Past I (insert_into_obsseq i t obs) j) pend)"])
+    show "map rout_of (fst (step (prev_op_c I n obs CB pend) m))
+            = fst (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))"
+      unfolding CrTS
+      by (simp add: Let_def prev_delta_erase_ts CBd
+            map_co_val_erase[OF pn_out_all_Val])
+    show "snd (step (prev_op_c I n obs CB pend) m)
+            = prev_op_c I n (insert_into_obsseq i t obs) CB
+                (snd (List.partition (\<lambda>(v, j). special_certain Temporal.Past I
+                   (insert_into_obsseq i t obs) j) pend))"
+      unfolding CrTS by (simp add: Let_def)
+    show "snd (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))
+            = prev_op_r I n (insert_into_obsseq i t obs) (A.claimd CB)
+                (snd (List.partition (\<lambda>(v, j). special_certain Temporal.Past I
+                   (insert_into_obsseq i t obs) j) pend))"
+      unfolding CrTS by (simp add: Let_def CBd)
+  qed
+qed
+
+theorem prev_op_c_steps:
+  assumes CBd: "A.claimd CB = dn\<beta>"
+  shows "map rout_of (fst (steps (prev_op_c I n obs CB pend) ms))
+           = fst (steps (prev_op_r I n obs dn\<beta> pend) (map rin_of ms))
+       \<and> (\<exists>obs' CB' pend'. snd (steps (prev_op_c I n obs CB pend) ms)
+              = prev_op_c I n obs' CB' pend'
+            \<and> snd (steps (prev_op_r I n obs dn\<beta> pend) (map rin_of ms))
+                = prev_op_r I n obs' (A.claimd CB') pend')"
+  using CBd
+proof (induct ms arbitrary: obs CB pend dn\<beta>)
+  case Nil
+  have st: "snd (steps (prev_op_c I n obs CB pend) []) = prev_op_c I n obs CB pend"
+    and str: "snd (steps (prev_op_r I n obs dn\<beta> pend) (map rin_of []))
+                = prev_op_r I n obs (A.claimd CB) pend"
+    by (simp_all add: Nil.prems)
+  show ?case using st str by (auto intro!: exI)
+next
+  case (Cons m ms)
+  obtain obs1 CB1 pend1 where
+    o1: "map rout_of (fst (step (prev_op_c I n obs CB pend) m))
+           = fst (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))"
+    and s1: "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs1 CB1 pend1"
+    and r1: "snd (step (prev_op_r I n obs dn\<beta> pend) (rin_of m))
+               = prev_op_r I n obs1 (A.claimd CB1) pend1"
+    using prev_op_c_step[where CB = CB and obs = obs and pend = pend and dn\<beta> = dn\<beta>
+            and m = m and I = I and n = n, OF Cons.prems] by blast
+  have IH: "map rout_of (fst (steps (prev_op_c I n obs1 CB1 pend1) ms))
+              = fst (steps (prev_op_r I n obs1 (A.claimd CB1) pend1) (map rin_of ms))
+          \<and> (\<exists>obs' CB' pend'. snd (steps (prev_op_c I n obs1 CB1 pend1) ms)
+                 = prev_op_c I n obs' CB' pend'
+               \<and> snd (steps (prev_op_r I n obs1 (A.claimd CB1) pend1) (map rin_of ms))
+                   = prev_op_r I n obs' (A.claimd CB') pend')"
+    by (rule Cons.hyps[OF refl])
+  show ?case
+    unfolding steps_Cons[of "prev_op_c I n obs CB pend" m]
+              list.map(2)
+              steps_Cons[of "prev_op_r I n obs dn\<beta> pend" "rin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
+fun next_step_c ::
+  "\<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> (asel \<times> region) list \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> 1 crinput
+     \<Rightarrow> croutput list \<times> (obs_seq \<times> (asel \<times> region) list \<times> (event_data list \<times> nat) list)" where
+  "next_step_c I n obs CB pend (CrVal k j v) =
+     (if j = 0 then ([], (obs, CB, pend))
+      else if special_certain Temporal.Future I obs j
+      then ([CoVal (j - 1) v], (obs, CB, pend))
+      else ([], (obs, CB, pend @ [(v, j)])))"
+| "next_step_c I n obs CB pend (CrAdv k c) =
+     ([CoAdv (A.claim_minus (obs_lit_bound obs)
+         (claim_next_o obs n (A.claim_union CB c)) (claim_next_o obs n CB))],
+      (obs, A.claim_union CB c, pend))"
+| "next_step_c I n obs CB pend (CrTS i t) =
+     (let obs' = insert_into_obsseq i t obs;
+          fp = List.partition (\<lambda>(v, j). special_certain Temporal.Future I obs' j) pend
+      in (map co_val (map (\<lambda>(v, j). routput.Val (j - 1) v) (fst fp))
+            @ [CoAdv (A.claim_minus (obs_lit_bound obs')
+                (claim_next_o obs' n CB) (claim_next_o obs n CB))],
+          (obs', CB, snd fp)))"
+
+primcorec next_op_c ::
+  "\<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> (asel \<times> region) list \<Rightarrow> (event_data list \<times> nat) list
+     \<Rightarrow> (1 crinput, croutput) op" where
+  "next_op_c I n obs CB pend = Op (\<lambda>y.
+     (fst (next_step_c I n obs CB pend y),
+      (case snd (next_step_c I n obs CB pend y) of
+        (obs', CB', pend') \<Rightarrow> next_op_c I n obs' CB' pend')))"
+
+lemma next_op_c_step:
+  assumes CBd: "A.claimd CB = dn\<beta>"
+  obtains obs' CB' pend' where
+    "map rout_of (fst (step (next_op_c I n obs CB pend) m))
+       = fst (step (next_op_r I n obs dn\<beta> pend) (rin_of m))"
+    and "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs' CB' pend'"
+    and "snd (step (next_op_r I n obs dn\<beta> pend) (rin_of m))
+           = next_op_r I n obs' (A.claimd CB') pend'"
+proof (cases m)
+  case (CrVal k j v)
+  show ?thesis
+  proof (cases "j = 0 \<or> special_certain Temporal.Future I obs j")
+    case True
+    show ?thesis
+    proof (rule that[of obs CB pend])
+      show "map rout_of (fst (step (next_op_c I n obs CB pend) m))
+              = fst (step (next_op_r I n obs dn\<beta> pend) (rin_of m))"
+        unfolding CrVal using True by auto
+      show "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs CB pend"
+        unfolding CrVal using True by auto
+      show "snd (step (next_op_r I n obs dn\<beta> pend) (rin_of m))
+              = next_op_r I n obs (A.claimd CB) pend"
+        unfolding CrVal using True by (auto simp: CBd)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of obs CB "pend @ [(v, j)]"])
+      show "map rout_of (fst (step (next_op_c I n obs CB pend) m))
+              = fst (step (next_op_r I n obs dn\<beta> pend) (rin_of m))"
+        unfolding CrVal using False by auto
+      show "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs CB (pend @ [(v, j)])"
+        unfolding CrVal using False by auto
+      show "snd (step (next_op_r I n obs dn\<beta> pend) (rin_of m))
+              = next_op_r I n obs (A.claimd CB) (pend @ [(v, j)])"
+        unfolding CrVal using False by (auto simp: CBd)
+    qed
+  qed
+next
+  case (CrAdv k c)
+  show ?thesis
+  proof (rule that[of obs "A.claim_union CB c" pend])
+    show "map rout_of (fst (step (next_op_c I n obs CB pend) m))
+            = fst (step (next_op_r I n obs dn\<beta> pend) (rin_of m))"
+      unfolding CrAdv by (simp add: next_delta_erase CBd A.claim_union_correct)
+    show "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs (A.claim_union CB c) pend"
+      unfolding CrAdv by simp
+    show "snd (step (next_op_r I n obs dn\<beta> pend) (rin_of m))
+            = next_op_r I n obs (A.claimd (A.claim_union CB c)) pend"
+      unfolding CrAdv by (simp add: CBd A.claim_union_correct)
+  qed
+next
+  case (CrTS i t)
+  show ?thesis
+  proof (rule that[of "insert_into_obsseq i t obs" CB
+      "snd (List.partition (\<lambda>(v, j). special_certain Temporal.Future I (insert_into_obsseq i t obs) j) pend)"])
+    show "map rout_of (fst (step (next_op_c I n obs CB pend) m))
+            = fst (step (next_op_r I n obs dn\<beta> pend) (rin_of m))"
+      unfolding CrTS
+      by (simp add: Let_def next_delta_erase_ts CBd
+            map_co_val_erase[OF pn_out_all_Val])
+    show "snd (step (next_op_c I n obs CB pend) m)
+            = next_op_c I n (insert_into_obsseq i t obs) CB
+                (snd (List.partition (\<lambda>(v, j). special_certain Temporal.Future I
+                   (insert_into_obsseq i t obs) j) pend))"
+      unfolding CrTS by (simp add: Let_def)
+    show "snd (step (next_op_r I n obs dn\<beta> pend) (rin_of m))
+            = next_op_r I n (insert_into_obsseq i t obs) (A.claimd CB)
+                (snd (List.partition (\<lambda>(v, j). special_certain Temporal.Future I
+                   (insert_into_obsseq i t obs) j) pend))"
+      unfolding CrTS by (simp add: Let_def CBd)
+  qed
+qed
+
+theorem next_op_c_steps:
+  assumes CBd: "A.claimd CB = dn\<beta>"
+  shows "map rout_of (fst (steps (next_op_c I n obs CB pend) ms))
+           = fst (steps (next_op_r I n obs dn\<beta> pend) (map rin_of ms))
+       \<and> (\<exists>obs' CB' pend'. snd (steps (next_op_c I n obs CB pend) ms)
+              = next_op_c I n obs' CB' pend'
+            \<and> snd (steps (next_op_r I n obs dn\<beta> pend) (map rin_of ms))
+                = next_op_r I n obs' (A.claimd CB') pend')"
+  using CBd
+proof (induct ms arbitrary: obs CB pend dn\<beta>)
+  case Nil
+  have st: "snd (steps (next_op_c I n obs CB pend) []) = next_op_c I n obs CB pend"
+    and str: "snd (steps (next_op_r I n obs dn\<beta> pend) (map rin_of []))
+                = next_op_r I n obs (A.claimd CB) pend"
+    by (simp_all add: Nil.prems)
+  show ?case using st str by (auto intro!: exI)
+next
+  case (Cons m ms)
+  obtain obs1 CB1 pend1 where
+    o1: "map rout_of (fst (step (next_op_c I n obs CB pend) m))
+           = fst (step (next_op_r I n obs dn\<beta> pend) (rin_of m))"
+    and s1: "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs1 CB1 pend1"
+    and r1: "snd (step (next_op_r I n obs dn\<beta> pend) (rin_of m))
+               = next_op_r I n obs1 (A.claimd CB1) pend1"
+    using next_op_c_step[where CB = CB and obs = obs and pend = pend and dn\<beta> = dn\<beta>
+            and m = m and I = I and n = n, OF Cons.prems] by blast
+  have IH: "map rout_of (fst (steps (next_op_c I n obs1 CB1 pend1) ms))
+              = fst (steps (next_op_r I n obs1 (A.claimd CB1) pend1) (map rin_of ms))
+          \<and> (\<exists>obs' CB' pend'. snd (steps (next_op_c I n obs1 CB1 pend1) ms)
+                 = next_op_c I n obs' CB' pend'
+               \<and> snd (steps (next_op_r I n obs1 (A.claimd CB1) pend1) (map rin_of ms))
+                   = next_op_r I n obs' (A.claimd CB') pend')"
+    by (rule Cons.hyps[OF refl])
+  show ?case
+    unfolding steps_Cons[of "next_op_c I n obs CB pend" m]
+              list.map(2)
+              steps_Cons[of "next_op_r I n obs dn\<beta> pend" "rin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
 end
