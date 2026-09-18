@@ -10655,4 +10655,237 @@ proof -
   thus ?thesis unfolding er[symmetric] by (simp add: CoVal_erase_mem)
 qed
 
+section \<open>Code setup\<close>
+
+text \<open>The stations are exact but not yet executable: three constructs in the reachable graph
+  denote rather than compute.  Each is replaced by a @{attribute code} equation proved from the
+  existing characterisations, so no statement and no proof of the development changes.\<close>
+
+subsection \<open>The already-emitted sets of the temporal stations\<close>
+
+text \<open>@{const since_emitted_o} and @{const until_emitted_o} are the dedup filters of the
+  @{const Since} and @{const Until} verdict traffic.  They are exactly the union, over the stored
+  \<beta>-witnesses, of the anchor scans the same operators already use to GENERATE verdicts, and those
+  scans are bounded lists.  So the filter is a list membership.\<close>
+
+definition semit :: "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list" where
+  "semit proj I obs v\<alpha>l v\<beta>l = concat (map (\<lambda>(v, j).
+      map (\<lambda>i. (v, i)) (scan_beta I obs v\<alpha>l (proj v) j)) v\<beta>l)"
+
+definition uemit :: "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list \<Rightarrow> ('a list \<times> nat) list" where
+  "uemit proj I obs v\<alpha>l v\<beta>l = concat (map (\<lambda>(v, j).
+      map (\<lambda>i. (v, i)) (scan_beta_fut I obs v\<alpha>l (proj v) j)) v\<beta>l)"
+
+lemma semit_set:
+  "set (semit proj I obs v\<alpha>l v\<beta>l) = since_emitted_o proj I obs (set v\<alpha>l) (set v\<beta>l)"
+proof (intro set_eqI)
+  fix q :: "'a list \<times> nat"
+  obtain v i where qe: "q = (v, i)" by (cases q) auto
+  have L: "(v, i) \<in> set (semit proj I obs v\<alpha>l v\<beta>l)
+             \<longleftrightarrow> (\<exists>j. (v, j) \<in> set v\<beta>l \<and> i \<in> set (scan_beta I obs v\<alpha>l (proj v) j))"
+  proof
+    assume "(v, i) \<in> set (semit proj I obs v\<alpha>l v\<beta>l)"
+    thus "\<exists>j. (v, j) \<in> set v\<beta>l \<and> i \<in> set (scan_beta I obs v\<alpha>l (proj v) j)"
+      unfolding semit_def by (auto split: prod.splits)
+  next
+    assume "\<exists>j. (v, j) \<in> set v\<beta>l \<and> i \<in> set (scan_beta I obs v\<alpha>l (proj v) j)"
+    then obtain j where jm: "(v, j) \<in> set v\<beta>l"
+      and im: "i \<in> set (scan_beta I obs v\<alpha>l (proj v) j)" by blast
+    have Fx: "(v, i) \<in> set ((\<lambda>(w, j). map (\<lambda>i. (w, i))
+                 (scan_beta I obs v\<alpha>l (proj w) j)) (v, j))"
+      using im by simp
+    show "(v, i) \<in> set (semit proj I obs v\<alpha>l v\<beta>l)"
+      unfolding semit_def set_concat set_map using jm Fx by blast
+  qed
+  have R: "(v, i) \<in> since_emitted_o proj I obs (set v\<alpha>l) (set v\<beta>l)
+             \<longleftrightarrow> (\<exists>j. j \<le> i \<and> tp_qualifies I obs j i \<and> (v, j) \<in> set v\<beta>l
+                    \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> set v\<alpha>l))"
+    unfolding since_emitted_o_def by auto
+  show "q \<in> set (semit proj I obs v\<alpha>l v\<beta>l)
+          \<longleftrightarrow> q \<in> since_emitted_o proj I obs (set v\<alpha>l) (set v\<beta>l)"
+    unfolding qe L R scan_beta_set by auto
+qed
+
+lemma uemit_set:
+  "set (uemit proj I obs v\<alpha>l v\<beta>l) = until_emitted_o proj I obs (set v\<alpha>l) (set v\<beta>l)"
+proof (intro set_eqI)
+  fix q :: "'a list \<times> nat"
+  obtain v i where qe: "q = (v, i)" by (cases q) auto
+  have L: "(v, i) \<in> set (uemit proj I obs v\<alpha>l v\<beta>l)
+             \<longleftrightarrow> (\<exists>j. (v, j) \<in> set v\<beta>l \<and> i \<in> set (scan_beta_fut I obs v\<alpha>l (proj v) j))"
+  proof
+    assume "(v, i) \<in> set (uemit proj I obs v\<alpha>l v\<beta>l)"
+    thus "\<exists>j. (v, j) \<in> set v\<beta>l \<and> i \<in> set (scan_beta_fut I obs v\<alpha>l (proj v) j)"
+      unfolding uemit_def by (auto split: prod.splits)
+  next
+    assume "\<exists>j. (v, j) \<in> set v\<beta>l \<and> i \<in> set (scan_beta_fut I obs v\<alpha>l (proj v) j)"
+    then obtain j where jm: "(v, j) \<in> set v\<beta>l"
+      and im: "i \<in> set (scan_beta_fut I obs v\<alpha>l (proj v) j)" by blast
+    have Fx: "(v, i) \<in> set ((\<lambda>(w, j). map (\<lambda>i. (w, i))
+                 (scan_beta_fut I obs v\<alpha>l (proj w) j)) (v, j))"
+      using im by simp
+    show "(v, i) \<in> set (uemit proj I obs v\<alpha>l v\<beta>l)"
+      unfolding uemit_def set_concat set_map using jm Fx by blast
+  qed
+  have R: "(v, i) \<in> until_emitted_o proj I obs (set v\<alpha>l) (set v\<beta>l)
+             \<longleftrightarrow> (\<exists>j. i \<le> j \<and> tp_qualifies I obs i j \<and> (v, j) \<in> set v\<beta>l
+                    \<and> (\<forall>k \<in> {i..<j}. (proj v, k) \<in> set v\<alpha>l))"
+    unfolding until_emitted_o_def by auto
+  show "q \<in> set (uemit proj I obs v\<alpha>l v\<beta>l)
+          \<longleftrightarrow> q \<in> until_emitted_o proj I obs (set v\<alpha>l) (set v\<beta>l)"
+    unfolding qe L R scan_beta_fut_set by auto
+qed
+
+lemma beta_out_code [code]:
+  "beta_out proj I obs v\<alpha> v\<beta> v j = map (\<lambda>i. routput.Val i v)
+     (filter (\<lambda>i. (v, i) \<notin> set (semit proj I obs v\<alpha> v\<beta>))
+        (scan_beta I obs v\<alpha> (proj v) j))"
+  unfolding beta_out_def semit_set ..
+
+lemma alpha_out_code [code]:
+  "alpha_out proj I obs v\<alpha> v\<beta> a k = remdups (concat (map (\<lambda>(w, j). if proj w = a \<and> j < k
+       then map (\<lambda>i. routput.Val i w)
+          (filter (\<lambda>i. (w, i) \<notin> set (semit proj I obs v\<alpha> v\<beta>))
+             (filter (\<lambda>i. k \<le> i) (scan_beta I obs ((a, k) # v\<alpha>) a j)))
+       else []) v\<beta>))"
+  unfolding alpha_out_def semit_set ..
+
+lemma ts_out_code [code]:
+  "ts_out proj I obs obs' v\<alpha> v\<beta> = remdups (concat (map (\<lambda>(w, j).
+       map (\<lambda>i. routput.Val i w)
+         (filter (\<lambda>i. (w, i) \<notin> set (semit proj I obs v\<alpha> v\<beta>))
+            (scan_beta I obs' v\<alpha> (proj w) j))) v\<beta>))"
+  unfolding ts_out_def semit_set ..
+
+lemma beta_out_fut_code [code]:
+  "beta_out_fut proj I obs v\<alpha> v\<beta> v j = map (\<lambda>i. routput.Val i v)
+     (filter (\<lambda>i. (v, i) \<notin> set (uemit proj I obs v\<alpha> v\<beta>))
+        (scan_beta_fut I obs v\<alpha> (proj v) j))"
+  unfolding beta_out_fut_def uemit_set ..
+
+lemma alpha_out_fut_code [code]:
+  "alpha_out_fut proj I obs v\<alpha> v\<beta> a k = remdups (concat (map (\<lambda>(w, j). if proj w = a \<and> k < j
+       then map (\<lambda>i. routput.Val i w)
+          (filter (\<lambda>i. (w, i) \<notin> set (uemit proj I obs v\<alpha> v\<beta>))
+             (filter (\<lambda>i. i \<le> k) (scan_beta_fut I obs ((a, k) # v\<alpha>) a j)))
+       else []) v\<beta>))"
+  unfolding alpha_out_fut_def uemit_set ..
+
+lemma ts_out_fut_code [code]:
+  "ts_out_fut proj I obs obs' v\<alpha> v\<beta> = remdups (concat (map (\<lambda>(w, j).
+       map (\<lambda>i. routput.Val i w)
+         (filter (\<lambda>i. (w, i) \<notin> set (uemit proj I obs v\<alpha> v\<beta>))
+            (scan_beta_fut I obs' v\<alpha> (proj w) j))) v\<beta>))"
+  unfolding ts_out_fut_def uemit_set ..
+
+subsection \<open>The emission order\<close>
+
+text \<open>@{const set_to_list} is sorted by the comparator wherever one exists, and the choice
+  fallback survives only at comparator-less or infinite arguments, which the network never
+  produces.  The fallback becomes an explicit abort, so the executable code is total on
+  everything the network actually builds.\<close>
+
+lemma set_to_list_code [code]:
+  "set_to_list (X :: ('x :: ccompare) set) =
+     (if ID CCOMPARE('x) = None \<or> infinite X
+      then Code.abort (STR ''set_to_list: no comparator or infinite argument'')
+             (\<lambda>_. set_to_list X)
+      else csorted_list_of_set X)"
+proof (cases "ID CCOMPARE('x) = None \<or> infinite X")
+  case True thus ?thesis by (simp add: Code.abort_def)
+next
+  case False
+  then obtain c where c: "ID CCOMPARE('x) = Some c" and f: "finite X" by auto
+  show ?thesis unfolding set_to_list_def by (simp add: c f)
+qed
+
+subsection \<open>Decidable tests in place of denotations\<close>
+
+text \<open>The remaining reachable definitions phrase their tests as membership in a denotation or as
+  a quantifier over a value type.  Each has a decision procedure already proved beside it, so the
+  @{attribute code} equations below are the same tests written through those procedures.\<close>
+
+lemma cell_pre_code [code]:
+  "cell_pre xs ts g =
+     (if length g = length ts
+         \<and> (\<forall>p < length ts. (case ts ! p of Formula.Const c \<Rightarrow> csel_mem c (g ! p) | _ \<Rightarrow> True))
+      then cells_cross (map (\<lambda>q. csel_fold
+             (map ((!) g) (filter (\<lambda>p. ts ! p = Formula.Var (xs ! q)) [0 ..< length ts])))
+             [0 ..< length xs])
+      else [])"
+proof -
+  have "(\<forall>c. ts ! p = Formula.Const c \<longrightarrow> c \<in> cdenot (g ! p))
+          \<longleftrightarrow> (case ts ! p of Formula.Const c \<Rightarrow> csel_mem c (g ! p) | _ \<Rightarrow> True)" for p
+    by (cases "ts ! p") (auto simp: csel_mem_correct)
+  thus ?thesis unfolding cell_pre_def by simp
+qed
+
+lemma csels_cover_code [code]:
+  "csels_cover ss \<longleftrightarrow> CAny \<in> set ss \<or>
+     (\<exists>s \<in> set ss. case s of CNot cs \<Rightarrow> (\<forall>x \<in> set cs. \<exists>s' \<in> set ss. csel_mem x s')
+        | _ \<Rightarrow> False)"
+proof -
+  have "(\<exists>cs. CNot cs \<in> set ss \<and> (\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s))
+          \<longleftrightarrow> (\<exists>s \<in> set ss. case s of CNot cs \<Rightarrow> (\<forall>x \<in> set cs. \<exists>s' \<in> set ss. csel_mem x s')
+                 | _ \<Rightarrow> False)"
+  proof
+    assume "\<exists>cs. CNot cs \<in> set ss \<and> (\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s)"
+    then obtain cs where m: "CNot cs \<in> set ss"
+      and a: "\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s" by blast
+    have "case CNot cs of CNot cs' \<Rightarrow> (\<forall>x \<in> set cs'. \<exists>s' \<in> set ss. csel_mem x s')
+            | _ \<Rightarrow> False"
+      using a by (simp add: csel_mem_correct)
+    thus "\<exists>s \<in> set ss. case s of CNot cs \<Rightarrow> (\<forall>x \<in> set cs. \<exists>s' \<in> set ss. csel_mem x s')
+            | _ \<Rightarrow> False"
+      using m by blast
+  next
+    assume "\<exists>s \<in> set ss. case s of CNot cs \<Rightarrow> (\<forall>x \<in> set cs. \<exists>s' \<in> set ss. csel_mem x s')
+              | _ \<Rightarrow> False"
+    then obtain s where sm: "s \<in> set ss"
+      and sc: "case s of CNot cs \<Rightarrow> (\<forall>x \<in> set cs. \<exists>s' \<in> set ss. csel_mem x s')
+                 | _ \<Rightarrow> False" by blast
+    obtain cs where se: "s = CNot cs" using sc by (cases s) auto
+    show "\<exists>cs. CNot cs \<in> set ss \<and> (\<forall>x \<in> set cs. \<exists>s \<in> set ss. x \<in> cdenot s)"
+      using sm sc unfolding se by (auto simp: csel_mem_correct)
+  qed
+  thus ?thesis unfolding csels_cover_def by simp
+qed
+
+lemma region_compl_upto_code [code]:
+  "region_compl_upto N R = Region 0 (map (\<lambda>i. (i, i)) (filter (\<lambda>i. \<not> region_mem R i) [0 ..< N]))"
+  unfolding region_compl_upto_def by (simp add: region_mem_correct)
+
+lemma region_since_o_code [code]:
+  "region_since_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
+     (\<lambda>i. obs_known obs i \<and> (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
+            obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {j<..i}. region_mem Ra k)))"
+  unfolding region_since_o_def by (simp add: region_mem_correct)
+
+lemma tregion_code [code]:
+  "tregion t ps = foldr (\<lambda>p R. region_union (snd p) R)
+                    (filter (\<lambda>p. asel_mem t (fst p)) ps) (Region 0 [])"
+  unfolding tregion_def by (simp add: asel_mem_correct)
+
+lemma claim_prev_o_code [code]:
+  "claim_prev_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
+     ((AAny, region_of_pred (obs_lit_bound obs) (\<lambda>i. i = 0 \<and> obs_known obs i))
+      # map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
+           (\<lambda>i. obs_known obs i \<and> (case i of 0 \<Rightarrow> False
+                  | Suc j \<Rightarrow> obs_known obs j \<and> region_mem (snd p) j)))) CB)"
+proof -
+  have pw: "(obs_known obs i \<and> (\<exists>j. i = Suc j \<and> obs_known obs j \<and> j \<in> rdenot R))
+              = (obs_known obs i \<and> (case i of 0 \<Rightarrow> False
+                   | Suc j \<Rightarrow> obs_known obs j \<and> region_mem R j))" for i R
+    by (cases i) (auto simp: region_mem_correct)
+  show ?thesis unfolding claim_prev_o_def pw ..
+qed
+
+lemma claim_next_o_code [code]:
+  "claim_next_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
+     (map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
+          (\<lambda>i. obs_known obs i \<and> obs_known obs (Suc i) \<and> region_mem (snd p) (Suc i)))) CB)"
+  unfolding claim_next_o_def by (simp add: region_mem_correct)
+
 end
