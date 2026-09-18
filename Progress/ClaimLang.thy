@@ -9013,4 +9013,275 @@ theorem neg_atom_op_c_csim:
   unfolding csim_def
   using neg_atom_op_c_steps[OF assms] neg_atom_op_c_pure_run[OF sub da db] by blast
 
+subsection \<open>The light stations as csim instances\<close>
+
+lemma tpure_claim_prev_o: "tpure n (claim_prev_o obs n CB)"
+  unfolding tpure_def claim_prev_o_def A.claim_inter_correct claimd_arity_slab by auto
+
+lemma tpure_claim_next_o: "tpure n (claim_next_o obs n CB)"
+  unfolding tpure_def claim_next_o_def A.claim_inter_correct claimd_arity_slab by auto
+
+lemma tpure_prev_minus:
+  "tpure n (A.claim_minus (obs_lit_bound obs) (claim_prev_o obs n CB) X)"
+  by (rule tpure_minus_bounded[OF bclaim_claim_prev_o tpure_claim_prev_o])
+
+lemma tpure_next_minus:
+  "tpure n (A.claim_minus (obs_lit_bound obs) (claim_next_o obs n CB) X)"
+  by (rule tpure_minus_bounded[OF bclaim_claim_next_o tpure_claim_next_o])
+
+lemma tpure_acyl_exact:
+  assumes d: "distinct xs"
+  shows "tpure (length (nz_cols xs)) (acyl_exact N xs c)"
+  unfolding tpure_def claimd_acyl_exact[OF d] by auto
+
+lemma tpure_exists_minus:
+  assumes d: "distinct attrs"
+  shows "tpure (length (nz_cols attrs))
+           (A.claim_minus N (acyl_exact N attrs U) (acyl_exact N' attrs C))"
+  by (rule tpure_minus_bounded[OF bclaim_acyl_exact tpure_acyl_exact[OF d]])
+
+lemma extendeq_step_c_pure:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "CoAdv c \<in> set (exeq_step_c attrs out_attrs x t m) \<Longrightarrow> tpure (length out_attrs) c"
+  by (cases m) (auto simp: tpure_claim_relo[OF sub da do_] split: if_splits)
+
+lemma extendeq_op_c_pure_run:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "CoAdv c \<in> set (fst (steps (extendeq_op_c attrs out_attrs x t) ms))
+           \<Longrightarrow> tpure (length out_attrs) c"
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (extendeq_op_c attrs out_attrs x t) m) = extendeq_op_c attrs out_attrs x t"
+    by simp
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (extendeq_op_c attrs out_attrs x t) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (extendeq_op_c attrs out_attrs x t) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (exeq_step_c attrs out_attrs x t m)" by simp
+    thus ?thesis by (rule extendeq_step_c_pure[OF sub da do_])
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem extendeq_op_c_csim:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "csim rin_of P (length out_attrs)
+           (extendeq_op_c attrs out_attrs x t) (extendeq_op_r attrs out_attrs x t)"
+  unfolding csim_def
+  using extendeq_op_c_steps[OF assms] extendeq_op_c_pure_run[OF assms] by blast
+
+lemma filtereq_op_c_pure_run:
+  assumes pms: "\<forall>m \<in> set ms. (case m of CrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
+  shows "CoAdv c \<in> set (fst (steps (filtereq_op_c attrs neg t1 t2) ms)) \<Longrightarrow> tpure n c"
+  using pms
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (filtereq_op_c attrs neg t1 t2) m) = filtereq_op_c attrs neg t1 t2"
+    by simp
+  from Cons.prems(1) consider
+      (hd) "CoAdv c \<in> set (fst (step (filtereq_op_c attrs neg t1 t2) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (filtereq_op_c attrs neg t1 t2) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence mem: "CoAdv c \<in> set (feq_step_c attrs neg t1 t2 m)" by simp
+    show ?thesis
+    proof (cases m)
+      case (CrVal k i v) thus ?thesis using mem by (simp split: if_splits)
+    next
+      case (CrAdv k c')
+      have "c' = c" using mem unfolding CrAdv by simp
+      thus ?thesis using Cons.prems(2) unfolding CrAdv by auto
+    next
+      case (CrTS i t) thus ?thesis using mem by simp
+    qed
+  next
+    case tl
+    thus ?thesis unfolding nx using Cons.prems(2) by (auto intro: Cons.hyps)
+  qed
+qed
+
+theorem filtereq_op_c_csim:
+  assumes Pex: "\<And>k c. P (CrAdv k c) \<Longrightarrow> tpure n c"
+  shows "csim rin_of P n (filtereq_op_c attrs neg t1 t2) (filtereq_op_r attrs neg t1 t2)"
+  unfolding csim_def
+proof (intro allI impI)
+  fix ms :: "1 crinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pms': "\<forall>m \<in> set ms. (case m of CrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
+  proof
+    fix m assume "m \<in> set ms"
+    hence Pm: "P m" using pms by blast
+    show "case m of CrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True"
+    proof (cases m)
+      case (CrVal k i v) thus ?thesis by simp
+    next
+      case (CrAdv k c) thus ?thesis using Pex[OF Pm[unfolded CrAdv]] by simp
+    next
+      case (CrTS i t) thus ?thesis by simp
+    qed
+  qed
+  show "map rout_of (fst (steps (filtereq_op_c attrs neg t1 t2) ms))
+          = fst (steps (filtereq_op_r attrs neg t1 t2) (map rin_of ms))
+      \<and> (\<forall>c. CoAdv c \<in> set (fst (steps (filtereq_op_c attrs neg t1 t2) ms))
+           \<longrightarrow> tpure n c)"
+  proof (intro conjI allI impI)
+    show "map rout_of (fst (steps (filtereq_op_c attrs neg t1 t2) ms))
+            = fst (steps (filtereq_op_r attrs neg t1 t2) (map rin_of ms))"
+      by (rule filtereq_op_c_steps)
+  next
+    fix c assume "CoAdv c \<in> set (fst (steps (filtereq_op_c attrs neg t1 t2) ms))"
+    thus "tpure n c" by (rule filtereq_op_c_pure_run[OF pms'])
+  qed
+qed
+
+lemma prev_step_c_pure:
+  "CoAdv c \<in> set (fst (prev_step_c I n obs CB pend m)) \<Longrightarrow> tpure n c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty tpure_prev_minus
+           dest!: co_val_CoAdvD1 co_val_CoAdvD2 split: if_splits)
+
+lemma prev_op_c_next:
+  obtains obs' CB' pend' where
+    "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs' CB' pend'"
+proof -
+  obtain obs' CB' pend' where e: "snd (prev_step_c I n obs CB pend m) = (obs', CB', pend')"
+    using prod_cases3 by blast
+  show thesis by (rule that[of obs' CB' pend']) (simp add: e)
+qed
+
+lemma prev_op_c_pure_run:
+  "CoAdv c \<in> set (fst (steps (prev_op_c I n obs CB pend) ms)) \<Longrightarrow> tpure n c"
+proof (induct ms arbitrary: obs CB pend)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CB' pend' where nx:
+    "snd (step (prev_op_c I n obs CB pend) m) = prev_op_c I n obs' CB' pend'"
+    by (rule prev_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (prev_op_c I n obs CB pend) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (prev_op_c I n obs CB pend) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (prev_step_c I n obs CB pend m))" by simp
+    thus ?thesis by (rule prev_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem prev_op_c_csim:
+  assumes CBd: "A.claimd CB = dn\<beta>"
+  shows "csim rin_of P n (prev_op_c I n obs CB pend) (prev_op_r I n obs dn\<beta> pend)"
+  unfolding csim_def
+  using prev_op_c_steps[OF CBd] prev_op_c_pure_run by blast
+
+lemma next_step_c_pure:
+  "CoAdv c \<in> set (fst (next_step_c I n obs CB pend m)) \<Longrightarrow> tpure n c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty tpure_next_minus
+           dest!: co_val_CoAdvD1 co_val_CoAdvD2 split: if_splits)
+
+lemma next_op_c_next:
+  obtains obs' CB' pend' where
+    "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs' CB' pend'"
+proof -
+  obtain obs' CB' pend' where e: "snd (next_step_c I n obs CB pend m) = (obs', CB', pend')"
+    using prod_cases3 by blast
+  show thesis by (rule that[of obs' CB' pend']) (simp add: e)
+qed
+
+lemma next_op_c_pure_run:
+  "CoAdv c \<in> set (fst (steps (next_op_c I n obs CB pend) ms)) \<Longrightarrow> tpure n c"
+proof (induct ms arbitrary: obs CB pend)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CB' pend' where nx:
+    "snd (step (next_op_c I n obs CB pend) m) = next_op_c I n obs' CB' pend'"
+    by (rule next_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (next_op_c I n obs CB pend) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (next_op_c I n obs CB pend) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (next_step_c I n obs CB pend m))" by simp
+    thus ?thesis by (rule next_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem next_op_c_csim:
+  assumes CBd: "A.claimd CB = dn\<beta>"
+  shows "csim rin_of P n (next_op_c I n obs CB pend) (next_op_r I n obs dn\<beta> pend)"
+  unfolding csim_def
+  using next_op_c_steps[OF CBd] next_op_c_pure_run by blast
+
+lemma exists_step_c_pure:
+  assumes d: "distinct attrs"
+  shows "CoAdv c \<in> set (fst (exists_step_c attrs C X m)) \<Longrightarrow> tpure (length (nz_cols attrs)) c"
+  by (cases m)
+     (auto simp: Let_def tpure_exists_minus[OF d] split: if_splits)
+
+lemma exists_op_c_next:
+  obtains C' X' where
+    "snd (step (exists_op_c attrs C X) m) = exists_op_c attrs C' X'"
+proof -
+  obtain C' X' where e: "snd (exists_step_c attrs C X m) = (C', X')"
+    by (cases "snd (exists_step_c attrs C X m)") auto
+  show thesis by (rule that[of C' X']) (simp add: e)
+qed
+
+lemma exists_op_c_pure_run:
+  assumes d: "distinct attrs"
+  shows "CoAdv c \<in> set (fst (steps (exists_op_c attrs C X) ms))
+           \<Longrightarrow> tpure (length (nz_cols attrs)) c"
+proof (induct ms arbitrary: C X)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain C' X' where nx: "snd (step (exists_op_c attrs C X) m) = exists_op_c attrs C' X'"
+    by (rule exists_op_c_next)
+  from Cons.prems consider
+      (hd) "CoAdv c \<in> set (fst (step (exists_op_c attrs C X) m))"
+    | (tl) "CoAdv c \<in> set (fst (steps (snd (step (exists_op_c attrs C X) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "CoAdv c \<in> set (fst (exists_step_c attrs C X m))" by simp
+    thus ?thesis by (rule exists_step_c_pure[OF d])
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem exists_op_c_csim:
+  assumes Cd: "A.claimd C = dn" and d: "distinct attrs"
+  shows "csim rin_of P (length (nz_cols attrs))
+           (exists_op_c attrs C X) (exists_op_r attrs dn X)"
+  unfolding csim_def
+  using exists_op_c_steps[OF Cd d] exists_op_c_pure_run[OF d] by blast
+
 end
