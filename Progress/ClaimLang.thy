@@ -2315,6 +2315,71 @@ definition bclaim :: "nat \<Rightarrow> ('s \<times> region) list \<Rightarrow> 
 lemma bclaim_union: "bclaim N c \<Longrightarrow> bclaim N d \<Longrightarrow> bclaim N (A.claim_union c d)"
   by (auto simp: bclaim_def A.claim_union_def)
 
+lemma fold_max_acc: "(a :: nat) \<le> fold max l a"
+proof (induct l arbitrary: a)
+  case Nil show ?case by simp
+next
+  case (Cons x l)
+  have "a \<le> max x a" by simp
+  also have "\<dots> \<le> fold max l (max x a)" by (rule Cons.hyps)
+  finally show ?case by simp
+qed
+
+lemma fold_max_elem:
+  assumes "x \<in> set l"
+  shows "(x :: nat) \<le> fold max l a"
+  using assms
+proof (induct l arbitrary: a)
+  case Nil thus ?case by simp
+next
+  case (Cons y l)
+  show ?case
+  proof (cases "x = y")
+    case True
+    have "x \<le> max y a" using True by simp
+    also have "\<dots> \<le> fold max l (max y a)" by (rule fold_max_acc)
+    finally show ?thesis by simp
+  next
+    case False
+    hence "x \<in> set l" using Cons.prems by simp
+    thus ?thesis using Cons.hyps by simp
+  qed
+qed
+
+definition rbound :: "region \<Rightarrow> nat" where
+  "rbound R = fold max (map (\<lambda>p. Suc (snd p)) (rgaps R)) (rhull R)"
+
+lemma rdenot_rbound: "rdenot R \<subseteq> {0 ..< rbound R}"
+proof
+  fix i assume "i \<in> rdenot R"
+  hence "i < rhull R \<or> (\<exists>p \<in> set (rgaps R). fst p \<le> i \<and> i \<le> snd p)"
+    unfolding rdenot_alt by auto
+  thus "i \<in> {0 ..< rbound R}"
+  proof
+    assume "i < rhull R"
+    also have "rhull R \<le> rbound R" unfolding rbound_def by (rule fold_max_acc)
+    finally show ?thesis by simp
+  next
+    assume "\<exists>p \<in> set (rgaps R). fst p \<le> i \<and> i \<le> snd p"
+    then obtain p where p: "p \<in> set (rgaps R)" and le: "i \<le> snd p" by auto
+    have "Suc (snd p) \<in> set (map (\<lambda>p. Suc (snd p)) (rgaps R))" using p by force
+    hence "Suc (snd p) \<le> rbound R" unfolding rbound_def by (rule fold_max_elem)
+    thus ?thesis using le by simp
+  qed
+qed
+
+definition cbound :: "('s \<times> region) list \<Rightarrow> nat" where
+  "cbound c = fold max (map (\<lambda>p. rbound (snd p)) c) 0"
+
+lemma bclaim_cbound: "bclaim (cbound c) c"
+  unfolding bclaim_def
+proof (intro ballI)
+  fix p assume p: "p \<in> set c"
+  have "rbound (snd p) \<in> set (map (\<lambda>q. rbound (snd q)) c)" using p by force
+  hence "rbound (snd p) \<le> cbound c" unfolding cbound_def by (rule fold_max_elem)
+  thus "rdenot (snd p) \<subseteq> {0 ..< cbound c}" using rdenot_rbound[of "snd p"] by auto
+qed
+
 context selector
 begin
 
@@ -4036,21 +4101,22 @@ primrec rout_of :: "croutput \<Rightarrow> event_data routput" where
 | "rout_of (CoAdv c) = routput.Adv (A.claimd c)"
 
 fun pred_step_c ::
-  "nat \<Rightarrow> Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (asel \<times> region) list \<Rightarrow> cpin
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (asel \<times> region) list \<Rightarrow> cpin
      \<Rightarrow> croutput list \<times> (asel \<times> region) list" where
-  "pred_step_c N p ts C (CVal q i v) = (if p = q
+  "pred_step_c p ts C (CVal q i v) = (if p = q
      then (map (CoVal i) (match ts v)
              @ [CoAdv (map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) (match ts v))],
            A.claim_union C (map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) (match ts v)))
      else ([], C))"
-| "pred_step_c N p ts C (CAdv c) = ([CoAdv (A.claim_minus N (pred_slice p ts c) C)], C)"
-| "pred_step_c N p ts C (CTS i t) = ([], C)"
+| "pred_step_c p ts C (CAdv c) =
+     ([CoAdv (A.claim_minus (cbound (pred_slice p ts c)) (pred_slice p ts c) C)], C)"
+| "pred_step_c p ts C (CTS i t) = ([], C)"
 
 primcorec pred_op_c ::
-  "nat \<Rightarrow> Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (asel \<times> region) list
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (asel \<times> region) list
      \<Rightarrow> (cpin, croutput) op" where
-  "pred_op_c N p ts C = Op (\<lambda>x.
-     (fst (pred_step_c N p ts C x), pred_op_c N p ts (snd (pred_step_c N p ts C x))))"
+  "pred_op_c p ts C = Op (\<lambda>x.
+     (fst (pred_step_c p ts C x), pred_op_c p ts (snd (pred_step_c p ts C x))))"
 
 lemma claimd_points:
   "A.claimd (map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) us)
@@ -4060,11 +4126,10 @@ lemma claimd_points:
 lemma pred_op_c_step:
   assumes C: "A.claimd C = P"
       and wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
-      and mb: "\<And>c. m = CAdv c \<Longrightarrow> bclaim N c"
   obtains C' where
-    "map rout_of (fst (step (pred_op_c N p ts C) m))
+    "map rout_of (fst (step (pred_op_c p ts C) m))
        = fst (step (pred_op_r p ts P) (pin_of m))"
-    and "snd (step (pred_op_c N p ts C) m) = pred_op_c N p ts C'"
+    and "snd (step (pred_op_c p ts C) m) = pred_op_c p ts C'"
     and "snd (step (pred_op_r p ts P) (pin_of m)) = pred_op_r p ts (A.claimd C')"
 proof (cases m)
   case (CVal q i v)
@@ -4074,10 +4139,10 @@ proof (cases m)
     let ?pts = "map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) (match ts v)"
     show ?thesis
     proof (rule that[of "A.claim_union C ?pts"])
-      show "map rout_of (fst (step (pred_op_c N p ts C) m))
+      show "map rout_of (fst (step (pred_op_c p ts C) m))
               = fst (step (pred_op_r p ts P) (pin_of m))"
         unfolding CVal using True by (simp add: claimd_points comp_def)
-      show "snd (step (pred_op_c N p ts C) m) = pred_op_c N p ts (A.claim_union C ?pts)"
+      show "snd (step (pred_op_c p ts C) m) = pred_op_c p ts (A.claim_union C ?pts)"
         unfolding CVal using True by simp
       show "snd (step (pred_op_r p ts P) (pin_of m))
               = pred_op_r p ts (A.claimd (A.claim_union C ?pts))"
@@ -4088,10 +4153,10 @@ proof (cases m)
     case False
     show ?thesis
     proof (rule that[of C])
-      show "map rout_of (fst (step (pred_op_c N p ts C) m))
+      show "map rout_of (fst (step (pred_op_c p ts C) m))
               = fst (step (pred_op_r p ts P) (pin_of m))"
         unfolding CVal using False by simp
-      show "snd (step (pred_op_c N p ts C) m) = pred_op_c N p ts C"
+      show "snd (step (pred_op_c p ts C) m) = pred_op_c p ts C"
         unfolding CVal using False by simp
       show "snd (step (pred_op_r p ts P) (pin_of m)) = pred_op_r p ts (A.claimd C)"
         unfolding CVal using False by (simp add: C)
@@ -4099,21 +4164,19 @@ proof (cases m)
   qed
 next
   case (CAdv c)
-  have mc: "bclaim N (pred_slice p ts c)"
-    by (rule bclaim_pred_slice[OF mb[OF CAdv]])
   show ?thesis
   proof (rule that[of C])
-    have "A.claimd (A.claim_minus N (pred_slice p ts c) C)
+    have "A.claimd (A.claim_minus (cbound (pred_slice p ts c)) (pred_slice p ts c) C)
             = A.claimd (pred_slice p ts c) - P"
-      unfolding A.claim_minus_correct[OF mc] C ..
+      unfolding A.claim_minus_correct[OF bclaim_cbound] C ..
     also have "... = {(u, i). \<exists>w f. ((p, w), i) \<in> F.claimd c
                         \<and> Monitor.match ts w = Some f
                         \<and> u = map (the \<circ> f) (fv_tra (Pred p ts))} - P"
       unfolding pred_slice_tuples[OF wf] ..
-    finally show "map rout_of (fst (step (pred_op_c N p ts C) m))
+    finally show "map rout_of (fst (step (pred_op_c p ts C) m))
                     = fst (step (pred_op_r p ts P) (pin_of m))"
       unfolding CAdv by simp
-    show "snd (step (pred_op_c N p ts C) m) = pred_op_c N p ts C"
+    show "snd (step (pred_op_c p ts C) m) = pred_op_c p ts C"
       unfolding CAdv by simp
     show "snd (step (pred_op_r p ts P) (pin_of m)) = pred_op_r p ts (A.claimd C)"
       unfolding CAdv by (simp add: C)
@@ -4122,10 +4185,10 @@ next
   case (CTS i t)
   show ?thesis
   proof (rule that[of C])
-    show "map rout_of (fst (step (pred_op_c N p ts C) m))
+    show "map rout_of (fst (step (pred_op_c p ts C) m))
             = fst (step (pred_op_r p ts P) (pin_of m))"
       unfolding CTS by simp
-    show "snd (step (pred_op_c N p ts C) m) = pred_op_c N p ts C"
+    show "snd (step (pred_op_c p ts C) m) = pred_op_c p ts C"
       unfolding CTS by simp
     show "snd (step (pred_op_r p ts P) (pin_of m)) = pred_op_r p ts (A.claimd C)"
       unfolding CTS by (simp add: C)
@@ -4166,33 +4229,30 @@ qed
 theorem pred_op_c_steps:
   assumes C: "A.claimd C = P"
       and wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
-      and mbs: "\<forall>c. CAdv c \<in> set ms \<longrightarrow> bclaim N c"
-  shows "map rout_of (fst (steps (pred_op_c N p ts C) ms))
+  shows "map rout_of (fst (steps (pred_op_c p ts C) ms))
            = fst (steps (pred_op_r p ts P) (map pin_of ms))
-       \<and> (\<exists>C'. snd (steps (pred_op_c N p ts C) ms) = pred_op_c N p ts C'
+       \<and> (\<exists>C'. snd (steps (pred_op_c p ts C) ms) = pred_op_c p ts C'
              \<and> snd (steps (pred_op_r p ts P) (map pin_of ms)) = pred_op_r p ts (A.claimd C'))"
-  using C mbs
+  using C
 proof (induct ms arbitrary: C P)
   case Nil
   thus ?case by auto
 next
   case (Cons m ms)
-  have mb: "\<And>c. m = CAdv c \<Longrightarrow> bclaim N c" using Cons.prems(2) by auto
   obtain C1 where
-    o1: "map rout_of (fst (step (pred_op_c N p ts C) m))
+    o1: "map rout_of (fst (step (pred_op_c p ts C) m))
            = fst (step (pred_op_r p ts P) (pin_of m))"
-    and s1: "snd (step (pred_op_c N p ts C) m) = pred_op_c N p ts C1"
+    and s1: "snd (step (pred_op_c p ts C) m) = pred_op_c p ts C1"
     and r1: "snd (step (pred_op_r p ts P) (pin_of m)) = pred_op_r p ts (A.claimd C1)"
-    using pred_op_c_step[OF Cons.prems(1) wf mb] by blast
-  have tail: "\<forall>c. CAdv c \<in> set ms \<longrightarrow> bclaim N c" using Cons.prems(2) by auto
-  have IH: "map rout_of (fst (steps (pred_op_c N p ts C1) ms))
+    using pred_op_c_step[OF Cons.prems wf] by blast
+  have IH: "map rout_of (fst (steps (pred_op_c p ts C1) ms))
               = fst (steps (pred_op_r p ts (A.claimd C1)) (map pin_of ms))
-          \<and> (\<exists>C'. snd (steps (pred_op_c N p ts C1) ms) = pred_op_c N p ts C'
+          \<and> (\<exists>C'. snd (steps (pred_op_c p ts C1) ms) = pred_op_c p ts C'
                 \<and> snd (steps (pred_op_r p ts (A.claimd C1)) (map pin_of ms))
                     = pred_op_r p ts (A.claimd C'))"
-    by (rule Cons.hyps[OF refl tail])
+    by (rule Cons.hyps[OF refl])
   show ?case
-    unfolding steps_Cons[of "pred_op_c N p ts C" m]
+    unfolding steps_Cons[of "pred_op_c p ts C" m]
               list.map(2) steps_Cons[of "pred_op_r p ts P" "pin_of m"]
     using o1 s1 r1 IH by auto
 qed
@@ -4694,45 +4754,45 @@ proof -
 qed
 
 fun join_step_c ::
-  "nat \<Rightarrow> (2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
+  "(2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
      \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> 2 crinput
      \<Rightarrow> croutput list \<times> ((2 \<Rightarrow> (asel \<times> region) list) \<times> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)))" where
-  "join_step_c N DN attrs bufs (CrVal k i v) =
+  "join_step_c DN attrs bufs (CrVal k i v) =
      (let k' = (if k = 1 then 2 else 1);
           join_res = (if k = 1
             then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i bufs)
             else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i bufs) (attrs k) v)
       in ((if v \<in> case_option {} set (bufs k i) then [] else map (CoVal i) join_res),
           (DN, add_to_buf k i v bufs)))"
-| "join_step_c N DN attrs bufs (CrAdv k c) =
-     ([CoAdv (A.claim_minus N
+| "join_step_c DN attrs bufs (CrAdv k c) =
+     ([CoAdv (A.claim_minus
+        (cbound (claim_join attrs ((DN(k := A.claim_union (DN k) c)) 1)
+                                  ((DN(k := A.claim_union (DN k) c)) 2)))
         (claim_join attrs ((DN(k := A.claim_union (DN k) c)) 1)
                           ((DN(k := A.claim_union (DN k) c)) 2))
         (claim_join attrs (DN 1) (DN 2)))],
       (DN(k := A.claim_union (DN k) c), bufs))"
-| "join_step_c N DN attrs bufs (CrTS i t) = ([], (DN, bufs))"
+| "join_step_c DN attrs bufs (CrTS i t) = ([], (DN, bufs))"
 
 primcorec join_op_c ::
-  "nat \<Rightarrow> (2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
+  "(2 \<Rightarrow> (asel \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
      \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> (2 crinput, croutput) op" where
-  "join_op_c N DN attrs bufs = Op (\<lambda>x.
-     (fst (join_step_c N DN attrs bufs x),
-      join_op_c N (fst (snd (join_step_c N DN attrs bufs x))) attrs
-                  (snd (snd (join_step_c N DN attrs bufs x)))))"
+  "join_op_c DN attrs bufs = Op (\<lambda>x.
+     (fst (join_step_c DN attrs bufs x),
+      join_op_c (fst (snd (join_step_c DN attrs bufs x))) attrs
+                (snd (snd (join_step_c DN attrs bufs x)))))"
 
 lemma join_op_c_step:
   assumes DN: "\<And>k. A.claimd (DN k) = dn k"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
-      and b1: "bclaim N (DN 1)" and b2: "bclaim N (DN 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
-      and mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
+      and mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> tpure (length (attrs k)) c"
   obtains DN' bufs' where
-    "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+    "map rout_of (fst (step (join_op_c DN attrs bufs) m))
        = fst (step (join_op_r dn attrs bufs) (rin_of m))"
-    and "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N DN' attrs bufs'"
+    and "snd (step (join_op_c DN attrs bufs) m) = join_op_c DN' attrs bufs'"
     and "snd (step (join_op_r dn attrs bufs) (rin_of m))
            = join_op_r (\<lambda>k. A.claimd (DN' k)) attrs bufs'"
-    and "bclaim N (DN' 1)" and "bclaim N (DN' 2)"
     and "tpure (length (attrs 1)) (DN' 1)" and "tpure (length (attrs 2)) (DN' 2)"
 proof -
   have dneq: "dn = (\<lambda>k. A.claimd (DN k))" using DN by (auto simp: fun_eq_iff)
@@ -4741,78 +4801,73 @@ proof -
     case (CrVal k i v)
     show ?thesis
     proof (rule that[of DN "add_to_buf k i v bufs"])
-      show "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+      show "map rout_of (fst (step (join_op_c DN attrs bufs) m))
               = fst (step (join_op_r dn attrs bufs) (rin_of m))"
         unfolding CrVal by (simp add: Let_def comp_def)
-      show "snd (step (join_op_c N DN attrs bufs) m)
-              = join_op_c N DN attrs (add_to_buf k i v bufs)"
+      show "snd (step (join_op_c DN attrs bufs) m)
+              = join_op_c DN attrs (add_to_buf k i v bufs)"
         unfolding CrVal by (simp add: Let_def)
       show "snd (step (join_op_r dn attrs bufs) (rin_of m))
               = join_op_r (\<lambda>k. A.claimd (DN k)) attrs (add_to_buf k i v bufs)"
         unfolding CrVal dneq by (simp add: Let_def)
-    qed (rule b1 b2 p1 p2)+
+    qed (rule p1 p2)+
   next
     case (CrAdv k c)
-    have bc: "bclaim N c" and pc: "tpure (length (attrs k)) c" using mb CrAdv by blast+
+    have pc: "tpure (length (attrs k)) c" using mb CrAdv by blast
     let ?DN' = "DN(k := A.claim_union (DN k) c)"
-    have b1': "bclaim N (?DN' 1)" using b1 bc bclaim_union by (cases "k = 1") auto
-    have b2': "bclaim N (?DN' 2)" using b2 bc bclaim_union by (cases "k = 2") auto
     have p1': "tpure (length (attrs 1)) (?DN' 1)"
       using p1 pc tpure_union by (cases "k = 1") auto
     have p2': "tpure (length (attrs 2)) (?DN' 2)"
       using p2 pc tpure_union by (cases "k = 2") auto
     show ?thesis
     proof (rule that[of ?DN' bufs])
-      have newb: "bclaim N (claim_join attrs (?DN' 1) (?DN' 2))"
-        by (rule bclaim_claim_join[OF b1'])
-      have "A.claimd (A.claim_minus N
+      have "A.claimd (A.claim_minus (cbound (claim_join attrs (?DN' 1) (?DN' 2)))
               (claim_join attrs (?DN' 1) (?DN' 2)) (claim_join attrs (DN 1) (DN 2)))
               = JOIN attrs (A.claimd (?DN' 1)) (A.claimd (?DN' 2))
                 - JOIN attrs (A.claimd (DN 1)) (A.claimd (DN 2))"
-        unfolding A.claim_minus_correct[OF newb]
+        unfolding A.claim_minus_correct[OF bclaim_cbound]
           claim_join_JOIN[OF d1 d2 p1' p2'] claim_join_JOIN[OF d1 d2 p1 p2] ..
       moreover have "A.claimd (?DN' 1) = (dn(k := dn k \<union> A.claimd c)) 1"
         and "A.claimd (?DN' 2) = (dn(k := dn k \<union> A.claimd c)) 2"
         by (auto simp: A.claim_union_correct DN)
-      ultimately show "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+      ultimately show "map rout_of (fst (step (join_op_c DN attrs bufs) m))
               = fst (step (join_op_r dn attrs bufs) (rin_of m))"
         unfolding CrAdv dneq by (simp add: A.claim_union_correct)
-      show "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N ?DN' attrs bufs"
+      show "snd (step (join_op_c DN attrs bufs) m) = join_op_c ?DN' attrs bufs"
         unfolding CrAdv by simp
       show "snd (step (join_op_r dn attrs bufs) (rin_of m))
               = join_op_r (\<lambda>k'. A.claimd (?DN' k')) attrs bufs"
         unfolding CrAdv dneq
         by (auto simp: fun_eq_iff A.claim_union_correct
               intro!: arg_cong[where f = "\<lambda>d. join_op_r d attrs bufs"])
-    qed (rule b1' b2' p1' p2')+
+    qed (rule p1' p2')+
   next
     case (CrTS i t)
     show ?thesis
     proof (rule that[of DN bufs])
-      show "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+      show "map rout_of (fst (step (join_op_c DN attrs bufs) m))
               = fst (step (join_op_r dn attrs bufs) (rin_of m))"
         unfolding CrTS by simp
-      show "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N DN attrs bufs"
+      show "snd (step (join_op_c DN attrs bufs) m) = join_op_c DN attrs bufs"
         unfolding CrTS by simp
       show "snd (step (join_op_r dn attrs bufs) (rin_of m))
               = join_op_r (\<lambda>k. A.claimd (DN k)) attrs bufs"
         unfolding CrTS dneq by simp
-    qed (rule b1 b2 p1 p2)+
+    qed (rule p1 p2)+
   qed
 qed
 
 theorem join_op_c_steps:
   assumes DN: "\<And>k. A.claimd (DN k) = dn k"
       and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
-      and b1: "bclaim N (DN 1)" and b2: "bclaim N (DN 2)"
       and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
-      and mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
-  shows "map rout_of (fst (steps (join_op_c N DN attrs bufs) ms))
+      and mbs: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> tpure (length (attrs k)) c"
+  shows "map rout_of (fst (steps (join_op_c DN attrs bufs) ms))
            = fst (steps (join_op_r dn attrs bufs) (map rin_of ms))
-       \<and> (\<exists>DN' bufs'. snd (steps (join_op_c N DN attrs bufs) ms) = join_op_c N DN' attrs bufs'
+       \<and> (\<exists>DN' bufs'. snd (steps (join_op_c DN attrs bufs) ms) = join_op_c DN' attrs bufs'
              \<and> snd (steps (join_op_r dn attrs bufs) (map rin_of ms))
                  = join_op_r (\<lambda>k. A.claimd (DN' k)) attrs bufs')"
-  using DN b1 b2 p1 p2 mbs
+  using DN p1 p2 mbs
 proof (induct ms arbitrary: DN dn bufs)
   case Nil
   have "join_op_r dn attrs bufs = join_op_r (\<lambda>k. A.claimd (DN k)) attrs bufs"
@@ -4820,29 +4875,28 @@ proof (induct ms arbitrary: DN dn bufs)
   thus ?case by auto
 next
   case (Cons m ms)
-  have mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
-    using Cons.prems(6) by auto
+  have mb: "\<And>k c. m = CrAdv k c \<Longrightarrow> tpure (length (attrs k)) c"
+    using Cons.prems(4) by auto
   obtain DN1 bufs1 where
-    o1: "map rout_of (fst (step (join_op_c N DN attrs bufs) m))
+    o1: "map rout_of (fst (step (join_op_c DN attrs bufs) m))
            = fst (step (join_op_r dn attrs bufs) (rin_of m))"
-    and s1: "snd (step (join_op_c N DN attrs bufs) m) = join_op_c N DN1 attrs bufs1"
+    and s1: "snd (step (join_op_c DN attrs bufs) m) = join_op_c DN1 attrs bufs1"
     and r1: "snd (step (join_op_r dn attrs bufs) (rin_of m))
                = join_op_r (\<lambda>k. A.claimd (DN1 k)) attrs bufs1"
-    and bb1: "bclaim N (DN1 1)" and bb2: "bclaim N (DN1 2)"
     and pp1: "tpure (length (attrs 1)) (DN1 1)" and pp2: "tpure (length (attrs 2)) (DN1 2)"
     using join_op_c_step[where DN = DN and dn = dn and attrs = attrs and bufs = bufs and m = m,
-            OF Cons.prems(1) d1 d2 Cons.prems(2,3,4,5) mb] by blast
-  have tails: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> bclaim N c \<and> tpure (length (attrs k)) c"
-    using Cons.prems(6) by auto
-  have IH: "map rout_of (fst (steps (join_op_c N DN1 attrs bufs1) ms))
+            OF Cons.prems(1) d1 d2 Cons.prems(2,3) mb] by blast
+  have tails: "\<forall>k c. CrAdv k c \<in> set ms \<longrightarrow> tpure (length (attrs k)) c"
+    using Cons.prems(4) by auto
+  have IH: "map rout_of (fst (steps (join_op_c DN1 attrs bufs1) ms))
               = fst (steps (join_op_r (\<lambda>k. A.claimd (DN1 k)) attrs bufs1) (map rin_of ms))
-          \<and> (\<exists>DN' bufs'. snd (steps (join_op_c N DN1 attrs bufs1) ms)
-                = join_op_c N DN' attrs bufs'
+          \<and> (\<exists>DN' bufs'. snd (steps (join_op_c DN1 attrs bufs1) ms)
+                = join_op_c DN' attrs bufs'
              \<and> snd (steps (join_op_r (\<lambda>k. A.claimd (DN1 k)) attrs bufs1) (map rin_of ms))
                  = join_op_r (\<lambda>k. A.claimd (DN' k)) attrs bufs')"
-    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)", OF refl bb1 bb2 pp1 pp2 tails])
+    by (rule Cons.hyps[where dn = "\<lambda>k. A.claimd (DN1 k)", OF refl pp1 pp2 tails])
   show ?case
-    unfolding steps_Cons[of "join_op_c N DN attrs bufs" m]
+    unfolding steps_Cons[of "join_op_c DN attrs bufs" m]
               list.map(2) steps_Cons[of "join_op_r dn attrs bufs" "rin_of m"]
     using o1 s1 r1 IH by auto
 qed
@@ -6591,71 +6645,6 @@ text \<open>@{const exists_op_r}'s advance emits the growth of @{const SSE}, the
   station needs no window argument at all.\<close>
 
 subsection \<open>A computable bound for any claim\<close>
-
-lemma fold_max_acc: "(a :: nat) \<le> fold max l a"
-proof (induct l arbitrary: a)
-  case Nil show ?case by simp
-next
-  case (Cons x l)
-  have "a \<le> max x a" by simp
-  also have "\<dots> \<le> fold max l (max x a)" by (rule Cons.hyps)
-  finally show ?case by simp
-qed
-
-lemma fold_max_elem:
-  assumes "x \<in> set l"
-  shows "(x :: nat) \<le> fold max l a"
-  using assms
-proof (induct l arbitrary: a)
-  case Nil thus ?case by simp
-next
-  case (Cons y l)
-  show ?case
-  proof (cases "x = y")
-    case True
-    have "x \<le> max y a" using True by simp
-    also have "\<dots> \<le> fold max l (max y a)" by (rule fold_max_acc)
-    finally show ?thesis by simp
-  next
-    case False
-    hence "x \<in> set l" using Cons.prems by simp
-    thus ?thesis using Cons.hyps by simp
-  qed
-qed
-
-definition rbound :: "region \<Rightarrow> nat" where
-  "rbound R = fold max (map (\<lambda>p. Suc (snd p)) (rgaps R)) (rhull R)"
-
-lemma rdenot_rbound: "rdenot R \<subseteq> {0 ..< rbound R}"
-proof
-  fix i assume "i \<in> rdenot R"
-  hence "i < rhull R \<or> (\<exists>p \<in> set (rgaps R). fst p \<le> i \<and> i \<le> snd p)"
-    unfolding rdenot_alt by auto
-  thus "i \<in> {0 ..< rbound R}"
-  proof
-    assume "i < rhull R"
-    also have "rhull R \<le> rbound R" unfolding rbound_def by (rule fold_max_acc)
-    finally show ?thesis by simp
-  next
-    assume "\<exists>p \<in> set (rgaps R). fst p \<le> i \<and> i \<le> snd p"
-    then obtain p where p: "p \<in> set (rgaps R)" and le: "i \<le> snd p" by auto
-    have "Suc (snd p) \<in> set (map (\<lambda>p. Suc (snd p)) (rgaps R))" using p by force
-    hence "Suc (snd p) \<le> rbound R" unfolding rbound_def by (rule fold_max_elem)
-    thus ?thesis using le by simp
-  qed
-qed
-
-definition cbound :: "('s \<times> region) list \<Rightarrow> nat" where
-  "cbound c = fold max (map (\<lambda>p. rbound (snd p)) c) 0"
-
-lemma bclaim_cbound: "bclaim (cbound c) c"
-  unfolding bclaim_def
-proof (intro ballI)
-  fix p assume p: "p \<in> set c"
-  have "rbound (snd p) \<in> set (map (\<lambda>q. rbound (snd q)) c)" using p by force
-  hence "rbound (snd p) \<le> cbound c" unfolding cbound_def by (rule fold_max_elem)
-  thus "rdenot (snd p) \<subseteq> {0 ..< cbound c}" using rdenot_rbound[of "snd p"] by auto
-qed
 
 lemma claimd_bclaim_lt:
   assumes "bclaim N c" and "(t, i) \<in> A.claimd c"
