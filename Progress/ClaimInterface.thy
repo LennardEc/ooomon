@@ -272,10 +272,25 @@ locale settled_full = settled_relo sdenot scompl sinter sempty spoint sarity spr
          claimd (scyl N xs c)
            = {(u, i). length u = length (nz_cols xs) \<and> i < N \<and>
                 (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> claimd c)}"
+      and scyl_bounded: "bclaim N (scyl N xs c)"
+begin
+
+text \<open>The projection needs a SECOND law, and only this operation does.  Its denotation is
+  confined to @{term "{0 ..< N}"} by @{thm [source] scyl_correct}, but the stations take the
+  delta of two projections, and the difference is only correct against a SYNTACTIC bound on the
+  regions.  A projection that computed the right set with an unbounded region would pass the
+  first law and break the operators.\<close>
+
+lemma tpure_scyl:
+  assumes d: "distinct xs"
+  shows "tpure (length (nz_cols xs)) (scyl N xs c)"
+  unfolding tpure_def scyl_correct[OF d] by auto
+
+end
 
 section \<open>The tuple selectors are an instance of the top tier\<close>
 
-text \<open>Discharging the six laws at @{typ asel} is exactly six correctness lemmas the development
+text \<open>Discharging the seven laws at @{typ asel} is exactly seven correctness lemmas the development
   already proves, which is the point: the interface is the interface the operators were already
   using, now named and graded.\<close>
 
@@ -312,6 +327,7 @@ proof
           = {(u, i). length u = length (nz_cols xs) \<and> i < N \<and>
                (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c)}"
     by (rule claimd_acyl_exact)
+  show "\<And>N xs c. bclaim N (acyl_exact N xs c)" by (rule bclaim_acyl_exact)
 qed
 
 subsection \<open>The instance's derived notions ARE the ones the stations use\<close>

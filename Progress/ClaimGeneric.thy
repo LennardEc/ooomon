@@ -4997,6 +4997,241 @@ theorem gneg_atom_op_c_csim:
 
 end
 
+context settled_full
+begin
+
+subsection \<open>The fifteenth station, generically: the existential projection\<close>
+
+text \<open>The only station of the top tier, and the only one that needs the bounded universal
+  projection.  It takes the DELTA of two projections, which is where the projection's second
+  law, its syntactic bound, is consumed.\<close>
+
+lemma gbclaim_unionD1: "bclaim N (claim_union c d) \<Longrightarrow> bclaim N c"
+  by (auto simp: bclaim_def claim_union_def)
+
+subsection \<open>The exact cylinder in tuple space\<close>
+
+lemma nz_cols_ne: "nz_cols xs = filter (\<lambda>x. x \<noteq> 0) xs"
+  unfolding nz_cols_def by (rule filter_cong[OF refl]) auto
+
+lemma SSE_alt:
+  "SSE xs dn = {(u, i). length u = length (nz_cols xs) \<and>
+     (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> dn)}"
+  unfolding SSE_def cyl_proj_def nz_cols_ne ..
+
+theorem gSSE_acyl_exact:
+  assumes bnd: "bclaim N c" and d: "distinct xs"
+  shows "claimd (scyl N xs c) = SSE xs (claimd c)"
+proof (intro set_eqI)
+  fix q :: "event_data list \<times> nat"
+  obtain u i where qe: "q = (u, i)" by (cases q) auto
+  show "q \<in> claimd (scyl N xs c) \<longleftrightarrow> q \<in> SSE xs (claimd c)"
+  proof
+    assume "q \<in> claimd (scyl N xs c)"
+    thus "q \<in> SSE xs (claimd c)"
+      unfolding scyl_correct[OF d] SSE_alt qe by simp
+  next
+    assume "q \<in> SSE xs (claimd c)"
+    hence lu: "length u = length (nz_cols xs)"
+      and pre: "\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> claimd c"
+      unfolding qe SSE_alt by auto
+    have wit: "(ecyl_wit xs u undefined, i) \<in> claimd c"
+    proof -
+      have "length (ecyl_wit xs u undefined) = length xs" by simp
+      thus ?thesis using pre ecyl_wit_proj[OF d lu] by blast
+    qed
+    have iN: "i < N" by (rule claimd_bclaim_lt[OF bnd wit])
+    show "q \<in> claimd (scyl N xs c)"
+      unfolding qe scyl_correct[OF d] using lu iN pre by simp
+  qed
+qed
+
+lemma gSSE_delta_erase:
+  assumes d: "distinct xs"
+  shows "claimd (claim_minus (cbound (claim_union C c))
+           (scyl (cbound (claim_union C c)) xs (claim_union C c))
+           (scyl (cbound (claim_union C c)) xs C))
+       = SSE xs (claimd C \<union> claimd c) - SSE xs (claimd C)"
+proof -
+  have bU: "bclaim (cbound (claim_union C c)) (claim_union C c)" by (rule bclaim_cbound)
+  have bC: "bclaim (cbound (claim_union C c)) C" by (rule gbclaim_unionD1[OF bU])
+  show ?thesis
+    unfolding claim_minus_correct[OF scyl_bounded]
+      gSSE_acyl_exact[OF bU d] gSSE_acyl_exact[OF bC d] claim_union_correct ..
+qed
+
+subsection \<open>The station\<close>
+
+fun gexists_step_c ::
+  "nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> (1, 's) gcrinput
+     \<Rightarrow> 's gcroutput list \<times> (('s \<times> region) list \<times> (tp \<rightharpoonup> event_data list set))" where
+  "gexists_step_c attrs C X (GrVal k i v) =
+     (let u = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v
+      in ((if u \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {}) then [] else [GoVal i u]),
+          (C, X(i \<mapsto> (case X i of Some s \<Rightarrow> insert u s | None \<Rightarrow> {u})))))"
+| "gexists_step_c attrs C X (GrAdv k c) =
+     (let N = cbound (claim_union C c)
+      in ([GoAdv (claim_minus N (scyl N attrs (claim_union C c))
+                    (scyl N attrs C))],
+          (claim_union C c, X)))"
+| "gexists_step_c attrs C X (GrTS i t) = ([], (C, X))"
+
+primcorec gexists_op_c ::
+  "nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> (tp \<rightharpoonup> event_data list set)
+     \<Rightarrow> ((1, 's) gcrinput, 's gcroutput) op" where
+  "gexists_op_c attrs C X = Op (\<lambda>y.
+     (fst (gexists_step_c attrs C X y),
+      (case snd (gexists_step_c attrs C X y) of (C', X') \<Rightarrow> gexists_op_c attrs C' X')))"
+
+lemma gexists_op_c_step:
+  assumes Cd: "claimd C = dn" and d: "distinct attrs"
+  obtains C' X' where
+    "map grout_of (fst (step (gexists_op_c attrs C X) m))
+       = fst (step (exists_op_r attrs dn X) (grin_of m))"
+    and "snd (step (gexists_op_c attrs C X) m) = gexists_op_c attrs C' X'"
+    and "snd (step (exists_op_r attrs dn X) (grin_of m)) = exists_op_r attrs (claimd C') X'"
+proof (cases m)
+  case (GrVal k i v)
+  let ?u = "perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v"
+  show ?thesis
+  proof (rule that[of C "X(i \<mapsto> (case X i of Some s \<Rightarrow> insert ?u s | None \<Rightarrow> {?u}))"])
+    show "map grout_of (fst (step (gexists_op_c attrs C X) m))
+            = fst (step (exists_op_r attrs dn X) (grin_of m))"
+      unfolding GrVal by (simp add: Let_def)
+    show "snd (step (gexists_op_c attrs C X) m)
+            = gexists_op_c attrs C (X(i \<mapsto> (case X i of Some s \<Rightarrow> insert ?u s | None \<Rightarrow> {?u})))"
+      unfolding GrVal by (simp add: Let_def cong: option.case_cong)
+    show "snd (step (exists_op_r attrs dn X) (grin_of m))
+            = exists_op_r attrs (claimd C)
+                (X(i \<mapsto> (case X i of Some s \<Rightarrow> insert ?u s | None \<Rightarrow> {?u})))"
+      unfolding GrVal by (simp add: Let_def Cd)
+  qed
+next
+  case (GrAdv k c)
+  show ?thesis
+  proof (rule that[of "claim_union C c" X])
+    have e: "claimd (claim_minus (cbound (claim_union C c))
+               (scyl (cbound (claim_union C c)) attrs (claim_union C c))
+               (scyl (cbound (claim_union C c)) attrs C))
+           = SSE attrs (dn \<union> claimd c) - SSE attrs dn"
+      unfolding gSSE_delta_erase[OF d] by (simp add: claim_union_correct Cd)
+    show "map grout_of (fst (step (gexists_op_c attrs C X) m))
+            = fst (step (exists_op_r attrs dn X) (grin_of m))"
+      unfolding GrAdv by (simp add: Let_def e)
+    show "snd (step (gexists_op_c attrs C X) m) = gexists_op_c attrs (claim_union C c) X"
+      unfolding GrAdv by (simp add: Let_def)
+    show "snd (step (exists_op_r attrs dn X) (grin_of m))
+            = exists_op_r attrs (claimd (claim_union C c)) X"
+      unfolding GrAdv by (simp add: claim_union_correct Cd)
+  qed
+next
+  case (GrTS i t)
+  show ?thesis
+  proof (rule that[of C X])
+    show "map grout_of (fst (step (gexists_op_c attrs C X) m))
+            = fst (step (exists_op_r attrs dn X) (grin_of m))"
+      unfolding GrTS by simp
+    show "snd (step (gexists_op_c attrs C X) m) = gexists_op_c attrs C X"
+      unfolding GrTS by simp
+    show "snd (step (exists_op_r attrs dn X) (grin_of m)) = exists_op_r attrs (claimd C) X"
+      unfolding GrTS by (simp add: Cd)
+  qed
+qed
+
+theorem gexists_op_c_steps:
+  assumes Cd: "claimd C = dn" and d: "distinct attrs"
+  shows "map grout_of (fst (steps (gexists_op_c attrs C X) ms))
+           = fst (steps (exists_op_r attrs dn X) (map grin_of ms))
+       \<and> (\<exists>C' X'. snd (steps (gexists_op_c attrs C X) ms) = gexists_op_c attrs C' X'
+            \<and> snd (steps (exists_op_r attrs dn X) (map grin_of ms))
+                = exists_op_r attrs (claimd C') X')"
+  using Cd
+proof (induct ms arbitrary: C X dn)
+  case Nil
+  have st: "snd (steps (gexists_op_c attrs C X) []) = gexists_op_c attrs C X"
+    and str: "snd (steps (exists_op_r attrs dn X) (map grin_of []))
+                = exists_op_r attrs (claimd C) X"
+    by (simp_all add: Nil.prems)
+  show ?case using st str by (auto intro!: exI)
+next
+  case (Cons m ms)
+  obtain C1 X1 where
+    o1: "map grout_of (fst (step (gexists_op_c attrs C X) m))
+           = fst (step (exists_op_r attrs dn X) (grin_of m))"
+    and s1: "snd (step (gexists_op_c attrs C X) m) = gexists_op_c attrs C1 X1"
+    and r1: "snd (step (exists_op_r attrs dn X) (grin_of m))
+               = exists_op_r attrs (claimd C1) X1"
+    using gexists_op_c_step[where C = C and X = X and dn = dn and m = m,
+            OF Cons.prems d] by blast
+  have IH: "map grout_of (fst (steps (gexists_op_c attrs C1 X1) ms))
+              = fst (steps (exists_op_r attrs (claimd C1) X1) (map grin_of ms))
+          \<and> (\<exists>C' X'. snd (steps (gexists_op_c attrs C1 X1) ms) = gexists_op_c attrs C' X'
+               \<and> snd (steps (exists_op_r attrs (claimd C1) X1) (map grin_of ms))
+                   = exists_op_r attrs (claimd C') X')"
+    by (rule Cons.hyps[OF refl])
+  show ?case
+    unfolding steps_Cons[of "gexists_op_c attrs C X" m]
+              list.map(2)
+              steps_Cons[of "exists_op_r attrs dn X" "grin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
+lemma gtpure_exists_minus:
+  assumes d: "distinct attrs"
+  shows "tpure (length (nz_cols attrs))
+           (claim_minus N (scyl N attrs U) (scyl N' attrs C))"
+  by (rule tpure_minus[OF tpure_scyl[OF d] scyl_bounded])
+
+lemma gexists_step_c_pure:
+  assumes d: "distinct attrs"
+  shows "GoAdv c \<in> set (fst (gexists_step_c attrs C X m)) \<Longrightarrow> tpure (length (nz_cols attrs)) c"
+  by (cases m)
+     (auto simp: Let_def gtpure_exists_minus[OF d] split: if_splits)
+
+lemma gexists_op_c_next:
+  obtains C' X' where
+    "snd (step (gexists_op_c attrs C X) m) = gexists_op_c attrs C' X'"
+proof -
+  obtain C' X' where e: "snd (gexists_step_c attrs C X m) = (C', X')"
+    by (cases "snd (gexists_step_c attrs C X m)") auto
+  show thesis by (rule that[of C' X']) (simp add: e)
+qed
+
+lemma gexists_op_c_pure_run:
+  assumes d: "distinct attrs"
+  shows "GoAdv c \<in> set (fst (steps (gexists_op_c attrs C X) ms))
+           \<Longrightarrow> tpure (length (nz_cols attrs)) c"
+proof (induct ms arbitrary: C X)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain C' X' where nx: "snd (step (gexists_op_c attrs C X) m) = gexists_op_c attrs C' X'"
+    by (rule gexists_op_c_next)
+  from Cons.prems consider
+      (hd) "GoAdv c \<in> set (fst (step (gexists_op_c attrs C X) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gexists_op_c attrs C X) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "GoAdv c \<in> set (fst (gexists_step_c attrs C X m))" by simp
+    thus ?thesis by (rule gexists_step_c_pure[OF d])
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem gexists_op_c_csim:
+  assumes Cd: "claimd C = dn" and d: "distinct attrs"
+  shows "gcsim grin_of P (length (nz_cols attrs))
+           (gexists_op_c attrs C X) (exists_op_r attrs dn X)"
+  unfolding gcsim_def
+  using gexists_op_c_steps[OF Cd d] gexists_op_c_pure_run[OF d] by blast
+
+subsection \<open>The leaf stations as gcsim instances\<close>
+end
+
 section \<open>The tuple instance speaks the generic types\<close>
 
 text \<open>Nothing is assumed about @{typ asel} here beyond its being an instance, which is the point:
