@@ -299,4 +299,126 @@ lemma TA_claim_points:
   "TA.claim_points i us = map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) us"
   by (simp add: TA.claim_points_def)
 
+section \<open>Recipe: making an instance executable, and checking it\<close>
+
+text \<open>Discharging the laws makes an instance CORRECT; it does not yet make it RUN.  Definitions
+  made inside a locale that carries assumptions export with the locale predicate on their
+  equations, so none of the derived operations above is a code equation as it stands.  The fix is
+  the same four lines per operation, shown here on the tuple instance so the pattern can be
+  copied verbatim: name the instance's operation at the top level, then prove the instance's own
+  defining equation, which the interpretation has already discharged, as a @{attribute code}
+  equation.
+
+  Note what does NOT appear here.  @{text tpure} quantifies over a claim's denotation, which is
+  an infinite set; it is a specification-level predicate that the operators only ever carry as a
+  hypothesis, never compute, so it needs no code.\<close>
+
+definition a_smem :: "event_data list \<Rightarrow> asel \<Rightarrow> bool" where
+  "a_smem = TA.smem"
+
+lemma a_smem_code [code]:
+  "a_smem t s = (\<exists>s' \<in> set (asel_inter (ACell (map CIs t)) s). \<not> asel_empty s')"
+  unfolding a_smem_def by (rule TA.smem_def)
+
+definition a_sfulls :: "asel list" where
+  "a_sfulls = TA.sfulls"
+
+lemma a_sfulls_code [code]:
+  "a_sfulls = ACell (map CIs []) # asel_compl (ACell (map CIs []))"
+  unfolding a_sfulls_def by (rule TA.sfulls_def)
+
+definition a_sels_inter :: "asel list \<Rightarrow> asel list \<Rightarrow> asel list" where
+  "a_sels_inter = TA.sels_inter"
+
+lemma a_sels_inter_code [code]:
+  "a_sels_inter as bs = concat (map (\<lambda>a. concat (map (asel_inter a) bs)) as)"
+  unfolding a_sels_inter_def by (rule TA.sels_inter_def)
+
+definition a_sels_cover :: "asel list \<Rightarrow> bool" where
+  "a_sels_cover = TA.sels_cover"
+
+lemma a_sels_cover_code [code]:
+  "a_sels_cover ss =
+     (\<forall>s' \<in> set (fold (\<lambda>a acc. a_sels_inter (asel_compl a) acc) ss a_sfulls). asel_empty s')"
+  unfolding a_sels_cover_def a_sels_inter_def a_sfulls_def by (rule TA.sels_cover_def)
+
+definition a_claim_mem :: "event_data list \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
+  "a_claim_mem = TA.claim_mem"
+
+lemma a_claim_mem_code [code]:
+  "a_claim_mem t i c = (\<exists>p \<in> set c. a_smem t (fst p) \<and> region_mem (snd p) i)"
+  unfolding a_claim_mem_def a_smem_def by (rule TA.claim_mem_def)
+
+definition a_claim_points :: "nat \<Rightarrow> event_data list list \<Rightarrow> (asel \<times> region) list" where
+  "a_claim_points = TA.claim_points"
+
+lemma a_claim_points_code [code]:
+  "a_claim_points i vs = map (\<lambda>v. (ACell (map CIs v), Region 0 [(i, i)])) vs"
+  unfolding a_claim_points_def by (rule TA.claim_points_def)
+
+definition a_claim_relo ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
+  "a_claim_relo = TA.claim_relo"
+
+lemma a_claim_relo_code [code]:
+  "a_claim_relo xs zs c =
+     concat (map (\<lambda>p. map (\<lambda>a. (a, snd p)) (asel_relo xs zs (fst p))) c)"
+  unfolding a_claim_relo_def by (rule TA.claim_relo_def)
+
+subsection \<open>A conformance battery\<close>
+
+text \<open>These are the checks worth running against a new instance BEFORE attempting the laws,
+  because every one of them is a consequence of a law and a mistake shows up here as a failed
+  @{method eval} rather than as a stuck proof.  Copy them and re-point them at your own type.\<close>
+
+text \<open>A singleton contains its own tuple and nothing else.\<close>
+
+lemma conformance_point_self: "a_smem [EInt 1] (ACell (map CIs [EInt 1]))"
+  by eval
+
+lemma conformance_point_other: "\<not> a_smem [EInt 2] (ACell (map CIs [EInt 1]))"
+  by eval
+
+text \<open>A point claim is settled exactly at its own tuple and its own time-point.\<close>
+
+lemma conformance_points_hit: "a_claim_mem [EInt 1] 0 (a_claim_points 0 [[EInt 1]])"
+  by eval
+
+lemma conformance_points_other_tp: "\<not> a_claim_mem [EInt 1] 1 (a_claim_points 0 [[EInt 1]])"
+  by eval
+
+lemma conformance_points_other_tuple: "\<not> a_claim_mem [EInt 2] 0 (a_claim_points 0 [[EInt 1]])"
+  by eval
+
+text \<open>The top covers, a single point does not, and a point together with its complement does.\<close>
+
+lemma conformance_cover_top: "a_sels_cover [AAny]"
+  by eval
+
+lemma conformance_cover_point: "\<not> a_sels_cover [ACell (map CIs [EInt 1])]"
+  by eval
+
+lemma conformance_cover_split:
+  "a_sels_cover (ACell (map CIs [EInt 1]) # asel_compl (ACell (map CIs [EInt 1])))"
+  by eval
+
+text \<open>Relocation is a preimage: widening a one-column claim to two columns keeps the tuples whose
+  first column matches and leaves the second free.\<close>
+
+lemma conformance_relo_hit:
+  "a_claim_mem [EInt 1, EInt 9] 0
+     (a_claim_relo [0] [0, 1] (a_claim_points 0 [[EInt 1]]))"
+  by eval
+
+lemma conformance_relo_miss:
+  "\<not> a_claim_mem [EInt 2, EInt 9] 0
+        (a_claim_relo [0] [0, 1] (a_claim_points 0 [[EInt 1]]))"
+  by eval
+
+text \<open>A language whose preimages are not representable cannot be an instance, and this is the
+  cheapest place to find that out.  Finite-or-cofinite sets of tuples, for example, satisfy the
+  two algebra laws and have singletons, yet fail here: the preimage of a finite set under a
+  column map that drops a column is infinite and not cofinite.  Closure under the preimage laws
+  is what forces a selector language to be built column-wise rather than tuple-wise.\<close>
+
 end

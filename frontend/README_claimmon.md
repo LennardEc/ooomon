@@ -90,3 +90,38 @@ time rather than a crash.
 
 confirms `claimmon` and `ooomon` agree on the anti-join campaign and on the
 `claim_ladder` example.
+
+## Supplying your own settledness language
+
+If the fact-selector language above cannot express your settledness discipline,
+the monitor is open in that dimension. `Progress/ClaimInterface.thy` is the
+contract, in three tiers that follow the operators' dependencies, so you only
+discharge what your fragment needs:
+
+- `settled_core` (3 laws: emptiness, a singleton, the preimage under a
+  predicate's argument terms) carries `PRED`, `EQ`, `PREV`, `NEXT`, `FILTEREQ`.
+- `settled_relo` adds relocation between two variable lists (2 laws) and with
+  it `UNION`, `JOIN`, `ANTIJOIN`, `EXTENDEQ` and the four temporal operators.
+- `settled_full` adds the bounded universal projection (1 law), needed by
+  `EXISTS` alone and much the hardest of the six.
+
+Discharging a tier's laws yields, already proved, everything the operators are
+phrased over: arity purity, claim membership, point claims, claim relocation
+and the cover test. The tuple selectors are exhibited as an instance of the top
+tier, so the interface is checked to be sufficient rather than merely plausible.
+
+The same theory carries the recipe for making an instance executable (locale
+definitions export with the locale predicate on their equations, so each
+operation needs a four-line top-level restatement) and a conformance battery of
+`by eval` checks worth running against a new instance before attempting the
+laws.
+
+One design constraint worth knowing early: the preimage laws force a selector
+language to be built column-wise. Finite-or-cofinite sets of tuples satisfy the
+algebra laws and have singletons, but the preimage of a finite set under a
+column map that drops a column is neither finite nor cofinite, so they cannot
+be an instance.
+
+Note that the fifteen operators are still written against the concrete tuple
+selectors, so an instance today still re-proves the station theorems. Removing
+that is the remaining work and needs the message types generalised.
