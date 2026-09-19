@@ -870,6 +870,29 @@ lemma gtpure_next_minus:
   "tpure n (claim_minus (obs_lit_bound obs) (gclaim_next_o obs n CB) X)"
   by (rule tpure_minus[OF gtpure_claim_next_o gbclaim_claim_next_o])
 
+text \<open>The two decidable restatements the code generator needs.  The definitions quantify
+  over time-points, which is not executable; both windows are decided pointwise instead.\<close>
+
+lemma gclaim_prev_o_code [code]:
+  "gclaim_prev_o obs n CB = claim_inter [(sarity n, Region (obs_lit_bound obs) [])]
+     ((sarity n, region_of_pred (obs_lit_bound obs) (\<lambda>i. i = 0 \<and> obs_known obs i))
+      # map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
+           (\<lambda>i. obs_known obs i \<and> (case i of 0 \<Rightarrow> False
+                  | Suc j \<Rightarrow> obs_known obs j \<and> region_mem (snd p) j)))) CB)"
+proof -
+  have pw: "(obs_known obs i \<and> (\<exists>j. i = Suc j \<and> obs_known obs j \<and> j \<in> rdenot R))
+              = (obs_known obs i \<and> (case i of 0 \<Rightarrow> False
+                   | Suc j \<Rightarrow> obs_known obs j \<and> region_mem R j))" for i R
+    by (cases i) (auto simp: region_mem_correct)
+  show ?thesis unfolding gclaim_prev_o_def pw ..
+qed
+
+lemma gclaim_next_o_code [code]:
+  "gclaim_next_o obs n CB = claim_inter [(sarity n, Region (obs_lit_bound obs) [])]
+     (map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
+          (\<lambda>i. obs_known obs i \<and> obs_known obs (Suc i) \<and> region_mem (snd p) (Suc i)))) CB)"
+  unfolding gclaim_next_o_def by (simp add: region_mem_correct)
+
 fun gprev_step_c ::
   "\<I> \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> ('s \<times> region) list \<Rightarrow> (event_data list \<times> nat) list
      \<Rightarrow> (1, 's) gcrinput
@@ -2979,6 +3002,11 @@ next
 qed
 
 subsubsection \<open>The tuple-space partition\<close>
+
+lemma gtregion_code [code]:
+  "gtregion t ps = foldr (\<lambda>p R. region_union (snd p) R)
+                     (filter (\<lambda>p. smem t (fst p)) ps) (Region 0 [])"
+  unfolding gtregion_def by (simp add: smem_correct)
 
 fun gtbranches :: "('s \<times> region) list \<Rightarrow> ('s list \<times> region) list" where
   "gtbranches [] = [(sfulls, Region 0 [])]"
@@ -6264,78 +6292,4 @@ proof -
   thus ?thesis unfolding er[symmetric] by (simp add: GoVal_erase_mem)
 qed
 end
-
-section \<open>The tuple instance speaks the generic types\<close>
-
-text \<open>Nothing is assumed about @{typ asel} here beyond its being an instance, which is the point:
-  these are the concrete erasures of the existing development, recovered from the generic ones.\<close>
-
-lemma TA_grout_GoAdv: "TA.grout_of (GoAdv c) = routput.Adv (A.claimd c)"
-  by simp
-
-lemma TA_grin_GrAdv: "TA.grin_of (GrAdv k c) = rinput.Adv k (A.claimd c)"
-  by simp
-
-lemma TA_gpin_GAdv: "TA.gpin_of (GAdv c) = rpin.Adv (TA.gfclaimd c)"
-  by simp
-
-text \<open>And the generic fact denotation is the concrete one, once the name selector and the tuple
-  selector are read off.\<close>
-
-lemma TA_gfdenot: "TA.gfdenot (GFSel ns s) = fdenot (FSel ns s)"
-  by simp
-
-section \<open>What an instance receives\<close>
-
-text \<open>The claim the interface makes is that discharging its laws yields the monitor, not a
-  starting point for one.  That claim is checked here at the tuple selectors: the same policies,
-  the same input tokens, and the same verdicts as the shipped network, obtained by instantiating
-  and nothing else.\<close>
-
-primrec gfsel_inj :: "fsel \<Rightarrow> asel gfsel" where
-  "gfsel_inj (FSel ns as) = GFSel ns as"
-
-lemma TA_gfdenot_inj: "TA.gfdenot (gfsel_inj s) = fdenot s"
-  by (cases s) simp
-
-primrec gpin_inj :: "cpin \<Rightarrow> asel gcpin" where
-  "gpin_inj (CVal p i v) = GVal p i v"
-| "gpin_inj (CAdv c) = GAdv (map (\<lambda>p. (gfsel_inj (fst p), snd p)) c)"
-| "gpin_inj (CTS i t) = GTS i t"
-
-lemma TA_gfclaimd_inj:
-  "TA.gfclaimd (map (\<lambda>p. (gfsel_inj (fst p), snd p)) c) = F.claimd c"
-  by (auto simp: TA.gfclaimd_def F.claimd_def TA_gfdenot_inj)
-
-lemma TA_gpin_of_inj: "TA.gpin_of (gpin_inj x) = pin_of x"
-  by (cases x) (simp_all add: TA_gfclaimd_inj)
-
-text \<open>The generic capstone, instantiated.  This is the theorem a new settledness language buys
-  by discharging the seven laws.\<close>
-
-theorem instance_monitor_correct:
-  assumes wf:  "wf_tra \<phi>"
-      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
-      and run: "steps (TA.gbuild_c \<phi>) (map gpin_inj ms) = (out, M')"
-  shows "{(v, i). GoVal i v \<in> set out} = rverdicts (RSS \<pi>) \<pi> \<phi>"
-proof -
-  have e: "map (TA.gpin_of \<circ> gpin_inj) ms = map pin_of ms"
-    by (simp add: TA_gpin_of_inj comp_def)
-  show ?thesis
-    by (rule TA.gmonitor_correct_build_c[OF wf _ run]) (simp add: e leg)
-qed
-
-text \<open>And the instance is not merely correct in isolation: on the same policy and the same
-  tokens it emits the same verdicts as the network the tool ships, which is what makes the
-  generic layer a replacement rather than a parallel development.\<close>
-
-corollary instance_agrees_with_build_c:
-  assumes wf:  "wf_tra \<phi>"
-      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
-      and rg:  "steps (TA.gbuild_c \<phi>) (map gpin_inj ms) = (outg, Mg)"
-      and rc:  "steps (build_c \<phi>) ms = (outc, Mc)"
-  shows "{(v, i). GoVal i v \<in> set outg} = {(v, i). CoVal i v \<in> set outc}"
-  unfolding instance_monitor_correct[OF wf leg rg] monitor_correct_build_c[OF wf leg rc] ..
-
-
 end
