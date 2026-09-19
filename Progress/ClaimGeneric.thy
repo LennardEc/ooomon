@@ -5230,6 +5230,413 @@ theorem gexists_op_c_csim:
   using gexists_op_c_steps[OF Cd d] gexists_op_c_pure_run[OF d] by blast
 
 subsection \<open>The leaf stations as gcsim instances\<close>
+section \<open>The network wiring, generically\<close>
+
+text \<open>The composition and the relayout node consume their children only through
+  @{const gcsim}, so they carry over unchanged: nothing here inspects a selector.\<close>
+
+lemma gcsim_step_out:
+  assumes "gcsim ein P n C R" and "P m"
+  shows "map grout_of (fst (step C m)) = fst (step R (ein m))"
+  using gcsimD_out[OF assms(1), of "[m]"] assms(2) by (simp add: steps_single)
+
+lemma gcsim_step_pure:
+  assumes "gcsim ein P n C R" and "P m" and "GoAdv c \<in> set (fst (step C m))"
+  shows "tpure n c"
+  using gcsimD_pure[OF assms(1), of "[m]"] assms(2,3) by (simp add: steps_single)
+
+lemma gcsim_step:
+  assumes sim: "gcsim ein P n C R" and pm: "P m"
+  shows "gcsim ein P n (snd (step C m)) (snd (step R (ein m)))"
+  unfolding gcsim_def
+proof (intro allI impI conjI)
+  fix ms assume pms: "\<forall>m' \<in> set ms. P m'"
+  have pall: "\<forall>m' \<in> set (m # ms). P m'" using pm pms by simp
+  have full: "map grout_of (fst (steps C (m # ms))) = fst (steps R (map ein (m # ms)))"
+    by (rule gcsimD_out[OF sim pall])
+  have hd: "map grout_of (fst (step C m)) = fst (step R (ein m))"
+    by (rule gcsim_step_out[OF sim pm])
+  show "map grout_of (fst (steps (snd (step C m)) ms))
+          = fst (steps (snd (step R (ein m))) (map ein ms))"
+    using full hd unfolding steps_Cons[of C m] list.map(2) steps_Cons[of R "ein m"]
+    by (simp add: same_append_eq)
+  fix c assume "GoAdv c \<in> set (fst (steps (snd (step C m)) ms))"
+  hence "GoAdv c \<in> set (fst (steps C (m # ms)))"
+    unfolding steps_Cons[of C m] by simp
+  thus "tpure n c" by (rule gcsimD_pure[OF sim pall])
+qed
+
+lemma gcsim_steps:
+  assumes "gcsim ein P n C R" and "\<forall>m \<in> set ms. P m"
+  shows "gcsim ein P n (snd (steps C ms)) (snd (steps R (map ein ms)))"
+  using assms
+proof (induct ms arbitrary: C R)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have s: "gcsim ein P n (snd (step C m)) (snd (step R (ein m)))"
+    using Cons.prems by (intro gcsim_step) auto
+  show ?case
+    unfolding steps_Cons[of C m] list.map(2) steps_Cons[of R "ein m"]
+    using Cons.hyps[OF s] Cons.prems(2) by simp
+qed
+
+fun gcoi :: "'k \<Rightarrow> 's gcroutput \<Rightarrow> ('k, 's) gcrinput" where
+  "gcoi k (GoVal i v) = GrVal k i v"
+| "gcoi k (GoAdv c) = GrAdv k c"
+
+fun gcii :: "'s gcpin \<Rightarrow> ('k, 's) gcrinput list" where
+  "gcii (GTS i t) = [GrTS i t]"
+| "gcii _ = []"
+
+lemma grin_of_coi: "grin_of (gcoi k y) = roi k (grout_of y)"
+  by (cases y) auto
+
+lemma gcii_erase: "map grin_of (gcii x) = rii (gpin_of x)"
+  by (cases x) auto
+
+
+primcorec gcomp_op_c ::
+  "('k :: enum \<Rightarrow> ('s gcpin, 's gcroutput) op) \<Rightarrow> (('k, 's) gcrinput, 's gcroutput) op
+     \<Rightarrow> ('s gcpin, 's gcroutput) op" where
+  "gcomp_op_c ops op = Op (\<lambda>x. let (vsi, opi) = steps op (gcii x);
+     (vs, ops', op') = fold (\<lambda>k (vs, ops, op).
+     let (vsk, opk) = step (ops k) x;
+         (vs', op') = steps op (map (gcoi k) vsk)
+     in (vs @ vs', ops(k := opk), op')) Enum.enum (vsi, ops, opi)
+     in (vs, gcomp_op_c ops' op'))"
+
+text \<open>The composite step, computed concretely per child count exactly as on the reference
+  side: with @{thm enum_2'} the fold visits channel \<open>2\<close> before \<open>1\<close>, and the unary child sits on
+  channel \<open>0\<close>.\<close>
+
+lemma gcomp_op_c_step_2:
+  fixes ops :: "2 \<Rightarrow> ('s gcpin, 's gcroutput) op"
+  assumes a: "step (ops 1) x = (oa, Ma')"
+  assumes b: "step (ops 2) x = (ob, Mb')"
+  assumes inner: "steps op (gcii x @ map (gcoi 2) ob @ map (gcoi 1) oa) = (out, op')"
+  shows "step (gcomp_op_c ops op) x = (out, gcomp_op_c (ops(1 := Ma', 2 := Mb')) op')"
+proof -
+  obtain vsi opi where si: "steps op (gcii x) = (vsi, opi)" by (metis surj_pair)
+  obtain vs2 op2 where s2: "steps opi (map (gcoi 2) ob) = (vs2, op2)" by (metis surj_pair)
+  obtain vs1 op1 where s1: "steps op2 (map (gcoi 1) oa) = (vs1, op1)" by (metis surj_pair)
+  have io1: "out = vsi @ vs2 @ vs1" and io2: "op' = op1"
+    using inner by (simp_all add: steps_append si s2 s1 Let_def split_beta)
+  have fu: "ops(2 := Mb', 1 := Ma') = ops(1 := Ma', 2 := Mb')"
+    by (rule ext) (auto simp: fun_upd_def)
+  show ?thesis
+    unfolding gcomp_op_c.sel
+    by (simp add: si enum_2' a b s2 s1 fu io1 io2 Let_def split_beta)
+qed
+
+lemma gcomp_op_c_step_1:
+  fixes ops :: "1 \<Rightarrow> ('s gcpin, 's gcroutput) op"
+  assumes a: "step (ops 0) x = (oa, Ma')"
+  assumes inner: "steps op (gcii x @ map (gcoi 0) oa) = (out, op')"
+  shows "step (gcomp_op_c ops op) x = (out, gcomp_op_c (ops(0 := Ma')) op')"
+proof -
+  obtain vsi opi where si: "steps op (gcii x) = (vsi, opi)" by (metis surj_pair)
+  obtain vs1 op1 where s1: "steps opi (map (gcoi 0) oa) = (vs1, op1)" by (metis surj_pair)
+  have io1: "out = vsi @ vs1" and io2: "op' = op1"
+    using inner by (simp_all add: steps_append si s1 Let_def split_beta)
+  show ?thesis
+    unfolding gcomp_op_c.sel
+    by (simp add: si enum_1 a s1 io1 io2 Let_def split_beta)
+qed
+
+lemma gcomp_op_c_sim_2_run:
+  fixes cops :: "2 \<Rightarrow> ('s gcpin, 's gcroutput) op"
+  assumes ch: "\<And>k. gcsim gpin_of PP (na k) (cops k) (rops k)"
+      and nd: "gcsim grin_of (ginP na) nn copN ropN"
+      and pms: "\<forall>m \<in> set ms. PP m"
+  shows "map grout_of (fst (steps (gcomp_op_c cops copN) ms))
+           = fst (steps (comp_op_r rops ropN) (map gpin_of ms))
+       \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gcomp_op_c cops copN) ms)) \<longrightarrow> tpure nn c)"
+  using ch nd pms
+proof (induct ms arbitrary: cops rops copN ropN)
+  case Nil thus ?case by simp
+next
+  case (Cons x ms)
+  note ch1 = Cons.prems(1) and nd1 = Cons.prems(2)
+  have px: "PP x" and pms': "\<forall>m \<in> set ms. PP m" using Cons.prems(3) by auto
+  obtain oaC MaC where sa: "step (cops 1) x = (oaC, MaC)" by fastforce
+  obtain obC MbC where sb: "step (cops 2) x = (obC, MbC)" by fastforce
+  obtain oaR MaR where sar: "step (rops 1) (gpin_of x) = (oaR, MaR)" by fastforce
+  obtain obR MbR where sbr: "step (rops 2) (gpin_of x) = (obR, MbR)" by fastforce
+  have oaE: "map grout_of oaC = oaR"
+    using gcsim_step_out[OF ch1[of 1] px, unfolded sa sar] by simp
+  have obE: "map grout_of obC = obR"
+    using gcsim_step_out[OF ch1[of 2] px, unfolded sb sbr] by simp
+  have Ma: "gcsim gpin_of PP (na 1) MaC MaR"
+    using gcsim_step[OF ch1[of 1] px, unfolded sa sar] by simp
+  have Mb: "gcsim gpin_of PP (na 2) MbC MbR"
+    using gcsim_step[OF ch1[of 2] px, unfolded sb sbr] by simp
+  have oaP: "\<And>c. GoAdv c \<in> set oaC \<Longrightarrow> tpure (na 1) c"
+    using gcsim_step_pure[OF ch1[of 1] px, unfolded sa] by simp
+  have obP: "\<And>c. GoAdv c \<in> set obC \<Longrightarrow> tpure (na 2) c"
+    using gcsim_step_pure[OF ch1[of 2] px, unfolded sb] by simp
+  let ?msC = "gcii x @ map (gcoi 2) obC @ map (gcoi 1) oaC :: (2, 's) gcrinput list"
+  let ?msR = "rii (gpin_of x) @ map (roi 2) obR @ map (roi 1) oaR
+                :: (2, event_data) rinput list"
+  have ers: "map grin_of ?msC = ?msR"
+    by (simp add: gcii_erase grin_of_coi oaE[symmetric] obE[symmetric] comp_def)
+  have prs: "\<forall>m \<in> set ?msC. ginP na m"
+  proof
+    fix m :: "(2, 's) gcrinput" assume "m \<in> set ?msC"
+    then consider (ts) "m \<in> set (gcii x :: (2, 's) gcrinput list)"
+      | (bo) y where "y \<in> set obC" "m = gcoi 2 y"
+      | (ao) y where "y \<in> set oaC" "m = gcoi 1 y" by auto
+    then show "ginP na m"
+    proof cases
+      case ts thus ?thesis by (cases x) auto
+    next
+      case bo
+      show ?thesis
+      proof (cases y)
+        case (GoVal i v)
+        show ?thesis unfolding bo(2) GoVal by simp
+      next
+        case (GoAdv c)
+        show ?thesis unfolding bo(2) GoAdv using obP[OF bo(1)[unfolded GoAdv]] by simp
+      qed
+    next
+      case ao
+      show ?thesis
+      proof (cases y)
+        case (GoVal i v)
+        show ?thesis unfolding ao(2) GoVal by simp
+      next
+        case (GoAdv c)
+        show ?thesis unfolding ao(2) GoAdv using oaP[OF ao(1)[unfolded GoAdv]] by simp
+      qed
+    qed
+  qed
+  obtain outC opC' where nsc: "steps copN ?msC = (outC, opC')" by fastforce
+  obtain outR opR' where nsr: "steps ropN ?msR = (outR, opR')" by fastforce
+  have outE: "map grout_of outC = outR"
+    using gcsimD_out[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have outP: "\<And>c. GoAdv c \<in> set outC \<Longrightarrow> tpure nn c"
+    using gcsimD_pure[OF nd1 prs, unfolded nsc] by simp
+  have opN': "gcsim grin_of (ginP na) nn opC' opR'"
+    using gcsim_steps[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have stC: "step (gcomp_op_c cops copN) x = (outC, gcomp_op_c (cops(1 := MaC, 2 := MbC)) opC')"
+    by (rule gcomp_op_c_step_2[OF sa sb nsc])
+  have stR: "step (comp_op_r rops ropN) (gpin_of x)
+               = (outR, comp_op_r (rops(1 := MaR, 2 := MbR)) opR')"
+    by (rule comp_op_r_step_2[OF sar sbr nsr])
+  have ch': "\<And>k. gcsim gpin_of PP (na k)
+               ((cops(1 := MaC, 2 := MbC)) k) ((rops(1 := MaR, 2 := MbR)) k)"
+    using ch1 Ma Mb by (auto simp: fun_upd_def)
+  have IH: "map grout_of (fst (steps (gcomp_op_c (cops(1 := MaC, 2 := MbC)) opC') ms))
+              = fst (steps (comp_op_r (rops(1 := MaR, 2 := MbR)) opR') (map gpin_of ms))
+          \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gcomp_op_c (cops(1 := MaC, 2 := MbC)) opC') ms))
+               \<longrightarrow> tpure nn c)"
+    by (rule Cons.hyps[OF ch' opN' pms'])
+  show ?case
+    unfolding steps_Cons[of "gcomp_op_c cops copN" x] list.map(2)
+              steps_Cons[of "comp_op_r rops ropN" "gpin_of x"]
+    using stC stR outE outP IH by auto
+qed
+
+lemma gcomp_op_c_sim_1_run:
+  fixes cops :: "1 \<Rightarrow> ('s gcpin, 's gcroutput) op"
+  assumes ch: "\<And>k. gcsim gpin_of PP (na k) (cops k) (rops k)"
+      and nd: "gcsim grin_of (ginP na) nn copN ropN"
+      and pms: "\<forall>m \<in> set ms. PP m"
+  shows "map grout_of (fst (steps (gcomp_op_c cops copN) ms))
+           = fst (steps (comp_op_r rops ropN) (map gpin_of ms))
+       \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gcomp_op_c cops copN) ms)) \<longrightarrow> tpure nn c)"
+  using ch nd pms
+proof (induct ms arbitrary: cops rops copN ropN)
+  case Nil thus ?case by simp
+next
+  case (Cons x ms)
+  note ch1 = Cons.prems(1) and nd1 = Cons.prems(2)
+  have px: "PP x" and pms': "\<forall>m \<in> set ms. PP m" using Cons.prems(3) by auto
+  obtain oaC MaC where sa: "step (cops 0) x = (oaC, MaC)" by fastforce
+  obtain oaR MaR where sar: "step (rops 0) (gpin_of x) = (oaR, MaR)" by fastforce
+  have oaE: "map grout_of oaC = oaR"
+    using gcsim_step_out[OF ch1[of 0] px, unfolded sa sar] by simp
+  have Ma: "gcsim gpin_of PP (na 0) MaC MaR"
+    using gcsim_step[OF ch1[of 0] px, unfolded sa sar] by simp
+  have oaP: "\<And>c. GoAdv c \<in> set oaC \<Longrightarrow> tpure (na 0) c"
+    using gcsim_step_pure[OF ch1[of 0] px, unfolded sa] by simp
+  let ?msC = "gcii x @ map (gcoi 0) oaC :: (1, 's) gcrinput list"
+  let ?msR = "rii (gpin_of x) @ map (roi 0) oaR :: (1, event_data) rinput list"
+  have ers: "map grin_of ?msC = ?msR"
+    by (simp add: gcii_erase grin_of_coi oaE[symmetric] comp_def)
+  have prs: "\<forall>m \<in> set ?msC. ginP na m"
+  proof
+    fix m :: "(1, 's) gcrinput" assume "m \<in> set ?msC"
+    then consider (ts) "m \<in> set (gcii x :: (1, 's) gcrinput list)"
+      | (ao) y where "y \<in> set oaC" "m = gcoi 0 y" by auto
+    then show "ginP na m"
+    proof cases
+      case ts thus ?thesis by (cases x) auto
+    next
+      case ao
+      show ?thesis
+      proof (cases y)
+        case (GoVal i v)
+        show ?thesis unfolding ao(2) GoVal by simp
+      next
+        case (GoAdv c)
+        show ?thesis unfolding ao(2) GoAdv using oaP[OF ao(1)[unfolded GoAdv]] by simp
+      qed
+    qed
+  qed
+  obtain outC opC' where nsc: "steps copN ?msC = (outC, opC')" by fastforce
+  obtain outR opR' where nsr: "steps ropN ?msR = (outR, opR')" by fastforce
+  have outE: "map grout_of outC = outR"
+    using gcsimD_out[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have outP: "\<And>c. GoAdv c \<in> set outC \<Longrightarrow> tpure nn c"
+    using gcsimD_pure[OF nd1 prs, unfolded nsc] by simp
+  have opN': "gcsim grin_of (ginP na) nn opC' opR'"
+    using gcsim_steps[OF nd1 prs, unfolded ers nsc nsr] by simp
+  have stC: "step (gcomp_op_c cops copN) x = (outC, gcomp_op_c (cops(0 := MaC)) opC')"
+    by (rule gcomp_op_c_step_1[where ops = cops, OF sa nsc])
+  have stR: "step (comp_op_r rops ropN) (gpin_of x) = (outR, comp_op_r (rops(0 := MaR)) opR')"
+    by (rule comp_op_r_step_1[where ops = rops, OF sar nsr])
+  have ch': "\<And>k. gcsim gpin_of PP (na k) ((cops(0 := MaC)) k) ((rops(0 := MaR)) k)"
+    using ch1 Ma by (auto simp: fun_upd_def)
+  have IH: "map grout_of (fst (steps (gcomp_op_c (cops(0 := MaC)) opC') ms))
+              = fst (steps (comp_op_r (rops(0 := MaR)) opR') (map gpin_of ms))
+          \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gcomp_op_c (cops(0 := MaC)) opC') ms))
+               \<longrightarrow> tpure nn c)"
+    by (rule Cons.hyps[OF ch' opN' pms'])
+  show ?case
+    unfolding steps_Cons[of "gcomp_op_c cops copN" x] list.map(2)
+              steps_Cons[of "comp_op_r rops ropN" "gpin_of x"]
+    using stC stR outE outP IH by auto
+qed
+
+theorem gcomp_op_c_sim_2:
+  fixes cops :: "2 \<Rightarrow> ('s gcpin, 's gcroutput) op"
+  assumes "\<And>k. gcsim gpin_of PP (na k) (cops k) (rops k)"
+      and "gcsim grin_of (ginP na) nn copN ropN"
+  shows "gcsim gpin_of PP nn (gcomp_op_c cops copN) (comp_op_r rops ropN)"
+  unfolding gcsim_def using gcomp_op_c_sim_2_run[OF assms] by blast
+
+theorem gcomp_op_c_sim_1:
+  fixes cops :: "1 \<Rightarrow> ('s gcpin, 's gcroutput) op"
+  assumes "\<And>k. gcsim gpin_of PP (na k) (cops k) (rops k)"
+      and "gcsim grin_of (ginP na) nn copN ropN"
+  shows "gcsim gpin_of PP nn (gcomp_op_c cops copN) (comp_op_r rops ropN)"
+  unfolding gcsim_def using gcomp_op_c_sim_1_run[OF assms] by blast
+
+fun gco_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> 's gcroutput \<Rightarrow> 's gcroutput" where
+  "gco_relo src dst (GoVal i v) = GoVal i (perm_tuple src dst v)"
+| "gco_relo src dst (GoAdv c) = GoAdv (claim_relo src dst c)"
+
+lemma gclaim_relo_image:
+  assumes seq: "set src = set dst" and ds: "distinct src" and dd: "distinct dst"
+      and pc: "tpure (length src) c"
+  shows "claimd (claim_relo src dst c) = apfst (perm_tuple src dst) ` claimd c"
+proof -
+  have sub: "set src \<subseteq> set dst" and bus: "set dst \<subseteq> set src" using seq by auto
+  show ?thesis
+  proof (intro set_eqI)
+    fix q :: "event_data list \<times> nat"
+    obtain u i where qe: "q = (u, i)" by (cases q) auto
+    show "q \<in> claimd (claim_relo src dst c)
+            \<longleftrightarrow> q \<in> apfst (perm_tuple src dst) ` claimd c"
+    proof
+      assume "q \<in> claimd (claim_relo src dst c)"
+      hence lu: "length u = length dst"
+        and mem: "(perm_tuple dst src u, i) \<in> claimd c"
+        unfolding qe claim_relo_claimd[OF sub ds dd] by auto
+      have "u = perm_tuple src dst (perm_tuple dst src u)"
+        using perm_tuple_cancel[OF dd bus lu] by simp
+      thus "q \<in> apfst (perm_tuple src dst) ` claimd c"
+        unfolding qe using mem by (metis apfst_conv imageI)
+    next
+      assume "q \<in> apfst (perm_tuple src dst) ` claimd c"
+      then obtain t j where tj: "(t, j) \<in> claimd c"
+        and qi: "q = (perm_tuple src dst t, j)" by auto
+      have lt: "length t = length src" using pc tj by (auto simp: tpure_def)
+      have bk: "perm_tuple dst src (perm_tuple src dst t) = t"
+        by (rule perm_tuple_cancel[OF ds sub lt])
+      show "q \<in> claimd (claim_relo src dst c)"
+        unfolding qi claim_relo_claimd[OF sub ds dd] by (simp add: bk tj)
+    qed
+  qed
+qed
+
+
+primcorec grelayout_op_c :: "nat list \<Rightarrow> nat list \<Rightarrow> ('i, 's gcroutput) op \<Rightarrow> ('i, 's gcroutput) op" where
+  "grelayout_op_c src dst M = Op (\<lambda>x.
+     (map (gco_relo src dst) (fst (step M x)), grelayout_op_c src dst (snd (step M x))))"
+
+lemma grelayout_op_c_step:
+  assumes "step M x = (out, M')"
+  shows "step (grelayout_op_c src dst M) x = (map (gco_relo src dst) out, grelayout_op_c src dst M')"
+  using assms unfolding grelayout_op_c.simps by simp
+
+lemma grelayout_op_c_steps:
+  "steps M xs = (out, M') \<Longrightarrow>
+   steps (grelayout_op_c src dst M) xs
+     = (map (gco_relo src dst) out, grelayout_op_c src dst M')"
+proof (induct xs arbitrary: M out M')
+  case Nil
+  then show ?case by simp
+next
+  case (Cons x xs)
+  obtain o1 M1 where s1: "step M x = (o1, M1)" by (metis surj_pair)
+  obtain o2 M2 where s2: "steps M1 xs = (o2, M2)" by (metis surj_pair)
+  have dec: "steps M (x # xs) = (o1 @ o2, M2)"
+    by (simp only: steps_Cons prod.sel s1 s2)
+  have OUT: "out = o1 @ o2" and MM: "M' = M2" using Cons.prems dec by auto
+  have rs1: "step (grelayout_op_c src dst M) x = (map (gco_relo src dst) o1, grelayout_op_c src dst M1)"
+    by (rule grelayout_op_c_step[OF s1])
+  have rs2: "steps (grelayout_op_c src dst M1) xs = (map (gco_relo src dst) o2, grelayout_op_c src dst M2)"
+    by (rule Cons.hyps[OF s2])
+  show ?case
+    unfolding OUT MM by (simp only: steps_Cons prod.sel rs1 rs2 map_append)
+qed
+
+theorem grelayout_op_c_sim:
+  assumes seq: "set src = set dst" and ds: "distinct src" and dd: "distinct dst"
+      and sim: "gcsim ein P (length src) C R"
+  shows "gcsim ein P (length dst) (grelayout_op_c src dst C)
+           (relayout_op (perm_tuple src dst) R)"
+  unfolding gcsim_def
+proof (intro allI impI conjI)
+  fix ms assume pms: "\<forall>m \<in> set ms. P m"
+  have sub: "set src \<subseteq> set dst" using seq by auto
+  obtain outC C' where sc: "steps C ms = (outC, C')" by fastforce
+  obtain outR R' where sr: "steps R (map ein ms) = (outR, R')" by fastforce
+  have outE: "map grout_of outC = outR"
+    using gcsimD_out[OF sim pms, unfolded sc sr] by simp
+  have outP: "\<And>c. GoAdv c \<in> set outC \<Longrightarrow> tpure (length src) c"
+    using gcsimD_pure[OF sim pms, unfolded sc] by simp
+  have pw: "grout_of (gco_relo src dst y) = rout_map (perm_tuple src dst) (grout_of y)"
+    if y: "y \<in> set outC" for y
+  proof (cases y)
+    case (GoVal i v) thus ?thesis by simp
+  next
+    case (GoAdv c)
+    have "claimd (claim_relo src dst c) = apfst (perm_tuple src dst) ` claimd c"
+      by (rule gclaim_relo_image[OF seq ds dd outP[OF y[unfolded GoAdv]]])
+    thus ?thesis unfolding GoAdv by simp
+  qed
+  show "map grout_of (fst (steps (grelayout_op_c src dst C) ms))
+          = fst (steps (relayout_op (perm_tuple src dst) R) (map ein ms))"
+    unfolding grelayout_op_c_steps[OF sc] relayout_op_steps[OF sr] fst_conv
+    unfolding outE[symmetric] map_map
+    by (rule map_cong[OF refl]) (simp add: pw)
+  fix c assume "GoAdv c \<in> set (fst (steps (grelayout_op_c src dst C) ms))"
+  hence "GoAdv c \<in> set (map (gco_relo src dst) outC)"
+    unfolding grelayout_op_c_steps[OF sc] by simp
+  then obtain y where y: "y \<in> set outC" and ye: "GoAdv c = gco_relo src dst y" by auto
+  show "tpure (length dst) c"
+  proof (cases y)
+    case (GoVal i v) thus ?thesis using ye unfolding GoVal by simp
+  next
+    case (GoAdv c0)
+    have "c = claim_relo src dst c0" using ye unfolding GoAdv by simp
+    thus ?thesis using tpure_claim_relo by simp
+  qed
+qed
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
