@@ -3445,6 +3445,310 @@ lemma gtpure_until_minus:
   "tpure (length a\<beta>) (claim_minus (obs_lit_bound obs) (gclaim_until_o a\<alpha> a\<beta> I obs CA CB) X)"
   by (rule tpure_minus[OF gtpure_claim_until_o gbclaim_claim_until_o])
 
+subsection \<open>The eleventh station, generically: Since\<close>
+
+fun gsince_step_c ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list
+     \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> (2, 's) gcrinput
+     \<Rightarrow> 's gcroutput list \<times> (obs_seq \<times> (('s \<times> region) list \<times> ('s \<times> region) list)
+          \<times> (event_data list \<times> nat) list \<times> (event_data list \<times> nat) list)" where
+  "gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> (GrVal k j v) =
+     (if k = 1
+      then (map gco_val (alpha_out (perm_tuple a\<beta> a\<alpha>) I obs v\<alpha> v\<beta> v j),
+            (obs, (CA, CB), (v, j) # v\<alpha>, v\<beta>))
+      else (map gco_val (beta_out (perm_tuple a\<beta> a\<alpha>) I obs v\<alpha> v\<beta> v j),
+            (obs, (CA, CB), v\<alpha>, (v, j) # v\<beta>)))"
+| "gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> (GrAdv k c) =
+     (if k = 1
+      then ([GoAdv (claim_minus (obs_lit_bound obs)
+              (gclaim_since_o a\<alpha> a\<beta> I obs (claim_union CA c) CB)
+              (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))],
+            (obs, (claim_union CA c, CB), v\<alpha>, v\<beta>))
+      else ([GoAdv (claim_minus (obs_lit_bound obs)
+              (gclaim_since_o a\<alpha> a\<beta> I obs CA (claim_union CB c))
+              (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))],
+            (obs, (CA, claim_union CB c), v\<alpha>, v\<beta>)))"
+| "gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> (GrTS i t) =
+     (let obs' = insert_into_obsseq i t obs
+      in (map gco_val (ts_out (perm_tuple a\<beta> a\<alpha>) I obs obs' v\<alpha> v\<beta>)
+            @ [GoAdv (claim_minus (obs_lit_bound obs')
+                (gclaim_since_o a\<alpha> a\<beta> I obs' CA CB)
+                (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))],
+          (obs', (CA, CB), v\<alpha>, v\<beta>)))"
+
+primcorec gsince_op_c ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
+     \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list
+     \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> (event_data list \<times> nat) list
+     \<Rightarrow> ((2, 's) gcrinput, 's gcroutput) op" where
+  "gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> = Op (\<lambda>y.
+     (fst (gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> y),
+      (case snd (gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> y) of
+        (obs', (CA', CB'), v\<alpha>', v\<beta>') \<Rightarrow> gsince_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>')))"
+
+lemma gsince_delta_erase:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "claimd (claim_minus (obs_lit_bound obs)
+           (gclaim_since_o a\<alpha> a\<beta> I obs CA' CB') (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))
+       = since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) (claimd CA') (claimd CB')
+         - since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) (claimd CA) (claimd CB)"
+  unfolding claim_minus_correct[OF gbclaim_claim_since_o]
+    gclaim_since_o_settled[OF sub da db] ..
+
+lemma gsince_delta_erase_ts:
+  assumes sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "claimd (claim_minus (obs_lit_bound obs')
+           (gclaim_since_o a\<alpha> a\<beta> I obs' CA CB) (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))
+       = since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs' (length a\<beta>) (claimd CA) (claimd CB)
+         - since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) (claimd CA) (claimd CB)"
+  unfolding claim_minus_correct[OF gbclaim_claim_since_o]
+    gclaim_since_o_settled[OF sub da db] ..
+
+lemma gsince_op_c_step:
+  assumes CAd: "claimd CA = dn\<alpha>" and CBd: "claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+       = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                   (grin_of m))"
+    and "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+           = gsince_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+    and "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                   (grin_of m))
+           = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs'
+               (claimd CA') (claimd CB') v\<alpha>' v\<beta>'"
+proof (cases m)
+  case (GrVal k j v)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis
+    proof (rule that[of obs CA CB "(v, j) # v\<alpha>" v\<beta>])
+      show "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                          (grin_of m))"
+        unfolding GrVal using True
+        by (simp add: gmap_co_val_erase[OF alpha_out_all_Val])
+      show "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = gsince_op_c a\<alpha> a\<beta> I obs CA CB ((v, j) # v\<alpha>) v\<beta>"
+        unfolding GrVal using True by simp
+      show "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                      (grin_of m))
+              = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (claimd CA) (claimd CB) ((v, j) # v\<alpha>) v\<beta>"
+        unfolding GrVal using True by (simp add: CAd CBd)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of obs CA CB v\<alpha> "(v, j) # v\<beta>"])
+      show "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                          (grin_of m))"
+        unfolding GrVal using False
+        by (simp add: gmap_co_val_erase[OF beta_out_all_Val])
+      show "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> ((v, j) # v\<beta>)"
+        unfolding GrVal using False by simp
+      show "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                      (grin_of m))
+              = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (claimd CA) (claimd CB) v\<alpha> ((v, j) # v\<beta>)"
+        unfolding GrVal using False by (simp add: CAd CBd)
+    qed
+  qed
+next
+  case (GrAdv k c)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis
+    proof (rule that[of obs "claim_union CA c" CB v\<alpha> v\<beta>])
+      have e: "claimd (claim_minus (obs_lit_bound obs)
+                 (gclaim_since_o a\<alpha> a\<beta> I obs (claim_union CA c) CB)
+                 (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))
+             = since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                 (dn\<alpha> \<union> claimd c) dn\<beta>
+               - since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) dn\<alpha> dn\<beta>"
+        unfolding gsince_delta_erase[OF sub da db]
+        by (simp add: claim_union_correct CAd CBd)
+      show "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                          (grin_of m))"
+        unfolding GrAdv using True by (simp add: e)
+      show "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = gsince_op_c a\<alpha> a\<beta> I obs (claim_union CA c) CB v\<alpha> v\<beta>"
+        unfolding GrAdv using True by simp
+      show "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                      (grin_of m))
+              = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (claimd (claim_union CA c)) (claimd CB) v\<alpha> v\<beta>"
+        unfolding GrAdv using True by (simp add: claim_union_correct CAd CBd)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of obs CA "claim_union CB c" v\<alpha> v\<beta>])
+      have e: "claimd (claim_minus (obs_lit_bound obs)
+                 (gclaim_since_o a\<alpha> a\<beta> I obs CA (claim_union CB c))
+                 (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))
+             = since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
+                 dn\<alpha> (dn\<beta> \<union> claimd c)
+               - since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) dn\<alpha> dn\<beta>"
+        unfolding gsince_delta_erase[OF sub da db]
+        by (simp add: claim_union_correct CAd CBd)
+      show "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+              = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                          (grin_of m))"
+        unfolding GrAdv using False by (simp add: e)
+      show "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+              = gsince_op_c a\<alpha> a\<beta> I obs CA (claim_union CB c) v\<alpha> v\<beta>"
+        unfolding GrAdv using False by simp
+      show "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                      (grin_of m))
+              = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (claimd CA) (claimd (claim_union CB c)) v\<alpha> v\<beta>"
+        unfolding GrAdv using False by (simp add: claim_union_correct CAd CBd)
+    qed
+  qed
+next
+  case (GrTS i t)
+  show ?thesis
+  proof (rule that[of "insert_into_obsseq i t obs" CA CB v\<alpha> v\<beta>])
+    have e: "claimd (claim_minus (obs_lit_bound (insert_into_obsseq i t obs))
+               (gclaim_since_o a\<alpha> a\<beta> I (insert_into_obsseq i t obs) CA CB)
+               (gclaim_since_o a\<alpha> a\<beta> I obs CA CB))
+           = since_settled_o (perm_tuple a\<beta> a\<alpha>) I (insert_into_obsseq i t obs)
+               (length a\<beta>) dn\<alpha> dn\<beta>
+             - since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) dn\<alpha> dn\<beta>"
+      unfolding gsince_delta_erase_ts[OF sub da db] by (simp add: CAd CBd)
+    show "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+            = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                        (grin_of m))"
+      unfolding GrTS
+      by (simp add: Let_def e gmap_co_val_erase[OF ts_out_all_Val])
+    show "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+            = gsince_op_c a\<alpha> a\<beta> I (insert_into_obsseq i t obs) CA CB v\<alpha> v\<beta>"
+      unfolding GrTS by (simp add: Let_def)
+    show "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                    (grin_of m))
+            = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) (insert_into_obsseq i t obs)
+                (claimd CA) (claimd CB) v\<alpha> v\<beta>"
+      unfolding GrTS by (simp add: Let_def CAd CBd)
+  qed
+qed
+
+theorem gsince_op_c_steps:
+  assumes CAd: "claimd CA = dn\<alpha>" and CBd: "claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "map grout_of (fst (steps (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+           = fst (steps (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                        (map grin_of ms))
+       \<and> (\<exists>obs' CA' CB' v\<alpha>' v\<beta>'.
+            snd (steps (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms)
+              = gsince_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'
+          \<and> snd (steps (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                       (map grin_of ms))
+              = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs'
+                  (claimd CA') (claimd CB') v\<alpha>' v\<beta>')"
+  using CAd CBd
+proof (induct ms arbitrary: obs CA CB dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+  case Nil
+  have st: "snd (steps (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) [])
+              = gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>"
+    and str: "snd (steps (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                    (map grin_of []))
+              = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs
+                  (claimd CA) (claimd CB) v\<alpha> v\<beta>"
+    by (simp_all add: Nil.prems)
+  show ?case using st str by (auto intro!: exI)
+next
+  case (Cons m ms)
+  obtain obs1 CA1 CB1 va1 vb1 where
+    o1: "map grout_of (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))
+           = fst (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                       (grin_of m))"
+    and s1: "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+               = gsince_op_c a\<alpha> a\<beta> I obs1 CA1 CB1 va1 vb1"
+    and r1: "snd (step (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)
+                       (grin_of m))
+               = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs1
+                   (claimd CA1) (claimd CB1) va1 vb1"
+    using gsince_op_c_step[where CA = CA and CB = CB and dn\<alpha> = dn\<alpha> and dn\<beta> = dn\<beta>
+            and obs = obs and v\<alpha> = v\<alpha> and v\<beta> = v\<beta> and m = m,
+            OF Cons.prems(1) Cons.prems(2) sub da db] by blast
+  have IH: "map grout_of (fst (steps (gsince_op_c a\<alpha> a\<beta> I obs1 CA1 CB1 va1 vb1) ms))
+              = fst (steps (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs1
+                            (claimd CA1) (claimd CB1) va1 vb1) (map grin_of ms))
+          \<and> (\<exists>obs' CA' CB' v\<alpha>' v\<beta>'.
+               snd (steps (gsince_op_c a\<alpha> a\<beta> I obs1 CA1 CB1 va1 vb1) ms)
+                 = gsince_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'
+             \<and> snd (steps (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs1
+                           (claimd CA1) (claimd CB1) va1 vb1) (map grin_of ms))
+                 = since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs'
+                     (claimd CA') (claimd CB') v\<alpha>' v\<beta>')"
+    by (rule Cons.hyps[OF refl refl])
+  show ?case
+    unfolding steps_Cons[of "gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>" m]
+              list.map(2)
+              steps_Cons[of "since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>"
+                            "grin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
+lemma gsince_step_c_pure:
+  "GoAdv c \<in> set (fst (gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m)) \<Longrightarrow> tpure (length a\<beta>) c"
+  by (cases m)
+     (auto simp: Let_def tpure_empty gtpure_since_minus
+           dest!: gco_val_GoAdvD1 gco_val_GoAdvD2 split: if_splits)
+
+lemma gsince_op_c_next:
+  obtains obs' CA' CB' v\<alpha>' v\<beta>' where
+    "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = gsince_op_c a\<alpha> a\<beta> I obs' CA' CB' v\<alpha>' v\<beta>'"
+proof -
+  obtain obs' r2 va' vb' where e:
+    "snd (gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m) = (obs', r2, va', vb')"
+    using prod_cases4 by blast
+  obtain CA' CB' where r2: "r2 = (CA', CB')" by (cases r2) auto
+  show thesis by (rule that[of obs' CA' CB' va' vb']) (simp add: e r2)
+qed
+
+lemma gsince_op_c_pure_run:
+  "GoAdv c \<in> set (fst (steps (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) ms))
+     \<Longrightarrow> tpure (length a\<beta>) c"
+proof (induct ms arbitrary: obs CA CB v\<alpha> v\<beta>)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  obtain obs' CA' CB' va' vb' where nx:
+    "snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)
+       = gsince_op_c a\<alpha> a\<beta> I obs' CA' CB' va' vb'"
+    by (rule gsince_op_c_next)
+  from Cons.prems consider
+      (hd) "GoAdv c \<in> set (fst (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "GoAdv c \<in> set (fst (gsince_step_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta> m))" by simp
+    thus ?thesis by (rule gsince_step_c_pure)
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem gsince_op_c_csim:
+  assumes CAd: "claimd CA = dn\<alpha>" and CBd: "claimd CB = dn\<beta>"
+      and sub: "set a\<alpha> \<subseteq> set a\<beta>" and da: "distinct a\<alpha>" and db: "distinct a\<beta>"
+  shows "gcsim grin_of P (length a\<beta>)
+           (gsince_op_c a\<alpha> a\<beta> I obs CA CB v\<alpha> v\<beta>)
+           (since_op_r (perm_tuple a\<beta> a\<alpha>) I (length a\<beta>) obs dn\<alpha> dn\<beta> v\<alpha> v\<beta>)"
+  unfolding gcsim_def
+  using gsince_op_c_steps[OF assms] gsince_op_c_pure_run by blast
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
