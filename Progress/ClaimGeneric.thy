@@ -2379,6 +2379,539 @@ theorem gextendeq_op_c_csim:
            (gextendeq_op_c attrs out_attrs x t) (extendeq_op_r attrs out_attrs x t)"
   unfolding gcsim_def
   using gextendeq_op_c_steps[OF assms] gextendeq_op_c_pure_run[OF assms] by blast
+subsection \<open>The tenth station, generically: the atomic-guard anti-join\<close>
+
+text \<open>The guard is a single atom here, so the settledness it owes is a finite set of
+  points rather than a cover test, and the interface's singleton is all that is needed to
+  build it.\<close>
+
+lemma gclaimd_point: "claimd [(spoint v, Region 0 [(i, i)])] = {(v, i)}"
+  unfolding claimd_def by (auto simp: spoint_correct)
+
+definition gesc1 :: "(2 \<Rightarrow> nat list) \<Rightarrow> event_data list \<Rightarrow> nat \<Rightarrow> ('s \<times> region) list" where
+  "gesc1 attrs v i = claim_relo (attrs 2) (attrs 1) [(spoint v, Region 0 [(i, i)])]"
+
+lemma gesc1_claimd:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+  shows "claimd (gesc1 attrs v i)
+       = {(u, j). j = i \<and> length u = length (attrs 1)
+            \<and> perm_tuple (attrs 1) (attrs 2) u = v}"
+  unfolding gesc1_def claim_relo_claimd[OF sub d2 d1] gclaimd_point by auto
+
+definition gescl ::
+  "(2 \<Rightarrow> nat list) \<Rightarrow> (event_data list \<times> nat) list \<Rightarrow> ('s \<times> region) list" where
+  "gescl attrs vbl = concat (map (\<lambda>(v, i). gesc1 attrs v i) vbl)"
+
+lemma gescl_claimd:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+  shows "claimd (gescl attrs vbl)
+       = ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+proof -
+  have "claimd (gescl attrs vbl) = (\<Union>x \<in> set vbl. claimd (case x of (v, i) \<Rightarrow> gesc1 attrs v i))"
+    unfolding gescl_def claimd_concat by simp
+  also have "\<dots> = ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+  proof (intro set_eqI)
+    fix q :: "event_data list \<times> nat"
+    obtain u j where qe: "q = (u, j)" by (cases q) auto
+    show "q \<in> (\<Union>x \<in> set vbl. claimd (case x of (v, i) \<Rightarrow> gesc1 attrs v i))
+            \<longleftrightarrow> q \<in> ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+    proof
+      assume "q \<in> (\<Union>x \<in> set vbl. claimd (case x of (v, i) \<Rightarrow> gesc1 attrs v i))"
+      then obtain x where x: "x \<in> set vbl"
+        and mx: "q \<in> claimd (case x of (v, i) \<Rightarrow> gesc1 attrs v i)" by auto
+      obtain v i where xe: "x = (v, i)" by (cases x) auto
+      show "q \<in> ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+        using x mx unfolding xe qe
+        by (auto simp: gesc1_claimd[OF sub d1 d2] ESCA_member)
+    next
+      assume "q \<in> ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+      hence lu: "length u = length (attrs 1)"
+        and mem: "(perm_tuple (attrs 1) (attrs 2) u, j) \<in> set vbl"
+        unfolding qe ESCA_member by auto
+      have "(u, j) \<in> claimd
+              (case (perm_tuple (attrs 1) (attrs 2) u, j) of (v, i) \<Rightarrow> gesc1 attrs v i)"
+        by (simp add: gesc1_claimd[OF sub d1 d2] lu)
+      thus "q \<in> (\<Union>x \<in> set vbl. claimd (case x of (v, i) \<Rightarrow> gesc1 attrs v i))"
+        unfolding qe using mem by blast
+    qed
+  qed
+  finally show ?thesis .
+qed
+
+fun gantijoin_atom_step_c ::
+  "(2 \<Rightarrow> ('s \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (event_data list \<times> nat) list
+     \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> (2, 's) gcrinput
+     \<Rightarrow> 's gcroutput list \<times> ((2 \<Rightarrow> ('s \<times> region) list) \<times> (event_data list \<times> nat) list
+          \<times> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)))" where
+  "gantijoin_atom_step_c DN attrs vbl bufs (GrVal k i v) =
+     (if k = 1
+      then (if (perm_tuple (attrs 1) (attrs 2) v, i) \<in> set vbl
+        then ([], (DN, vbl, bufs))
+        else if claim_mem (perm_tuple (attrs 1) (attrs 2) v) i (DN 2)
+          then ([GoVal i v], (DN, vbl, bufs))
+          else ([], (DN, vbl, add_to_buf 1 i v bufs)))
+      else ((if (v, i) \<in> set vbl then [] else [GoAdv (gesc1 attrs v i)]),
+            (DN, (v, i) # vbl,
+             bufs(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs.
+                    perm_tuple (attrs 1) (attrs 2) v' \<noteq> v])))))"
+| "gantijoin_atom_step_c DN attrs vbl bufs (GrAdv k c) =
+     (if k = 2
+      then (concat (map (\<lambda>tp. map (GoVal tp) [v' \<leftarrow> get_buf_epoch 1 tp bufs.
+                claim_mem (perm_tuple (attrs 1) (attrs 2) v') tp c])
+              [0 ..< cbound c])
+            @ [GoAdv (claim_minus
+                (cbound (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c)))
+                (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))
+                (gescl attrs vbl))],
+            (DN(k := claim_union (DN k) c), vbl,
+             bufs(1 := (\<lambda>tp. map_option (filter (\<lambda>v'. \<not> claim_mem
+                    (perm_tuple (attrs 1) (attrs 2) v') tp c)) (bufs 1 tp)))))
+      else ([GoAdv (claim_minus
+                (cbound (claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2))))
+                (claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2)))
+                (gescl attrs vbl))],
+            (DN(k := claim_union (DN k) c), vbl, bufs)))"
+| "gantijoin_atom_step_c DN attrs vbl bufs (GrTS i t) = ([], (DN, vbl, bufs))"
+
+primcorec gantijoin_atom_op_c ::
+  "(2 \<Rightarrow> ('s \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (event_data list \<times> nat) list
+     \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> ((2, 's) gcrinput, 's gcroutput) op" where
+  "gantijoin_atom_op_c DN attrs vbl bufs = Op (\<lambda>y.
+     (fst (gantijoin_atom_step_c DN attrs vbl bufs y),
+      (case snd (gantijoin_atom_step_c DN attrs vbl bufs y) of
+        (DN', vbl', bufs') \<Rightarrow> gantijoin_atom_op_c DN' attrs vbl' bufs')))"
+
+lemma gantijoin_atom_op_c_step:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
+      and mb: "\<And>k c. m = GrAdv k c \<Longrightarrow>
+                 tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+  obtains DN' vbl' bufs' where
+    "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+       = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                     (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+    and "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+           = gantijoin_atom_op_c DN' attrs vbl' bufs'"
+    and "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                     (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+           = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN' k))
+               (perm_tuple (attrs 1) (attrs 2)) (set vbl') bufs'"
+    and "tpure (length (attrs 1)) (DN' 1)"
+    and "finite (dom (bufs' (1::2)))"
+proof -
+  have dneq: "dn = (\<lambda>k. claimd (DN k))" using DN by (auto simp: fun_eq_iff)
+  show ?thesis
+  proof (cases m)
+    case (GrVal k i v)
+    show ?thesis
+    proof (cases "k = 1")
+      case True
+      let ?bufsR = "(if (perm_tuple (attrs 1) (attrs 2) v, i) \<in> set vbl then bufs
+                     else if claim_mem (perm_tuple (attrs 1) (attrs 2) v) i (DN 2) then bufs
+                     else add_to_buf 1 i v bufs)"
+      show ?thesis
+      proof (rule that[of DN vbl ?bufsR])
+        show "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+                = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+          unfolding GrVal dneq using True by (simp add: claim_mem_correct)
+        show "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+                = gantijoin_atom_op_c DN attrs vbl ?bufsR"
+          unfolding GrVal using True by (simp add: claim_mem_correct)
+        show "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                          (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+                = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN k))
+                    (perm_tuple (attrs 1) (attrs 2)) (set vbl) ?bufsR"
+          unfolding GrVal dneq using True by (simp add: claim_mem_correct)
+        show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+        show "finite (dom (?bufsR (1::2)))"
+          using fin by (auto simp: finite_dom_add_to_buf)
+      qed
+    next
+      case False
+      let ?bufs' = "bufs(1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> get_buf_epoch 1 i bufs.
+                       perm_tuple (attrs 1) (attrs 2) v' \<noteq> v]))"
+      show ?thesis
+      proof (rule that[of DN "(v, i) # vbl" ?bufs'])
+        show "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+                = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+          unfolding GrVal dneq using False
+          by (simp add: gesc1_claimd[OF sub d1 d2])
+        show "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+                = gantijoin_atom_op_c DN attrs ((v, i) # vbl) ?bufs'"
+          unfolding GrVal using False by simp
+        show "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                          (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+                = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN k))
+                    (perm_tuple (attrs 1) (attrs 2)) (set ((v, i) # vbl)) ?bufs'"
+          unfolding GrVal dneq using False by simp
+        show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+        show "finite (dom (?bufs' (1::2)))" using fin by simp
+      qed
+    qed
+  next
+    case (GrAdv k c)
+    have pc: "tpure (length (attrs k)) c"
+      and pcx: "k \<noteq> 2 \<Longrightarrow> tpure (length (attrs 1)) c" using mb GrAdv by blast+
+    let ?DN' = "DN(k := claim_union (DN k) c)"
+    have p1': "tpure (length (attrs 1)) (?DN' 1)"
+      using p1 pc tpure_union by (cases "k = 1") auto
+    show ?thesis
+    proof (cases "k = 2")
+      case True
+      let ?bufs' = "bufs(1 := (\<lambda>tp. map_option (filter (\<lambda>v'. \<not> claim_mem
+                      (perm_tuple (attrs 1) (attrs 2) v') tp c)) (bufs 1 tp)))"
+      show ?thesis
+      proof (rule that[of ?DN' vbl ?bufs'])
+        have e: "claimd (claim_minus
+                   (cbound (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c)))
+                   (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))
+                   (gescl attrs vbl))
+               = {(u, i). (u, i) \<in> claimd (DN 1)
+                    \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> claimd c}
+                 - ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+          unfolding claim_minus_correct[OF bclaim_cbound]
+            gclaim_inter_relo[OF sub d2 d1 p1] gescl_claimd[OF sub d1 d2] ..
+        have scan: "concat (map (\<lambda>tp. map (routput.Val tp) (filter (\<lambda>v'.
+                       (perm_tuple (attrs 1) (attrs 2) v', tp) \<in> claimd c)
+                       (get_buf_epoch 1 tp bufs))) [0 ..< cbound c])
+                  = concat (map (\<lambda>tp. map (routput.Val tp) (filter (\<lambda>v'.
+                       (perm_tuple (attrs 1) (attrs 2) v', tp) \<in> claimd c)
+                       (get_buf_epoch 1 tp bufs))) (sorted_list_of_set (dom (bufs (1::2)))))"
+        proof (rule buf_scan_cbound)
+          show "finite (dom (bufs (1::2)))" by (rule fin)
+        next
+          fix tp v'
+          assume "v' \<in> set (get_buf_epoch 1 tp bufs)"
+            and mem: "(perm_tuple (attrs 1) (attrs 2) v', tp) \<in> claimd c"
+          show "tp < cbound c" by (rule claimd_bclaim_lt[OF bclaim_cbound mem])
+        qed
+        show "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+                = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+          unfolding GrAdv dneq using True
+          by (simp add: e claim_mem_correct map_concat comp_def scan)
+        show "finite (dom (?bufs' (1::2)))"
+          using fin by (simp add: finite_dom_mapopt)
+        show "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+                = gantijoin_atom_op_c ?DN' attrs vbl ?bufs'"
+          unfolding GrAdv using True by (simp add: claim_mem_correct)
+        have a1: "((\<lambda>k'. claimd (DN k'))(2 := claimd (DN 2) \<union> claimd c))
+                    = (\<lambda>k'. claimd (?DN' k'))"
+          using True by (auto simp: fun_eq_iff claim_union_correct)
+        have a2: "bufs(1 := (\<lambda>tp. map_option (filter (\<lambda>v'.
+                     (perm_tuple (attrs 1) (attrs 2) v', tp) \<notin> claimd c)) (bufs 1 tp)))
+                    = ?bufs'"
+          by (simp add: fun_eq_iff claim_mem_correct)
+        show "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                          (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+                = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k'. claimd (?DN' k'))
+                    (perm_tuple (attrs 1) (attrs 2)) (set vbl) ?bufs'"
+          unfolding GrAdv dneq using True by (simp add: a1 a2)
+        show "tpure (length (attrs 1)) (?DN' 1)" by (rule p1')
+      qed
+    next
+      case False
+      have pc1: "tpure (length (attrs 1)) c" using pcx False by blast
+      show ?thesis
+      proof (rule that[of ?DN' vbl bufs])
+        show "finite (dom (bufs (1::2)))" by (rule fin)
+        have e: "claimd (claim_minus
+                   (cbound (claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2))))
+                   (claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2)))
+                   (gescl attrs vbl))
+               = {(u, i). (u, i) \<in> claimd c
+                    \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> claimd (DN 2)}
+                 - ESCA (set vbl) (perm_tuple (attrs 1) (attrs 2)) (length (attrs 1))"
+          unfolding claim_minus_correct[OF bclaim_cbound]
+            gclaim_inter_relo[OF sub d2 d1 pc1] gescl_claimd[OF sub d1 d2] ..
+        show "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+                = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+          unfolding GrAdv dneq using False by (simp add: e)
+        show "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+                = gantijoin_atom_op_c ?DN' attrs vbl bufs"
+          unfolding GrAdv using False by simp
+        have a1: "((\<lambda>k'. claimd (DN k'))(k := claimd (DN k) \<union> claimd c))
+                    = (\<lambda>k'. claimd (?DN' k'))"
+          by (auto simp: fun_eq_iff claim_union_correct)
+        show "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                          (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+                = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k'. claimd (?DN' k'))
+                    (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs"
+          unfolding GrAdv dneq using False by (simp add: a1)
+        show "tpure (length (attrs 1)) (?DN' 1)" by (rule p1')
+      qed
+    qed
+  next
+    case (GrTS i t)
+    show ?thesis
+    proof (rule that[of DN vbl bufs])
+      show "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+              = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                            (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+        unfolding GrTS by simp
+      show "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+              = gantijoin_atom_op_c DN attrs vbl bufs"
+        unfolding GrTS by simp
+      show "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                        (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+              = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN k))
+                  (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs"
+        unfolding GrTS dneq by simp
+      show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+      show "finite (dom (bufs (1::2)))" by (rule fin)
+    qed
+  qed
+qed
+
+theorem gantijoin_atom_op_c_steps:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
+      and mbs: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow>
+                  tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+  shows "map grout_of (fst (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms))
+           = fst (steps (antijoin_atom_op_r (length (attrs 1)) dn
+                          (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map grin_of ms))
+       \<and> (\<exists>DN' vbl' bufs'. snd (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms)
+             = gantijoin_atom_op_c DN' attrs vbl' bufs'
+           \<and> snd (steps (antijoin_atom_op_r (length (attrs 1)) dn
+                          (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map grin_of ms))
+               = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN' k))
+                   (perm_tuple (attrs 1) (attrs 2)) (set vbl') bufs')"
+  using DN p1 fin mbs
+proof (induct ms arbitrary: DN dn vbl bufs)
+  case Nil
+  have "antijoin_atom_op_r (length (attrs 1)) dn (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs
+          = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN k))
+              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs"
+    by (simp add: fun_eq_iff Nil.prems(1))
+  thus ?case by auto
+next
+  case (Cons m ms)
+  have mb: "\<And>k c. m = GrAdv k c \<Longrightarrow>
+              tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+    using Cons.prems(4) by auto
+  obtain DN1 vbl1 bufs1 where
+    o1: "map grout_of (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))
+           = fst (step (antijoin_atom_op_r (length (attrs 1)) dn
+                         (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))"
+    and s1: "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+               = gantijoin_atom_op_c DN1 attrs vbl1 bufs1"
+    and r1: "snd (step (antijoin_atom_op_r (length (attrs 1)) dn
+                         (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (grin_of m))
+               = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN1 k))
+                   (perm_tuple (attrs 1) (attrs 2)) (set vbl1) bufs1"
+    and pp1: "tpure (length (attrs 1)) (DN1 1)"
+    and ff1: "finite (dom (bufs1 (1::2)))"
+    using gantijoin_atom_op_c_step[where DN = DN and dn = dn and attrs = attrs
+            and vbl = vbl and bufs = bufs and m = m,
+            OF Cons.prems(1) sub d1 d2 Cons.prems(2) Cons.prems(3) mb] by blast
+  have tails: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow>
+                 tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+    using Cons.prems(4) by auto
+  have IH: "map grout_of (fst (steps (gantijoin_atom_op_c DN1 attrs vbl1 bufs1) ms))
+              = fst (steps (antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN1 k))
+                            (perm_tuple (attrs 1) (attrs 2)) (set vbl1) bufs1) (map grin_of ms))
+          \<and> (\<exists>DN' vbl' bufs'. snd (steps (gantijoin_atom_op_c DN1 attrs vbl1 bufs1) ms)
+                = gantijoin_atom_op_c DN' attrs vbl' bufs'
+             \<and> snd (steps (antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN1 k))
+                           (perm_tuple (attrs 1) (attrs 2)) (set vbl1) bufs1) (map grin_of ms))
+                 = antijoin_atom_op_r (length (attrs 1)) (\<lambda>k. claimd (DN' k))
+                     (perm_tuple (attrs 1) (attrs 2)) (set vbl') bufs')"
+    by (rule Cons.hyps) (rule refl, rule pp1, rule ff1, rule tails)
+  show ?case
+    unfolding steps_Cons[of "gantijoin_atom_op_c DN attrs vbl bufs" m]
+              list.map(2)
+              steps_Cons[of "antijoin_atom_op_r (length (attrs 1)) dn
+                              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs" "grin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
+lemma gtpure_esc1:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+  shows "tpure (length (attrs 1)) (gesc1 attrs v i)"
+  unfolding tpure_def gesc1_claimd[OF sub d1 d2] by auto
+
+lemma gantijoin_atom_step_c_pure:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = GrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+      and mem: "GoAdv c \<in> set (fst (gantijoin_atom_step_c DN attrs vbl bufs m))"
+  shows "tpure (length (attrs 1)) c"
+proof (cases m)
+  case (GrVal k i v)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis using mem unfolding GrVal using True by (auto split: if_splits)
+  next
+    case False
+    have ceq: "c = gesc1 attrs v i"
+      using mem unfolding GrVal using False by (auto split: if_splits)
+    show ?thesis unfolding ceq by (rule gtpure_esc1[where attrs = attrs, OF sub d1 d2])
+  qed
+next
+  case (GrAdv k c')
+  show ?thesis
+  proof (cases "k = 2")
+    case True
+    have ceq: "c = claim_minus
+        (cbound (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c')))
+        (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c'))
+        (gescl attrs vbl)"
+      using mem unfolding GrAdv using True by auto
+    show ?thesis unfolding ceq
+      by (rule tpure_minus[OF tpure_inter1[OF p1] bclaim_cbound])
+  next
+    case False
+    have ceq: "c = claim_minus
+        (cbound (claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2))))
+        (claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2)))
+        (gescl attrs vbl)"
+      using mem unfolding GrAdv using False by auto
+    have k1: "k = 1" using exhaust_2'[of k] False by simp
+    have "tpure (length (attrs 1)) c'" using mb[OF GrAdv] k1 by simp
+    thus ?thesis unfolding ceq
+      by (intro tpure_minus[OF tpure_inter1 bclaim_cbound])
+  qed
+next
+  case (GrTS i t)
+  show ?thesis using mem unfolding GrTS by simp
+qed
+
+lemma gantijoin_atom_state_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = GrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+  shows "tpure (length (attrs 1)) (fst (snd (gantijoin_atom_step_c DN attrs vbl bufs m)) 1)"
+proof (cases m)
+  case (GrVal k i v)
+  show ?thesis unfolding GrVal by (auto simp: p1 split: if_splits)
+next
+  case (GrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis unfolding GrAdv using True
+      by (simp add: tpure_union[OF p1 mb[OF GrAdv, unfolded True]])
+  next
+    case False
+    show ?thesis unfolding GrAdv using False by (simp add: p1)
+  qed
+next
+  case (GrTS i t)
+  show ?thesis unfolding GrTS by (simp add: p1)
+qed
+
+lemma gantijoin_atom_op_c_next:
+  obtains DN' vbl' bufs' where
+    "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+       = gantijoin_atom_op_c DN' attrs vbl' bufs'"
+    and "DN' = fst (snd (gantijoin_atom_step_c DN attrs vbl bufs m))"
+proof -
+  obtain DN' vbl' bufs' where e:
+    "snd (gantijoin_atom_step_c DN attrs vbl bufs m) = (DN', vbl', bufs')"
+    using prod_cases3 by blast
+  show thesis by (rule that[of DN' vbl' bufs']) (simp_all add: e)
+qed
+
+lemma gantijoin_atom_op_c_pure_run:
+  assumes sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+  shows "tpure (length (attrs 1)) (DN 1) \<Longrightarrow>
+    (\<forall>m \<in> set ms. (case m of GrAdv k c' \<Rightarrow> tpure (length (attrs k)) c' | _ \<Rightarrow> True)) \<Longrightarrow>
+    GoAdv c \<in> set (fst (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms))
+           \<Longrightarrow> tpure (length (attrs 1)) c"
+proof (induct ms arbitrary: DN vbl bufs)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have mb: "\<And>k c'. m = GrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+    using Cons.prems(2) by auto
+  obtain DN1 vbl1 bufs1 where nx:
+    "snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)
+       = gantijoin_atom_op_c DN1 attrs vbl1 bufs1"
+    and DN1: "DN1 = fst (snd (gantijoin_atom_step_c DN attrs vbl bufs m))"
+    by (rule gantijoin_atom_op_c_next)
+  have pp1: "tpure (length (attrs 1)) (DN1 1)"
+    unfolding DN1
+    by (rule gantijoin_atom_state_pure[where DN = DN and attrs = attrs and vbl = vbl
+          and bufs = bufs and m = m, OF Cons.prems(1) mb])
+  from Cons.prems(3) consider
+      (hd) "GoAdv c \<in> set (fst (step (gantijoin_atom_op_c DN attrs vbl bufs) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gantijoin_atom_op_c DN attrs vbl bufs) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "GoAdv c \<in> set (fst (gantijoin_atom_step_c DN attrs vbl bufs m))"
+      using hd by simp
+    show ?thesis
+      by (rule gantijoin_atom_step_c_pure[where DN = DN and attrs = attrs and vbl = vbl
+            and bufs = bufs and m = m, OF sub d1 d2 Cons.prems(1) mb memh])
+  next
+    case tl
+    show ?thesis
+      by (rule Cons.hyps[OF pp1 _ tl[unfolded nx]]) (use Cons.prems(2) in auto)
+  qed
+qed
+
+theorem gantijoin_atom_op_c_csim:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and fin: "finite (dom (bufs (1::2)))"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "gcsim grin_of P (length (attrs 1))
+           (gantijoin_atom_op_c DN attrs vbl bufs)
+           (antijoin_atom_op_r (length (attrs 1)) dn
+              (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs)"
+  unfolding gcsim_def
+proof (intro allI impI)
+  fix ms :: "(2, 's) gcrinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of GrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow>
+               tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro allI impI)
+    fix k c assume mem: "GrAdv k c \<in> set ms"
+    have t: "tpure (length (attrs k)) c" using pmsc mem by fastforce
+    have "k \<noteq> 2 \<Longrightarrow> tpure (length (attrs 1)) c"
+      using exhaust_2'[of k] t by auto
+    thus "tpure (length (attrs k)) c \<and> (k \<noteq> 2 \<longrightarrow> tpure (length (attrs 1)) c)"
+      using t by blast
+  qed
+  show "map grout_of (fst (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms))
+          = fst (steps (antijoin_atom_op_r (length (attrs 1)) dn
+                         (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map grin_of ms))
+      \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms))
+           \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro conjI allI impI)
+    show "map grout_of (fst (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms))
+            = fst (steps (antijoin_atom_op_r (length (attrs 1)) dn
+                           (perm_tuple (attrs 1) (attrs 2)) (set vbl) bufs) (map grin_of ms))"
+      using gantijoin_atom_op_c_steps[where DN = DN and dn = dn and attrs = attrs
+              and vbl = vbl and bufs = bufs and ms = ms,
+              OF DN sub d1 d2 p1 fin mbs] by blast
+  next
+    fix c assume "GoAdv c \<in> set (fst (steps (gantijoin_atom_op_c DN attrs vbl bufs) ms))"
+    thus "tpure (length (attrs 1)) c"
+      by (rule gantijoin_atom_op_c_pure_run[where DN = DN and attrs = attrs and vbl = vbl
+            and bufs = bufs and ms = ms, OF sub d1 d2 p1 pmsc])
+  qed
+qed
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
