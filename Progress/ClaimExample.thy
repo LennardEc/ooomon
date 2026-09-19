@@ -1,5 +1,5 @@
 theory ClaimExample
-  imports ClaimLang
+  imports ClaimInstance
 begin
 
 section \<open>A small executable run\<close>
@@ -26,26 +26,26 @@ abbreviation at_tp :: "nat \<Rightarrow> region" where
 text \<open>The three claims, in increasing coarseness.  Each names a set of FACTS and a set of
   time-points; what changes from one to the next is only how much of the fact space it covers.\<close>
 
-abbreviation settle_valuation :: "event_data \<Rightarrow> nat \<Rightarrow> fsel \<times> region" where
-  "settle_valuation d i \<equiv> (FSel (NIs Qname) (ACell [CIs d]), at_tp i)"
+abbreviation settle_valuation :: "event_data \<Rightarrow> nat \<Rightarrow> asel gfsel \<times> region" where
+  "settle_valuation d i \<equiv> (GFSel (NIs Qname) (ACell [CIs d]), at_tp i)"
 
-abbreviation settle_predicate :: "nat \<Rightarrow> fsel \<times> region" where
-  "settle_predicate i \<equiv> (FSel (NIs Qname) AAny, at_tp i)"
+abbreviation settle_predicate :: "nat \<Rightarrow> asel gfsel \<times> region" where
+  "settle_predicate i \<equiv> (GFSel (NIs Qname) AAny, at_tp i)"
 
-abbreviation settle_timepoint :: "nat \<Rightarrow> fsel \<times> region" where
-  "settle_timepoint i \<equiv> (FSel NAny AAny, at_tp i)"
+abbreviation settle_timepoint :: "nat \<Rightarrow> asel gfsel \<times> region" where
+  "settle_timepoint i \<equiv> (GFSel NAny AAny, at_tp i)"
 
-definition ex_trace :: "cpin list" where
+definition ex_trace :: "asel gcpin list" where
   "ex_trace =
-     [ CTS 0 10, CVal Pname 0 [EInt 1], CAdv [settle_valuation (EInt 1) 0],
-       CTS 1 20, CVal Pname 1 [EInt 2], CAdv [settle_predicate 1],
-       CTS 2 30, CVal Pname 2 [EInt 3], CAdv [settle_timepoint 2] ]"
+     [ GTS 0 10, GVal Pname 0 [EInt 1], GAdv [settle_valuation (EInt 1) 0],
+       GTS 1 20, GVal Pname 1 [EInt 2], GAdv [settle_predicate 1],
+       GTS 2 30, GVal Pname 2 [EInt 3], GAdv [settle_timepoint 2] ]"
 
-definition verdicts :: "croutput list \<Rightarrow> (tp \<times> event_data list) list" where
-  "verdicts out = List.map_filter (\<lambda>z. case z of CoVal i v \<Rightarrow> Some (i, v) | _ \<Rightarrow> None) out"
+definition verdicts :: "asel gcroutput list \<Rightarrow> (tp \<times> event_data list) list" where
+  "verdicts out = List.map_filter (\<lambda>z. case z of GoVal i v \<Rightarrow> Some (i, v) | _ \<Rightarrow> None) out"
 
 definition ex_run :: "(tp \<times> event_data list) list" where
-  "ex_run = verdicts (fst (steps (build_c ex_phi) ex_trace))"
+  "ex_run = verdicts (fst (steps (a_gbuild_c ex_phi) ex_trace))"
 
 text \<open>The run, evaluated by the code generator.  One verdict per time-point: the anti-join
   released @{text "P(x) \<and> \<not> Q(x)"} for the witness at each of the three, although the guard was
@@ -57,34 +57,34 @@ lemma ex_run_value: "ex_run = [(0, [EInt 1]), (1, [EInt 2]), (2, [EInt 3])]"
 text \<open>The verdicts are genuinely gated on settledness, not on the witness alone: the same facts
   without any claim release nothing, because nothing rules out a later @{text Q}.\<close>
 
-definition ex_trace_unsettled :: "cpin list" where
+definition ex_trace_unsettled :: "asel gcpin list" where
   "ex_trace_unsettled =
-     [ CTS 0 10, CVal Pname 0 [EInt 1],
-       CTS 1 20, CVal Pname 1 [EInt 2],
-       CTS 2 30, CVal Pname 2 [EInt 3] ]"
+     [ GTS 0 10, GVal Pname 0 [EInt 1],
+       GTS 1 20, GVal Pname 1 [EInt 2],
+       GTS 2 30, GVal Pname 2 [EInt 3] ]"
 
 lemma ex_run_unsettled:
-  "verdicts (fst (steps (build_c ex_phi) ex_trace_unsettled)) = []"
+  "verdicts (fst (steps (a_gbuild_c ex_phi) ex_trace_unsettled)) = []"
   by eval
 
 text \<open>And a guard that does arrive refutes its witness, even at the finest rung.\<close>
 
-definition ex_trace_refuted :: "cpin list" where
+definition ex_trace_refuted :: "asel gcpin list" where
   "ex_trace_refuted =
-     [ CTS 0 10, CVal Pname 0 [EInt 1], CVal Qname 0 [EInt 1],
-       CAdv [settle_valuation (EInt 1) 0] ]"
+     [ GTS 0 10, GVal Pname 0 [EInt 1], GVal Qname 0 [EInt 1],
+       GAdv [settle_valuation (EInt 1) 0] ]"
 
 lemma ex_run_refuted:
-  "verdicts (fst (steps (build_c ex_phi) ex_trace_refuted)) = []"
+  "verdicts (fst (steps (a_gbuild_c ex_phi) ex_trace_refuted)) = []"
   by eval
 
 text \<open>The same run as a standalone OCaml module, so the example is executable outside Isabelle
   as well as inside it.\<close>
 
 export_code
-  ex_run ex_phi ex_trace verdicts build_c steps
+  ex_run ex_phi ex_trace verdicts a_gbuild_c steps
   nat_of_integer integer_of_nat
-  EInt EFloat EString CoVal CoAdv
+  EInt EFloat EString GoVal GoAdv
   in OCaml module_name TimelyMonExample file_prefix "timelymon_example"
 
 end

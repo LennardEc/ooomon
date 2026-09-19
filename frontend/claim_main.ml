@@ -237,29 +237,29 @@ let parse_nsel lineno t =
 
 (* [lo, hi) as a region; an empty range carries no information *)
 let cadv fs lo hi =
-  if hi > lo then [M.CAdv [(fs, M.Region (nat 0, [(nat lo, nat (hi - 1))]))]]
+  if hi > lo then [M.GAdv [(fs, M.Region (nat 0, [(nat lo, nat (hi - 1))]))]]
   else []
 
-let parse_line lineno line : M.cpin list =
+let parse_line lineno line : M.asel M.gcpin list =
   let parts = String.split_on_char ' ' line |> List.filter (fun s -> s <> "") in
   match parts with
   | [] -> []
   | c :: _ when String.length c > 0 && c.[0] = '#' -> []
-  | ["t"; tp; ts] -> [M.CTS (nat (int_of_string tp), nat (int_of_string ts))]
+  | ["t"; tp; ts] -> [M.GTS (nat (int_of_string tp), nat (int_of_string ts))]
   | ["c"; lo; hi] ->
-      cadv (M.FSel (M.NAny, M.AAny)) (int_of_string lo) (int_of_string hi)
+      cadv (M.GFSel (M.NAny, M.AAny)) (int_of_string lo) (int_of_string hi)
   | ["cp"; lo; hi; name] ->
-      cadv (M.FSel (parse_nsel lineno name, M.AAny))
+      cadv (M.GFSel (parse_nsel lineno name, M.AAny))
         (int_of_string lo) (int_of_string hi)
   | "cv" :: lo :: hi :: name :: args ->
       (* arity is only checkable when the name position names one predicate *)
       if String.length name > 0 && name.[0] <> '!' && name <> "*" then
         check_arity lineno name (List.length args);
-      cadv (M.FSel (parse_nsel lineno name, M.ACell (List.map parse_cell args)))
+      cadv (M.GFSel (parse_nsel lineno name, M.ACell (List.map parse_cell args)))
         (int_of_string lo) (int_of_string hi)
   | "v" :: tp :: name :: args ->
       check_arity lineno name (List.length args);
-      [M.CVal (name, nat (int_of_string tp), List.map parse_data args)]
+      [M.GVal (name, nat (int_of_string tp), List.map parse_data args)]
   | _ ->
       Printf.eprintf "line %d: cannot parse: %s\n%!" lineno line;
       exit 1
@@ -299,7 +299,7 @@ let tm_is_watermark line =
      | exception _ -> None)
   else None
 
-let tm_parse_line lineno line : M.cpin list =
+let tm_parse_line lineno line : M.asel M.gcpin list =
   let line = String.trim line in
   if line = "" || line.[0] = '#' || line = ";;" then []
   else match tm_is_watermark line with
@@ -307,7 +307,7 @@ let tm_parse_line lineno line : M.cpin list =
         if w > !tm_last_wm then begin
           let lo = !tm_last_wm in
           tm_last_wm := w;
-          cadv (M.FSel (M.NAny, M.AAny)) lo w
+          cadv (M.GFSel (M.NAny, M.AAny)) lo w
         end else []
     | None ->
         let body = tm_strip_prefix line in
@@ -338,7 +338,7 @@ let tm_parse_line lineno line : M.cpin list =
                     | Some ts ->
                         (match Hashtbl.find_opt tm_seen_ts tp with
                          | None -> Hashtbl.add tm_seen_ts tp ts;
-                                   [M.CTS (nat tp, nat ts)]
+                                   [M.GTS (nat tp, nat ts)]
                          | Some ts' when ts' = ts -> []
                          | Some ts' ->
                              Printf.eprintf
@@ -348,7 +348,7 @@ let tm_parse_line lineno line : M.cpin list =
                   in
                   check_arity lineno name (List.length !args);
                   if tp > !tm_max_tp then tm_max_tp := tp;
-                  cts @ [M.CVal (name, nat tp, List.rev !args)])
+                  cts @ [M.GVal (name, nat tp, List.rev !args)])
          | _ ->
              Printf.eprintf "line %d: cannot parse: %s\n%!" lineno line; exit 1)
 
@@ -404,7 +404,7 @@ let show_claims = ref true
 let canon = ref false
 
 let print_output = function
-  | M.CoVal (tp, args) ->
+  | M.GoVal (tp, args) ->
       if !canon then
         (match args with
          | [] -> Printf.printf "%d\n" (int_of_nat tp)
@@ -414,7 +414,7 @@ let print_output = function
       else
         Printf.printf "@%d (%s)\n" (int_of_nat tp)
           (String.concat "," (List.map string_of_data args))
-  | M.CoAdv stripes ->
+  | M.GoAdv stripes ->
       if !show_claims && not !canon then
         List.iter
           (fun (a, r) ->
@@ -459,11 +459,11 @@ let run phi ic =
               (fun tok ->
                 let outs, _ = M.step op tok in
                 List.iter print_output outs)
-              (cadv (M.FSel (M.NAny, M.AAny)) !tm_last_wm hi);
+              (cadv (M.GFSel (M.NAny, M.AAny)) !tm_last_wm hi);
           flush stdout
         end
   in
-  loop (M.build_c phi) 1
+  loop (M.a_gbuild_c phi) 1
 
 let () =
   let formula_file = ref "" in

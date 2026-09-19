@@ -114,21 +114,22 @@ module TimelyMonClaim : sig
     NegUntil of tra * i * tra
   type asel = AAny | ACell of csel list | ANot of (csel list) list |
     ACellNot of csel list * (csel list) list
-  type region = Region of nat * (nat * nat) list
   type nsel = NAny | NIs of string | NNot of string list
-  type fsel = FSel of nsel * asel
-  type cpin = CVal of string * nat * event_data list |
-    CAdv of (fsel * region) list | CTS of nat * nat
-  type 'a crinput
-  type croutput = CoVal of nat * event_data list | CoAdv of (asel * region) list
+  type region = Region of nat * (nat * nat) list
+  type 'a gfsel = GFSel of nsel * 'a
+  type 'a gcpin = GVal of string * nat * event_data list |
+    GAdv of ('a gfsel * region) list | GTS of nat * nat
   type temporal
+  type ('a, 'b) gcrinput
+  type 'a gcroutput = GoVal of nat * event_data list |
+    GoAdv of ('a * region) list
   type obs
   val step : ('a, 'b) op -> 'a -> 'b list * ('a, 'b) op
   val steps : ('a, 'b) op -> 'a list -> 'b list * ('a, 'b) op
   val fv_tra : tra -> nat list
   val wf_tra : tra -> bool
-  val build_c : tra -> (cpin, croutput) op
   val interval : nat -> enat -> i
+  val a_gbuild_c : tra -> (asel gcpin, asel gcroutput) op
 end = struct
 
 type nat = Nat of Z.t;;
@@ -1115,21 +1116,22 @@ type tra = Pred of string * trm list | ExtendEq of tra * nat * trm |
 type asel = AAny | ACell of csel list | ANot of (csel list) list |
   ACellNot of csel list * (csel list) list;;
 
-type region = Region of nat * (nat * nat) list;;
-
 type nsel = NAny | NIs of string | NNot of string list;;
 
-type fsel = FSel of nsel * asel;;
+type region = Region of nat * (nat * nat) list;;
 
-type cpin = CVal of string * nat * event_data list |
-  CAdv of (fsel * region) list | CTS of nat * nat;;
+type 'a gfsel = GFSel of nsel * 'a;;
 
-type 'a crinput = CrVal of 'a * nat * event_data list |
-  CrAdv of 'a * (asel * region) list | CrTS of nat * nat;;
-
-type croutput = CoVal of nat * event_data list | CoAdv of (asel * region) list;;
+type 'a gcpin = GVal of string * nat * event_data list |
+  GAdv of ('a gfsel * region) list | GTS of nat * nat;;
 
 type temporal = Future | Past;;
+
+type ('a, 'b) gcrinput = GrVal of 'a * nat * event_data list |
+  GrAdv of 'a * ('b * region) list | GrTS of nat * nat;;
+
+type 'a gcroutput = GoVal of nat * event_data list |
+  GoAdv of ('a * region) list;;
 
 type obs = Literal of nat * nat | Interval of nat * nat * nat * nat |
   InfInterval of nat * nat;;
@@ -2241,13 +2243,6 @@ let rec eval_trm
     | v, F2i x -> EInt (integer_of_event_data (eval_trm v x))
     | v, I2f x -> EFloat (double_of_event_data (eval_trm v x));;
 
-let rec cii = function CTS (i, t) -> [CrTS (i, t)]
-              | CVal (v, va, vb) -> []
-              | CAdv v -> [];;
-
-let rec coi k x1 = match k, x1 with k, CoVal (i, v) -> CrVal (k, i, v)
-              | k, CoAdv c -> CrAdv (k, c);;
-
 let rec rep_I (Abs_I x) = x;;
 
 let rec left x = fst (rep_I x);;
@@ -2281,72 +2276,12 @@ let rec keys x = gen_keys [] x;;
 
 let rec keysa _A xa = keys (impl_of _A xa);;
 
-let rec numeral _A
-  = function One -> one _A.one_numeral
-    | Bit0 n ->
-        (let m = numeral _A n in
-          plus _A.semigroup_add_numeral.plus_semigroup_add m m)
-    | Bit1 n ->
-        (let m = numeral _A n in
-          plus _A.semigroup_add_numeral.plus_semigroup_add
-            (plus _A.semigroup_add_numeral.plus_semigroup_add m m)
-            (one _A.one_numeral));;
-
 let rec find_index
   uu x1 = match uu, x1 with uu, [] -> zero_nata
     | p, x :: xs ->
         (if p x then zero_nata else plus_nata (find_index p xs) one_nata);;
 
 let rec index _A xs = (fun a -> find_index (fun x -> eq _A x a) xs);;
-
-let rec cell_relo
-  xs zs g =
-    map (fun y ->
-          (if membera equal_nat xs y then nth g (index equal_nat xs y)
-            else CAny))
-      zs;;
-
-let rec replicate
-  n x = (if equal_nata n zero_nata then []
-          else x :: replicate (minus_nata n one_nata) x);;
-
-let rec asel_relo
-  xs zs x2 = match xs, zs, x2 with
-    xs, zs, AAny -> [ACell (replicate (size_list zs) CAny)]
-    | xs, zs, ACell g ->
-        (if equal_nata (size_list g) (size_list xs)
-          then [ACell (cell_relo xs zs g)] else [])
-    | xs, zs, ANot gs ->
-        [ACellNot
-           (replicate (size_list zs) CAny,
-             map_filter
-               (fun x ->
-                 (if equal_nata (size_list x) (size_list xs)
-                   then Some (cell_relo xs zs x) else None))
-               gs)]
-    | xs, zs, ACellNot (g, gs) ->
-        (if equal_nata (size_list g) (size_list xs)
-          then [ACellNot
-                  (cell_relo xs zs g,
-                    map_filter
-                      (fun x ->
-                        (if equal_nata (size_list x) (size_list xs)
-                          then Some (cell_relo xs zs x) else None))
-                      gs)]
-          else []);;
-
-let rec claim_relo
-  xs zs c =
-    maps (fun p -> map (fun a -> (a, snd p)) (asel_relo xs zs (fst p))) c;;
-
-let rec esc1
-  attrs v i =
-    claim_relo
-      (attrs (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
-      (attrs (one_bit0a finite_num1))
-      [(ACell (map (fun a -> CIs a) v), Region (zero_nata, [(i, i)]))];;
-
-let rec escl attrs vbl = maps (fun (a, b) -> esc1 attrs a b) vbl;;
 
 let rec zsel
   xs g =
@@ -2360,6 +2295,10 @@ let rec partition
     | p, x :: xs ->
         (let (yes, no) = partition p xs in
           (if p x then (x :: yes, no) else (yes, x :: no)));;
+
+let rec replicate
+  n x = (if equal_nata n zero_nata then []
+          else x :: replicate (minus_nata n one_nata) x);;
 
 let rec filter_comp_minus
   c t1 t2 =
@@ -2437,6 +2376,18 @@ let rec ncand
   x0 j b = match x0, j, b with Past, j, b -> upt j (max ord_nat (suc j) b)
     | Future, j, b -> upt zero_nata (suc j);;
 
+let rec all_interval (_A1, _A2)
+  p a b =
+    (if less _A2.linorder_interval.order_linorder.preorder_order.ord_preorder a
+          b
+      then p a &&
+             all_interval (_A1, _A2) p
+               (plus _A2.comm_semiring_1_cancel_interval.comm_semiring_1_comm_semiring_1_cancel.semiring_1_comm_semiring_1.semiring_numeral_semiring_1.numeral_semiring_numeral.semigroup_add_numeral.plus_semigroup_add
+                 a (one _A2.comm_semiring_1_cancel_interval.comm_semiring_1_comm_semiring_1_cancel.semiring_1_comm_semiring_1.semiring_numeral_semiring_1.numeral_semiring_numeral.one_numeral))
+               b
+      else true) &&
+      (if eq _A1 a b then p a else true);;
+
 let rec less_eq_enat q x1 = match q, x1 with Enat m, Enat n -> less_eq_nat m n
                        | q, Infinity_enat -> true
                        | Infinity_enat, Enat n -> false;;
@@ -2466,88 +2417,6 @@ let rec tp_qualifies
         (Enat (fst (approximate_ts i obs)))) &&
       less_eq_enat (snd (approximate_ts i obs))
         (plus_enat (Enat (fst (approximate_ts j obs))) (right ia));;
-
-let rec neg_ok
-  x0 ia obs j i = match x0, ia, obs, j, i with
-    Past, ia, obs, j, i -> less_eq_nat j i && tp_qualifies ia obs j i
-    | Future, ia, obs, j, i -> less_eq_nat i j && tp_qualifies ia obs i j;;
-
-let rec ninner_list
-  x0 j i = match x0, j, i with Past, j, i -> upt (suc j) (suc i)
-    | Future, j, i -> upt i j;;
-
-let rec rhull (Region (x1, x2)) = x1;;
-
-let rec rgaps (Region (x1, x2)) = x2;;
-
-let rec reg_ivls
-  r = (if equal_nata (rhull r) zero_nata then []
-        else [(zero_nata, minus_nata (rhull r) one_nata)]) @
-        rgaps r;;
-
-let rec region_mem
-  r i = list_ex (fun q -> less_eq_nat (fst q) i && less_eq_nat i (snd q))
-          (reg_ivls r);;
-
-let rec all_interval (_A1, _A2)
-  p a b =
-    (if less _A2.linorder_interval.order_linorder.preorder_order.ord_preorder a
-          b
-      then p a &&
-             all_interval (_A1, _A2) p
-               (plus _A2.comm_semiring_1_cancel_interval.comm_semiring_1_comm_semiring_1_cancel.semiring_1_comm_semiring_1.semiring_numeral_semiring_1.numeral_semiring_numeral.semigroup_add_numeral.plus_semigroup_add
-                 a (one _A2.comm_semiring_1_cancel_interval.comm_semiring_1_comm_semiring_1_cancel.semiring_1_comm_semiring_1.semiring_numeral_semiring_1.numeral_semiring_numeral.one_numeral))
-               b
-      else true) &&
-      (if eq _A1 a b then p a else true);;
-
-let rec csel_mem x xa1 = match x, xa1 with x, CAny -> true
-                   | x, CIs c -> equal_event_dataa x c
-                   | x, CNot cs -> not (membera equal_event_data cs x);;
-
-let rec cell_mem
-  t g = equal_nata (size_list g) (size_list t) &&
-          (let d = minus_nata (size_list t) one_nata in
-            (if less_nat d (size_list t)
-              then all_interval (equal_nat, interval_nat)
-                     (fun p -> csel_mem (nth t p) (nth g p)) zero_nata d
-              else true));;
-
-let rec asel_mem
-  t x1 = match t, x1 with t, AAny -> true
-    | t, ACell g -> cell_mem t g
-    | t, ANot gs -> list_all (fun g -> not (cell_mem t g)) gs
-    | t, ACellNot (g, gs) ->
-        cell_mem t g && list_all (fun ga -> not (cell_mem t ga)) gs;;
-
-let rec claim_mem
-  t i c = list_ex (fun p -> asel_mem t (fst p) && region_mem (snd p) i) c;;
-
-let rec rbound
-  r = fold (comp (max ord_nat) (fun p -> suc (snd p))) (rgaps r) (rhull r);;
-
-let rec cbound
-  c = fold (comp (max ord_nat) (fun p -> rbound (snd p))) c zero_nata;;
-
-let rec nemit
-  mode a_alpha a_beta i obs ca v_alpha_l v_beta_l =
-    maps (fun (v, j) ->
-           map_filter
-             (fun x ->
-               (if neg_ok mode i obs j x &&
-                     list_all
-                       (fun k ->
-                         claim_mem (perm_tuple equal_nat a_beta a_alpha v) k
-                           ca &&
-                           not (membera
-                                 (equal_prod (equal_list equal_event_data)
-                                   equal_nat)
-                                 v_alpha_l
-                                 (perm_tuple equal_nat a_beta a_alpha v, k)))
-                       (ninner_list mode j x)
-                 then Some (v, x) else None))
-             (ncand mode j (cbound ca)))
-      v_beta_l;;
 
 let rec scan_beta _A
   i obs v_alpha v j =
@@ -2673,8 +2542,15 @@ let rec box_ok
         (less_enat (minus_enat d (Enat a)) (Enat (left i)) ||
           less_enat (right i) (Enat (box_lo b c))));;
 
-let rec co_val = function Val (i, v) -> CoVal (i, v)
-                 | Adv a -> CoAdv [];;
+let rec rhull (Region (x1, x2)) = x1;;
+
+let rec rgaps (Region (x1, x2)) = x2;;
+
+let rec rbound
+  r = fold (comp (max ord_nat) (fun p -> suc (snd p))) (rgaps r) (rhull r);;
+
+let rec cbound
+  c = fold (comp (max ord_nat) (fun p -> rbound (snd p))) c zero_nata;;
 
 let rec bot_set (_A1, _A2, _A3)
   = set_empty (_A1, _A2) (of_phantom (set_impl _A3));;
@@ -2690,1293 +2566,13 @@ let rec ndenot
     | NNot ps ->
         uminus_set (set (ceq_literal, ccompare_literal, set_impl_literal) ps);;
 
-let rec atomic_tra = function Pred (r, ts) -> true
-                     | ExtendEq (v, va, vb) -> false
-                     | FilterEq (v, va, vb, vc) -> false
-                     | Equality (v, va) -> false
-                     | Union (v, va) -> false
-                     | Join (v, va) -> false
-                     | AntiJoin (v, va) -> false
-                     | Exists v -> false
-                     | Next (v, va) -> false
-                     | Prev (v, va) -> false
-                     | Since (v, va, vb) -> false
-                     | Until (v, va, vb) -> false
-                     | NegSince (v, va, vb) -> false
-                     | NegUntil (v, va, vb) -> false;;
-
-let rec map_option f x1 = match f, x1 with f, None -> None
-                     | f, Some x2 -> Some (f x2);;
-
-let rec a_claim_union c d = c @ d;;
-
-let rec region_compl_upto
-  n r = Region
-          (zero_nata,
-            map_filter
-              (fun x -> (if not (region_mem r x) then Some (x, x) else None))
-              (upt zero_nata n));;
-
-let rec min _A a b = (if less_eq _A a b then a else b);;
-
-let rec ivls_inter
-  gs hs =
-    maps (fun p ->
-           map (fun q ->
-                 (max ord_nat (fst p) (fst q), min ord_nat (snd p) (snd q)))
-             hs)
-      gs;;
-
-let rec region_inter
-  r s = Region (zero_nata, ivls_inter (reg_ivls r) (reg_ivls s));;
-
-let rec cell_inter
-  x0 x1 = match x0, x1 with [], [] -> [[]]
-    | a :: asa, b :: bs ->
-        maps (fun c -> map (fun aa -> c :: aa) (cell_inter asa bs))
-          (csel_inter a b)
-    | v :: va, [] -> []
-    | [], v :: va -> [];;
-
-let rec asel_inter
-  x0 t = match x0, t with AAny, t -> [t]
-    | ACell v, AAny -> [ACell v]
-    | ANot v, AAny -> [ANot v]
-    | ACellNot (v, va), AAny -> [ACellNot (v, va)]
-    | ACell g, ACell h -> map (fun a -> ACell a) (cell_inter g h)
-    | ACell g, ANot hs -> [ACellNot (g, hs)]
-    | ANot gs, ACell h -> [ACellNot (h, gs)]
-    | ANot gs, ANot hs -> [ANot (gs @ hs)]
-    | ACell g, ACellNot (h, hs) ->
-        map (fun k -> ACellNot (k, hs)) (cell_inter g h)
-    | ACellNot (g, gs), ACell h ->
-        map (fun k -> ACellNot (k, gs)) (cell_inter g h)
-    | ANot gs, ACellNot (h, hs) -> [ACellNot (h, gs @ hs)]
-    | ACellNot (g, gs), ANot hs -> [ACellNot (g, gs @ hs)]
-    | ACellNot (g, gs), ACellNot (h, hs) ->
-        map (fun k -> ACellNot (k, gs @ hs)) (cell_inter g h);;
-
-let rec asel_compl
-  = function AAny -> []
-    | ACell g -> [ANot [g]]
-    | ANot gs -> map (fun a -> ACell a) gs
-    | ACellNot (g, gs) -> ANot [g] :: map (fun a -> ACell a) gs;;
-
-let rec a_stripe_minus
-  n p q =
-    map (fun u -> (u, snd p)) (maps (asel_inter (fst p)) (asel_compl (fst q))) @
-      map (fun u -> (u, region_inter (snd p) (region_compl_upto n (snd q))))
-        (asel_inter (fst p) (fst q));;
-
-let rec a_cstripe_minus n c q = maps (fun p -> a_stripe_minus n p q) c;;
-
-let rec a_claim_minus
-  n c x2 = match n, c, x2 with n, c, [] -> c
-    | n, c, q :: d -> a_claim_minus n (a_cstripe_minus n c q) d;;
-
-let rec a_claim_inter
-  c d = maps (fun p ->
-               maps (fun q ->
-                      map (fun t -> (t, region_inter (snd p) (snd q)))
-                        (asel_inter (fst p) (fst q)))
-                 d)
-          c;;
-
-let rec get_buf_epoch k i buf = (match buf k i with None -> [] | Some y -> y);;
-
-let rec antijoin_atom_step_c
-  dn attrs vbl bufs x4 = match dn, attrs, vbl, bufs, x4 with
-    dn, attrs, vbl, bufs, CrVal (k, i, v) ->
-      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-        then (if membera (equal_prod (equal_list equal_event_data) equal_nat)
-                   vbl (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-                          (attrs
-                            (numeral
-                              (numeral_bit0 (card_UNIV_num1, finite_num1))
-                              (Bit0 One)))
-                          v,
-                         i)
-               then ([], (dn, (vbl, bufs)))
-               else (if claim_mem
-                          (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-                            (attrs
-                              (numeral
-                                (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                (Bit0 One)))
-                            v)
-                          i (dn (numeral
-                                  (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                  (Bit0 One)))
-                      then ([CoVal (i, v)], (dn, (vbl, bufs)))
-                      else ([], (dn, (vbl, add_to_buf equal_event_data
-     (one_bit0a finite_num1) i v bufs)))))
-        else ((if membera (equal_prod (equal_list equal_event_data) equal_nat)
-                    vbl (v, i)
-                then [] else [CoAdv (esc1 attrs v i)]),
-               (dn, ((v, i) :: vbl,
-                      fun_upd (equal_bit0 finite_num1) bufs
-                        (one_bit0a finite_num1)
-                        (fun_upd equal_nat (bufs (one_bit0a finite_num1)) i
-                          (Some (filter
-                                  (fun va ->
-                                    not (equal_lista equal_event_data
-  (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-    (attrs (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
-    va)
-  v))
-                                  (get_buf_epoch (one_bit0a finite_num1) i
-                                    bufs))))))))
-    | dn, attrs, vbl, bufs, CrAdv (k, c) ->
-        (if equal_bit0a finite_num1 k
-              (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))
-          then (maps (fun tp ->
-                       map_filter
-                         (fun x ->
-                           (if claim_mem
-                                 (perm_tuple equal_nat
-                                   (attrs (one_bit0a finite_num1))
-                                   (attrs
-                                     (numeral
-                                       (numeral_bit0
- (card_UNIV_num1, finite_num1))
-                                       (Bit0 One)))
-                                   x)
-                                 tp c
-                             then Some (CoVal (tp, x)) else None))
-                         (get_buf_epoch (one_bit0a finite_num1) tp bufs))
-                  (upt zero_nata (cbound c)) @
-                  [CoAdv (a_claim_minus
-                           (cbound
-                             (a_claim_inter (dn (one_bit0a finite_num1))
-                               (claim_relo
-                                 (attrs
-                                   (numeral
-                                     (numeral_bit0
-                                       (card_UNIV_num1, finite_num1))
-                                     (Bit0 One)))
-                                 (attrs (one_bit0a finite_num1)) c)))
-                           (a_claim_inter (dn (one_bit0a finite_num1))
-                             (claim_relo
-                               (attrs
-                                 (numeral
-                                   (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                   (Bit0 One)))
-                               (attrs (one_bit0a finite_num1)) c))
-                           (escl attrs vbl))],
-                 (fun_upd (equal_bit0 finite_num1) dn k
-                    (a_claim_union (dn k) c),
-                   (vbl, fun_upd (equal_bit0 finite_num1) bufs
-                           (one_bit0a finite_num1)
-                           (fun tp ->
-                             map_option
-                               (filter
-                                 (fun v ->
-                                   not (claim_mem
- (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-   (attrs (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))) v)
- tp c)))
-                               (bufs (one_bit0a finite_num1) tp)))))
-          else ([CoAdv (a_claim_minus
-                         (cbound
-                           (a_claim_inter c
-                             (claim_relo
-                               (attrs
-                                 (numeral
-                                   (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                   (Bit0 One)))
-                               (attrs (one_bit0a finite_num1))
-                               (dn (numeral
-                                     (numeral_bit0
-                                       (card_UNIV_num1, finite_num1))
-                                     (Bit0 One))))))
-                         (a_claim_inter c
-                           (claim_relo
-                             (attrs
-                               (numeral
-                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                 (Bit0 One)))
-                             (attrs (one_bit0a finite_num1))
-                             (dn (numeral
-                                   (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                   (Bit0 One)))))
-                         (escl attrs vbl))],
-                 (fun_upd (equal_bit0 finite_num1) dn k
-                    (a_claim_union (dn k) c),
-                   (vbl, bufs))))
-    | dn, attrs, vbl, bufs, CrTS (i, t) -> ([], (dn, (vbl, bufs)));;
-
-let rec antijoin_atom_op_c
-  dn attrs vbl bufs =
-    Op (fun y ->
-         (fst (antijoin_atom_step_c dn attrs vbl bufs y),
-           (let (dna, (a, b)) = snd (antijoin_atom_step_c dn attrs vbl bufs y)
-              in
-             antijoin_atom_op_c dna attrs a b)));;
-
-let rec co_relo
-  src dst x2 = match src, dst, x2 with
-    src, dst, CoVal (i, v) -> CoVal (i, perm_tuple equal_nat src dst v)
-    | src, dst, CoAdv c -> CoAdv (claim_relo src dst c);;
-
-let rec relayout_op_c
-  src dst m =
-    Op (fun x ->
-         (map (co_relo src dst) (fst (step m x)),
-           relayout_op_c src dst (snd (step m x))));;
-
-let rec equal_ordera x0 x1 = match x0, x1 with Equal, Greater -> false
-                       | Greater, Equal -> false
-                       | Less, Greater -> false
-                       | Greater, Less -> false
-                       | Less, Equal -> false
-                       | Equal, Less -> false
-                       | Greater, Greater -> true
-                       | Equal, Equal -> true
-                       | Less, Less -> true;;
-
-let rec find_index_helper
-  tp index compare x3 = match tp, index, compare, x3 with
-    tp, index, compare, [] -> index
-    | tp, index, compare, [x] ->
-        (if equal_ordera (compare x tp) Greater then plus_nata index one_nata
-          else index)
-    | tp, index, compare, x :: v :: va ->
-        (let comp = compare x tp in
-          (if equal_ordera comp Greater
-            then find_index_helper tp (plus_nata index one_nata) compare
-                   (v :: va)
-            else (if equal_ordera comp Less then minus_nata index one_nata
-                   else index)));;
-
-let rec find_index_obs
-  tp compare pseq = find_index_helper tp zero_nata compare pseq;;
-
-let rec compare_tp
-  interval tp =
-    (match interval
-      with Literal (a, _) ->
-        (if less_nat tp a then Less
-          else (if less_nat a tp then Greater else Equal))
-      | Interval (a, _, b, _) ->
-        (if less_nat tp a then Less
-          else (if less_nat b tp then Greater else Equal))
-      | InfInterval (a, _) -> (if less_nat tp a then Less else Equal));;
-
-let rec insert_into_obsseq
-  tp ts obs =
-    (if equal_nata tp zero_nata
-      then (let elems =
-              (match nth obs zero_nata
-                with Literal (tpa, tsa) -> [Literal (tpa, tsa)]
-                | Interval (_, _, tpa, tsa) ->
-                  (if equal_nata tpa tp then [Literal (tp, ts)]
-                    else [Literal (tp, ts);
-                           Interval (plus_nata tp one_nata, ts, tpa, tsa)])
-                | InfInterval (_, _) ->
-                  [Literal (tp, ts); InfInterval (plus_nata tp one_nata, ts)])
-              in
-             elems @
-               (if less_nat one_nata (size_list obs)
-                 then rev (butlast (rev obs)) else []))
-      else (let index = find_index_obs tp compare_tp obs in
-            let elems =
-              (match nth obs index
-                with Literal (tpa, tsa) ->
-                  (if less_nat tpa tp
-                    then [Literal (tpa, tsa); Literal (tp, ts)]
-                    else [Literal (tp, ts); Literal (tpa, tsa)])
-                | Interval (tpa, tsa, tpb, tsb) ->
-                  (if equal_nata tpa tp
-                    then (if equal_nata tpa tpb then [Literal (tp, ts)]
-                           else [Literal (tp, ts);
-                                  Interval
-                                    (plus_nata tp one_nata, ts, tpb, tsb)])
-                    else (if equal_nata tpb (plus_nata tp one_nata)
-                           then [Interval
-                                   (tpa, tsa, minus_nata tp one_nata, ts);
-                                  Literal (tp, ts);
-                                  Interval
-                                    (plus_nata tp one_nata, ts, tpb, tsb)]
-                           else (if equal_nata tpb tp
-                                  then [Interval
-  (tpa, tsa, minus_nata tp one_nata, ts);
- Literal (tp, ts)]
-                                  else [Interval
-  (tpa, tsa, minus_nata tp one_nata, ts);
- Literal (tp, ts); Interval (plus_nata tp one_nata, ts, tpb, tsb)])))
-                | InfInterval (tpa, tsa) ->
-                  (if equal_nata tpa tp
-                    then [Literal (tp, ts);
-                           InfInterval (plus_nata tp one_nata, ts)]
-                    else [Interval (tpa, tsa, minus_nata tp one_nata, ts);
-                           Literal (tp, ts);
-                           InfInterval (plus_nata tp one_nata, ts)]))
-              in
-            let prefix = take index obs in
-            let suffix =
-              (if equal_nata (plus_nata index one_nata) (size_list obs) then []
-                else rev (take (minus_nata (minus_nata (size_list obs) index)
-                                 one_nata)
-                           (rev obs)))
-              in
-             prefix @ elems @ suffix));;
-
-let rec remdups_sorted
-  less x1 = match less, x1 with less, [] -> []
-    | less, [x] -> [x]
-    | less, x :: y :: xs ->
-        (if less x y then x :: remdups_sorted less (y :: xs)
-          else remdups_sorted less (y :: xs));;
-
-let rec quicksort_acc
-  less ac x2 = match less, ac, x2 with less, ac, [] -> ac
-    | less, ac, [x] -> x :: ac
-    | less, ac, x :: v :: va -> quicksort_part less ac x [] [] [] (v :: va)
-and quicksort_part
-  less ac x lts eqs gts xa6 = match less, ac, x, lts, eqs, gts, xa6 with
-    less, ac, x, lts, eqs, gts, [] ->
-      quicksort_acc less (eqs @ x :: quicksort_acc less ac gts) lts
-    | less, ac, x, lts, eqs, gts, z :: zs ->
-        (if less x z then quicksort_part less ac x lts eqs (z :: gts) zs
-          else (if less z x then quicksort_part less ac x (z :: lts) eqs gts zs
-                 else quicksort_part less ac x lts (z :: eqs) gts zs));;
-
-let rec quicksort less = quicksort_acc less [];;
-
-let rec csorted_list_of_set (_A1, _A2)
-  = function
-    Set_Monad xs ->
-      (match ccompare _A2
-        with None ->
-          failwith "csorted_list_of_set Set_Monad: ccompare = None"
-            (fun _ -> csorted_list_of_set (_A1, _A2) (Set_Monad xs))
-        | Some c -> remdups_sorted (lt_of_comp c) (quicksort (lt_of_comp c) xs))
-    | DList_set dxs ->
-        (match ceq _A1
-          with None ->
-            failwith "csorted_list_of_set DList_set: ceq = None"
-              (fun _ -> csorted_list_of_set (_A1, _A2) (DList_set dxs))
-          | Some _ ->
-            (match ccompare _A2
-              with None ->
-                failwith "csorted_list_of_set DList_set: ccompare = None"
-                  (fun _ -> csorted_list_of_set (_A1, _A2) (DList_set dxs))
-              | Some c -> quicksort (lt_of_comp c) (list_of_dlist _A1 dxs)))
-    | RBT_set rbt ->
-        (match ccompare _A2
-          with None ->
-            failwith "csorted_list_of_set RBT_set: ccompare = None"
-              (fun _ -> csorted_list_of_set (_A1, _A2) (RBT_set rbt))
-          | Some _ -> keysa _A2 rbt);;
-
-let rec set_to_list (_A1, _A2, _A3)
-  x = (if is_none (ccompare _A3) || not (finite (_A1, _A2, _A3) x)
-        then failwith "set_to_list: no comparator or infinite argument"
-               (fun _ -> set_to_list (_A1, _A2, _A3) x)
-        else csorted_list_of_set (_A2, _A3) x);;
-
-let rec minus_set (_A1, _A2)
-  a b = match a, b with
-    RBT_set rbt1, RBT_set rbt2 ->
-      (match ccompare _A2
-        with None ->
-          failwith "minus RBT_set RBT_set: ccompare = None"
-            (fun _ -> minus_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
-        | Some _ -> RBT_set (minus _A2 rbt1 rbt2))
-    | a, b -> inf_set (_A1, _A2) a (uminus_set b);;
-
-let rec emit_delta (_A1, _A2)
-  old newa =
-    map (fun (v, i) -> Val (i, v))
-      (set_to_list
-        ((finite_UNIV_prod finite_UNIV_list finite_UNIV_nat),
-          (ceq_prod (ceq_list _A1) ceq_nat),
-          (ccompare_prod (ccompare_list _A2) ccompare_nat))
-        (minus_set
-          ((ceq_prod (ceq_list _A1) ceq_nat),
-            (ccompare_prod (ccompare_list _A2) ccompare_nat))
-          newa old));;
-
-let rec obs_lit_bound
-  obs = foldr (fun ob m ->
-                (match ob with Literal (a, _) -> max ord_nat (suc a) m
-                  | Interval (_, _, _, _) -> m | InfInterval (_, _) -> m))
-          obs zero_nata;;
-
-let rec obs_known
-  obs i =
-    (match find (inside_tp i) obs with None -> false
-      | Some (Literal (a, _)) -> equal_nata a i
-      | Some (Interval (_, _, _, _)) -> false
-      | Some (InfInterval (_, _)) -> false);;
-
-let rec region_of_pred
-  n p = Region
-          (zero_nata,
-            map_filter (fun x -> (if p x then Some (x, x) else None))
-              (upt zero_nata n));;
-
-let rec obs_stat_bound
-  obs = foldr (fun ob m ->
-                (match ob with Literal (a, _) -> max ord_nat (suc a) m
-                  | Interval (_, _, b, _) -> max ord_nat (suc b) m
-                  | InfInterval (a, _) -> max ord_nat a m))
-          obs zero_nata;;
-
-let rec kill_scan_bound
-  obs k i =
-    max ord_nat
-      (max ord_nat (obs_stat_bound obs) (suc (foldr (max ord_nat) k zero_nata)))
-      (suc i);;
-
-let rec oufail
-  ia obs i j =
-    equal_nata i j &&
-      not (less_eq_nat (left ia) zero_nata &&
-            less_eq_enat (Enat zero_nata) (right ia)) ||
-      box_ok (fst (approximate_ts i obs)) (snd (approximate_ts i obs))
-        (fst (approximate_ts j obs)) (snd (approximate_ts j obs)) ia;;
-
-let rec ofail
-  ia obs i j =
-    equal_nata i j &&
-      not (less_eq_nat (left ia) zero_nata &&
-            less_eq_enat (Enat zero_nata) (right ia)) ||
-      box_ok (fst (approximate_ts j obs)) (snd (approximate_ts j obs))
-        (fst (approximate_ts i obs)) (snd (approximate_ts i obs)) ia;;
-
-let rec nkill_pred
-  x0 ia obs k i = match x0, ia, obs, k, i with
-    Past, ia, obs, k, i ->
-      all_interval (equal_nat, interval_nat)
-        (fun j ->
-          (if not (ofail ia obs i j)
-            then list_ex (fun ka -> less_nat j ka && less_eq_nat ka i) k
-            else true))
-        zero_nata i
-    | Future, ia, obs, k, i ->
-        (let b = kill_scan_bound obs k i in
-          (let d = minus_nata b one_nata in
-            (if less_nat d b
-              then all_interval (equal_nat, interval_nat)
-                     (fun j ->
-                       (if not (oufail ia obs i j)
-                         then list_ex
-                                (fun ka -> less_eq_nat i ka && less_nat ka j) k
-                         else true))
-                     i d
-              else true)) &&
-            (if not (oufail ia obs i b) then list_ex (less_eq_nat i) k
-              else true));;
-
-let rec nkill_claim
-  mode a_alpha a_beta i obs vala =
-    claim_relo a_alpha a_beta
-      ((ANot (map (map (fun a -> CIs a))
-               (remdups (equal_list equal_event_data) (map fst vala))),
-         region_of_pred (obs_lit_bound obs)
-           (fun ia -> obs_known obs ia && nkill_pred mode i obs [] ia)) ::
-        map (fun w ->
-              (ACell (map (fun a -> CIs a) w),
-                region_of_pred (obs_lit_bound obs)
-                  (fun ia ->
-                    obs_known obs ia &&
-                      nkill_pred mode i obs
-                        (map_filter
-                          (fun x ->
-                            (if equal_lista equal_event_data (fst x) w
-                              then Some (snd x) else None))
-                          vala)
-                        ia)))
-          (remdups (equal_list equal_event_data) (map fst vala)));;
-
-let rec until_scan_bound
-  obs i =
-    max ord_nat (max ord_nat (obs_lit_bound obs) (obs_stat_bound obs)) (suc i);;
-
-let rec region_until_o
-  i obs ra rb =
-    region_of_pred (obs_lit_bound obs)
-      (fun ia ->
-        obs_known obs ia &&
-          (let b = until_scan_bound obs ia in
-            (let d = minus_nata b one_nata in
-              (if less_nat d b
-                then all_interval (equal_nat, interval_nat)
-                       (fun j ->
-                         (if not (oufail i obs ia j)
-                           then obs_known obs j &&
-                                  (region_mem rb j &&
-                                    (let da = minus_nata j one_nata in
-                                      (if less_nat da j
-then all_interval (equal_nat, interval_nat) (region_mem ra) ia da else true)))
-                           else true))
-                       ia d
-                else true)) &&
-              oufail i obs ia b));;
-
-let rec asels_inter asa bs = maps (fun a -> maps (asel_inter a) bs) asa;;
-
-let rec region_union
-  r s = Region (max ord_nat (rhull r) (rhull s), rgaps r @ rgaps s);;
-
-let rec tbranches
-  = function [] -> [([AAny], Region (zero_nata, []))]
-    | p :: ps ->
-        maps (fun (asa, r) ->
-               [(asels_inter [fst p] asa, region_union (snd p) r);
-                 (asels_inter (asel_compl (fst p)) asa, r)])
-          (tbranches ps);;
-
-let rec claim_sweep
-  w ca cb =
-    maps (fun (asa, ra) ->
-           maps (fun (bs, rb) ->
-                  map (fun g -> (g, w ra rb)) (asels_inter asa bs))
-             (tbranches cb))
-      (tbranches ca);;
-
-let rec claim_until_o
-  a_alpha a_beta i obs ca cb =
-    a_claim_inter
-      [(ACell (replicate (size_list a_beta) CAny),
-         Region (obs_lit_bound obs, []))]
-      (claim_sweep (region_until_o i obs) (claim_relo a_alpha a_beta ca) cb);;
-
-let rec region_since_o
-  i obs ra rb =
-    region_of_pred (obs_lit_bound obs)
-      (fun ia ->
-        obs_known obs ia &&
-          all_interval (equal_nat, interval_nat)
-            (fun j ->
-              (if not (ofail i obs ia j)
-                then obs_known obs j &&
-                       (region_mem rb j &&
-                         (let c = plus_nata j one_nata in
-                           (if less_nat j c
-                             then all_interval (equal_nat, interval_nat)
-                                    (region_mem ra) c ia
-                             else true)))
-                else true))
-            zero_nata ia);;
-
-let rec claim_since_o
-  a_alpha a_beta i obs ca cb =
-    a_claim_inter
-      [(ACell (replicate (size_list a_beta) CAny),
-         Region (obs_lit_bound obs, []))]
-      (claim_sweep (region_since_o i obs) (claim_relo a_alpha a_beta ca) cb);;
-
-let rec claim_neg_o = function Past -> claim_since_o
-                      | Future -> claim_until_o;;
-
-let rec nsn_claim
-  mode a_alpha a_beta i obs ca cb vala =
-    a_claim_union (claim_neg_o mode a_alpha a_beta i obs ca cb)
-      (nkill_claim mode a_alpha a_beta i obs vala);;
-
-let rec neg_atom_step_c
-  mode a_alpha a_beta i obs ca cb v_alpha v_beta x9 = match
-    mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x9 with
-    mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrVal (k, j, v) ->
-      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-        then (map co_val
-                (emit_delta (ceq_event_data, ccompare_event_data)
-                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                         (ccompare_prod (ccompare_list ccompare_event_data)
-                           ccompare_nat),
-                         (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca v_alpha v_beta))
-                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                         (ccompare_prod (ccompare_list ccompare_event_data)
-                           ccompare_nat),
-                         (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca ((v, j) :: v_alpha)
-                      v_beta))) @
-                [CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (nsn_claim mode a_alpha a_beta i obs ca cb
-                           ((v, j) :: v_alpha))
-                         (nsn_claim mode a_alpha a_beta i obs ca cb v_alpha))],
-               (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
-        else (map co_val
-                (emit_delta (ceq_event_data, ccompare_event_data)
-                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                         (ccompare_prod (ccompare_list ccompare_event_data)
-                           ccompare_nat),
-                         (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca v_alpha v_beta))
-                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                         (ccompare_prod (ccompare_list ccompare_event_data)
-                           ccompare_nat),
-                         (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca v_alpha
-                      ((v, j) :: v_beta)))),
-               (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
-    | mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrAdv (k, c) ->
-        (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-          then (map co_val
-                  (emit_delta (ceq_event_data, ccompare_event_data)
-                    (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                           (ccompare_prod (ccompare_list ccompare_event_data)
-                             ccompare_nat),
-                           (set_impl_prod set_impl_list set_impl_nat))
-                      (nemit mode a_alpha a_beta i obs ca v_alpha v_beta))
-                    (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                           (ccompare_prod (ccompare_list ccompare_event_data)
-                             ccompare_nat),
-                           (set_impl_prod set_impl_list set_impl_nat))
-                      (nemit mode a_alpha a_beta i obs (a_claim_union ca c)
-                        v_alpha v_beta))) @
-                  [CoAdv (a_claim_minus (obs_lit_bound obs)
-                           (nsn_claim mode a_alpha a_beta i obs
-                             (a_claim_union ca c) cb v_alpha)
-                           (nsn_claim mode a_alpha a_beta i obs ca cb
-                             v_alpha))],
-                 (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
-          else ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (nsn_claim mode a_alpha a_beta i obs ca
-                           (a_claim_union cb c) v_alpha)
-                         (nsn_claim mode a_alpha a_beta i obs ca cb v_alpha))],
-                 (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
-    | mode, a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, CrTS (i, t) ->
-        (let obsa = insert_into_obsseq i t obs in
-          (map co_val
-             (emit_delta (ceq_event_data, ccompare_event_data)
-               (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                      (ccompare_prod (ccompare_list ccompare_event_data)
-                        ccompare_nat),
-                      (set_impl_prod set_impl_list set_impl_nat))
-                 (nemit mode a_alpha a_beta ia obs ca v_alpha v_beta))
-               (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
-                      (ccompare_prod (ccompare_list ccompare_event_data)
-                        ccompare_nat),
-                      (set_impl_prod set_impl_list set_impl_nat))
-                 (nemit mode a_alpha a_beta ia obsa ca v_alpha v_beta))) @
-             [CoAdv (a_claim_minus (obs_lit_bound obsa)
-                      (nsn_claim mode a_alpha a_beta ia obsa ca cb v_alpha)
-                      (nsn_claim mode a_alpha a_beta ia obs ca cb v_alpha))],
-            (obsa, ((ca, cb), (v_alpha, v_beta)))));;
-
-let rec neg_atom_op_c
-  mode a_alpha a_beta i obs ca cb v_alpha v_beta =
-    Op (fun y ->
-         (fst (neg_atom_step_c mode a_alpha a_beta i obs ca cb v_alpha v_beta
-                y),
-           (let (obsa, ((caa, cba), (a, b))) =
-              snd (neg_atom_step_c mode a_alpha a_beta i obs ca cb v_alpha
-                    v_beta y)
-              in
-             neg_atom_op_c mode a_alpha a_beta i obsa caa cba a b)));;
-
-let rec cond_eq
-  neg t1 t2 attrs v =
-    (if neg then not else id)
-      (equal_event_dataa
-        (eval_trm (map_upds equal_nat (fun _ -> None) attrs v) t1)
-        (eval_trm (map_upds equal_nat (fun _ -> None) attrs v) t2));;
-
-let rec feq_step_c
-  attrs neg t1 t2 x4 = match attrs, neg, t1, t2, x4 with
-    attrs, neg, t1, t2, CrVal (k, i, v) ->
-      (if cond_eq neg t1 t2 attrs v then [CoVal (i, v)] else [])
-    | attrs, neg, t1, t2, CrAdv (k, c) -> [CoAdv c]
-    | attrs, neg, t1, t2, CrTS (i, s) -> [];;
-
-let rec filtereq_op_c
-  attrs neg t1 t2 =
-    Op (fun y ->
-         (feq_step_c attrs neg t1 t2 y, filtereq_op_c attrs neg t1 t2));;
-
-let rec ext_tuple
-  attrs out_attrs x t w =
-    map (comp the
-          (fun_upd equal_nat (map_upds equal_nat (fun _ -> None) attrs w) x
-            (Some (eval_trm (map_upds equal_nat (fun _ -> None) attrs w) t))))
-      out_attrs;;
-
-let rec ext_ok
-  attrs x t w =
-    not (membera equal_nat attrs x) ||
-      equal_option equal_event_data
-        (map_upds equal_nat (fun _ -> None) attrs w x)
-        (Some (eval_trm (map_upds equal_nat (fun _ -> None) attrs w) t));;
-
-let rec exeq_step_c
-  attrs out_attrs x t xa4 = match attrs, out_attrs, x, t, xa4 with
-    attrs, out_attrs, x, t, CrVal (k, i, v) ->
-      (if ext_ok attrs x t v then [CoVal (i, ext_tuple attrs out_attrs x t v)]
-        else [])
-    | attrs, out_attrs, x, t, CrAdv (k, c) ->
-        [CoAdv (claim_relo attrs out_attrs c)]
-    | attrs, out_attrs, x, t, CrTS (i, s) -> [];;
-
-let rec extendeq_op_c
-  attrs out_attrs x t =
-    Op (fun y ->
-         (exeq_step_c attrs out_attrs x t y,
-           extendeq_op_c attrs out_attrs x t));;
-
-let rec get_val
-  t1 t2 =
-    (match t1 with Var _ -> (let Const y = t2 in y) | Const x -> x
-      | Plus (_, _) -> (let Const y = t2 in y)
-      | Minus (_, _) -> (let Const y = t2 in y)
-      | UMinus _ -> (let Const y = t2 in y)
-      | Mult (_, _) -> (let Const y = t2 in y)
-      | Div (_, _) -> (let Const y = t2 in y)
-      | Mod (_, _) -> (let Const y = t2 in y) | F2i _ -> (let Const y = t2 in y)
-      | I2f _ -> (let Const y = t2 in y));;
-
-let rec eq_ok
-  t1 t2 =
-    (match t1 with Var _ -> false
-      | Const x ->
-        (match t2 with Var _ -> false | Const a -> equal_event_dataa x a
-          | Plus (_, _) -> false | Minus (_, _) -> false | UMinus _ -> false
-          | Mult (_, _) -> false | Div (_, _) -> false | Mod (_, _) -> false
-          | F2i _ -> false | I2f _ -> false)
-      | Plus (_, _) -> false | Minus (_, _) -> false | UMinus _ -> false
-      | Mult (_, _) -> false | Div (_, _) -> false | Mod (_, _) -> false
-      | F2i _ -> false | I2f _ -> false);;
-
-let rec eq_witness
-  t1 t2 =
-    (if is_Const t1 && is_Const t2 then (if eq_ok t1 t2 then [[]] else [])
-      else [[get_val t1 t2]]);;
-
-let rec eq_batch_c
-  t1 t2 n m =
-    maps (fun j -> map (fun a -> CoVal (j, a)) (eq_witness t1 t2)) (upt n m) @
-      [CoAdv (if less_nat n m
-               then [(ACell (replicate (size_list (fv_tra (Equality (t1, t2))))
-                              CAny),
-                       Region (zero_nata, [(n, minus_nata m one_nata)]))]
-               else [])];;
-
-let rec eq_step_c
-  t1 t2 n x3 = match t1, t2, n, x3 with
-    t1, t2, n, CVal (q, i, v) ->
-      (eq_batch_c t1 t2 n (max ord_nat n (suc i)), max ord_nat n (suc i))
-    | t1, t2, n, CAdv c -> ([], n)
-    | t1, t2, n, CTS (i, t) ->
-        (eq_batch_c t1 t2 n (max ord_nat n (suc i)), max ord_nat n (suc i));;
-
-let rec equality_op_c
-  t1 t2 n =
-    Op (fun x ->
-         (fst (eq_step_c t1 t2 n x),
-           equality_op_c t1 t2 (snd (eq_step_c t1 t2 n x))));;
-
-let rec asel_empty
-  a = (match a with AAny -> false | ACell _ -> false | ANot _ -> false
-        | ACellNot (g, gs) ->
-          null (cells_diff [g]
-                 (filter (fun h -> equal_nata (size_list h) (size_list g))
-                   gs)));;
-
-let rec asels_cover
-  asa = list_all asel_empty
-          (fold (fun a -> asels_inter (asel_compl a)) asa [AAny]);;
-
-let rec claim_full_at
-  c i = asels_cover
-          (map_filter
-            (fun x -> (if region_mem (snd x) i then Some (fst x) else None))
-            c);;
-
-let rec antijoin_step_c
-  dn attrs bufs x3 = match dn, attrs, bufs, x3 with
-    dn, attrs, bufs, CrVal (k, i, v) ->
-      (if equal_bit0a finite_num1 k (one_bit0a finite_num1) &&
-            claim_mem
-              (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-                (attrs
-                  (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                    (Bit0 One)))
-                v)
-              i (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                      (Bit0 One)))
-        then (if membera (equal_list equal_event_data)
-                   (get_buf_epoch
-                     (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                       (Bit0 One))
-                     i bufs)
-                   (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-                     (attrs
-                       (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                         (Bit0 One)))
-                     v)
-               then ([], (dn, bufs)) else ([CoVal (i, v)], (dn, bufs)))
-        else ([], (dn, (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-                         then (if membera (equal_list equal_event_data)
-                                    (get_buf_epoch
-                                      (numeral
-(numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))
-                                      i bufs)
-                                    (perm_tuple equal_nat
-                                      (attrs (one_bit0a finite_num1))
-                                      (attrs
-(numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
-                                      v)
-                                then bufs
-                                else add_to_buf equal_event_data k i v bufs)
-                         else fun_upd (equal_bit0 finite_num1)
-                                (if claim_full_at (dn (one_bit0a finite_num1)) i
-                                  then bufs
-                                  else add_to_buf equal_event_data k i v bufs)
-                                (one_bit0a finite_num1)
-                                (fun_upd equal_nat
-                                  (bufs (one_bit0a finite_num1)) i
-                                  (Some (filter
-  (fun va ->
-    not (equal_lista equal_event_data
-          (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
-            (attrs
-              (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
-            va)
-          v))
-  (get_buf_epoch (one_bit0a finite_num1) i bufs))))))))
-    | dn, attrs, bufs, CrAdv (k, c) ->
-        (if equal_bit0a finite_num1 k
-              (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))
-          then (maps (fun tp ->
-                       map_filter
-                         (fun x ->
-                           (if claim_mem
-                                 (perm_tuple equal_nat
-                                   (attrs (one_bit0a finite_num1))
-                                   (attrs
-                                     (numeral
-                                       (numeral_bit0
- (card_UNIV_num1, finite_num1))
-                                       (Bit0 One)))
-                                   x)
-                                 tp c
-                             then Some (CoVal (tp, x)) else None))
-                         (get_buf_epoch (one_bit0a finite_num1) tp bufs))
-                  (upt zero_nata (cbound c)) @
-                  [CoAdv (a_claim_inter (dn (one_bit0a finite_num1))
-                           (claim_relo
-                             (attrs
-                               (numeral
-                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                 (Bit0 One)))
-                             (attrs (one_bit0a finite_num1)) c))],
-                 (fun_upd (equal_bit0 finite_num1) dn k
-                    (a_claim_union (dn k) c),
-                   fun_upd (equal_bit0 finite_num1) bufs (one_bit0a finite_num1)
-                     (fun tp ->
-                       map_option
-                         (filter
-                           (fun v ->
-                             not (claim_mem
-                                   (perm_tuple equal_nat
-                                     (attrs (one_bit0a finite_num1))
-                                     (attrs
-                                       (numeral
- (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
-                                     v)
-                                   tp c)))
-                         (bufs (one_bit0a finite_num1) tp))))
-          else ([CoAdv (a_claim_inter c
-                         (claim_relo
-                           (attrs
-                             (numeral
-                               (numeral_bit0 (card_UNIV_num1, finite_num1))
-                               (Bit0 One)))
-                           (attrs (one_bit0a finite_num1))
-                           (dn (numeral
-                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                 (Bit0 One)))))],
-                 (fun_upd (equal_bit0 finite_num1) dn k
-                    (a_claim_union (dn k) c),
-                   fun_upd (equal_bit0 finite_num1) bufs
-                     (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                       (Bit0 One))
-                     (fun tp ->
-                       (if claim_full_at
-                             (a_claim_union (dn (one_bit0a finite_num1)) c) tp
-                         then None
-                         else bufs (numeral
-                                     (numeral_bit0
-                                       (card_UNIV_num1, finite_num1))
-                                     (Bit0 One))
-                                tp)))))
-    | dn, attrs, bufs, CrTS (i, t) -> ([], (dn, bufs));;
-
-let rec antijoin_op_c
-  dn attrs bufs =
-    Op (fun x ->
-         (fst (antijoin_step_c dn attrs bufs x),
-           antijoin_op_c (fst (snd (antijoin_step_c dn attrs bufs x))) attrs
-             (snd (snd (antijoin_step_c dn attrs bufs x)))));;
-
 let rec nz_cols xs = filter (less_nat zero_nata) xs;;
 
-let rec cyl_proj xs x = perm_tuple equal_nat xs (nz_cols xs) x;;
+let rec interval
+  l r = Abs_I (if less_eq_enat (Enat l) r then (l, r)
+                else rep_I (failwith "undefined"));;
 
-let rec ecyl_branches
-  n xs x2 = match n, xs, x2 with n, xs, [] -> [([], [(AAny, Region (n, []))])]
-    | n, xs, p :: ps ->
-        maps (fun (ss, c) ->
-               [(zsel xs (fst p) :: ss,
-                  a_claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c);
-                 (ss, a_claim_inter
-                        [(ANot [cyl_proj xs (fst p)], Region (n, []));
-                          (AAny, region_compl_upto n (snd p))]
-                        c)])
-          (ecyl_branches n xs ps);;
-
-let rec csels_cover
-  ss = membera equal_csel ss CAny ||
-         list_ex
-           (fun a ->
-             (match a with CAny -> false | CIs _ -> false
-               | CNot aa -> list_all (fun x -> list_ex (csel_mem x) ss) aa))
-           ss;;
-
-let rec acyl_exact
-  n xs c =
-    concat
-      (map_filter
-        (fun x -> (if csels_cover (fst x) then Some (snd x) else None))
-        (ecyl_branches n xs
-          (maps (fun p ->
-                  map (fun g -> (g, snd p)) (anorm (size_list xs) (fst p)))
-            c)));;
-
-let rec exists_step_c
-  attrs c x xa3 = match attrs, c, x, xa3 with
-    attrs, c, x, CrVal (k, i, v) ->
-      (let u =
-         perm_tuple equal_nat attrs
-           (filter (fun xa -> not (equal_nata xa zero_nata)) attrs) v
-         in
-        ((if member
-               ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-               u (match x i
-                   with None ->
-                     set_empty
-                       ((ceq_list ceq_event_data),
-                         (ccompare_list ccompare_event_data))
-                       (of_phantom set_impl_lista)
-                   | Some s -> s)
-           then [] else [CoVal (i, u)]),
-          (c, fun_upd equal_nat x i
-                (Some (match x i
-                        with None ->
-                          insert
-                            ((ceq_list ceq_event_data),
-                              (ccompare_list ccompare_event_data))
-                            u (set_empty
-                                ((ceq_list ceq_event_data),
-                                  (ccompare_list ccompare_event_data))
-                                (of_phantom set_impl_lista))
-                        | Some a ->
-                          insert
-                            ((ceq_list ceq_event_data),
-                              (ccompare_list ccompare_event_data))
-                            u a)))))
-    | attrs, ca, x, CrAdv (k, c) ->
-        (let n = cbound (a_claim_union ca c) in
-          ([CoAdv (a_claim_minus n (acyl_exact n attrs (a_claim_union ca c))
-                    (acyl_exact n attrs ca))],
-            (a_claim_union ca c, x)))
-    | attrs, c, x, CrTS (i, t) -> ([], (c, x));;
-
-let rec exists_op_c
-  attrs c x =
-    Op (fun y ->
-         (fst (exists_step_c attrs c x y),
-           (let (a, b) = snd (exists_step_c attrs c x y) in
-             exists_op_c attrs a b)));;
-
-let rec alpha_out_fut (_A1, _A2, _A3)
-  proj i obs v_alpha v_beta a k =
-    remdups (equal_routput (_A1, _A2, _A3))
-      (maps (fun (w, j) ->
-              (if equal_lista _A3 (proj w) a && less_nat k j
-                then map_filter
-                       (fun x ->
-                         (if not (membera
-                                   (equal_prod (equal_list _A3) equal_nat)
-                                   (uemit _A3 proj i obs v_alpha v_beta) (w, x))
-                           then Some (Val (x, w)) else None))
-                       (filter (fun ia -> less_eq_nat ia k)
-                         (scan_beta_fut _A3 i obs ((a, k) :: v_alpha) a j))
-                else []))
-        v_beta);;
-
-let rec beta_out_fut _A
-  proj i obs v_alpha v_beta v j =
-    map_filter
-      (fun x ->
-        (if not (membera (equal_prod (equal_list _A) equal_nat)
-                  (uemit _A proj i obs v_alpha v_beta) (v, x))
-          then Some (Val (x, v)) else None))
-      (scan_beta_fut _A i obs v_alpha (proj v) j);;
-
-let rec ts_out_fut (_A1, _A2, _A3)
-  proj i obsa obs v_alpha v_beta =
-    remdups (equal_routput (_A1, _A2, _A3))
-      (maps (fun (w, j) ->
-              map_filter
-                (fun x ->
-                  (if not (membera (equal_prod (equal_list _A3) equal_nat)
-                            (uemit _A3 proj i obsa v_alpha v_beta) (w, x))
-                    then Some (Val (x, w)) else None))
-                (scan_beta_fut _A3 i obs v_alpha (proj w) j))
-        v_beta);;
-
-let rec until_step_c
-  a_alpha a_beta i obs ca cb v_alpha v_beta x8 = match
-    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x8 with
-    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrVal (k, j, v) ->
-      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-        then (map co_val
-                (alpha_out_fut
-                  (ceq_event_data, ccompare_event_data, equal_event_data)
-                  (perm_tuple equal_nat a_beta a_alpha) i obs v_alpha v_beta v
-                  j),
-               (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
-        else (map co_val
-                (beta_out_fut equal_event_data
-                  (perm_tuple equal_nat a_beta a_alpha) i obs v_alpha v_beta v
-                  j),
-               (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
-    | a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrAdv (k, c) ->
-        (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-          then ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (claim_until_o a_alpha a_beta i obs
-                           (a_claim_union ca c) cb)
-                         (claim_until_o a_alpha a_beta i obs ca cb))],
-                 (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
-          else ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (claim_until_o a_alpha a_beta i obs ca
-                           (a_claim_union cb c))
-                         (claim_until_o a_alpha a_beta i obs ca cb))],
-                 (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
-    | a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, CrTS (i, t) ->
-        (let obsa = insert_into_obsseq i t obs in
-          (map co_val
-             (ts_out_fut (ceq_event_data, ccompare_event_data, equal_event_data)
-               (perm_tuple equal_nat a_beta a_alpha) ia obs obsa v_alpha
-               v_beta) @
-             [CoAdv (a_claim_minus (obs_lit_bound obsa)
-                      (claim_until_o a_alpha a_beta ia obsa ca cb)
-                      (claim_until_o a_alpha a_beta ia obs ca cb))],
-            (obsa, ((ca, cb), (v_alpha, v_beta)))));;
-
-let rec until_op_c
-  a_alpha a_beta i obs ca cb v_alpha v_beta =
-    Op (fun y ->
-         (fst (until_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y),
-           (let (obsa, ((caa, cba), (a, b))) =
-              snd (until_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y) in
-             until_op_c a_alpha a_beta i obsa caa cba a b)));;
-
-let rec union_step_c
-  dn attrs x xa3 = match dn, attrs, x, xa3 with
-    dn, attrs, x, CrVal (k, i, v) ->
-      (let va =
-         (if equal_bit0a finite_num1 k (one_bit0a finite_num1) then v
-           else perm_tuple equal_nat
-                  (attrs
-                    (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                      (Bit0 One)))
-                  (attrs (one_bit0a finite_num1)) v)
-         in
-        ((if member
-               ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
-               va (match x i
-                    with None ->
-                      set_empty
-                        ((ceq_list ceq_event_data),
-                          (ccompare_list ccompare_event_data))
-                        (of_phantom set_impl_lista)
-                    | Some s -> s)
-           then [] else [CoVal (i, va)]),
-          (dn, fun_upd equal_nat x i
-                 (Some (match x i
-                         with None ->
-                           insert
-                             ((ceq_list ceq_event_data),
-                               (ccompare_list ccompare_event_data))
-                             va (set_empty
-                                  ((ceq_list ceq_event_data),
-                                    (ccompare_list ccompare_event_data))
-                                  (of_phantom set_impl_lista))
-                         | Some a ->
-                           insert
-                             ((ceq_list ceq_event_data),
-                               (ccompare_list ccompare_event_data))
-                             va a)))))
-    | dn, attrs, x, CrAdv (k, c) ->
-        ([CoAdv (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-                  then a_claim_inter c
-                         (claim_relo
-                           (attrs
-                             (numeral
-                               (numeral_bit0 (card_UNIV_num1, finite_num1))
-                               (Bit0 One)))
-                           (attrs (one_bit0a finite_num1))
-                           (dn (numeral
-                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                 (Bit0 One))))
-                  else a_claim_inter (dn (one_bit0a finite_num1))
-                         (claim_relo
-                           (attrs
-                             (numeral
-                               (numeral_bit0 (card_UNIV_num1, finite_num1))
-                               (Bit0 One)))
-                           (attrs (one_bit0a finite_num1)) c))],
-          (fun_upd (equal_bit0 finite_num1) dn k (a_claim_union (dn k) c), x))
-    | dn, attrs, x, CrTS (i, t) -> ([], (dn, x));;
-
-let rec union_op_c
-  dn attrs x =
-    Op (fun xa ->
-         (fst (union_step_c dn attrs x xa),
-           union_op_c (fst (snd (union_step_c dn attrs x xa))) attrs
-             (snd (snd (union_step_c dn attrs x xa)))));;
-
-let rec alpha_out (_A1, _A2, _A3)
-  proj i obs v_alpha v_beta a k =
-    remdups (equal_routput (_A1, _A2, _A3))
-      (maps (fun (w, j) ->
-              (if equal_lista _A3 (proj w) a && less_nat j k
-                then map_filter
-                       (fun x ->
-                         (if not (membera
-                                   (equal_prod (equal_list _A3) equal_nat)
-                                   (semit _A3 proj i obs v_alpha v_beta) (w, x))
-                           then Some (Val (x, w)) else None))
-                       (filter (less_eq_nat k)
-                         (scan_beta _A3 i obs ((a, k) :: v_alpha) a j))
-                else []))
-        v_beta);;
-
-let rec beta_out _A
-  proj i obs v_alpha v_beta v j =
-    map_filter
-      (fun x ->
-        (if not (membera (equal_prod (equal_list _A) equal_nat)
-                  (semit _A proj i obs v_alpha v_beta) (v, x))
-          then Some (Val (x, v)) else None))
-      (scan_beta _A i obs v_alpha (proj v) j);;
-
-let rec ts_out (_A1, _A2, _A3)
-  proj i obsa obs v_alpha v_beta =
-    remdups (equal_routput (_A1, _A2, _A3))
-      (maps (fun (w, j) ->
-              map_filter
-                (fun x ->
-                  (if not (membera (equal_prod (equal_list _A3) equal_nat)
-                            (semit _A3 proj i obsa v_alpha v_beta) (w, x))
-                    then Some (Val (x, w)) else None))
-                (scan_beta _A3 i obs v_alpha (proj w) j))
-        v_beta);;
-
-let rec since_step_c
-  a_alpha a_beta i obs ca cb v_alpha v_beta x8 = match
-    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x8 with
-    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrVal (k, j, v) ->
-      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-        then (map co_val
-                (alpha_out
-                  (ceq_event_data, ccompare_event_data, equal_event_data)
-                  (perm_tuple equal_nat a_beta a_alpha) i obs v_alpha v_beta v
-                  j),
-               (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
-        else (map co_val
-                (beta_out equal_event_data (perm_tuple equal_nat a_beta a_alpha)
-                  i obs v_alpha v_beta v j),
-               (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
-    | a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrAdv (k, c) ->
-        (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-          then ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (claim_since_o a_alpha a_beta i obs
-                           (a_claim_union ca c) cb)
-                         (claim_since_o a_alpha a_beta i obs ca cb))],
-                 (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
-          else ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (claim_since_o a_alpha a_beta i obs ca
-                           (a_claim_union cb c))
-                         (claim_since_o a_alpha a_beta i obs ca cb))],
-                 (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
-    | a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, CrTS (i, t) ->
-        (let obsa = insert_into_obsseq i t obs in
-          (map co_val
-             (ts_out (ceq_event_data, ccompare_event_data, equal_event_data)
-               (perm_tuple equal_nat a_beta a_alpha) ia obs obsa v_alpha
-               v_beta) @
-             [CoAdv (a_claim_minus (obs_lit_bound obsa)
-                      (claim_since_o a_alpha a_beta ia obsa ca cb)
-                      (claim_since_o a_alpha a_beta ia obs ca cb))],
-            (obsa, ((ca, cb), (v_alpha, v_beta)))));;
-
-let rec since_op_c
-  a_alpha a_beta i obs ca cb v_alpha v_beta =
-    Op (fun y ->
-         (fst (since_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y),
-           (let (obsa, ((caa, cba), (a, b))) =
-              snd (since_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y) in
-             since_op_c a_alpha a_beta i obsa caa cba a b)));;
-
-let rec equal_Temporal x0 x1 = match x0, x1 with Future, Past -> false
-                         | Past, Future -> false
-                         | Past, Past -> true
-                         | Future, Future -> true;;
-
-let rec special_certain
-  mode i obs tp =
-    (if equal_Temporal mode Past
-      then tp_qualifies i obs tp (plus_nata tp one_nata)
-      else tp_qualifies i obs (minus_nata tp one_nata) tp);;
-
-let rec claim_prev_o
-  obs n cb =
-    a_claim_inter [(ACell (replicate n CAny), Region (obs_lit_bound obs, []))]
-      ((AAny,
-         region_of_pred (obs_lit_bound obs)
-           (fun i -> equal_nata i zero_nata && obs_known obs i)) ::
-        map (fun p ->
-              (fst p,
-                region_of_pred (obs_lit_bound obs)
-                  (fun i ->
-                    obs_known obs i &&
-                      (if equal_nata i zero_nata then false
-                        else obs_known obs (minus_nata i one_nata) &&
-                               region_mem (snd p) (minus_nata i one_nata)))))
-          cb);;
-
-let rec prev_step_c
-  i n obs cb pend x5 = match i, n, obs, cb, pend, x5 with
-    i, n, obs, cb, pend, CrVal (k, j, v) ->
-      (if special_certain Past i obs j
-        then ([CoVal (suc j, v)], (obs, (cb, pend)))
-        else ([], (obs, (cb, pend @ [(v, j)]))))
-    | i, n, obs, cb, pend, CrAdv (k, c) ->
-        ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                  (claim_prev_o obs n (a_claim_union cb c))
-                  (claim_prev_o obs n cb))],
-          (obs, (a_claim_union cb c, pend)))
-    | ia, n, obs, cb, pend, CrTS (i, t) ->
-        (let obsa = insert_into_obsseq i t obs in
-         let fp = partition (fun (_, a) -> special_certain Past ia obsa a) pend
-           in
-          (map co_val (map (fun (v, j) -> Val (suc j, v)) (fst fp)) @
-             [CoAdv (a_claim_minus (obs_lit_bound obsa) (claim_prev_o obsa n cb)
-                      (claim_prev_o obs n cb))],
-            (obsa, (cb, snd fp))));;
-
-let rec prev_op_c
-  i n obs cb pend =
-    Op (fun y ->
-         (fst (prev_step_c i n obs cb pend y),
-           (let (obsa, (a, b)) = snd (prev_step_c i n obs cb pend y) in
-             prev_op_c i n obsa a b)));;
+let rec get_buf_epoch k i buf = (match buf k i with None -> [] | Some y -> y);;
 
 let rec equal_trm
   x0 x1 = match x0, x1 with F2i x9, I2f x10 -> false
@@ -4088,6 +2684,10 @@ let rec cells_cross
 let rec csel_fold = function [] -> [CAny]
                     | s :: ss -> maps (csel_inter s) (csel_fold ss);;
 
+let rec csel_mem x xa1 = match x, xa1 with x, CAny -> true
+                   | x, CIs c -> equal_event_dataa x c
+                   | x, CNot cs -> not (membera equal_event_data cs x);;
+
 let rec cell_pre
   xs ts g =
     (if equal_nata (size_list g) (size_list ts) &&
@@ -4123,87 +2723,264 @@ let rec asel_pre
         map (fun h -> ACellNot (h, maps (cell_pre xs ts) gs))
           (cell_pre xs ts g);;
 
-let rec pred_slice
-  r ts ic =
+let rec cyl_proj xs x = perm_tuple equal_nat xs (nz_cols xs) x;;
+
+let rec reg_ivls
+  r = (if equal_nata (rhull r) zero_nata then []
+        else [(zero_nata, minus_nata (rhull r) one_nata)]) @
+        rgaps r;;
+
+let rec cell_relo
+  xs zs g =
+    map (fun y ->
+          (if membera equal_nat xs y then nth g (index equal_nat xs y)
+            else CAny))
+      zs;;
+
+let rec asel_relo
+  xs zs x2 = match xs, zs, x2 with
+    xs, zs, AAny -> [ACell (replicate (size_list zs) CAny)]
+    | xs, zs, ACell g ->
+        (if equal_nata (size_list g) (size_list xs)
+          then [ACell (cell_relo xs zs g)] else [])
+    | xs, zs, ANot gs ->
+        [ACellNot
+           (replicate (size_list zs) CAny,
+             map_filter
+               (fun x ->
+                 (if equal_nata (size_list x) (size_list xs)
+                   then Some (cell_relo xs zs x) else None))
+               gs)]
+    | xs, zs, ACellNot (g, gs) ->
+        (if equal_nata (size_list g) (size_list xs)
+          then [ACellNot
+                  (cell_relo xs zs g,
+                    map_filter
+                      (fun x ->
+                        (if equal_nata (size_list x) (size_list xs)
+                          then Some (cell_relo xs zs x) else None))
+                      gs)]
+          else []);;
+
+let rec ts_out (_A1, _A2, _A3)
+  proj i obsa obs v_alpha v_beta =
+    remdups (equal_routput (_A1, _A2, _A3))
+      (maps (fun (w, j) ->
+              map_filter
+                (fun x ->
+                  (if not (membera (equal_prod (equal_list _A3) equal_nat)
+                            (semit _A3 proj i obsa v_alpha v_beta) (w, x))
+                    then Some (Val (x, w)) else None))
+                (scan_beta _A3 i obs v_alpha (proj w) j))
+        v_beta);;
+
+let rec gco_val = function Val (i, v) -> GoVal (i, v)
+                  | Adv a -> GoAdv [];;
+
+let rec a_gcii = function GTS (i, t) -> [GrTS (i, t)]
+                 | GVal (v, va, vb) -> []
+                 | GAdv v -> [];;
+
+let rec a_gcoi k x1 = match k, x1 with k, GoVal (i, v) -> GrVal (k, i, v)
+                 | k, GoAdv c -> GrAdv (k, c);;
+
+let rec cell_inter
+  x0 x1 = match x0, x1 with [], [] -> [[]]
+    | a :: asa, b :: bs ->
+        maps (fun c -> map (fun aa -> c :: aa) (cell_inter asa bs))
+          (csel_inter a b)
+    | v :: va, [] -> []
+    | [], v :: va -> [];;
+
+let rec asel_inter
+  x0 t = match x0, t with AAny, t -> [t]
+    | ACell v, AAny -> [ACell v]
+    | ANot v, AAny -> [ANot v]
+    | ACellNot (v, va), AAny -> [ACellNot (v, va)]
+    | ACell g, ACell h -> map (fun a -> ACell a) (cell_inter g h)
+    | ACell g, ANot hs -> [ACellNot (g, hs)]
+    | ANot gs, ACell h -> [ACellNot (h, gs)]
+    | ANot gs, ANot hs -> [ANot (gs @ hs)]
+    | ACell g, ACellNot (h, hs) ->
+        map (fun k -> ACellNot (k, hs)) (cell_inter g h)
+    | ACellNot (g, gs), ACell h ->
+        map (fun k -> ACellNot (k, gs)) (cell_inter g h)
+    | ANot gs, ACellNot (h, hs) -> [ACellNot (h, gs @ hs)]
+    | ACellNot (g, gs), ANot hs -> [ACellNot (g, gs @ hs)]
+    | ACellNot (g, gs), ACellNot (h, hs) ->
+        map (fun k -> ACellNot (k, gs @ hs)) (cell_inter g h);;
+
+let rec asel_empty
+  a = (match a with AAny -> false | ACell _ -> false | ANot _ -> false
+        | ACellNot (g, gs) ->
+          null (cells_diff [g]
+                 (filter (fun h -> equal_nata (size_list h) (size_list g))
+                   gs)));;
+
+let rec a_smem
+  t s = list_ex (fun sa -> not (asel_empty sa))
+          (asel_inter (ACell (map (fun a -> CIs a) t)) s);;
+
+let rec region_mem
+  r i = list_ex (fun q -> less_eq_nat (fst q) i && less_eq_nat i (snd q))
+          (reg_ivls r);;
+
+let rec region_compl_upto
+  n r = Region
+          (zero_nata,
+            map_filter
+              (fun x -> (if not (region_mem r x) then Some (x, x) else None))
+              (upt zero_nata n));;
+
+let rec min _A a b = (if less_eq _A a b then a else b);;
+
+let rec ivls_inter
+  gs hs =
     maps (fun p ->
-           (let FSel (ns, asa) = fst p in
-             (if member (ceq_literal, ccompare_literal) r (ndenot ns)
-               then map (fun a -> (a, snd p))
-                      (asel_pre (fv_tra (Pred (r, ts))) ts asa)
-               else [])))
-      ic;;
+           map (fun q ->
+                 (max ord_nat (fst p) (fst q), min ord_nat (snd p) (snd q)))
+             hs)
+      gs;;
 
-let rec pred_step_c
-  p ts c x3 = match p, ts, c, x3 with
-    p, ts, c, CVal (q, i, v) ->
-      (if ((p : string) = q)
-        then (map (fun a -> CoVal (i, a))
-                (match matcha ts v with None -> []
-                  | Some f -> [map (comp the f) (fv_tra (Pred ("", ts)))]) @
-                [CoAdv (map (fun u ->
-                              (ACell (map (fun a -> CIs a) u),
-                                Region (zero_nata, [(i, i)])))
-                         (match matcha ts v with None -> []
-                           | Some f ->
-                             [map (comp the f) (fv_tra (Pred ("", ts)))]))],
-               a_claim_union c
-                 (map (fun u ->
-                        (ACell (map (fun a -> CIs a) u),
-                          Region (zero_nata, [(i, i)])))
-                   (match matcha ts v with None -> []
-                     | Some f -> [map (comp the f) (fv_tra (Pred ("", ts)))])))
-        else ([], c))
-    | p, ts, ca, CAdv c ->
-        ([CoAdv (a_claim_minus (cbound (pred_slice p ts c)) (pred_slice p ts c)
-                  ca)],
-          ca)
-    | p, ts, c, CTS (i, t) -> ([], c);;
+let rec region_inter
+  r s = Region (zero_nata, ivls_inter (reg_ivls r) (reg_ivls s));;
 
-let rec pred_op_c
-  p ts c =
-    Op (fun x ->
-         (fst (pred_step_c p ts c x),
-           pred_op_c p ts (snd (pred_step_c p ts c x))));;
+let rec a_claim_inter
+  c d = maps (fun p ->
+               maps (fun q ->
+                      map (fun t -> (t, region_inter (snd p) (snd q)))
+                        (asel_inter (fst p) (fst q)))
+                 d)
+          c;;
 
-let rec claim_next_o
-  obs n cb =
-    a_claim_inter [(ACell (replicate n CAny), Region (obs_lit_bound obs, []))]
-      (map (fun p ->
-             (fst p,
-               region_of_pred (obs_lit_bound obs)
-                 (fun i ->
-                   obs_known obs i &&
-                     (obs_known obs (suc i) && region_mem (snd p) (suc i)))))
-        cb);;
+let rec ecyl_branches
+  n xs x2 = match n, xs, x2 with n, xs, [] -> [([], [(AAny, Region (n, []))])]
+    | n, xs, p :: ps ->
+        maps (fun (ss, c) ->
+               [(zsel xs (fst p) :: ss,
+                  a_claim_inter [(ACell (cyl_proj xs (fst p)), snd p)] c);
+                 (ss, a_claim_inter
+                        [(ANot [cyl_proj xs (fst p)], Region (n, []));
+                          (AAny, region_compl_upto n (snd p))]
+                        c)])
+          (ecyl_branches n xs ps);;
 
-let rec next_step_c
-  i n obs cb pend x5 = match i, n, obs, cb, pend, x5 with
-    i, n, obs, cb, pend, CrVal (k, j, v) ->
-      (if equal_nata j zero_nata then ([], (obs, (cb, pend)))
-        else (if special_certain Future i obs j
-               then ([CoVal (minus_nata j one_nata, v)], (obs, (cb, pend)))
-               else ([], (obs, (cb, pend @ [(v, j)])))))
-    | i, n, obs, cb, pend, CrAdv (k, c) ->
-        ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                  (claim_next_o obs n (a_claim_union cb c))
-                  (claim_next_o obs n cb))],
-          (obs, (a_claim_union cb c, pend)))
-    | ia, n, obs, cb, pend, CrTS (i, t) ->
-        (let obsa = insert_into_obsseq i t obs in
-         let fp =
-           partition (fun (_, a) -> special_certain Future ia obsa a) pend in
-          (map co_val
-             (map (fun (v, j) -> Val (minus_nata j one_nata, v)) (fst fp)) @
-             [CoAdv (a_claim_minus (obs_lit_bound obsa) (claim_next_o obsa n cb)
-                      (claim_next_o obs n cb))],
-            (obsa, (cb, snd fp))));;
+let rec csels_cover
+  ss = membera equal_csel ss CAny ||
+         list_ex
+           (fun a ->
+             (match a with CAny -> false | CIs _ -> false
+               | CNot aa -> list_all (fun x -> list_ex (csel_mem x) ss) aa))
+           ss;;
 
-let rec next_op_c
-  i n obs cb pend =
-    Op (fun y ->
-         (fst (next_step_c i n obs cb pend y),
-           (let (obsa, (a, b)) = snd (next_step_c i n obs cb pend y) in
-             next_op_c i n obsa a b)));;
+let rec acyl_exact
+  n xs c =
+    concat
+      (map_filter
+        (fun x -> (if csels_cover (fst x) then Some (snd x) else None))
+        (ecyl_branches n xs
+          (maps (fun p ->
+                  map (fun g -> (g, snd p)) (anorm (size_list xs) (fst p)))
+            c)));;
+
+let rec asel_compl
+  = function AAny -> []
+    | ACell g -> [ANot [g]]
+    | ANot gs -> map (fun a -> ACell a) gs
+    | ACellNot (g, gs) -> ANot [g] :: map (fun a -> ACell a) gs;;
+
+let rec obs_stat_bound
+  obs = foldr (fun ob m ->
+                (match ob with Literal (a, _) -> max ord_nat (suc a) m
+                  | Interval (_, _, b, _) -> max ord_nat (suc b) m
+                  | InfInterval (a, _) -> max ord_nat a m))
+          obs zero_nata;;
+
+let rec kill_scan_bound
+  obs k i =
+    max ord_nat
+      (max ord_nat (obs_stat_bound obs) (suc (foldr (max ord_nat) k zero_nata)))
+      (suc i);;
+
+let rec oufail
+  ia obs i j =
+    equal_nata i j &&
+      not (less_eq_nat (left ia) zero_nata &&
+            less_eq_enat (Enat zero_nata) (right ia)) ||
+      box_ok (fst (approximate_ts i obs)) (snd (approximate_ts i obs))
+        (fst (approximate_ts j obs)) (snd (approximate_ts j obs)) ia;;
+
+let rec ofail
+  ia obs i j =
+    equal_nata i j &&
+      not (less_eq_nat (left ia) zero_nata &&
+            less_eq_enat (Enat zero_nata) (right ia)) ||
+      box_ok (fst (approximate_ts j obs)) (snd (approximate_ts j obs))
+        (fst (approximate_ts i obs)) (snd (approximate_ts i obs)) ia;;
+
+let rec nkill_pred
+  x0 ia obs k i = match x0, ia, obs, k, i with
+    Past, ia, obs, k, i ->
+      all_interval (equal_nat, interval_nat)
+        (fun j ->
+          (if not (ofail ia obs i j)
+            then list_ex (fun ka -> less_nat j ka && less_eq_nat ka i) k
+            else true))
+        zero_nata i
+    | Future, ia, obs, k, i ->
+        (let b = kill_scan_bound obs k i in
+          (let d = minus_nata b one_nata in
+            (if less_nat d b
+              then all_interval (equal_nat, interval_nat)
+                     (fun j ->
+                       (if not (oufail ia obs i j)
+                         then list_ex
+                                (fun ka -> less_eq_nat i ka && less_nat ka j) k
+                         else true))
+                     i d
+              else true)) &&
+            (if not (oufail ia obs i b) then list_ex (less_eq_nat i) k
+              else true));;
+
+let rec a_claim_relo
+  xs zs c =
+    maps (fun p -> map (fun a -> (a, snd p)) (asel_relo xs zs (fst p))) c;;
+
+let rec numeral _A
+  = function One -> one _A.one_numeral
+    | Bit0 n ->
+        (let m = numeral _A n in
+          plus _A.semigroup_add_numeral.plus_semigroup_add m m)
+    | Bit1 n ->
+        (let m = numeral _A n in
+          plus _A.semigroup_add_numeral.plus_semigroup_add
+            (plus _A.semigroup_add_numeral.plus_semigroup_add m m)
+            (one _A.one_numeral));;
+
+let rec a_gesc1
+  attrs v i =
+    a_claim_relo
+      (attrs (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
+      (attrs (one_bit0a finite_num1))
+      [(ACell (map (fun a -> CIs a) v), Region (zero_nata, [(i, i)]))];;
+
+let rec a_gescl attrs vbl = maps (fun (a, b) -> a_gesc1 attrs a b) vbl;;
+
+let rec ninner_list
+  x0 j i = match x0, j, i with Past, j, i -> upt (suc j) (suc i)
+    | Future, j, i -> upt i j;;
+
+let rec eq_ok
+  t1 t2 =
+    (match t1 with Var _ -> false
+      | Const x ->
+        (match t2 with Var _ -> false | Const a -> equal_event_dataa x a
+          | Plus (_, _) -> false | Minus (_, _) -> false | UMinus _ -> false
+          | Mult (_, _) -> false | Div (_, _) -> false | Mod (_, _) -> false
+          | F2i _ -> false | I2f _ -> false)
+      | Plus (_, _) -> false | Minus (_, _) -> false | UMinus _ -> false
+      | Mult (_, _) -> false | Div (_, _) -> false | Mod (_, _) -> false
+      | F2i _ -> false | I2f _ -> false);;
 
 let rec join_keys _B
   kvs (x, c) s =
@@ -4211,6 +2988,60 @@ let rec join_keys _B
       | Some v ->
         (match kvs x with None -> Some (c :: v)
           | Some d -> (if eq _B c d then Some v else None)));;
+
+let rec beta_out _A
+  proj i obs v_alpha v_beta v j =
+    map_filter
+      (fun x ->
+        (if not (membera (equal_prod (equal_list _A) equal_nat)
+                  (semit _A proj i obs v_alpha v_beta) (v, x))
+          then Some (Val (x, v)) else None))
+      (scan_beta _A i obs v_alpha (proj v) j);;
+
+let rec neg_ok
+  x0 ia obs j i = match x0, ia, obs, j, i with
+    Past, ia, obs, j, i -> less_eq_nat j i && tp_qualifies ia obs j i
+    | Future, ia, obs, j, i -> less_eq_nat i j && tp_qualifies ia obs i j;;
+
+let rec a_claim_mem
+  t i c = list_ex (fun p -> a_smem t (fst p) && region_mem (snd p) i) c;;
+
+let rec a_gnemit
+  mode a_alpha a_beta i obs ca v_alpha_l v_beta_l =
+    maps (fun (v, j) ->
+           map_filter
+             (fun x ->
+               (if neg_ok mode i obs j x &&
+                     list_all
+                       (fun k ->
+                         a_claim_mem (perm_tuple equal_nat a_beta a_alpha v) k
+                           ca &&
+                           not (membera
+                                 (equal_prod (equal_list equal_event_data)
+                                   equal_nat)
+                                 v_alpha_l
+                                 (perm_tuple equal_nat a_beta a_alpha v, k)))
+                       (ninner_list mode j x)
+                 then Some (v, x) else None))
+             (ncand mode j (cbound ca)))
+      v_beta_l;;
+
+let a_sfulls : asel list
+  = ACell (map (fun a -> CIs a) []) ::
+      asel_compl (ACell (map (fun a -> CIs a) []));;
+
+let rec region_union
+  r s = Region (max ord_nat (rhull r) (rhull s), rgaps r @ rgaps s);;
+
+let rec ext_ok
+  attrs x t w =
+    not (membera equal_nat attrs x) ||
+      equal_option equal_event_data
+        (map_upds equal_nat (fun _ -> None) attrs w x)
+        (Some (eval_trm (map_upds equal_nat (fun _ -> None) attrs w) t));;
+
+let rec map_option f x1 = match f, x1 with f, None -> None
+                     | f, Some x2 -> Some (f x2);;
 
 let rec join_tuple _A
   a1 v1 a2 v2 =
@@ -4221,21 +3052,1204 @@ let rec join_tuple _A
      let a = fold (join_keys _A kvs) (zip a2 v2) (Some []) in
       map_option (fun v -> v1 @ rev v) a);;
 
+let rec quicksort_acc
+  less ac x2 = match less, ac, x2 with less, ac, [] -> ac
+    | less, ac, [x] -> x :: ac
+    | less, ac, x :: v :: va -> quicksort_part less ac x [] [] [] (v :: va)
+and quicksort_part
+  less ac x lts eqs gts xa6 = match less, ac, x, lts, eqs, gts, xa6 with
+    less, ac, x, lts, eqs, gts, [] ->
+      quicksort_acc less (eqs @ x :: quicksort_acc less ac gts) lts
+    | less, ac, x, lts, eqs, gts, z :: zs ->
+        (if less x z then quicksort_part less ac x lts eqs (z :: gts) zs
+          else (if less z x then quicksort_part less ac x (z :: lts) eqs gts zs
+                 else quicksort_part less ac x lts (z :: eqs) gts zs));;
+
+let rec quicksort less = quicksort_acc less [];;
+
+let rec alpha_out (_A1, _A2, _A3)
+  proj i obs v_alpha v_beta a k =
+    remdups (equal_routput (_A1, _A2, _A3))
+      (maps (fun (w, j) ->
+              (if equal_lista _A3 (proj w) a && less_nat j k
+                then map_filter
+                       (fun x ->
+                         (if not (membera
+                                   (equal_prod (equal_list _A3) equal_nat)
+                                   (semit _A3 proj i obs v_alpha v_beta) (w, x))
+                           then Some (Val (x, w)) else None))
+                       (filter (less_eq_nat k)
+                         (scan_beta _A3 i obs ((a, k) :: v_alpha) a j))
+                else []))
+        v_beta);;
+
+let rec a_stripe_minus
+  n p q =
+    map (fun u -> (u, snd p)) (maps (asel_inter (fst p)) (asel_compl (fst q))) @
+      map (fun u -> (u, region_inter (snd p) (region_compl_upto n (snd q))))
+        (asel_inter (fst p) (fst q));;
+
+let rec a_cstripe_minus n c q = maps (fun p -> a_stripe_minus n p q) c;;
+
+let rec a_claim_minus
+  n c x2 = match n, c, x2 with n, c, [] -> c
+    | n, c, q :: d -> a_claim_minus n (a_cstripe_minus n c q) d;;
+
+let rec a_claim_union c d = c @ d;;
+
+let rec obs_lit_bound
+  obs = foldr (fun ob m ->
+                (match ob with Literal (a, _) -> max ord_nat (suc a) m
+                  | Interval (_, _, _, _) -> m | InfInterval (_, _) -> m))
+          obs zero_nata;;
+
+let rec get_val
+  t1 t2 =
+    (match t1 with Var _ -> (let Const y = t2 in y) | Const x -> x
+      | Plus (_, _) -> (let Const y = t2 in y)
+      | Minus (_, _) -> (let Const y = t2 in y)
+      | UMinus _ -> (let Const y = t2 in y)
+      | Mult (_, _) -> (let Const y = t2 in y)
+      | Div (_, _) -> (let Const y = t2 in y)
+      | Mod (_, _) -> (let Const y = t2 in y) | F2i _ -> (let Const y = t2 in y)
+      | I2f _ -> (let Const y = t2 in y));;
+
+let rec cond_eq
+  neg t1 t2 attrs v =
+    (if neg then not else id)
+      (equal_event_dataa
+        (eval_trm (map_upds equal_nat (fun _ -> None) attrs v) t1)
+        (eval_trm (map_upds equal_nat (fun _ -> None) attrs v) t2));;
+
+let rec ts_out_fut (_A1, _A2, _A3)
+  proj i obsa obs v_alpha v_beta =
+    remdups (equal_routput (_A1, _A2, _A3))
+      (maps (fun (w, j) ->
+              map_filter
+                (fun x ->
+                  (if not (membera (equal_prod (equal_list _A3) equal_nat)
+                            (uemit _A3 proj i obsa v_alpha v_beta) (w, x))
+                    then Some (Val (x, w)) else None))
+                (scan_beta_fut _A3 i obs v_alpha (proj w) j))
+        v_beta);;
+
+let rec a_gantijoin_atom_step_c
+  dn attrs vbl bufs x4 = match dn, attrs, vbl, bufs, x4 with
+    dn, attrs, vbl, bufs, GrVal (k, i, v) ->
+      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+        then (if membera (equal_prod (equal_list equal_event_data) equal_nat)
+                   vbl (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+                          (attrs
+                            (numeral
+                              (numeral_bit0 (card_UNIV_num1, finite_num1))
+                              (Bit0 One)))
+                          v,
+                         i)
+               then ([], (dn, (vbl, bufs)))
+               else (if a_claim_mem
+                          (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+                            (attrs
+                              (numeral
+                                (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                (Bit0 One)))
+                            v)
+                          i (dn (numeral
+                                  (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                  (Bit0 One)))
+                      then ([GoVal (i, v)], (dn, (vbl, bufs)))
+                      else ([], (dn, (vbl, add_to_buf equal_event_data
+     (one_bit0a finite_num1) i v bufs)))))
+        else ((if membera (equal_prod (equal_list equal_event_data) equal_nat)
+                    vbl (v, i)
+                then [] else [GoAdv (a_gesc1 attrs v i)]),
+               (dn, ((v, i) :: vbl,
+                      fun_upd (equal_bit0 finite_num1) bufs
+                        (one_bit0a finite_num1)
+                        (fun_upd equal_nat (bufs (one_bit0a finite_num1)) i
+                          (Some (filter
+                                  (fun va ->
+                                    not (equal_lista equal_event_data
+  (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+    (attrs (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
+    va)
+  v))
+                                  (get_buf_epoch (one_bit0a finite_num1) i
+                                    bufs))))))))
+    | dn, attrs, vbl, bufs, GrAdv (k, c) ->
+        (if equal_bit0a finite_num1 k
+              (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))
+          then (maps (fun tp ->
+                       map_filter
+                         (fun x ->
+                           (if a_claim_mem
+                                 (perm_tuple equal_nat
+                                   (attrs (one_bit0a finite_num1))
+                                   (attrs
+                                     (numeral
+                                       (numeral_bit0
+ (card_UNIV_num1, finite_num1))
+                                       (Bit0 One)))
+                                   x)
+                                 tp c
+                             then Some (GoVal (tp, x)) else None))
+                         (get_buf_epoch (one_bit0a finite_num1) tp bufs))
+                  (upt zero_nata (cbound c)) @
+                  [GoAdv (a_claim_minus
+                           (cbound
+                             (a_claim_inter (dn (one_bit0a finite_num1))
+                               (a_claim_relo
+                                 (attrs
+                                   (numeral
+                                     (numeral_bit0
+                                       (card_UNIV_num1, finite_num1))
+                                     (Bit0 One)))
+                                 (attrs (one_bit0a finite_num1)) c)))
+                           (a_claim_inter (dn (one_bit0a finite_num1))
+                             (a_claim_relo
+                               (attrs
+                                 (numeral
+                                   (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                   (Bit0 One)))
+                               (attrs (one_bit0a finite_num1)) c))
+                           (a_gescl attrs vbl))],
+                 (fun_upd (equal_bit0 finite_num1) dn k
+                    (a_claim_union (dn k) c),
+                   (vbl, fun_upd (equal_bit0 finite_num1) bufs
+                           (one_bit0a finite_num1)
+                           (fun tp ->
+                             map_option
+                               (filter
+                                 (fun v ->
+                                   not (a_claim_mem
+ (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+   (attrs (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))) v)
+ tp c)))
+                               (bufs (one_bit0a finite_num1) tp)))))
+          else ([GoAdv (a_claim_minus
+                         (cbound
+                           (a_claim_inter c
+                             (a_claim_relo
+                               (attrs
+                                 (numeral
+                                   (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                   (Bit0 One)))
+                               (attrs (one_bit0a finite_num1))
+                               (dn (numeral
+                                     (numeral_bit0
+                                       (card_UNIV_num1, finite_num1))
+                                     (Bit0 One))))))
+                         (a_claim_inter c
+                           (a_claim_relo
+                             (attrs
+                               (numeral
+                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                 (Bit0 One)))
+                             (attrs (one_bit0a finite_num1))
+                             (dn (numeral
+                                   (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                   (Bit0 One)))))
+                         (a_gescl attrs vbl))],
+                 (fun_upd (equal_bit0 finite_num1) dn k
+                    (a_claim_union (dn k) c),
+                   (vbl, bufs))))
+    | dn, attrs, vbl, bufs, GrTS (i, t) -> ([], (dn, (vbl, bufs)));;
+
+let rec a_gantijoin_atom_op_c
+  dn attrs vbl bufs =
+    Op (fun y ->
+         (fst (a_gantijoin_atom_step_c dn attrs vbl bufs y),
+           (let (dna, (a, b)) =
+              snd (a_gantijoin_atom_step_c dn attrs vbl bufs y) in
+             a_gantijoin_atom_op_c dna attrs a b)));;
+
+let rec a_gco_relo
+  src dst x2 = match src, dst, x2 with
+    src, dst, GoVal (i, v) -> GoVal (i, perm_tuple equal_nat src dst v)
+    | src, dst, GoAdv c -> GoAdv (a_claim_relo src dst c);;
+
+let rec a_grelayout_op_c
+  src dst m =
+    Op (fun x ->
+         (map (a_gco_relo src dst) (fst (step m x)),
+           a_grelayout_op_c src dst (snd (step m x))));;
+
+let rec equal_ordera x0 x1 = match x0, x1 with Equal, Greater -> false
+                       | Greater, Equal -> false
+                       | Less, Greater -> false
+                       | Greater, Less -> false
+                       | Less, Equal -> false
+                       | Equal, Less -> false
+                       | Greater, Greater -> true
+                       | Equal, Equal -> true
+                       | Less, Less -> true;;
+
+let rec find_index_helper
+  tp index compare x3 = match tp, index, compare, x3 with
+    tp, index, compare, [] -> index
+    | tp, index, compare, [x] ->
+        (if equal_ordera (compare x tp) Greater then plus_nata index one_nata
+          else index)
+    | tp, index, compare, x :: v :: va ->
+        (let comp = compare x tp in
+          (if equal_ordera comp Greater
+            then find_index_helper tp (plus_nata index one_nata) compare
+                   (v :: va)
+            else (if equal_ordera comp Less then minus_nata index one_nata
+                   else index)));;
+
+let rec find_index_obs
+  tp compare pseq = find_index_helper tp zero_nata compare pseq;;
+
+let rec compare_tp
+  interval tp =
+    (match interval
+      with Literal (a, _) ->
+        (if less_nat tp a then Less
+          else (if less_nat a tp then Greater else Equal))
+      | Interval (a, _, b, _) ->
+        (if less_nat tp a then Less
+          else (if less_nat b tp then Greater else Equal))
+      | InfInterval (a, _) -> (if less_nat tp a then Less else Equal));;
+
+let rec insert_into_obsseq
+  tp ts obs =
+    (if equal_nata tp zero_nata
+      then (let elems =
+              (match nth obs zero_nata
+                with Literal (tpa, tsa) -> [Literal (tpa, tsa)]
+                | Interval (_, _, tpa, tsa) ->
+                  (if equal_nata tpa tp then [Literal (tp, ts)]
+                    else [Literal (tp, ts);
+                           Interval (plus_nata tp one_nata, ts, tpa, tsa)])
+                | InfInterval (_, _) ->
+                  [Literal (tp, ts); InfInterval (plus_nata tp one_nata, ts)])
+              in
+             elems @
+               (if less_nat one_nata (size_list obs)
+                 then rev (butlast (rev obs)) else []))
+      else (let index = find_index_obs tp compare_tp obs in
+            let elems =
+              (match nth obs index
+                with Literal (tpa, tsa) ->
+                  (if less_nat tpa tp
+                    then [Literal (tpa, tsa); Literal (tp, ts)]
+                    else [Literal (tp, ts); Literal (tpa, tsa)])
+                | Interval (tpa, tsa, tpb, tsb) ->
+                  (if equal_nata tpa tp
+                    then (if equal_nata tpa tpb then [Literal (tp, ts)]
+                           else [Literal (tp, ts);
+                                  Interval
+                                    (plus_nata tp one_nata, ts, tpb, tsb)])
+                    else (if equal_nata tpb (plus_nata tp one_nata)
+                           then [Interval
+                                   (tpa, tsa, minus_nata tp one_nata, ts);
+                                  Literal (tp, ts);
+                                  Interval
+                                    (plus_nata tp one_nata, ts, tpb, tsb)]
+                           else (if equal_nata tpb tp
+                                  then [Interval
+  (tpa, tsa, minus_nata tp one_nata, ts);
+ Literal (tp, ts)]
+                                  else [Interval
+  (tpa, tsa, minus_nata tp one_nata, ts);
+ Literal (tp, ts); Interval (plus_nata tp one_nata, ts, tpb, tsb)])))
+                | InfInterval (tpa, tsa) ->
+                  (if equal_nata tpa tp
+                    then [Literal (tp, ts);
+                           InfInterval (plus_nata tp one_nata, ts)]
+                    else [Interval (tpa, tsa, minus_nata tp one_nata, ts);
+                           Literal (tp, ts);
+                           InfInterval (plus_nata tp one_nata, ts)]))
+              in
+            let prefix = take index obs in
+            let suffix =
+              (if equal_nata (plus_nata index one_nata) (size_list obs) then []
+                else rev (take (minus_nata (minus_nata (size_list obs) index)
+                                 one_nata)
+                           (rev obs)))
+              in
+             prefix @ elems @ suffix));;
+
+let rec remdups_sorted
+  less x1 = match less, x1 with less, [] -> []
+    | less, [x] -> [x]
+    | less, x :: y :: xs ->
+        (if less x y then x :: remdups_sorted less (y :: xs)
+          else remdups_sorted less (y :: xs));;
+
+let rec csorted_list_of_set (_A1, _A2)
+  = function
+    Set_Monad xs ->
+      (match ccompare _A2
+        with None ->
+          failwith "csorted_list_of_set Set_Monad: ccompare = None"
+            (fun _ -> csorted_list_of_set (_A1, _A2) (Set_Monad xs))
+        | Some c -> remdups_sorted (lt_of_comp c) (quicksort (lt_of_comp c) xs))
+    | DList_set dxs ->
+        (match ceq _A1
+          with None ->
+            failwith "csorted_list_of_set DList_set: ceq = None"
+              (fun _ -> csorted_list_of_set (_A1, _A2) (DList_set dxs))
+          | Some _ ->
+            (match ccompare _A2
+              with None ->
+                failwith "csorted_list_of_set DList_set: ccompare = None"
+                  (fun _ -> csorted_list_of_set (_A1, _A2) (DList_set dxs))
+              | Some c -> quicksort (lt_of_comp c) (list_of_dlist _A1 dxs)))
+    | RBT_set rbt ->
+        (match ccompare _A2
+          with None ->
+            failwith "csorted_list_of_set RBT_set: ccompare = None"
+              (fun _ -> csorted_list_of_set (_A1, _A2) (RBT_set rbt))
+          | Some _ -> keysa _A2 rbt);;
+
+let rec set_to_list (_A1, _A2, _A3)
+  x = (if is_none (ccompare _A3) || not (finite (_A1, _A2, _A3) x)
+        then failwith "set_to_list: no comparator or infinite argument"
+               (fun _ -> set_to_list (_A1, _A2, _A3) x)
+        else csorted_list_of_set (_A2, _A3) x);;
+
+let rec minus_set (_A1, _A2)
+  a b = match a, b with
+    RBT_set rbt1, RBT_set rbt2 ->
+      (match ccompare _A2
+        with None ->
+          failwith "minus RBT_set RBT_set: ccompare = None"
+            (fun _ -> minus_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
+        | Some _ -> RBT_set (minus _A2 rbt1 rbt2))
+    | a, b -> inf_set (_A1, _A2) a (uminus_set b);;
+
+let rec emit_delta (_A1, _A2)
+  old newa =
+    map (fun (v, i) -> Val (i, v))
+      (set_to_list
+        ((finite_UNIV_prod finite_UNIV_list finite_UNIV_nat),
+          (ceq_prod (ceq_list _A1) ceq_nat),
+          (ccompare_prod (ccompare_list _A2) ccompare_nat))
+        (minus_set
+          ((ceq_prod (ceq_list _A1) ceq_nat),
+            (ccompare_prod (ccompare_list _A2) ccompare_nat))
+          newa old));;
+
+let rec a_sels_inter asa bs = maps (fun a -> maps (asel_inter a) bs) asa;;
+
+let rec a_snot_points
+  ws = fold (comp (fun a -> a_sels_inter (asel_compl a))
+              (fun v -> ACell (map (fun a -> CIs a) v)))
+         ws a_sfulls;;
+
+let rec obs_known
+  obs i =
+    (match find (inside_tp i) obs with None -> false
+      | Some (Literal (a, _)) -> equal_nata a i
+      | Some (Interval (_, _, _, _)) -> false
+      | Some (InfInterval (_, _)) -> false);;
+
+let rec region_of_pred
+  n p = Region
+          (zero_nata,
+            map_filter (fun x -> (if p x then Some (x, x) else None))
+              (upt zero_nata n));;
+
+let rec a_gnkill_claim
+  mode a_alpha a_beta i obs vala =
+    a_claim_relo a_alpha a_beta
+      (map (fun s ->
+             (s, region_of_pred (obs_lit_bound obs)
+                   (fun ia -> obs_known obs ia && nkill_pred mode i obs [] ia)))
+         (a_snot_points
+           (remdups (equal_list equal_event_data) (map fst vala))) @
+        map (fun w ->
+              (ACell (map (fun a -> CIs a) w),
+                region_of_pred (obs_lit_bound obs)
+                  (fun ia ->
+                    obs_known obs ia &&
+                      nkill_pred mode i obs
+                        (map_filter
+                          (fun x ->
+                            (if equal_lista equal_event_data (fst x) w
+                              then Some (snd x) else None))
+                          vala)
+                        ia)))
+          (remdups (equal_list equal_event_data) (map fst vala)));;
+
+let rec a_gtbranches
+  = function [] -> [(a_sfulls, Region (zero_nata, []))]
+    | p :: ps ->
+        maps (fun (asa, r) ->
+               [(a_sels_inter [fst p] asa, region_union (snd p) r);
+                 (a_sels_inter (asel_compl (fst p)) asa, r)])
+          (a_gtbranches ps);;
+
+let rec a_gclaim_sweep
+  w ca cb =
+    maps (fun (asa, ra) ->
+           maps (fun (bs, rb) ->
+                  map (fun g -> (g, w ra rb)) (a_sels_inter asa bs))
+             (a_gtbranches cb))
+      (a_gtbranches ca);;
+
+let rec until_scan_bound
+  obs i =
+    max ord_nat (max ord_nat (obs_lit_bound obs) (obs_stat_bound obs)) (suc i);;
+
+let rec region_until_o
+  i obs ra rb =
+    region_of_pred (obs_lit_bound obs)
+      (fun ia ->
+        obs_known obs ia &&
+          (let b = until_scan_bound obs ia in
+            (let d = minus_nata b one_nata in
+              (if less_nat d b
+                then all_interval (equal_nat, interval_nat)
+                       (fun j ->
+                         (if not (oufail i obs ia j)
+                           then obs_known obs j &&
+                                  (region_mem rb j &&
+                                    (let da = minus_nata j one_nata in
+                                      (if less_nat da j
+then all_interval (equal_nat, interval_nat) (region_mem ra) ia da else true)))
+                           else true))
+                       ia d
+                else true)) &&
+              oufail i obs ia b));;
+
+let rec a_gclaim_until_o
+  a_alpha a_beta i obs ca cb =
+    a_claim_inter
+      [(ACell (replicate (size_list a_beta) CAny),
+         Region (obs_lit_bound obs, []))]
+      (a_gclaim_sweep (region_until_o i obs) (a_claim_relo a_alpha a_beta ca)
+        cb);;
+
+let rec region_since_o
+  i obs ra rb =
+    region_of_pred (obs_lit_bound obs)
+      (fun ia ->
+        obs_known obs ia &&
+          all_interval (equal_nat, interval_nat)
+            (fun j ->
+              (if not (ofail i obs ia j)
+                then obs_known obs j &&
+                       (region_mem rb j &&
+                         (let c = plus_nata j one_nata in
+                           (if less_nat j c
+                             then all_interval (equal_nat, interval_nat)
+                                    (region_mem ra) c ia
+                             else true)))
+                else true))
+            zero_nata ia);;
+
+let rec a_gclaim_since_o
+  a_alpha a_beta i obs ca cb =
+    a_claim_inter
+      [(ACell (replicate (size_list a_beta) CAny),
+         Region (obs_lit_bound obs, []))]
+      (a_gclaim_sweep (region_since_o i obs) (a_claim_relo a_alpha a_beta ca)
+        cb);;
+
+let rec a_gclaim_neg_o = function Past -> a_gclaim_since_o
+                         | Future -> a_gclaim_until_o;;
+
+let rec a_gnsn_claim
+  mode a_alpha a_beta i obs ca cb vala =
+    a_claim_union (a_gclaim_neg_o mode a_alpha a_beta i obs ca cb)
+      (a_gnkill_claim mode a_alpha a_beta i obs vala);;
+
+let rec a_gneg_atom_step_c
+  mode a_alpha a_beta i obs ca cb v_alpha v_beta x9 = match
+    mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x9 with
+    mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrVal (k, j, v) ->
+      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+        then (map gco_val
+                (emit_delta (ceq_event_data, ccompare_event_data)
+                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                         (ccompare_prod (ccompare_list ccompare_event_data)
+                           ccompare_nat),
+                         (set_impl_prod set_impl_list set_impl_nat))
+                    (a_gnemit mode a_alpha a_beta i obs ca v_alpha v_beta))
+                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                         (ccompare_prod (ccompare_list ccompare_event_data)
+                           ccompare_nat),
+                         (set_impl_prod set_impl_list set_impl_nat))
+                    (a_gnemit mode a_alpha a_beta i obs ca ((v, j) :: v_alpha)
+                      v_beta))) @
+                [GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gnsn_claim mode a_alpha a_beta i obs ca cb
+                           ((v, j) :: v_alpha))
+                         (a_gnsn_claim mode a_alpha a_beta i obs ca cb
+                           v_alpha))],
+               (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
+        else (map gco_val
+                (emit_delta (ceq_event_data, ccompare_event_data)
+                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                         (ccompare_prod (ccompare_list ccompare_event_data)
+                           ccompare_nat),
+                         (set_impl_prod set_impl_list set_impl_nat))
+                    (a_gnemit mode a_alpha a_beta i obs ca v_alpha v_beta))
+                  (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                         (ccompare_prod (ccompare_list ccompare_event_data)
+                           ccompare_nat),
+                         (set_impl_prod set_impl_list set_impl_nat))
+                    (a_gnemit mode a_alpha a_beta i obs ca v_alpha
+                      ((v, j) :: v_beta)))),
+               (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
+    | mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrAdv (k, c) ->
+        (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+          then (map gco_val
+                  (emit_delta (ceq_event_data, ccompare_event_data)
+                    (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                           (ccompare_prod (ccompare_list ccompare_event_data)
+                             ccompare_nat),
+                           (set_impl_prod set_impl_list set_impl_nat))
+                      (a_gnemit mode a_alpha a_beta i obs ca v_alpha v_beta))
+                    (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                           (ccompare_prod (ccompare_list ccompare_event_data)
+                             ccompare_nat),
+                           (set_impl_prod set_impl_list set_impl_nat))
+                      (a_gnemit mode a_alpha a_beta i obs (a_claim_union ca c)
+                        v_alpha v_beta))) @
+                  [GoAdv (a_claim_minus (obs_lit_bound obs)
+                           (a_gnsn_claim mode a_alpha a_beta i obs
+                             (a_claim_union ca c) cb v_alpha)
+                           (a_gnsn_claim mode a_alpha a_beta i obs ca cb
+                             v_alpha))],
+                 (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
+          else ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gnsn_claim mode a_alpha a_beta i obs ca
+                           (a_claim_union cb c) v_alpha)
+                         (a_gnsn_claim mode a_alpha a_beta i obs ca cb
+                           v_alpha))],
+                 (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
+    | mode, a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, GrTS (i, t) ->
+        (let obsa = insert_into_obsseq i t obs in
+          (map gco_val
+             (emit_delta (ceq_event_data, ccompare_event_data)
+               (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                      (ccompare_prod (ccompare_list ccompare_event_data)
+                        ccompare_nat),
+                      (set_impl_prod set_impl_list set_impl_nat))
+                 (a_gnemit mode a_alpha a_beta ia obs ca v_alpha v_beta))
+               (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
+                      (ccompare_prod (ccompare_list ccompare_event_data)
+                        ccompare_nat),
+                      (set_impl_prod set_impl_list set_impl_nat))
+                 (a_gnemit mode a_alpha a_beta ia obsa ca v_alpha v_beta))) @
+             [GoAdv (a_claim_minus (obs_lit_bound obsa)
+                      (a_gnsn_claim mode a_alpha a_beta ia obsa ca cb v_alpha)
+                      (a_gnsn_claim mode a_alpha a_beta ia obs ca cb v_alpha))],
+            (obsa, ((ca, cb), (v_alpha, v_beta)))));;
+
+let rec a_gneg_atom_op_c
+  mode a_alpha a_beta i obs ca cb v_alpha v_beta =
+    Op (fun y ->
+         (fst (a_gneg_atom_step_c mode a_alpha a_beta i obs ca cb v_alpha v_beta
+                y),
+           (let (obsa, ((caa, cba), (a, b))) =
+              snd (a_gneg_atom_step_c mode a_alpha a_beta i obs ca cb v_alpha
+                    v_beta y)
+              in
+             a_gneg_atom_op_c mode a_alpha a_beta i obsa caa cba a b)));;
+
+let rec a_gfeq_step_c
+  attrs neg t1 t2 x4 = match attrs, neg, t1, t2, x4 with
+    attrs, neg, t1, t2, GrVal (k, i, v) ->
+      (if cond_eq neg t1 t2 attrs v then [GoVal (i, v)] else [])
+    | attrs, neg, t1, t2, GrAdv (k, c) -> [GoAdv c]
+    | attrs, neg, t1, t2, GrTS (i, s) -> [];;
+
+let rec a_gfiltereq_op_c
+  attrs neg t1 t2 =
+    Op (fun y ->
+         (a_gfeq_step_c attrs neg t1 t2 y, a_gfiltereq_op_c attrs neg t1 t2));;
+
+let rec ext_tuple
+  attrs out_attrs x t w =
+    map (comp the
+          (fun_upd equal_nat (map_upds equal_nat (fun _ -> None) attrs w) x
+            (Some (eval_trm (map_upds equal_nat (fun _ -> None) attrs w) t))))
+      out_attrs;;
+
+let rec a_gexeq_step_c
+  attrs out_attrs x t xa4 = match attrs, out_attrs, x, t, xa4 with
+    attrs, out_attrs, x, t, GrVal (k, i, v) ->
+      (if ext_ok attrs x t v then [GoVal (i, ext_tuple attrs out_attrs x t v)]
+        else [])
+    | attrs, out_attrs, x, t, GrAdv (k, c) ->
+        [GoAdv (a_claim_relo attrs out_attrs c)]
+    | attrs, out_attrs, x, t, GrTS (i, s) -> [];;
+
+let rec a_gextendeq_op_c
+  attrs out_attrs x t =
+    Op (fun y ->
+         (a_gexeq_step_c attrs out_attrs x t y,
+           a_gextendeq_op_c attrs out_attrs x t));;
+
+let rec eq_witness
+  t1 t2 =
+    (if is_Const t1 && is_Const t2 then (if eq_ok t1 t2 then [[]] else [])
+      else [[get_val t1 t2]]);;
+
+let rec a_geq_batch_c
+  t1 t2 n m =
+    maps (fun j -> map (fun a -> GoVal (j, a)) (eq_witness t1 t2)) (upt n m) @
+      [GoAdv (if less_nat n m
+               then [(ACell (replicate (size_list (fv_tra (Equality (t1, t2))))
+                              CAny),
+                       Region (zero_nata, [(n, minus_nata m one_nata)]))]
+               else [])];;
+
+let rec a_geq_step_c
+  t1 t2 n x3 = match t1, t2, n, x3 with
+    t1, t2, n, GVal (q, i, v) ->
+      (a_geq_batch_c t1 t2 n (max ord_nat n (suc i)), max ord_nat n (suc i))
+    | t1, t2, n, GAdv c -> ([], n)
+    | t1, t2, n, GTS (i, t) ->
+        (a_geq_batch_c t1 t2 n (max ord_nat n (suc i)), max ord_nat n (suc i));;
+
+let rec a_gequality_op_c
+  t1 t2 n =
+    Op (fun x ->
+         (fst (a_geq_step_c t1 t2 n x),
+           a_gequality_op_c t1 t2 (snd (a_geq_step_c t1 t2 n x))));;
+
+let rec a_sels_cover
+  ss = list_all asel_empty
+         (fold (fun a -> a_sels_inter (asel_compl a)) ss a_sfulls);;
+
+let rec a_gclaim_full_at
+  c i = a_sels_cover
+          (map_filter
+            (fun x -> (if region_mem (snd x) i then Some (fst x) else None))
+            c);;
+
+let rec a_gantijoin_step_c
+  dn attrs bufs x3 = match dn, attrs, bufs, x3 with
+    dn, attrs, bufs, GrVal (k, i, v) ->
+      (if equal_bit0a finite_num1 k (one_bit0a finite_num1) &&
+            a_claim_mem
+              (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+                (attrs
+                  (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                    (Bit0 One)))
+                v)
+              i (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                      (Bit0 One)))
+        then (if membera (equal_list equal_event_data)
+                   (get_buf_epoch
+                     (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                       (Bit0 One))
+                     i bufs)
+                   (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+                     (attrs
+                       (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                         (Bit0 One)))
+                     v)
+               then ([], (dn, bufs)) else ([GoVal (i, v)], (dn, bufs)))
+        else ([], (dn, (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+                         then (if membera (equal_list equal_event_data)
+                                    (get_buf_epoch
+                                      (numeral
+(numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))
+                                      i bufs)
+                                    (perm_tuple equal_nat
+                                      (attrs (one_bit0a finite_num1))
+                                      (attrs
+(numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
+                                      v)
+                                then bufs
+                                else add_to_buf equal_event_data k i v bufs)
+                         else fun_upd (equal_bit0 finite_num1)
+                                (if a_gclaim_full_at
+                                      (dn (one_bit0a finite_num1)) i
+                                  then bufs
+                                  else add_to_buf equal_event_data k i v bufs)
+                                (one_bit0a finite_num1)
+                                (fun_upd equal_nat
+                                  (bufs (one_bit0a finite_num1)) i
+                                  (Some (filter
+  (fun va ->
+    not (equal_lista equal_event_data
+          (perm_tuple equal_nat (attrs (one_bit0a finite_num1))
+            (attrs
+              (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
+            va)
+          v))
+  (get_buf_epoch (one_bit0a finite_num1) i bufs))))))))
+    | dn, attrs, bufs, GrAdv (k, c) ->
+        (if equal_bit0a finite_num1 k
+              (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))
+          then (maps (fun tp ->
+                       map_filter
+                         (fun x ->
+                           (if a_claim_mem
+                                 (perm_tuple equal_nat
+                                   (attrs (one_bit0a finite_num1))
+                                   (attrs
+                                     (numeral
+                                       (numeral_bit0
+ (card_UNIV_num1, finite_num1))
+                                       (Bit0 One)))
+                                   x)
+                                 tp c
+                             then Some (GoVal (tp, x)) else None))
+                         (get_buf_epoch (one_bit0a finite_num1) tp bufs))
+                  (upt zero_nata (cbound c)) @
+                  [GoAdv (a_claim_inter (dn (one_bit0a finite_num1))
+                           (a_claim_relo
+                             (attrs
+                               (numeral
+                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                 (Bit0 One)))
+                             (attrs (one_bit0a finite_num1)) c))],
+                 (fun_upd (equal_bit0 finite_num1) dn k
+                    (a_claim_union (dn k) c),
+                   fun_upd (equal_bit0 finite_num1) bufs (one_bit0a finite_num1)
+                     (fun tp ->
+                       map_option
+                         (filter
+                           (fun v ->
+                             not (a_claim_mem
+                                   (perm_tuple equal_nat
+                                     (attrs (one_bit0a finite_num1))
+                                     (attrs
+                                       (numeral
+ (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
+                                     v)
+                                   tp c)))
+                         (bufs (one_bit0a finite_num1) tp))))
+          else ([GoAdv (a_claim_inter c
+                         (a_claim_relo
+                           (attrs
+                             (numeral
+                               (numeral_bit0 (card_UNIV_num1, finite_num1))
+                               (Bit0 One)))
+                           (attrs (one_bit0a finite_num1))
+                           (dn (numeral
+                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                 (Bit0 One)))))],
+                 (fun_upd (equal_bit0 finite_num1) dn k
+                    (a_claim_union (dn k) c),
+                   fun_upd (equal_bit0 finite_num1) bufs
+                     (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                       (Bit0 One))
+                     (fun tp ->
+                       (if a_gclaim_full_at
+                             (a_claim_union (dn (one_bit0a finite_num1)) c) tp
+                         then None
+                         else bufs (numeral
+                                     (numeral_bit0
+                                       (card_UNIV_num1, finite_num1))
+                                     (Bit0 One))
+                                tp)))))
+    | dn, attrs, bufs, GrTS (i, t) -> ([], (dn, bufs));;
+
+let rec a_gantijoin_op_c
+  dn attrs bufs =
+    Op (fun x ->
+         (fst (a_gantijoin_step_c dn attrs bufs x),
+           a_gantijoin_op_c (fst (snd (a_gantijoin_step_c dn attrs bufs x)))
+             attrs (snd (snd (a_gantijoin_step_c dn attrs bufs x)))));;
+
+let rec atomic_tra = function Pred (r, ts) -> true
+                     | ExtendEq (v, va, vb) -> false
+                     | FilterEq (v, va, vb, vc) -> false
+                     | Equality (v, va) -> false
+                     | Union (v, va) -> false
+                     | Join (v, va) -> false
+                     | AntiJoin (v, va) -> false
+                     | Exists v -> false
+                     | Next (v, va) -> false
+                     | Prev (v, va) -> false
+                     | Since (v, va, vb) -> false
+                     | Until (v, va, vb) -> false
+                     | NegSince (v, va, vb) -> false
+                     | NegUntil (v, va, vb) -> false;;
+
+let rec a_gexists_step_c
+  attrs c x xa3 = match attrs, c, x, xa3 with
+    attrs, c, x, GrVal (k, i, v) ->
+      (let u =
+         perm_tuple equal_nat attrs
+           (filter (fun xa -> not (equal_nata xa zero_nata)) attrs) v
+         in
+        ((if member
+               ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+               u (match x i
+                   with None ->
+                     set_empty
+                       ((ceq_list ceq_event_data),
+                         (ccompare_list ccompare_event_data))
+                       (of_phantom set_impl_lista)
+                   | Some s -> s)
+           then [] else [GoVal (i, u)]),
+          (c, fun_upd equal_nat x i
+                (Some (match x i
+                        with None ->
+                          insert
+                            ((ceq_list ceq_event_data),
+                              (ccompare_list ccompare_event_data))
+                            u (set_empty
+                                ((ceq_list ceq_event_data),
+                                  (ccompare_list ccompare_event_data))
+                                (of_phantom set_impl_lista))
+                        | Some a ->
+                          insert
+                            ((ceq_list ceq_event_data),
+                              (ccompare_list ccompare_event_data))
+                            u a)))))
+    | attrs, ca, x, GrAdv (k, c) ->
+        (let n = cbound (a_claim_union ca c) in
+          ([GoAdv (a_claim_minus n (acyl_exact n attrs (a_claim_union ca c))
+                    (acyl_exact n attrs ca))],
+            (a_claim_union ca c, x)))
+    | attrs, c, x, GrTS (i, t) -> ([], (c, x));;
+
+let rec a_gexists_op_c
+  attrs c x =
+    Op (fun y ->
+         (fst (a_gexists_step_c attrs c x y),
+           (let (a, b) = snd (a_gexists_step_c attrs c x y) in
+             a_gexists_op_c attrs a b)));;
+
+let rec alpha_out_fut (_A1, _A2, _A3)
+  proj i obs v_alpha v_beta a k =
+    remdups (equal_routput (_A1, _A2, _A3))
+      (maps (fun (w, j) ->
+              (if equal_lista _A3 (proj w) a && less_nat k j
+                then map_filter
+                       (fun x ->
+                         (if not (membera
+                                   (equal_prod (equal_list _A3) equal_nat)
+                                   (uemit _A3 proj i obs v_alpha v_beta) (w, x))
+                           then Some (Val (x, w)) else None))
+                       (filter (fun ia -> less_eq_nat ia k)
+                         (scan_beta_fut _A3 i obs ((a, k) :: v_alpha) a j))
+                else []))
+        v_beta);;
+
+let rec beta_out_fut _A
+  proj i obs v_alpha v_beta v j =
+    map_filter
+      (fun x ->
+        (if not (membera (equal_prod (equal_list _A) equal_nat)
+                  (uemit _A proj i obs v_alpha v_beta) (v, x))
+          then Some (Val (x, v)) else None))
+      (scan_beta_fut _A i obs v_alpha (proj v) j);;
+
+let rec a_guntil_step_c
+  a_alpha a_beta i obs ca cb v_alpha v_beta x8 = match
+    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x8 with
+    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrVal (k, j, v) ->
+      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+        then (map gco_val
+                (alpha_out_fut
+                  (ceq_event_data, ccompare_event_data, equal_event_data)
+                  (perm_tuple equal_nat a_beta a_alpha) i obs v_alpha v_beta v
+                  j),
+               (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
+        else (map gco_val
+                (beta_out_fut equal_event_data
+                  (perm_tuple equal_nat a_beta a_alpha) i obs v_alpha v_beta v
+                  j),
+               (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
+    | a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrAdv (k, c) ->
+        (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+          then ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gclaim_until_o a_alpha a_beta i obs
+                           (a_claim_union ca c) cb)
+                         (a_gclaim_until_o a_alpha a_beta i obs ca cb))],
+                 (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
+          else ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gclaim_until_o a_alpha a_beta i obs ca
+                           (a_claim_union cb c))
+                         (a_gclaim_until_o a_alpha a_beta i obs ca cb))],
+                 (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
+    | a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, GrTS (i, t) ->
+        (let obsa = insert_into_obsseq i t obs in
+          (map gco_val
+             (ts_out_fut (ceq_event_data, ccompare_event_data, equal_event_data)
+               (perm_tuple equal_nat a_beta a_alpha) ia obs obsa v_alpha
+               v_beta) @
+             [GoAdv (a_claim_minus (obs_lit_bound obsa)
+                      (a_gclaim_until_o a_alpha a_beta ia obsa ca cb)
+                      (a_gclaim_until_o a_alpha a_beta ia obs ca cb))],
+            (obsa, ((ca, cb), (v_alpha, v_beta)))));;
+
+let rec a_guntil_op_c
+  a_alpha a_beta i obs ca cb v_alpha v_beta =
+    Op (fun y ->
+         (fst (a_guntil_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y),
+           (let (obsa, ((caa, cba), (a, b))) =
+              snd (a_guntil_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y)
+              in
+             a_guntil_op_c a_alpha a_beta i obsa caa cba a b)));;
+
+let rec a_gunion_step_c
+  dn attrs x xa3 = match dn, attrs, x, xa3 with
+    dn, attrs, x, GrVal (k, i, v) ->
+      (let va =
+         (if equal_bit0a finite_num1 k (one_bit0a finite_num1) then v
+           else perm_tuple equal_nat
+                  (attrs
+                    (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                      (Bit0 One)))
+                  (attrs (one_bit0a finite_num1)) v)
+         in
+        ((if member
+               ((ceq_list ceq_event_data), (ccompare_list ccompare_event_data))
+               va (match x i
+                    with None ->
+                      set_empty
+                        ((ceq_list ceq_event_data),
+                          (ccompare_list ccompare_event_data))
+                        (of_phantom set_impl_lista)
+                    | Some s -> s)
+           then [] else [GoVal (i, va)]),
+          (dn, fun_upd equal_nat x i
+                 (Some (match x i
+                         with None ->
+                           insert
+                             ((ceq_list ceq_event_data),
+                               (ccompare_list ccompare_event_data))
+                             va (set_empty
+                                  ((ceq_list ceq_event_data),
+                                    (ccompare_list ccompare_event_data))
+                                  (of_phantom set_impl_lista))
+                         | Some a ->
+                           insert
+                             ((ceq_list ceq_event_data),
+                               (ccompare_list ccompare_event_data))
+                             va a)))))
+    | dn, attrs, x, GrAdv (k, c) ->
+        ([GoAdv (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+                  then a_claim_inter c
+                         (a_claim_relo
+                           (attrs
+                             (numeral
+                               (numeral_bit0 (card_UNIV_num1, finite_num1))
+                               (Bit0 One)))
+                           (attrs (one_bit0a finite_num1))
+                           (dn (numeral
+                                 (numeral_bit0 (card_UNIV_num1, finite_num1))
+                                 (Bit0 One))))
+                  else a_claim_inter (dn (one_bit0a finite_num1))
+                         (a_claim_relo
+                           (attrs
+                             (numeral
+                               (numeral_bit0 (card_UNIV_num1, finite_num1))
+                               (Bit0 One)))
+                           (attrs (one_bit0a finite_num1)) c))],
+          (fun_upd (equal_bit0 finite_num1) dn k (a_claim_union (dn k) c), x))
+    | dn, attrs, x, GrTS (i, t) -> ([], (dn, x));;
+
+let rec a_gunion_op_c
+  dn attrs x =
+    Op (fun xa ->
+         (fst (a_gunion_step_c dn attrs x xa),
+           a_gunion_op_c (fst (snd (a_gunion_step_c dn attrs x xa))) attrs
+             (snd (snd (a_gunion_step_c dn attrs x xa)))));;
+
+let rec a_gsince_step_c
+  a_alpha a_beta i obs ca cb v_alpha v_beta x8 = match
+    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x8 with
+    a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrVal (k, j, v) ->
+      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+        then (map gco_val
+                (alpha_out
+                  (ceq_event_data, ccompare_event_data, equal_event_data)
+                  (perm_tuple equal_nat a_beta a_alpha) i obs v_alpha v_beta v
+                  j),
+               (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
+        else (map gco_val
+                (beta_out equal_event_data (perm_tuple equal_nat a_beta a_alpha)
+                  i obs v_alpha v_beta v j),
+               (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
+    | a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrAdv (k, c) ->
+        (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
+          then ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gclaim_since_o a_alpha a_beta i obs
+                           (a_claim_union ca c) cb)
+                         (a_gclaim_since_o a_alpha a_beta i obs ca cb))],
+                 (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
+          else ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gclaim_since_o a_alpha a_beta i obs ca
+                           (a_claim_union cb c))
+                         (a_gclaim_since_o a_alpha a_beta i obs ca cb))],
+                 (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
+    | a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, GrTS (i, t) ->
+        (let obsa = insert_into_obsseq i t obs in
+          (map gco_val
+             (ts_out (ceq_event_data, ccompare_event_data, equal_event_data)
+               (perm_tuple equal_nat a_beta a_alpha) ia obs obsa v_alpha
+               v_beta) @
+             [GoAdv (a_claim_minus (obs_lit_bound obsa)
+                      (a_gclaim_since_o a_alpha a_beta ia obsa ca cb)
+                      (a_gclaim_since_o a_alpha a_beta ia obs ca cb))],
+            (obsa, ((ca, cb), (v_alpha, v_beta)))));;
+
+let rec a_gsince_op_c
+  a_alpha a_beta i obs ca cb v_alpha v_beta =
+    Op (fun y ->
+         (fst (a_gsince_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y),
+           (let (obsa, ((caa, cba), (a, b))) =
+              snd (a_gsince_step_c a_alpha a_beta i obs ca cb v_alpha v_beta y)
+              in
+             a_gsince_op_c a_alpha a_beta i obsa caa cba a b)));;
+
+let rec a_gclaim_prev_o
+  obs n cb =
+    a_claim_inter [(ACell (replicate n CAny), Region (obs_lit_bound obs, []))]
+      ((ACell (replicate n CAny),
+         region_of_pred (obs_lit_bound obs)
+           (fun i -> equal_nata i zero_nata && obs_known obs i)) ::
+        map (fun p ->
+              (fst p,
+                region_of_pred (obs_lit_bound obs)
+                  (fun i ->
+                    obs_known obs i &&
+                      (if equal_nata i zero_nata then false
+                        else obs_known obs (minus_nata i one_nata) &&
+                               region_mem (snd p) (minus_nata i one_nata)))))
+          cb);;
+
+let rec equal_Temporal x0 x1 = match x0, x1 with Future, Past -> false
+                         | Past, Future -> false
+                         | Past, Past -> true
+                         | Future, Future -> true;;
+
+let rec special_certain
+  mode i obs tp =
+    (if equal_Temporal mode Past
+      then tp_qualifies i obs tp (plus_nata tp one_nata)
+      else tp_qualifies i obs (minus_nata tp one_nata) tp);;
+
+let rec a_gprev_step_c
+  i n obs cb pend x5 = match i, n, obs, cb, pend, x5 with
+    i, n, obs, cb, pend, GrVal (k, j, v) ->
+      (if special_certain Past i obs j
+        then ([GoVal (suc j, v)], (obs, (cb, pend)))
+        else ([], (obs, (cb, pend @ [(v, j)]))))
+    | i, n, obs, cb, pend, GrAdv (k, c) ->
+        ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                  (a_gclaim_prev_o obs n (a_claim_union cb c))
+                  (a_gclaim_prev_o obs n cb))],
+          (obs, (a_claim_union cb c, pend)))
+    | ia, n, obs, cb, pend, GrTS (i, t) ->
+        (let obsa = insert_into_obsseq i t obs in
+         let fp = partition (fun (_, a) -> special_certain Past ia obsa a) pend
+           in
+          (map gco_val (map (fun (v, j) -> Val (suc j, v)) (fst fp)) @
+             [GoAdv (a_claim_minus (obs_lit_bound obsa)
+                      (a_gclaim_prev_o obsa n cb) (a_gclaim_prev_o obs n cb))],
+            (obsa, (cb, snd fp))));;
+
+let rec a_gprev_op_c
+  i n obs cb pend =
+    Op (fun y ->
+         (fst (a_gprev_step_c i n obs cb pend y),
+           (let (obsa, (a, b)) = snd (a_gprev_step_c i n obs cb pend y) in
+             a_gprev_op_c i n obsa a b)));;
+
+let rec a_claim_points
+  i vs =
+    map (fun v ->
+          (ACell (map (fun a -> CIs a) v), Region (zero_nata, [(i, i)])))
+      vs;;
+
+let rec a_gpred_slice
+  r ts ic =
+    maps (fun p ->
+           (let GFSel (ns, s) = fst p in
+             (if member (ceq_literal, ccompare_literal) r (ndenot ns)
+               then map (fun a -> (a, snd p))
+                      (asel_pre (fv_tra (Pred (r, ts))) ts s)
+               else [])))
+      ic;;
+
+let rec a_gpred_step_c
+  p ts c x3 = match p, ts, c, x3 with
+    p, ts, c, GVal (q, i, v) ->
+      (if ((p : string) = q)
+        then (map (fun a -> GoVal (i, a))
+                (match matcha ts v with None -> []
+                  | Some f -> [map (comp the f) (fv_tra (Pred ("", ts)))]) @
+                [GoAdv (a_claim_points i
+                         (match matcha ts v with None -> []
+                           | Some f ->
+                             [map (comp the f) (fv_tra (Pred ("", ts)))]))],
+               a_claim_union c
+                 (a_claim_points i
+                   (match matcha ts v with None -> []
+                     | Some f -> [map (comp the f) (fv_tra (Pred ("", ts)))])))
+        else ([], c))
+    | p, ts, ca, GAdv c ->
+        ([GoAdv (a_claim_minus (cbound (a_gpred_slice p ts c))
+                  (a_gpred_slice p ts c) ca)],
+          ca)
+    | p, ts, c, GTS (i, t) -> ([], c);;
+
+let rec a_gpred_op_c
+  p ts c =
+    Op (fun x ->
+         (fst (a_gpred_step_c p ts c x),
+           a_gpred_op_c p ts (snd (a_gpred_step_c p ts c x))));;
+
+let rec a_gclaim_next_o
+  obs n cb =
+    a_claim_inter [(ACell (replicate n CAny), Region (obs_lit_bound obs, []))]
+      (map (fun p ->
+             (fst p,
+               region_of_pred (obs_lit_bound obs)
+                 (fun i ->
+                   obs_known obs i &&
+                     (obs_known obs (suc i) && region_mem (snd p) (suc i)))))
+        cb);;
+
+let rec a_gnext_step_c
+  i n obs cb pend x5 = match i, n, obs, cb, pend, x5 with
+    i, n, obs, cb, pend, GrVal (k, j, v) ->
+      (if equal_nata j zero_nata then ([], (obs, (cb, pend)))
+        else (if special_certain Future i obs j
+               then ([GoVal (minus_nata j one_nata, v)], (obs, (cb, pend)))
+               else ([], (obs, (cb, pend @ [(v, j)])))))
+    | i, n, obs, cb, pend, GrAdv (k, c) ->
+        ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                  (a_gclaim_next_o obs n (a_claim_union cb c))
+                  (a_gclaim_next_o obs n cb))],
+          (obs, (a_claim_union cb c, pend)))
+    | ia, n, obs, cb, pend, GrTS (i, t) ->
+        (let obsa = insert_into_obsseq i t obs in
+         let fp =
+           partition (fun (_, a) -> special_certain Future ia obsa a) pend in
+          (map gco_val
+             (map (fun (v, j) -> Val (minus_nata j one_nata, v)) (fst fp)) @
+             [GoAdv (a_claim_minus (obs_lit_bound obsa)
+                      (a_gclaim_next_o obsa n cb) (a_gclaim_next_o obs n cb))],
+            (obsa, (cb, snd fp))));;
+
+let rec a_gnext_op_c
+  i n obs cb pend =
+    Op (fun y ->
+         (fst (a_gnext_step_c i n obs cb pend y),
+           (let (obsa, (a, b)) = snd (a_gnext_step_c i n obs cb pend y) in
+             a_gnext_op_c i n obsa a b)));;
+
 let rec join_with_buffer_rhs _A
   a1 v1 a2 vs = these (map (join_tuple _A a1 v1 a2) vs);;
 
 let rec join_with_buffer_lhs _A
   a1 vs a2 v2 = these (map (fun v1 -> join_tuple _A a1 v1 a2 v2) vs);;
 
-let rec claim_join
+let rec a_gclaim_join
   attrs ca cb =
     a_claim_inter
-      (claim_relo (attrs (one_bit0a finite_num1))
+      (a_claim_relo (attrs (one_bit0a finite_num1))
         (sane_union equal_nat (attrs (one_bit0a finite_num1))
           (attrs
             (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))))
         ca)
-      (claim_relo
+      (a_claim_relo
         (attrs
           (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
         (sane_union equal_nat (attrs (one_bit0a finite_num1))
@@ -4243,9 +4257,9 @@ let rec claim_join
             (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One))))
         cb);;
 
-let rec join_step_c
+let rec a_gjoin_step_c
   dn attrs bufs x3 = match dn, attrs, bufs, x3 with
-    dn, attrs, bufs, CrVal (k, i, v) ->
+    dn, attrs, bufs, GrVal (k, i, v) ->
       (let ka =
          (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
            then numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)
@@ -4270,246 +4284,244 @@ let rec join_step_c
                      set ((ceq_list ceq_event_data),
                            (ccompare_list ccompare_event_data), set_impl_list)
                        a)
-           then [] else map (fun a -> CoVal (i, a)) join_res),
+           then [] else map (fun a -> GoVal (i, a)) join_res),
           (dn, add_to_buf equal_event_data k i v bufs)))
-    | dn, attrs, bufs, CrAdv (k, c) ->
-        ([CoAdv (a_claim_minus
+    | dn, attrs, bufs, GrAdv (k, c) ->
+        ([GoAdv (a_claim_minus
                   (cbound
-                    (claim_join attrs
+                    (a_gclaim_join attrs
                       (fun_upd (equal_bit0 finite_num1) dn k
                         (a_claim_union (dn k) c) (one_bit0a finite_num1))
                       (fun_upd (equal_bit0 finite_num1) dn k
                         (a_claim_union (dn k) c)
                         (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
                           (Bit0 One)))))
-                  (claim_join attrs
+                  (a_gclaim_join attrs
                     (fun_upd (equal_bit0 finite_num1) dn k
                       (a_claim_union (dn k) c) (one_bit0a finite_num1))
                     (fun_upd (equal_bit0 finite_num1) dn k
                       (a_claim_union (dn k) c)
                       (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
                         (Bit0 One))))
-                  (claim_join attrs (dn (one_bit0a finite_num1))
+                  (a_gclaim_join attrs (dn (one_bit0a finite_num1))
                     (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
                           (Bit0 One)))))],
           (fun_upd (equal_bit0 finite_num1) dn k (a_claim_union (dn k) c),
             bufs))
-    | dn, attrs, bufs, CrTS (i, t) -> ([], (dn, bufs));;
+    | dn, attrs, bufs, GrTS (i, t) -> ([], (dn, bufs));;
 
-let rec join_op_c
+let rec a_gjoin_op_c
   dn attrs bufs =
     Op (fun x ->
-         (fst (join_step_c dn attrs bufs x),
-           join_op_c (fst (snd (join_step_c dn attrs bufs x))) attrs
-             (snd (snd (join_step_c dn attrs bufs x)))));;
+         (fst (a_gjoin_step_c dn attrs bufs x),
+           a_gjoin_op_c (fst (snd (a_gjoin_step_c dn attrs bufs x))) attrs
+             (snd (snd (a_gjoin_step_c dn attrs bufs x)))));;
 
-let rec comp_op_c (_A1, _A2)
+let rec a_gcomp_op_c (_A1, _A2)
   ops op =
     Op (fun x ->
-         (let (vsi, opi) = steps op (cii x) in
+         (let (vsi, opi) = steps op (a_gcii x) in
           let (vs, (opsa, opa)) =
             fold (fun k (vs, (opsa, opa)) ->
                    (let (vsk, opk) = step (opsa k) x in
-                    let (vsa, opb) = steps opa (map (coi k) vsk) in
+                    let (vsa, opb) = steps opa (map (a_gcoi k) vsk) in
                      (vs @ vsa, (fun_upd _A2 opsa k opk, opb))))
               (enum _A1) (vsi, (ops, opi))
             in
-           (vs, comp_op_c (_A1, _A2) opsa opa)));;
+           (vs, a_gcomp_op_c (_A1, _A2) opsa opa)));;
 
-let rec neg_step_c
+let rec a_gneg_step_c
   mode a_alpha a_beta i obs ca cb v_alpha v_beta x9 = match
     mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, x9 with
-    mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrVal (k, j, v) ->
+    mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrVal (k, j, v) ->
       (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-        then (map co_val
+        then (map gco_val
                 (emit_delta (ceq_event_data, ccompare_event_data)
                   (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                          (ccompare_prod (ccompare_list ccompare_event_data)
                            ccompare_nat),
                          (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca v_alpha v_beta))
+                    (a_gnemit mode a_alpha a_beta i obs ca v_alpha v_beta))
                   (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                          (ccompare_prod (ccompare_list ccompare_event_data)
                            ccompare_nat),
                          (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca ((v, j) :: v_alpha)
+                    (a_gnemit mode a_alpha a_beta i obs ca ((v, j) :: v_alpha)
                       v_beta))),
                (obs, ((ca, cb), ((v, j) :: v_alpha, v_beta))))
-        else (map co_val
+        else (map gco_val
                 (emit_delta (ceq_event_data, ccompare_event_data)
                   (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                          (ccompare_prod (ccompare_list ccompare_event_data)
                            ccompare_nat),
                          (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca v_alpha v_beta))
+                    (a_gnemit mode a_alpha a_beta i obs ca v_alpha v_beta))
                   (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                          (ccompare_prod (ccompare_list ccompare_event_data)
                            ccompare_nat),
                          (set_impl_prod set_impl_list set_impl_nat))
-                    (nemit mode a_alpha a_beta i obs ca v_alpha
+                    (a_gnemit mode a_alpha a_beta i obs ca v_alpha
                       ((v, j) :: v_beta)))),
                (obs, ((ca, cb), (v_alpha, (v, j) :: v_beta)))))
-    | mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, CrAdv (k, c) ->
+    | mode, a_alpha, a_beta, i, obs, ca, cb, v_alpha, v_beta, GrAdv (k, c) ->
         (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-          then (map co_val
+          then (map gco_val
                   (emit_delta (ceq_event_data, ccompare_event_data)
                     (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                            (ccompare_prod (ccompare_list ccompare_event_data)
                              ccompare_nat),
                            (set_impl_prod set_impl_list set_impl_nat))
-                      (nemit mode a_alpha a_beta i obs ca v_alpha v_beta))
+                      (a_gnemit mode a_alpha a_beta i obs ca v_alpha v_beta))
                     (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                            (ccompare_prod (ccompare_list ccompare_event_data)
                              ccompare_nat),
                            (set_impl_prod set_impl_list set_impl_nat))
-                      (nemit mode a_alpha a_beta i obs (a_claim_union ca c)
+                      (a_gnemit mode a_alpha a_beta i obs (a_claim_union ca c)
                         v_alpha v_beta))) @
-                  [CoAdv (a_claim_minus (obs_lit_bound obs)
-                           (claim_neg_o mode a_alpha a_beta i obs
+                  [GoAdv (a_claim_minus (obs_lit_bound obs)
+                           (a_gclaim_neg_o mode a_alpha a_beta i obs
                              (a_claim_union ca c) cb)
-                           (claim_neg_o mode a_alpha a_beta i obs ca cb))],
+                           (a_gclaim_neg_o mode a_alpha a_beta i obs ca cb))],
                  (obs, ((a_claim_union ca c, cb), (v_alpha, v_beta))))
-          else ([CoAdv (a_claim_minus (obs_lit_bound obs)
-                         (claim_neg_o mode a_alpha a_beta i obs ca
+          else ([GoAdv (a_claim_minus (obs_lit_bound obs)
+                         (a_gclaim_neg_o mode a_alpha a_beta i obs ca
                            (a_claim_union cb c))
-                         (claim_neg_o mode a_alpha a_beta i obs ca cb))],
+                         (a_gclaim_neg_o mode a_alpha a_beta i obs ca cb))],
                  (obs, ((ca, a_claim_union cb c), (v_alpha, v_beta)))))
-    | mode, a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, CrTS (i, t) ->
+    | mode, a_alpha, a_beta, ia, obs, ca, cb, v_alpha, v_beta, GrTS (i, t) ->
         (let obsa = insert_into_obsseq i t obs in
-          (map co_val
+          (map gco_val
              (emit_delta (ceq_event_data, ccompare_event_data)
                (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                       (ccompare_prod (ccompare_list ccompare_event_data)
                         ccompare_nat),
                       (set_impl_prod set_impl_list set_impl_nat))
-                 (nemit mode a_alpha a_beta ia obs ca v_alpha v_beta))
+                 (a_gnemit mode a_alpha a_beta ia obs ca v_alpha v_beta))
                (set ((ceq_prod (ceq_list ceq_event_data) ceq_nat),
                       (ccompare_prod (ccompare_list ccompare_event_data)
                         ccompare_nat),
                       (set_impl_prod set_impl_list set_impl_nat))
-                 (nemit mode a_alpha a_beta ia obsa ca v_alpha v_beta))) @
-             [CoAdv (a_claim_minus (obs_lit_bound obsa)
-                      (claim_neg_o mode a_alpha a_beta ia obsa ca cb)
-                      (claim_neg_o mode a_alpha a_beta ia obs ca cb))],
+                 (a_gnemit mode a_alpha a_beta ia obsa ca v_alpha v_beta))) @
+             [GoAdv (a_claim_minus (obs_lit_bound obsa)
+                      (a_gclaim_neg_o mode a_alpha a_beta ia obsa ca cb)
+                      (a_gclaim_neg_o mode a_alpha a_beta ia obs ca cb))],
             (obsa, ((ca, cb), (v_alpha, v_beta)))));;
 
-let rec neg_op_c
+let rec a_gneg_op_c
   mode a_alpha a_beta i obs ca cb v_alpha v_beta =
     Op (fun y ->
-         (fst (neg_step_c mode a_alpha a_beta i obs ca cb v_alpha v_beta y),
+         (fst (a_gneg_step_c mode a_alpha a_beta i obs ca cb v_alpha v_beta y),
            (let (obsa, ((caa, cba), (a, b))) =
-              snd (neg_step_c mode a_alpha a_beta i obs ca cb v_alpha v_beta y)
+              snd (a_gneg_step_c mode a_alpha a_beta i obs ca cb v_alpha v_beta
+                    y)
               in
-             neg_op_c mode a_alpha a_beta i obsa caa cba a b)));;
+             a_gneg_op_c mode a_alpha a_beta i obsa caa cba a b)));;
 
-let rec build_c
-  = function Pred (p, ts) -> pred_op_c p ts []
-    | Equality (t1, t2) -> equality_op_c t1 t2 zero_nata
+let rec a_gbuild_c
+  = function Pred (p, ts) -> a_gpred_op_c p ts []
+    | Equality (t1, t2) -> a_gequality_op_c t1 t2 zero_nata
     | Exists alpha ->
-        comp_op_c (enum_num1, equal_num1) (fun _ -> build_c alpha)
-          (exists_op_c (fv_tra alpha) [] (fun _ -> None))
+        a_gcomp_op_c (enum_num1, equal_num1) (fun _ -> a_gbuild_c alpha)
+          (a_gexists_op_c (fv_tra alpha) [] (fun _ -> None))
     | FilterEq (alpha, neg, t1, t2) ->
-        comp_op_c (enum_num1, equal_num1) (fun _ -> build_c alpha)
-          (filtereq_op_c (fv_tra alpha) neg t1 t2)
+        a_gcomp_op_c (enum_num1, equal_num1) (fun _ -> a_gbuild_c alpha)
+          (a_gfiltereq_op_c (fv_tra alpha) neg t1 t2)
     | ExtendEq (alpha, x, t) ->
-        comp_op_c (enum_num1, equal_num1) (fun _ -> build_c alpha)
-          (extendeq_op_c (fv_tra alpha) (fv_tra (ExtendEq (alpha, x, t))) x t)
+        a_gcomp_op_c (enum_num1, equal_num1) (fun _ -> a_gbuild_c alpha)
+          (a_gextendeq_op_c (fv_tra alpha) (fv_tra (ExtendEq (alpha, x, t))) x
+            t)
     | Union (alpha, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
-          (union_op_c (fun _ -> [])
+              then a_gbuild_c alpha else a_gbuild_c beta))
+          (a_gunion_op_c (fun _ -> [])
             (fun k ->
               (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
                 then fv_tra alpha else fv_tra beta))
             (fun _ -> None))
     | Join (alpha, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
-          (join_op_c (fun _ -> [])
+              then a_gbuild_c alpha else a_gbuild_c beta))
+          (a_gjoin_op_c (fun _ -> [])
             (fun k ->
               (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
                 then fv_tra alpha else fv_tra beta))
             (fun _ _ -> None))
     | AntiJoin (alpha, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
+              then a_gbuild_c alpha else a_gbuild_c beta))
           (if atomic_tra beta
-            then antijoin_atom_op_c (fun _ -> [])
+            then a_gantijoin_atom_op_c (fun _ -> [])
                    (fun k ->
                      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
                        then fv_tra alpha else fv_tra beta))
                    [] (fun _ _ -> None)
-            else antijoin_op_c (fun _ -> [])
+            else a_gantijoin_op_c (fun _ -> [])
                    (fun k ->
                      (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
                        then fv_tra alpha else fv_tra beta))
                    (fun _ _ -> None))
     | Prev (i, beta) ->
-        comp_op_c (enum_num1, equal_num1) (fun _ -> build_c beta)
-          (prev_op_c i
+        a_gcomp_op_c (enum_num1, equal_num1) (fun _ -> a_gbuild_c beta)
+          (a_gprev_op_c i
             (card (card_UNIV_nat, ceq_nat, ccompare_nat)
               (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_tra beta)))
             [InfInterval (zero_nata, zero_nata)] [] [])
     | Next (i, beta) ->
-        comp_op_c (enum_num1, equal_num1) (fun _ -> build_c beta)
-          (next_op_c i
+        a_gcomp_op_c (enum_num1, equal_num1) (fun _ -> a_gbuild_c beta)
+          (a_gnext_op_c i
             (card (card_UNIV_nat, ceq_nat, ccompare_nat)
               (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_tra beta)))
             [InfInterval (zero_nata, zero_nata)] [] [])
     | Since (alpha, i, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
-          (relayout_op_c (fv_tra beta) (fv_tra (Since (alpha, i, beta)))
-            (since_op_c (fv_tra alpha) (fv_tra beta) i
+              then a_gbuild_c alpha else a_gbuild_c beta))
+          (a_grelayout_op_c (fv_tra beta) (fv_tra (Since (alpha, i, beta)))
+            (a_gsince_op_c (fv_tra alpha) (fv_tra beta) i
               [InfInterval (zero_nata, zero_nata)] [] [] [] []))
     | Until (alpha, i, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
-          (relayout_op_c (fv_tra beta) (fv_tra (Until (alpha, i, beta)))
-            (until_op_c (fv_tra alpha) (fv_tra beta) i
+              then a_gbuild_c alpha else a_gbuild_c beta))
+          (a_grelayout_op_c (fv_tra beta) (fv_tra (Until (alpha, i, beta)))
+            (a_guntil_op_c (fv_tra alpha) (fv_tra beta) i
               [InfInterval (zero_nata, zero_nata)] [] [] [] []))
     | NegSince (alpha, i, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
-          (relayout_op_c (fv_tra beta) (fv_tra (NegSince (alpha, i, beta)))
+              then a_gbuild_c alpha else a_gbuild_c beta))
+          (a_grelayout_op_c (fv_tra beta) (fv_tra (NegSince (alpha, i, beta)))
             (if atomic_tra alpha
-              then neg_atom_op_c Past (fv_tra alpha) (fv_tra beta) i
+              then a_gneg_atom_op_c Past (fv_tra alpha) (fv_tra beta) i
                      [InfInterval (zero_nata, zero_nata)] [] [] [] []
-              else neg_op_c Past (fv_tra alpha) (fv_tra beta) i
+              else a_gneg_op_c Past (fv_tra alpha) (fv_tra beta) i
                      [InfInterval (zero_nata, zero_nata)] [] [] [] []))
     | NegUntil (alpha, i, beta) ->
-        comp_op_c
+        a_gcomp_op_c
           ((enum_bit0 (card_UNIV_num1, finite_num1)), (equal_bit0 finite_num1))
           (fun k ->
             (if equal_bit0a finite_num1 k (one_bit0a finite_num1)
-              then build_c alpha else build_c beta))
-          (relayout_op_c (fv_tra beta) (fv_tra (NegUntil (alpha, i, beta)))
+              then a_gbuild_c alpha else a_gbuild_c beta))
+          (a_grelayout_op_c (fv_tra beta) (fv_tra (NegUntil (alpha, i, beta)))
             (if atomic_tra alpha
-              then neg_atom_op_c Future (fv_tra alpha) (fv_tra beta) i
+              then a_gneg_atom_op_c Future (fv_tra alpha) (fv_tra beta) i
                      [InfInterval (zero_nata, zero_nata)] [] [] [] []
-              else neg_op_c Future (fv_tra alpha) (fv_tra beta) i
+              else a_gneg_op_c Future (fv_tra alpha) (fv_tra beta) i
                      [InfInterval (zero_nata, zero_nata)] [] [] [] []));;
-
-let rec interval
-  l r = Abs_I (if less_eq_enat (Enat l) r then (l, r)
-                else rep_I (failwith "undefined"));;
 
 end;; (*struct TimelyMonClaim*)

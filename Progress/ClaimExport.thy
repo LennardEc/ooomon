@@ -1,11 +1,11 @@
 theory ClaimExport
-  imports ClaimLang "HOL-Library.Code_Target_Nat"
+  imports ClaimInstance "HOL-Library.Code_Target_Nat"
 begin
 
 section \<open>Code export of the claim network\<close>
 
 text \<open>The interface a frontend needs, mirroring OOOMon's Export: @{const wf_tra} to gate
-  policies, @{const fv_tra} for the column order of emitted tuples, @{const build_c} to compile
+  policies, @{const fv_tra} for the column order of emitted tuples, @{const a_gbuild_c} to compile
   a policy into an operator, @{const step} to feed one token and collect the outputs,
   @{const steps} for batch runs, @{const interval} and @{const enat} to assemble windows, and
   the datatype constructors to assemble policies, tokens and CLAIMS.  The fact-selector and
@@ -52,11 +52,11 @@ export_code
   tra.Pred Equality FilterEq ExtendEq Exists tra.Union Join AntiJoin
   Prev Next Since Until NegSince NegUntil
   (* the granularity ladder: input claims *)
-  FSel NAny NIs NNot AAny ACell ANot ACellNot CAny CIs CNot Region
+  GFSel NAny NIs NNot AAny ACell ANot ACellNot CAny CIs CNot Region
   (* tokens and outputs *)
-  CVal CAdv CTS CoVal CoAdv
-  (* the monitor *)
-  wf_tra fv_tra build_c step steps
+  GVal GAdv GTS GoVal GoAdv
+  (* the monitor: the generic network at the tuple instance *)
+  wf_tra fv_tra a_gbuild_c step steps
   in OCaml module_name TimelyMonClaim file_prefix "timelymon_claim"
 
 end
