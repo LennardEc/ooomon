@@ -2912,6 +2912,345 @@ proof (intro allI impI)
             and bufs = bufs and ms = ms, OF sub d1 d2 p1 pmsc])
   qed
 qed
+subsection \<open>The tuple-space sweep, generically\<close>
+
+text \<open>The temporal stations all emit through a SWEEP: they partition the accumulated claims
+  into branches whose selector lists are pairwise refined, and give each branch the window its
+  two regions determine.  Everything the sweep needs is the selector algebra, so it lifts to the
+  interface unchanged.\<close>
+
+definition sden :: "'s list \<Rightarrow> event_data list set" where
+  "sden ss = (\<Union>s \<in> set ss. sdenot s)"
+
+lemma sden_single [simp]: "sden [a] = sdenot a"
+  by (simp add: sden_def)
+
+lemma sden_compl: "sden (scompl a) = - sdenot a"
+  by (simp add: sden_def scompl_correct)
+
+lemma sden_inter: "sden (sels_inter as bs) = sden as \<inter> sden bs"
+  unfolding sden_def by (rule sels_inter_correct)
+
+lemma sden_sfulls [simp]: "sden sfulls = UNIV"
+  unfolding sden_def by (rule sfulls_correct)
+
+definition gtregion :: "event_data list \<Rightarrow> ('s \<times> region) list \<Rightarrow> region" where
+  "gtregion t ps = foldr (\<lambda>p R. region_union (snd p) R)
+                    (filter (\<lambda>p. t \<in> sdenot (fst p)) ps) (Region 0 [])"
+
+lemma gtregion_Nil [simp]: "gtregion t [] = Region 0 []"
+  by (simp add: gtregion_def)
+
+lemma gtregion_Cons_in:
+  "t \<in> sdenot (fst p) \<Longrightarrow> gtregion t (p # ps) = region_union (snd p) (gtregion t ps)"
+  by (simp add: gtregion_def)
+
+lemma gtregion_Cons_out:
+  "t \<notin> sdenot (fst p) \<Longrightarrow> gtregion t (p # ps) = gtregion t ps"
+  by (simp add: gtregion_def)
+
+lemma gtregion_denot: "rdenot (gtregion t ps) = {i. (t, i) \<in> claimd ps}"
+proof (induct ps)
+  case Nil show ?case by simp
+next
+  case (Cons p ps)
+  have C: "claimd (p # ps) = sdenot (fst p) \<times> rdenot (snd p) \<union> claimd ps"
+    using claimd_append[of "[p]" ps] claimd_single[of p] by simp
+  show ?case
+  proof (cases "t \<in> sdenot (fst p)")
+    case True
+    have "rdenot (gtregion t (p # ps)) = rdenot (snd p) \<union> rdenot (gtregion t ps)"
+      by (simp add: gtregion_Cons_in[OF True] region_union_correct)
+    also have "... = rdenot (snd p) \<union> {i. (t, i) \<in> claimd ps}" using Cons.hyps by simp
+    also have "... = {i. (t, i) \<in> claimd (p # ps)}" using C True by auto
+    finally show ?thesis .
+  next
+    case False
+    have "rdenot (gtregion t (p # ps)) = {i. (t, i) \<in> claimd ps}"
+      by (simp add: gtregion_Cons_out[OF False] Cons.hyps)
+    also have "... = {i. (t, i) \<in> claimd (p # ps)}" using C False by auto
+    finally show ?thesis .
+  qed
+qed
+
+subsubsection \<open>The tuple-space partition\<close>
+
+fun gtbranches :: "('s \<times> region) list \<Rightarrow> ('s list \<times> region) list" where
+  "gtbranches [] = [(sfulls, Region 0 [])]"
+| "gtbranches (p # ps) = concat (map (\<lambda>(as, R).
+     [(sels_inter [fst p] as, region_union (snd p) R),
+      (sels_inter (scompl (fst p)) as, R)]) (gtbranches ps))"
+
+lemma gtbranches_ConsI1:
+  "(as, R) \<in> set (gtbranches ps) \<Longrightarrow>
+   (sels_inter [fst p] as, region_union (snd p) R) \<in> set (gtbranches (p # ps))"
+  by force
+
+lemma gtbranches_ConsI2:
+  "(as, R) \<in> set (gtbranches ps) \<Longrightarrow>
+   (sels_inter (scompl (fst p)) as, R) \<in> set (gtbranches (p # ps))"
+  by force
+
+lemma gtbranches_ConsD:
+  assumes "(as, R) \<in> set (gtbranches (p # ps))"
+  obtains as' R' where "(as', R') \<in> set (gtbranches ps)"
+    and "(as, R) = (sels_inter [fst p] as', region_union (snd p) R')
+       \<or> (as, R) = (sels_inter (scompl (fst p)) as', R')"
+proof -
+  from assms obtain x where x: "x \<in> set (gtbranches ps)"
+    and m: "(as, R) \<in> set ((\<lambda>(as', R').
+        [(sels_inter [fst p] as', region_union (snd p) R'),
+         (sels_inter (scompl (fst p)) as', R')]) x)"
+    by auto
+  obtain as' R' where xeq: "x = (as', R')" by (cases x) auto
+  from m have "(as, R) = (sels_inter [fst p] as', region_union (snd p) R')
+             \<or> (as, R) = (sels_inter (scompl (fst p)) as', R')"
+    unfolding xeq by auto
+  thus ?thesis using that[of as' R'] x[unfolded xeq] by blast
+qed
+
+declare gtbranches.simps(2) [simp del]
+
+text \<open>The partition property, again for an ARBITRARY branch predicate: a tuple lies in exactly
+  the branch of its match vector, and that branch's region is the tuple's @{const gtregion}.\<close>
+
+lemma gtbranches_split:
+  "(\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P R) \<longleftrightarrow> P (gtregion t ps)"
+proof (induct ps arbitrary: P)
+  case Nil
+  have "t \<in> sden sfulls" by simp
+  thus ?case by simp
+next
+  case (Cons p ps)
+  show ?case
+  proof (cases "t \<in> sdenot (fst p)")
+    case True
+    have "(\<exists>(as, R) \<in> set (gtbranches (p # ps)). t \<in> sden as \<and> P R)
+            \<longleftrightarrow> (\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P (region_union (snd p) R))"
+    proof
+      assume "\<exists>(as, R) \<in> set (gtbranches (p # ps)). t \<in> sden as \<and> P R"
+      then obtain as R where m: "(as, R) \<in> set (gtbranches (p # ps))"
+        and ta: "t \<in> sden as" and PR: "P R" by auto
+      from m obtain as' R' where m': "(as', R') \<in> set (gtbranches ps)"
+        and disj: "(as, R) = (sels_inter [fst p] as', region_union (snd p) R')
+                 \<or> (as, R) = (sels_inter (scompl (fst p)) as', R')"
+        by (rule gtbranches_ConsD)
+      from disj have "t \<in> sden as' \<and> P (region_union (snd p) R')"
+      proof
+        assume e: "(as, R) = (sels_inter [fst p] as', region_union (snd p) R')"
+        have "t \<in> sden (sels_inter [fst p] as')" using ta e by simp
+        hence "t \<in> sden as'" unfolding sden_inter by simp
+        thus ?thesis using PR e by simp
+      next
+        assume e: "(as, R) = (sels_inter (scompl (fst p)) as', R')"
+        have "t \<in> sden (sels_inter (scompl (fst p)) as')" using ta e by simp
+        hence "t \<in> sden (scompl (fst p))" unfolding sden_inter by simp
+        hence False using True by (simp add: sden_compl)
+        thus ?thesis ..
+      qed
+      thus "\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P (region_union (snd p) R)"
+        using m' by auto
+    next
+      assume "\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P (region_union (snd p) R)"
+      then obtain as' R' where m': "(as', R') \<in> set (gtbranches ps)"
+        and ta: "t \<in> sden as'" and PR: "P (region_union (snd p) R')" by auto
+      have g: "t \<in> sden (sels_inter [fst p] as')"
+        unfolding sden_inter using True ta by simp
+      show "\<exists>(as, R) \<in> set (gtbranches (p # ps)). t \<in> sden as \<and> P R"
+        using gtbranches_ConsI1[OF m', of p] g PR by auto
+    qed
+    also have "... \<longleftrightarrow> P (region_union (snd p) (gtregion t ps))" by (rule Cons.hyps)
+    finally show ?thesis by (simp add: gtregion_Cons_in[OF True])
+  next
+    case False
+    have "(\<exists>(as, R) \<in> set (gtbranches (p # ps)). t \<in> sden as \<and> P R)
+            \<longleftrightarrow> (\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P R)"
+    proof
+      assume "\<exists>(as, R) \<in> set (gtbranches (p # ps)). t \<in> sden as \<and> P R"
+      then obtain as R where m: "(as, R) \<in> set (gtbranches (p # ps))"
+        and ta: "t \<in> sden as" and PR: "P R" by auto
+      from m obtain as' R' where m': "(as', R') \<in> set (gtbranches ps)"
+        and disj: "(as, R) = (sels_inter [fst p] as', region_union (snd p) R')
+                 \<or> (as, R) = (sels_inter (scompl (fst p)) as', R')"
+        by (rule gtbranches_ConsD)
+      from disj have "t \<in> sden as' \<and> P R'"
+      proof
+        assume e: "(as, R) = (sels_inter [fst p] as', region_union (snd p) R')"
+        have "t \<in> sden (sels_inter [fst p] as')" using ta e by simp
+        hence "t \<in> sden [fst p]" unfolding sden_inter by simp
+        hence False using False by simp
+        thus ?thesis ..
+      next
+        assume e: "(as, R) = (sels_inter (scompl (fst p)) as', R')"
+        have "t \<in> sden (sels_inter (scompl (fst p)) as')" using ta e by simp
+        hence "t \<in> sden as'" unfolding sden_inter by simp
+        thus ?thesis using PR e by auto
+      qed
+      thus "\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P R"
+        using m' by auto
+    next
+      assume "\<exists>(as, R) \<in> set (gtbranches ps). t \<in> sden as \<and> P R"
+      then obtain as' R' where m': "(as', R') \<in> set (gtbranches ps)"
+        and ta: "t \<in> sden as'" and PR: "P R'" by auto
+      have g: "t \<in> sden (sels_inter (scompl (fst p)) as')"
+        unfolding sden_inter using False ta by (simp add: sden_compl)
+      show "\<exists>(as, R) \<in> set (gtbranches (p # ps)). t \<in> sden as \<and> P R"
+        using gtbranches_ConsI2[OF m', of p] g PR by auto
+    qed
+    also have "... \<longleftrightarrow> P (gtregion t ps)" by (rule Cons.hyps)
+    finally show ?thesis by (simp add: gtregion_Cons_out[OF False])
+  qed
+qed
+
+subsubsection \<open>The generic sweep and its two instances\<close>
+
+definition gclaim_sweep ::
+  "(region \<Rightarrow> region \<Rightarrow> region) \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list
+     \<Rightarrow> ('s \<times> region) list" where
+  "gclaim_sweep W ca cb = concat (map (\<lambda>(as, Ra). concat (map (\<lambda>(bs, Rb).
+       map (\<lambda>g. (g, W Ra Rb)) (sels_inter as bs)) (gtbranches cb))) (gtbranches ca))"
+
+lemma gclaim_sweep_memD:
+  assumes "q \<in> set (gclaim_sweep W ca cb)"
+  obtains as Ra bs Rb g where "(as, Ra) \<in> set (gtbranches ca)"
+    and "(bs, Rb) \<in> set (gtbranches cb)" and "g \<in> set (sels_inter as bs)"
+    and "q = (g, W Ra Rb)"
+proof -
+  show thesis using assms that unfolding gclaim_sweep_def by auto
+qed
+
+
+lemma gclaim_sweep_memI:
+  assumes a: "(as, Ra) \<in> set (gtbranches ca)" and b: "(bs, Rb) \<in> set (gtbranches cb)"
+    and g: "g \<in> set (sels_inter as bs)"
+  shows "(g, W Ra Rb) \<in> set (gclaim_sweep W ca cb)"
+proof -
+  have 1: "(g, W Ra Rb) \<in> set (map (\<lambda>g. (g, W Ra Rb)) (sels_inter as bs))"
+    using imageI[OF g, of "\<lambda>g. (g, W Ra Rb)"] by simp
+  have 2: "(g, W Ra Rb) \<in> set (concat (map (\<lambda>(bs', Rb').
+      map (\<lambda>g. (g, W Ra Rb')) (sels_inter as bs')) (gtbranches cb)))"
+    by (rule in_set_concat_map[OF b]) (use 1 in simp)
+  show ?thesis
+    unfolding gclaim_sweep_def
+    by (rule in_set_concat_map[OF a]) (use 2 in simp)
+qed
+
+theorem gclaim_sweep_correct:
+  "claimd (gclaim_sweep W ca cb) = {(t, i). i \<in> rdenot (W (gtregion t ca) (gtregion t cb))}"
+proof -
+  have main: "(t, i) \<in> claimd (gclaim_sweep W ca cb)
+                \<longleftrightarrow> i \<in> rdenot (W (gtregion t ca) (gtregion t cb))" for t i
+  proof
+    assume "(t, i) \<in> claimd (gclaim_sweep W ca cb)"
+    then obtain q where q: "q \<in> set (gclaim_sweep W ca cb)"
+      and tq: "t \<in> sdenot (fst q)" and iq: "i \<in> rdenot (snd q)"
+      unfolding claimd_def by auto
+    from q obtain as Ra bs Rb g where a: "(as, Ra) \<in> set (gtbranches ca)"
+      and b: "(bs, Rb) \<in> set (gtbranches cb)" and g: "g \<in> set (sels_inter as bs)"
+      and qe: "q = (g, W Ra Rb)" by (rule gclaim_sweep_memD)
+    have "t \<in> sden (sels_inter as bs)" using tq qe g unfolding sden_def by auto
+    hence ta: "t \<in> sden as" and tb: "t \<in> sden bs"
+      unfolding sden_inter by simp_all
+    have iq': "i \<in> rdenot (W Ra Rb)" using iq qe by simp
+    have "\<exists>(as', R') \<in> set (gtbranches ca). t \<in> sden as' \<and> i \<in> rdenot (W R' Rb)"
+      using a ta iq' by auto
+    hence "i \<in> rdenot (W (gtregion t ca) Rb)"
+      using gtbranches_split[of ca t "\<lambda>R'. i \<in> rdenot (W R' Rb)"] by blast
+    hence "\<exists>(bs', R') \<in> set (gtbranches cb). t \<in> sden bs' \<and> i \<in> rdenot (W (gtregion t ca) R')"
+      using b tb by auto
+    thus "i \<in> rdenot (W (gtregion t ca) (gtregion t cb))"
+      using gtbranches_split[of cb t "\<lambda>R'. i \<in> rdenot (W (gtregion t ca) R')"] by blast
+  next
+    assume i: "i \<in> rdenot (W (gtregion t ca) (gtregion t cb))"
+    have "\<exists>(as, R) \<in> set (gtbranches ca). t \<in> sden as \<and> i \<in> rdenot (W R (gtregion t cb))"
+      using gtbranches_split[of ca t "\<lambda>R. i \<in> rdenot (W R (gtregion t cb))"] i by blast
+    then obtain as Ra where a: "(as, Ra) \<in> set (gtbranches ca)"
+      and ta: "t \<in> sden as" and i2: "i \<in> rdenot (W Ra (gtregion t cb))" by auto
+    have "\<exists>(bs, R) \<in> set (gtbranches cb). t \<in> sden bs \<and> i \<in> rdenot (W Ra R)"
+      using gtbranches_split[of cb t "\<lambda>R. i \<in> rdenot (W Ra R)"] i2 by blast
+    then obtain bs Rb where b: "(bs, Rb) \<in> set (gtbranches cb)"
+      and tb: "t \<in> sden bs" and i3: "i \<in> rdenot (W Ra Rb)" by auto
+    have "t \<in> sden (sels_inter as bs)" unfolding sden_inter using ta tb by simp
+    then obtain g where g: "g \<in> set (sels_inter as bs)" and tg: "t \<in> sdenot g"
+      unfolding sden_def by auto
+    have "(g, W Ra Rb) \<in> set (gclaim_sweep W ca cb)" by (rule gclaim_sweep_memI[OF a b g])
+    thus "(t, i) \<in> claimd (gclaim_sweep W ca cb)"
+      using tg i3 unfolding claimd_def by force
+  qed
+  show ?thesis
+  proof (rule set_eqI)
+    fix x show "x \<in> claimd (gclaim_sweep W ca cb)
+                  \<longleftrightarrow> x \<in> {(t, i). i \<in> rdenot (W (gtregion t ca) (gtregion t cb))}"
+      by (cases x) (simp add: main)
+  qed
+qed
+
+definition gclaim_since ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I>
+     \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
+  "gclaim_since N \<pi> I = gclaim_sweep (region_since N \<pi> I)"
+
+definition gclaim_until ::
+  "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> Interval.\<I>
+     \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
+  "gclaim_until N \<pi> I = gclaim_sweep (region_until N \<pi> I)"
+
+text \<open>Exactness of both lifts: the right-hand sides are the @{const RSS} clauses for
+  @{const Since} and @{const Until} verbatim, with the recursive occurrences replaced by the child
+  claims' denotations and the window bound in front.\<close>
+
+theorem gclaim_since_correct:
+  "claimd (gclaim_since N \<pi> I ca cb)
+     = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> claimd cb \<and>
+            (\<forall>k \<in> {j <.. i}. (t, k) \<in> claimd ca))}"
+proof -
+  have "claimd (gclaim_since N \<pi> I ca cb)
+          = {(t, i). i \<in> rdenot (region_since N \<pi> I (gtregion t ca) (gtregion t cb))}"
+    unfolding gclaim_since_def by (rule gclaim_sweep_correct)
+  also have "... = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> claimd cb \<and>
+            (\<forall>k \<in> {j <.. i}. (t, k) \<in> claimd ca))}"
+  proof (rule set_eqI)
+    fix x show "x \<in> {(t, i). i \<in> rdenot (region_since N \<pi> I (gtregion t ca) (gtregion t cb))}
+                  \<longleftrightarrow> x \<in> {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                       (\<forall>j \<in> nreach_past \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> claimd cb \<and>
+                          (\<forall>k \<in> {j <.. i}. (t, k) \<in> claimd ca))}"
+      by (cases x) (simp add: region_since_correct gtregion_denot)
+  qed
+  finally show ?thesis .
+qed
+
+theorem gclaim_until_correct:
+  "claimd (gclaim_until N \<pi> I ca cb)
+     = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> claimd cb \<and>
+            (\<forall>k \<in> {i ..< j}. (t, k) \<in> claimd ca))}"
+proof -
+  have "claimd (gclaim_until N \<pi> I ca cb)
+          = {(t, i). i \<in> rdenot (region_until N \<pi> I (gtregion t ca) (gtregion t cb))}"
+    unfolding gclaim_until_def by (rule gclaim_sweep_correct)
+  also have "... = {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+         (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> claimd cb \<and>
+            (\<forall>k \<in> {i ..< j}. (t, k) \<in> claimd ca))}"
+  proof (rule set_eqI)
+    fix x show "x \<in> {(t, i). i \<in> rdenot (region_until N \<pi> I (gtregion t ca) (gtregion t cb))}
+                  \<longleftrightarrow> x \<in> {(t, i). i < N \<and> r\<tau> \<pi> i \<noteq> None \<and>
+                       (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (t, j) \<in> claimd cb \<and>
+                          (\<forall>k \<in> {i ..< j}. (t, k) \<in> claimd ca))}"
+      by (cases x) (simp add: region_until_correct gtregion_denot)
+  qed
+  finally show ?thesis .
+qed
+
+lemma gbclaim_sweep:
+  assumes W: "\<And>Ra Rb. rdenot (W Ra Rb) \<subseteq> {0 ..< N}"
+  shows "bclaim N (gclaim_sweep W ca cb)"
+proof (unfold bclaim_def, intro ballI)
+  fix q assume "q \<in> set (gclaim_sweep W ca cb)"
+  then obtain as Ra bs Rb g where "q = (g, W Ra Rb)" by (rule gclaim_sweep_memD)
+  thus "rdenot (snd q) \<subseteq> {0 ..< N}" using W by simp
+qed
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
