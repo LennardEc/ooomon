@@ -42,9 +42,20 @@ of the granularity ladder:
 
     t TP TS              time-stamp
     v TP NAME A..        event
-    c LO HI              whole time-points [LO,HI) settled  (= NAny, AAny)
-    cp LO HI NAME        the predicate NAME settled on [LO,HI)
-    cv LO HI NAME A..    the fact NAME(A..) settled on [LO,HI)
+    ct LO HI             whole time-points [LO,HI] settled  (= NAny, AAny)
+    cp LO HI NAME        the predicate NAME settled on [LO,HI]
+    cv LO HI NAME A..    the fact NAME(A..) settled on [LO,HI]
+    c LO HI              ooomon's completion token, HALF-OPEN [LO,HI)
+
+Ranges are INCLUSIVE, which is what a region carries: `rdenot` reads an
+interval pair as `{a..b}`, and a single time-point is `Region 0 [(i,i)]`. So
+`cv 0 0 P 1` settles one time-point.
+
+`c` is the exception and keeps ooomon's half-open reading, because it is
+ooomon's token rather than ours and `aj_coarse.log` is fed to both binaries.
+Use `ct` in logs you write. The TimelyMon-format reader is half-open for the
+same reason of meaning rather than convention, since a watermark settles
+strictly below its value.
 
 A column argument is a value, `_` for any value, or `!v` / `!{a,b}` for every
 value except those. A NAME position is a predicate, `*` for every predicate, or
@@ -55,7 +66,7 @@ This covers the whole fact-selector language the verified core proves, so most
 settledness disciplines can be written directly without touching Isabelle.
 
 `c LO HI` is exactly `ooomon`'s completion token, so `ooomon`'s native and
-TimelyMon-format logs are read unchanged; `cp` and `cv` are the finer rungs.
+TimelyMon-format logs are read unchanged; `ct`, `cp` and `cv` are ours.
 
 Output: `@tp (v,...)` verdicts, and, unless `-no-claims`, one `!claim SEL @ RS`
 line per emitted settledness stripe, where `SEL` is the tuple selector and `RS`

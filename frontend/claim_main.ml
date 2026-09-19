@@ -235,10 +235,16 @@ let parse_nsel lineno t =
     M.NNot (parse_excl (String.sub t 1 (String.length t - 1)))
   else (check_name lineno t; M.NIs t)
 
-(* [lo, hi) as a region; an empty range carries no information *)
+(* [lo, hi) as a region; an empty range carries no information.  Half-open is
+   what a watermark means, since it settles strictly below its value, and it is
+   also what ooomon's imported "c" token means. *)
 let cadv fs lo hi =
   if hi > lo then [M.GAdv [(fs, M.Region (nat 0, [(nat lo, nat (hi - 1))]))]]
   else []
+
+(* [lo, hi] as a region, which is what a region actually carries: rdenot reads
+   an interval pair inclusively.  The tokens a user writes by hand use this. *)
+let cadv_in fs lo hi = cadv fs lo (hi + 1)
 
 let parse_line lineno line : M.asel M.gcpin list =
   let parts = String.split_on_char ' ' line |> List.filter (fun s -> s <> "") in
@@ -248,14 +254,16 @@ let parse_line lineno line : M.asel M.gcpin list =
   | ["t"; tp; ts] -> [M.GTS (nat (int_of_string tp), nat (int_of_string ts))]
   | ["c"; lo; hi] ->
       cadv (M.GFSel (M.NAny, M.AAny)) (int_of_string lo) (int_of_string hi)
+  | ["ct"; lo; hi] ->
+      cadv_in (M.GFSel (M.NAny, M.AAny)) (int_of_string lo) (int_of_string hi)
   | ["cp"; lo; hi; name] ->
-      cadv (M.GFSel (parse_nsel lineno name, M.AAny))
+      cadv_in (M.GFSel (parse_nsel lineno name, M.AAny))
         (int_of_string lo) (int_of_string hi)
   | "cv" :: lo :: hi :: name :: args ->
       (* arity is only checkable when the name position names one predicate *)
       if String.length name > 0 && name.[0] <> '!' && name <> "*" then
         check_arity lineno name (List.length args);
-      cadv (M.GFSel (parse_nsel lineno name, M.ACell (List.map parse_cell args)))
+      cadv_in (M.GFSel (parse_nsel lineno name, M.ACell (List.map parse_cell args)))
         (int_of_string lo) (int_of_string hi)
   | "v" :: tp :: name :: args ->
       check_arity lineno name (List.length args);
