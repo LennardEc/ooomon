@@ -619,6 +619,106 @@ theorem gpred_op_c_csim:
   unfolding gcsim_def
   using gpred_op_c_steps[OF C wf] gpred_op_c_pure_run[OF wf] by blast
 
+subsection \<open>The third station, generically: FilterEq\<close>
+
+text \<open>A pass-through: the node filters its own verdicts and relays its child's settledness
+  unchanged.  Because the advance it emits is the one it received, its arity purity is exactly the
+  input's, which is why the contract carries an input predicate at all.\<close>
+
+fun gfeq_step_c ::
+  "nat list \<Rightarrow> bool \<Rightarrow> Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> (1, 's) gcrinput
+     \<Rightarrow> 's gcroutput list" where
+  "gfeq_step_c attrs neg t1 t2 (GrVal k i v) =
+     (if cond_eq neg t1 t2 attrs v then [GoVal i v] else [])"
+| "gfeq_step_c attrs neg t1 t2 (GrAdv k c) = [GoAdv c]"
+| "gfeq_step_c attrs neg t1 t2 (GrTS i s) = []"
+
+primcorec gfiltereq_op_c ::
+  "nat list \<Rightarrow> bool \<Rightarrow> Formula.trm \<Rightarrow> Formula.trm
+     \<Rightarrow> ((1, 's) gcrinput, 's gcroutput) op" where
+  "gfiltereq_op_c attrs neg t1 t2 = Op (\<lambda>y.
+     (gfeq_step_c attrs neg t1 t2 y, gfiltereq_op_c attrs neg t1 t2))"
+
+lemma gfiltereq_op_c_step:
+  "map grout_of (fst (step (gfiltereq_op_c attrs neg t1 t2) m))
+     = fst (step (filtereq_op_r attrs neg t1 t2) (grin_of m))"
+  "snd (step (gfiltereq_op_c attrs neg t1 t2) m) = gfiltereq_op_c attrs neg t1 t2"
+  "snd (step (filtereq_op_r attrs neg t1 t2) (grin_of m)) = filtereq_op_r attrs neg t1 t2"
+  by (cases m; simp)+
+
+theorem gfiltereq_op_c_steps:
+  "map grout_of (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
+     = fst (steps (filtereq_op_r attrs neg t1 t2) (map grin_of ms))"
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  show ?case
+    unfolding steps_Cons[of "gfiltereq_op_c attrs neg t1 t2" m]
+              list.map(2) steps_Cons[of "filtereq_op_r attrs neg t1 t2" "grin_of m"]
+    using gfiltereq_op_c_step[of attrs neg t1 t2 m] Cons.hyps by simp
+qed
+
+lemma gfiltereq_op_c_pure_run:
+  assumes pms: "\<forall>m \<in> set ms. (case m of GrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
+  shows "GoAdv c \<in> set (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
+           \<Longrightarrow> tpure n c"
+  using pms
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (gfiltereq_op_c attrs neg t1 t2) m) = gfiltereq_op_c attrs neg t1 t2"
+    by simp
+  from Cons.prems(1) consider
+      (hd) "GoAdv c \<in> set (fst (step (gfiltereq_op_c attrs neg t1 t2) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gfiltereq_op_c attrs neg t1 t2) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have hm: "GoAdv c \<in> set (gfeq_step_c attrs neg t1 t2 m)" using hd by simp
+    show ?thesis
+    proof (cases m)
+      case (GrVal k i v)
+      show ?thesis using hm unfolding GrVal by (auto split: if_splits)
+    next
+      case (GrAdv k c')
+      have "c' = c" using hm unfolding GrAdv by simp
+      thus ?thesis using Cons.prems(2) unfolding GrAdv by auto
+    next
+      case (GrTS i s)
+      show ?thesis using hm unfolding GrTS by simp
+    qed
+  next
+    case tl
+    show ?thesis by (rule Cons.hyps[OF tl[unfolded nx]]) (use Cons.prems(2) in auto)
+  qed
+qed
+
+theorem gfiltereq_op_c_csim:
+  assumes Pex: "\<And>m. P m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
+  shows "gcsim grin_of P n (gfiltereq_op_c attrs neg t1 t2) (filtereq_op_r attrs neg t1 t2)"
+  unfolding gcsim_def
+proof (intro allI impI)
+  fix ms :: "(1, 's) gcrinput list"
+  assume pms: "\<forall>m \<in> set ms. P m"
+  have pms': "\<forall>m \<in> set ms. (case m of GrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  show "map grout_of (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
+          = fst (steps (filtereq_op_r attrs neg t1 t2) (map grin_of ms))
+      \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
+           \<longrightarrow> tpure n c)"
+  proof (intro conjI allI impI)
+    show "map grout_of (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
+            = fst (steps (filtereq_op_r attrs neg t1 t2) (map grin_of ms))"
+      by (rule gfiltereq_op_c_steps)
+  next
+    fix c assume "GoAdv c \<in> set (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))"
+    thus "tpure n c" by (rule gfiltereq_op_c_pure_run[OF pms'])
+  qed
+qed
+
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
