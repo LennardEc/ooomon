@@ -27,16 +27,12 @@ locale tuple_layer = selector sdenot scompl sinter
     and scompl :: "'s \<Rightarrow> 's list"
     and sinter :: "'s \<Rightarrow> 's \<Rightarrow> 's list" +
   fixes sempty :: "'s \<Rightarrow> bool"
-    and smem :: "event_data list \<Rightarrow> 's \<Rightarrow> bool"
     and spoint :: "event_data list \<Rightarrow> 's"
-    and sfull :: "'s"
     and srelo :: "nat list \<Rightarrow> nat list \<Rightarrow> 's \<Rightarrow> 's list"
     and spre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> 's \<Rightarrow> 's list"
     and scyl :: "nat \<Rightarrow> nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list"
   assumes sempty_correct: "sempty s \<longleftrightarrow> sdenot s = {}"
-      and smem_correct: "smem t s \<longleftrightarrow> t \<in> sdenot s"
       and spoint_correct: "sdenot (spoint v) = {v}"
-      and sfull_correct: "sdenot sfull = UNIV"
       and srelo_arity: "s' \<in> set (srelo xs zs s) \<Longrightarrow> t \<in> sdenot s' \<Longrightarrow> length t = length zs"
       and srelo_correct:
         "set xs \<subseteq> set zs \<Longrightarrow> distinct xs \<Longrightarrow> distinct zs \<Longrightarrow> length t = length zs \<Longrightarrow>
@@ -71,6 +67,50 @@ lemma tpure_inter1: "tpure L c \<Longrightarrow> tpure L (claim_inter c d)"
 
 lemma tpure_minus: "tpure L c \<Longrightarrow> bclaim N c \<Longrightarrow> tpure L (claim_minus N c d)"
   by (auto simp: tpure_def claim_minus_correct)
+
+subsection \<open>Membership and a top, both derived\<close>
+
+text \<open>Neither membership nor a top element has to be supplied.  A singleton meets a selector
+  exactly when their intersection is inhabited, and a singleton together with its complement
+  already covers the whole tuple space.\<close>
+
+definition smem :: "event_data list \<Rightarrow> 's \<Rightarrow> bool" where
+  "smem t s \<longleftrightarrow> (\<exists>s' \<in> set (sinter (spoint t) s). \<not> sempty s')"
+
+lemma smem_correct: "smem t s \<longleftrightarrow> t \<in> sdenot s"
+proof -
+  have U: "(\<Union>s' \<in> set (sinter (spoint t) s). sdenot s') = {t} \<inter> sdenot s"
+    using sinter_correct[of "spoint t" s] by (simp add: spoint_correct)
+  show ?thesis
+  proof
+    assume "smem t s"
+    then obtain s' where s': "s' \<in> set (sinter (spoint t) s)" and ne: "\<not> sempty s'"
+      unfolding smem_def by blast
+    have "sdenot s' \<noteq> {}" using ne sempty_correct by simp
+    then obtain x where "x \<in> sdenot s'" by blast
+    hence "x \<in> {t} \<inter> sdenot s" using U s' by blast
+    thus "t \<in> sdenot s" by auto
+  next
+    assume ts: "t \<in> sdenot s"
+    hence "t \<in> (\<Union>s' \<in> set (sinter (spoint t) s). sdenot s')" using U by simp
+    then obtain s' where s': "s' \<in> set (sinter (spoint t) s)" and ts': "t \<in> sdenot s'"
+      by blast
+    have "\<not> sempty s'" using ts' sempty_correct by auto
+    thus "smem t s" unfolding smem_def using s' by blast
+  qed
+qed
+
+definition sfulls :: "'s list" where
+  "sfulls = spoint [] # scompl (spoint [])"
+
+lemma sfulls_correct: "(\<Union>s \<in> set sfulls. sdenot s) = UNIV"
+proof -
+  have "(\<Union>s \<in> set (scompl (spoint [])). sdenot s) = - sdenot (spoint [])"
+    using scompl_correct[of "spoint []"] by simp
+  hence "(\<Union>s \<in> set (scompl (spoint [])). sdenot s) = - {[]}"
+    by (simp add: spoint_correct)
+  thus ?thesis unfolding sfulls_def by (simp add: spoint_correct)
+qed
 
 subsection \<open>Membership in a claim\<close>
 
@@ -145,7 +185,7 @@ lemma sels_inter_correct:
 
 definition sels_cover :: "'s list \<Rightarrow> bool" where
   "sels_cover ss \<longleftrightarrow>
-     (\<forall>s' \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss [sfull]). sempty s')"
+     (\<forall>s' \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss sfulls). sempty s')"
 
 lemma sels_cover_fold:
   "(\<Union>s \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss acc0). sdenot s)
@@ -162,9 +202,9 @@ qed
 
 lemma sels_cover_correct: "sels_cover ss \<longleftrightarrow> (\<Union>s \<in> set ss. sdenot s) = UNIV"
 proof -
-  have "(\<Union>s \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss [sfull]). sdenot s)
+  have "(\<Union>s \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss sfulls). sdenot s)
           = UNIV - (\<Union>s \<in> set ss. sdenot s)"
-    using sels_cover_fold[of ss "[sfull]"] by (simp add: sfull_correct)
+    using sels_cover_fold[of ss sfulls] by (simp add: sfulls_correct)
   thus ?thesis unfolding sels_cover_def using sempty_correct by auto
 qed
 
@@ -181,13 +221,11 @@ lemma adenot_point: "adenot (ACell (map CIs v)) = {v}"
 
 interpretation TA: tuple_layer
   adenot asel_compl asel_inter
-  asel_empty asel_mem "\<lambda>v. ACell (map CIs v)" AAny
+  asel_empty "\<lambda>v. ACell (map CIs v)"
   asel_relo asel_pre acyl_exact
 proof
   show "\<And>s. asel_empty s = (adenot s = {})" by (rule asel_empty_correct)
-  show "\<And>t s. asel_mem t s = (t \<in> adenot s)" by (rule asel_mem_correct)
   show "\<And>v. adenot (ACell (map CIs v)) = {v}" by (rule adenot_point)
-  show "adenot AAny = UNIV" by simp
   show "\<And>a' xs zs a t. a' \<in> set (asel_relo xs zs a) \<Longrightarrow> t \<in> adenot a'
           \<Longrightarrow> length t = length zs"
     by (rule asel_relo_arity)
@@ -219,7 +257,7 @@ lemma TA_tpure: "TA.tpure = tpure"
   by (rule ext)+ (simp add: TA.tpure_def tpure_def)
 
 lemma TA_claim_mem: "TA.claim_mem = claim_mem"
-  by (rule ext)+ (simp add: TA.claim_mem_def claim_mem_def)
+  by (rule ext)+ (simp add: TA.claim_mem_correct claim_mem_correct)
 
 lemma TA_claim_relo: "TA.claim_relo = claim_relo"
   by (rule ext)+ (simp add: TA.claim_relo_def claim_relo_def)
