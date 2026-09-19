@@ -242,6 +242,9 @@ qed
 lemma tpure_claim_relo: "tpure (length zs) (claim_relo xs zs c)"
   unfolding tpure_def claim_relo_def claimd_def using srelo_arity by auto
 
+lemma bclaim_relo: "bclaim N c \<Longrightarrow> bclaim N (claim_relo xs zs c)"
+  by (auto simp: bclaim_def claim_relo_def)
+
 end
 
 subsection \<open>Tier three: the bounded universal projection\<close>

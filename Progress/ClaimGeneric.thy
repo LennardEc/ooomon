@@ -1591,6 +1591,289 @@ proof (intro allI impI)
             OF p1 pmsc])
   qed
 qed
+subsection \<open>The seventh station, generically: Join\<close>
+
+text \<open>The join's advance emission is the delta of the relational join of the two accumulated
+  sets.  At claim level the join relocates both children to the merged layout and intersects,
+  the delta is @{const selector.claim_minus}, and the bound that difference needs is the state's
+  own @{const bclaim}.\<close>
+
+definition gclaim_join ::
+  "(2 \<Rightarrow> nat list) \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list
+     \<Rightarrow> ('s \<times> region) list" where
+  "gclaim_join attrs ca cb =
+     claim_inter (claim_relo (attrs 1) (sane_union (attrs 1) (attrs 2)) ca)
+                   (claim_relo (attrs 2) (sane_union (attrs 1) (attrs 2)) cb)"
+
+lemma gclaim_join_JOIN:
+  assumes d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and pa: "tpure (length (attrs 1)) ca" and pb: "tpure (length (attrs 2)) cb"
+  shows "claimd (gclaim_join attrs ca cb) = JOIN attrs (claimd ca) (claimd cb)"
+proof -
+  let ?az = "sane_union (attrs 1) (attrs 2)"
+  have dz: "distinct ?az" using d1 by simp
+  have s1: "set (attrs 1) \<subseteq> set ?az" and s2: "set (attrs 2) \<subseteq> set ?az" by auto
+  have pA: "\<And>v i. (v, i) \<in> claimd ca \<Longrightarrow> length v = length (attrs 1)"
+    using pa unfolding tpure_def by auto
+  have pB: "\<And>w i. (w, i) \<in> claimd cb \<Longrightarrow> length w = length (attrs 2)"
+    using pb unfolding tpure_def by auto
+  have "claimd (gclaim_join attrs ca cb)
+          = {(u, i). length u = length ?az
+              \<and> (perm_tuple ?az (attrs 1) u, i) \<in> claimd ca
+              \<and> (perm_tuple ?az (attrs 2) u, i) \<in> claimd cb}"
+    unfolding gclaim_join_def claim_inter_correct
+      claim_relo_claimd[OF s1 d1 dz] claim_relo_claimd[OF s2 d2 dz] by auto
+  also have "... = JOIN attrs (claimd ca) (claimd cb)"
+    using JOIN_perm[OF d1 d2 pA pB] by simp
+  finally show ?thesis .
+qed
+
+lemma gbclaim_claim_join: "bclaim N ca \<Longrightarrow> bclaim N (gclaim_join attrs ca cb)"
+  unfolding gclaim_join_def by (intro gbclaim_inter1 bclaim_relo)
+
+lemma gtpure_claim_join:
+  assumes d1: "distinct (attrs 1)"
+  shows "tpure (length (sane_union (attrs 1) (attrs 2))) (gclaim_join attrs ca cb)"
+proof -
+  let ?az = "sane_union (attrs 1) (attrs 2)"
+  have dz: "distinct ?az" using d1 by simp
+  have s1: "set (attrs 1) \<subseteq> set ?az" by auto
+  show ?thesis
+    unfolding tpure_def gclaim_join_def claim_inter_correct
+      claim_relo_claimd[OF s1 d1 dz] by auto
+qed
+
+fun gjoin_step_c ::
+  "(2 \<Rightarrow> ('s \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
+     \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> (2, 's) gcrinput
+     \<Rightarrow> 's gcroutput list \<times> ((2 \<Rightarrow> ('s \<times> region) list) \<times> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)))" where
+  "gjoin_step_c DN attrs bufs (GrVal k i v) =
+     (let k' = (if k = 1 then 2 else 1);
+          join_res = (if k = 1
+            then join_with_buffer_rhs (attrs k) v (attrs k') (get_buf_epoch k' i bufs)
+            else join_with_buffer_lhs (attrs k') (get_buf_epoch k' i bufs) (attrs k) v)
+      in ((if v \<in> case_option {} set (bufs k i) then [] else map (GoVal i) join_res),
+          (DN, add_to_buf k i v bufs)))"
+| "gjoin_step_c DN attrs bufs (GrAdv k c) =
+     ([GoAdv (claim_minus
+        (cbound (gclaim_join attrs ((DN(k := claim_union (DN k) c)) 1)
+                                  ((DN(k := claim_union (DN k) c)) 2)))
+        (gclaim_join attrs ((DN(k := claim_union (DN k) c)) 1)
+                          ((DN(k := claim_union (DN k) c)) 2))
+        (gclaim_join attrs (DN 1) (DN 2)))],
+      (DN(k := claim_union (DN k) c), bufs))"
+| "gjoin_step_c DN attrs bufs (GrTS i t) = ([], (DN, bufs))"
+
+primcorec gjoin_op_c ::
+  "(2 \<Rightarrow> ('s \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list)
+     \<Rightarrow> (2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) \<Rightarrow> ((2, 's) gcrinput, 's gcroutput) op" where
+  "gjoin_op_c DN attrs bufs = Op (\<lambda>x.
+     (fst (gjoin_step_c DN attrs bufs x),
+      gjoin_op_c (fst (snd (gjoin_step_c DN attrs bufs x))) attrs
+                (snd (snd (gjoin_step_c DN attrs bufs x)))))"
+
+lemma gjoin_op_c_step:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
+      and mb: "\<And>k c. m = GrAdv k c \<Longrightarrow> tpure (length (attrs k)) c"
+  obtains DN' bufs' where
+    "map grout_of (fst (step (gjoin_op_c DN attrs bufs) m))
+       = fst (step (join_op_r dn attrs bufs) (grin_of m))"
+    and "snd (step (gjoin_op_c DN attrs bufs) m) = gjoin_op_c DN' attrs bufs'"
+    and "snd (step (join_op_r dn attrs bufs) (grin_of m))
+           = join_op_r (\<lambda>k. claimd (DN' k)) attrs bufs'"
+    and "tpure (length (attrs 1)) (DN' 1)" and "tpure (length (attrs 2)) (DN' 2)"
+proof -
+  have dneq: "dn = (\<lambda>k. claimd (DN k))" using DN by (auto simp: fun_eq_iff)
+  show ?thesis
+  proof (cases m)
+    case (GrVal k i v)
+    show ?thesis
+    proof (rule that[of DN "add_to_buf k i v bufs"])
+      show "map grout_of (fst (step (gjoin_op_c DN attrs bufs) m))
+              = fst (step (join_op_r dn attrs bufs) (grin_of m))"
+        unfolding GrVal by (simp add: Let_def comp_def)
+      show "snd (step (gjoin_op_c DN attrs bufs) m)
+              = gjoin_op_c DN attrs (add_to_buf k i v bufs)"
+        unfolding GrVal by (simp add: Let_def)
+      show "snd (step (join_op_r dn attrs bufs) (grin_of m))
+              = join_op_r (\<lambda>k. claimd (DN k)) attrs (add_to_buf k i v bufs)"
+        unfolding GrVal dneq by (simp add: Let_def)
+    qed (rule p1 p2)+
+  next
+    case (GrAdv k c)
+    have pc: "tpure (length (attrs k)) c" using mb GrAdv by blast
+    let ?DN' = "DN(k := claim_union (DN k) c)"
+    have p1': "tpure (length (attrs 1)) (?DN' 1)"
+      using p1 pc tpure_union by (cases "k = 1") auto
+    have p2': "tpure (length (attrs 2)) (?DN' 2)"
+      using p2 pc tpure_union by (cases "k = 2") auto
+    show ?thesis
+    proof (rule that[of ?DN' bufs])
+      have "claimd (claim_minus (cbound (gclaim_join attrs (?DN' 1) (?DN' 2)))
+              (gclaim_join attrs (?DN' 1) (?DN' 2)) (gclaim_join attrs (DN 1) (DN 2)))
+              = JOIN attrs (claimd (?DN' 1)) (claimd (?DN' 2))
+                - JOIN attrs (claimd (DN 1)) (claimd (DN 2))"
+        unfolding claim_minus_correct[OF bclaim_cbound]
+          gclaim_join_JOIN[OF d1 d2 p1' p2'] gclaim_join_JOIN[OF d1 d2 p1 p2] ..
+      moreover have "claimd (?DN' 1) = (dn(k := dn k \<union> claimd c)) 1"
+        and "claimd (?DN' 2) = (dn(k := dn k \<union> claimd c)) 2"
+        by (auto simp: claim_union_correct DN)
+      ultimately show "map grout_of (fst (step (gjoin_op_c DN attrs bufs) m))
+              = fst (step (join_op_r dn attrs bufs) (grin_of m))"
+        unfolding GrAdv dneq by (simp add: claim_union_correct)
+      show "snd (step (gjoin_op_c DN attrs bufs) m) = gjoin_op_c ?DN' attrs bufs"
+        unfolding GrAdv by simp
+      show "snd (step (join_op_r dn attrs bufs) (grin_of m))
+              = join_op_r (\<lambda>k'. claimd (?DN' k')) attrs bufs"
+        unfolding GrAdv dneq
+        by (auto simp: fun_eq_iff claim_union_correct
+              intro!: arg_cong[where f = "\<lambda>d. join_op_r d attrs bufs"])
+    qed (rule p1' p2')+
+  next
+    case (GrTS i t)
+    show ?thesis
+    proof (rule that[of DN bufs])
+      show "map grout_of (fst (step (gjoin_op_c DN attrs bufs) m))
+              = fst (step (join_op_r dn attrs bufs) (grin_of m))"
+        unfolding GrTS by simp
+      show "snd (step (gjoin_op_c DN attrs bufs) m) = gjoin_op_c DN attrs bufs"
+        unfolding GrTS by simp
+      show "snd (step (join_op_r dn attrs bufs) (grin_of m))
+              = join_op_r (\<lambda>k. claimd (DN k)) attrs bufs"
+        unfolding GrTS dneq by simp
+    qed (rule p1 p2)+
+  qed
+qed
+
+theorem gjoin_op_c_steps:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
+      and mbs: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> tpure (length (attrs k)) c"
+  shows "map grout_of (fst (steps (gjoin_op_c DN attrs bufs) ms))
+           = fst (steps (join_op_r dn attrs bufs) (map grin_of ms))
+       \<and> (\<exists>DN' bufs'. snd (steps (gjoin_op_c DN attrs bufs) ms) = gjoin_op_c DN' attrs bufs'
+             \<and> snd (steps (join_op_r dn attrs bufs) (map grin_of ms))
+                 = join_op_r (\<lambda>k. claimd (DN' k)) attrs bufs')"
+  using DN p1 p2 mbs
+proof (induct ms arbitrary: DN dn bufs)
+  case Nil
+  have "join_op_r dn attrs bufs = join_op_r (\<lambda>k. claimd (DN k)) attrs bufs"
+    by (simp add: fun_eq_iff Nil.prems(1))
+  thus ?case by auto
+next
+  case (Cons m ms)
+  have mb: "\<And>k c. m = GrAdv k c \<Longrightarrow> tpure (length (attrs k)) c"
+    using Cons.prems(4) by auto
+  obtain DN1 bufs1 where
+    o1: "map grout_of (fst (step (gjoin_op_c DN attrs bufs) m))
+           = fst (step (join_op_r dn attrs bufs) (grin_of m))"
+    and s1: "snd (step (gjoin_op_c DN attrs bufs) m) = gjoin_op_c DN1 attrs bufs1"
+    and r1: "snd (step (join_op_r dn attrs bufs) (grin_of m))
+               = join_op_r (\<lambda>k. claimd (DN1 k)) attrs bufs1"
+    and pp1: "tpure (length (attrs 1)) (DN1 1)" and pp2: "tpure (length (attrs 2)) (DN1 2)"
+    using gjoin_op_c_step[where DN = DN and dn = dn and attrs = attrs and bufs = bufs and m = m,
+            OF Cons.prems(1) d1 d2 Cons.prems(2,3) mb] by blast
+  have tails: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> tpure (length (attrs k)) c"
+    using Cons.prems(4) by auto
+  have IH: "map grout_of (fst (steps (gjoin_op_c DN1 attrs bufs1) ms))
+              = fst (steps (join_op_r (\<lambda>k. claimd (DN1 k)) attrs bufs1) (map grin_of ms))
+          \<and> (\<exists>DN' bufs'. snd (steps (gjoin_op_c DN1 attrs bufs1) ms)
+                = gjoin_op_c DN' attrs bufs'
+             \<and> snd (steps (join_op_r (\<lambda>k. claimd (DN1 k)) attrs bufs1) (map grin_of ms))
+                 = join_op_r (\<lambda>k. claimd (DN' k)) attrs bufs')"
+    by (rule Cons.hyps[OF _ pp1 pp2 tails]) simp
+  show ?case
+    unfolding steps_Cons[of "gjoin_op_c DN attrs bufs" m]
+              list.map(2) steps_Cons[of "join_op_r dn attrs bufs" "grin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
+lemma gjoin_step_c_pure:
+  assumes d1: "distinct (attrs 1)"
+      and mem: "GoAdv c \<in> set (fst (gjoin_step_c DN attrs bufs m))"
+  shows "tpure (length (sane_union (attrs 1) (attrs 2))) c"
+proof (cases m)
+  case (GrVal k i v)
+  show ?thesis using mem unfolding GrVal by (auto simp: Let_def split: if_splits)
+next
+  case (GrAdv k c')
+  have ceq: "c = claim_minus
+      (cbound (gclaim_join attrs ((DN(k := claim_union (DN k) c')) 1)
+                                ((DN(k := claim_union (DN k) c')) 2)))
+      (gclaim_join attrs ((DN(k := claim_union (DN k) c')) 1)
+                        ((DN(k := claim_union (DN k) c')) 2))
+      (gclaim_join attrs (DN 1) (DN 2))"
+    using mem unfolding GrAdv by auto
+  show ?thesis unfolding ceq
+    by (rule tpure_minus[OF gtpure_claim_join[where attrs = attrs, OF d1]
+          bclaim_cbound])
+next
+  case (GrTS i t)
+  show ?thesis using mem unfolding GrTS by simp
+qed
+
+lemma gjoin_op_c_pure_run:
+  assumes d1: "distinct (attrs 1)"
+  shows "GoAdv c \<in> set (fst (steps (gjoin_op_c DN attrs bufs) ms))
+           \<Longrightarrow> tpure (length (sane_union (attrs 1) (attrs 2))) c"
+proof (induct ms arbitrary: DN bufs)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (gjoin_op_c DN attrs bufs) m)
+              = gjoin_op_c (fst (snd (gjoin_step_c DN attrs bufs m))) attrs
+                          (snd (snd (gjoin_step_c DN attrs bufs m)))"
+    by simp
+  from Cons.prems consider
+      (hd) "GoAdv c \<in> set (fst (step (gjoin_op_c DN attrs bufs) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gjoin_op_c DN attrs bufs) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "GoAdv c \<in> set (fst (gjoin_step_c DN attrs bufs m))" using hd by simp
+    show ?thesis
+      by (rule gjoin_step_c_pure[where DN = DN and attrs = attrs and bufs = bufs and m = m,
+            OF d1 memh])
+  next
+    case tl
+    show ?thesis by (rule Cons.hyps[OF tl[unfolded nx]])
+  qed
+qed
+
+theorem gjoin_op_c_csim:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)" and p2: "tpure (length (attrs 2)) (DN 2)"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "gcsim grin_of P (length (sane_union (attrs 1) (attrs 2)))
+           (gjoin_op_c DN attrs bufs) (join_op_r dn attrs bufs)"
+  unfolding gcsim_def
+proof (intro allI impI)
+  fix ms :: "(2, 's) gcrinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of GrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> tpure (length (attrs k)) c"
+    using pmsc by fastforce
+  show "map grout_of (fst (steps (gjoin_op_c DN attrs bufs) ms))
+          = fst (steps (join_op_r dn attrs bufs) (map grin_of ms))
+      \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gjoin_op_c DN attrs bufs) ms))
+           \<longrightarrow> tpure (length (sane_union (attrs 1) (attrs 2))) c)"
+  proof (intro conjI allI impI)
+    show "map grout_of (fst (steps (gjoin_op_c DN attrs bufs) ms))
+            = fst (steps (join_op_r dn attrs bufs) (map grin_of ms))"
+      using gjoin_op_c_steps[where DN = DN and dn = dn and attrs = attrs and bufs = bufs
+              and ms = ms, OF DN d1 d2 p1 p2 mbs] by blast
+  next
+    fix c assume "GoAdv c \<in> set (fst (steps (gjoin_op_c DN attrs bufs) ms))"
+    thus "tpure (length (sane_union (attrs 1) (attrs 2))) c"
+      by (rule gjoin_op_c_pure_run[where DN = DN and attrs = attrs and bufs = bufs
+            and ms = ms, OF d1])
+  qed
+qed
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
