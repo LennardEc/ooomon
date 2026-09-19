@@ -193,8 +193,12 @@ let check_arity lineno name n =
 (*   v TP NAME A..        event                                        *)
 (*   c LO HI              whole time-points [LO,HI) settled            *)
 (*   cp LO HI NAME        predicate NAME settled on [LO,HI)            *)
-(*   cv LO HI NAME A..    the fact NAME(A..) settled on [LO,HI);       *)
-(*                        an argument "_" leaves that column open      *)
+(*   cv LO HI NAME A..    the fact NAME(A..) settled on [LO,HI)        *)
+(* A column argument is a value, "_" for any value, or "!v" / "!{a,b}" *)
+(* for every value except those.  A NAME position is a predicate, "*"  *)
+(* for every predicate, or "!{p,q}" for every predicate except those.  *)
+(* Several tokens union, so a region needing many intervals is just    *)
+(* several tokens.                                                     *)
 (* ------------------------------------------------------------------ *)
 
 let parse_data t =
@@ -210,7 +214,26 @@ let parse_data t =
      | z -> M.EInt z
      | exception _ -> M.EString t)
 
-let parse_cell t = if t = "_" then M.CAny else M.CIs (parse_data t)
+(* a braced or bare list after "!": !3  or  !{1,2,3} *)
+let parse_excl body =
+  if String.length body >= 2 && body.[0] = '{' && body.[String.length body - 1] = '}'
+  then List.map String.trim
+         (String.split_on_char ',' (String.sub body 1 (String.length body - 2)))
+  else [body]
+
+let parse_cell t =
+  if t = "_" then M.CAny
+  else if String.length t > 1 && t.[0] = '!' then
+    M.CNot (List.map parse_data
+              (parse_excl (String.sub t 1 (String.length t - 1))))
+  else M.CIs (parse_data t)
+
+(* a name position: NAME, * for any predicate, !{A,B} for all but these *)
+let parse_nsel lineno t =
+  if t = "*" then M.NAny
+  else if String.length t > 1 && t.[0] = '!' then
+    M.NNot (parse_excl (String.sub t 1 (String.length t - 1)))
+  else (check_name lineno t; M.NIs t)
 
 (* [lo, hi) as a region; an empty range carries no information *)
 let cadv fs lo hi =
@@ -226,11 +249,13 @@ let parse_line lineno line : M.cpin list =
   | ["c"; lo; hi] ->
       cadv (M.FSel (M.NAny, M.AAny)) (int_of_string lo) (int_of_string hi)
   | ["cp"; lo; hi; name] ->
-      check_name lineno name;
-      cadv (M.FSel (M.NIs name, M.AAny)) (int_of_string lo) (int_of_string hi)
+      cadv (M.FSel (parse_nsel lineno name, M.AAny))
+        (int_of_string lo) (int_of_string hi)
   | "cv" :: lo :: hi :: name :: args ->
-      check_arity lineno name (List.length args);
-      cadv (M.FSel (M.NIs name, M.ACell (List.map parse_cell args)))
+      (* arity is only checkable when the name position names one predicate *)
+      if String.length name > 0 && name.[0] <> '!' && name <> "*" then
+        check_arity lineno name (List.length args);
+      cadv (M.FSel (parse_nsel lineno name, M.ACell (List.map parse_cell args)))
         (int_of_string lo) (int_of_string hi)
   | "v" :: tp :: name :: args ->
       check_arity lineno name (List.length args);

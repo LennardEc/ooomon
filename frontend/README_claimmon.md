@@ -44,8 +44,15 @@ of the granularity ladder:
     v TP NAME A..        event
     c LO HI              whole time-points [LO,HI) settled  (= NAny, AAny)
     cp LO HI NAME        the predicate NAME settled on [LO,HI)
-    cv LO HI NAME A..    the fact NAME(A..) settled on [LO,HI);
-                         an argument "_" leaves that column open
+    cv LO HI NAME A..    the fact NAME(A..) settled on [LO,HI)
+
+A column argument is a value, `_` for any value, or `!v` / `!{a,b}` for every
+value except those. A NAME position is a predicate, `*` for every predicate, or
+`!{p,q}` for every predicate except those. Claims union, so a settledness set
+needing several time-point intervals is simply several tokens.
+
+This covers the whole fact-selector language the verified core proves, so most
+settledness disciplines can be written directly without touching Isabelle.
 
 `c LO HI` is exactly `ooomon`'s completion token, so `ooomon`'s native and
 TimelyMon-format logs are read unchanged; `cp` and `cv` are the finer rungs.
