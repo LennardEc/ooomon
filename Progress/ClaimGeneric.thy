@@ -3262,29 +3262,19 @@ text \<open>A temporal operator's settled set is a sweep whose window is read of
   regions, restricted to the operator's own arity.  Restriction is where the arity top is
   needed, and the sweep is where the selector algebra is.\<close>
 
-definition gregion_since_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
-  "gregion_since_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
-     (\<lambda>i. obs_known obs i \<and> (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
-            obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {j<..i}. k \<in> rdenot Ra)))"
-
-definition gregion_until_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
-  "gregion_until_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
-     (\<lambda>i. obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
-            obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)))"
-
 definition gclaim_since_o ::
   "nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
      \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
   "gclaim_since_o a\<alpha> a\<beta> I obs CA CB =
      claim_inter [(sarity (length a\<beta>), Region (obs_lit_bound obs) [])]
-       (gclaim_sweep (gregion_since_o I obs) (claim_relo a\<alpha> a\<beta> CA) CB)"
+       (gclaim_sweep (region_since_o I obs) (claim_relo a\<alpha> a\<beta> CA) CB)"
 
 definition gclaim_until_o ::
   "nat list \<Rightarrow> nat list \<Rightarrow> \<I> \<Rightarrow> obs_seq
      \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
   "gclaim_until_o a\<alpha> a\<beta> I obs CA CB =
      claim_inter [(sarity (length a\<beta>), Region (obs_lit_bound obs) [])]
-       (gclaim_sweep (gregion_until_o I obs) (claim_relo a\<alpha> a\<beta> CA) CB)"
+       (gclaim_sweep (region_until_o I obs) (claim_relo a\<alpha> a\<beta> CA) CB)"
 
 
 theorem gclaim_since_o_settled:
@@ -3300,7 +3290,7 @@ proof -
     assume "(t, i) \<in> claimd (gclaim_since_o a\<alpha> a\<beta> I obs CA CB)"
     hence slab: "(t, i) \<in> claimd [(sarity (length a\<beta>),
                     Region (obs_lit_bound obs) [])]"
-      and swp: "(t, i) \<in> claimd (gclaim_sweep (gregion_since_o I obs)
+      and swp: "(t, i) \<in> claimd (gclaim_sweep (region_since_o I obs)
                     (claim_relo a\<alpha> a\<beta> CA) CB)"
       unfolding gclaim_since_o_def claim_inter_correct by auto
     have lt: "length t = length a\<beta>" using slab unfolding gclaimd_arity_slab by simp
@@ -3309,13 +3299,13 @@ proof -
       unfolding gtregion_denot claim_relo_claimd[OF sub da db] using lt by auto
     have RB: "rdenot (gtregion t CB) = {j. (t, j) \<in> claimd CB}"
       by (rule gtregion_denot)
-    have "i \<in> rdenot (gregion_since_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
+    have "i \<in> rdenot (region_since_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
                        (gtregion t CB))"
       using swp unfolding gclaim_sweep_correct by simp
     hence P: "obs_known obs i \<and> (\<forall>j \<le> i. \<not> ofail I obs i j \<longrightarrow>
             obs_known obs j \<and> (t, j) \<in> claimd CB
             \<and> (\<forall>k \<in> {j<..i}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> claimd CA))"
-      unfolding gregion_since_o_def region_of_pred_correct RA RB by auto
+      unfolding region_since_o_def region_of_pred_correct RA RB by auto
     show "(t, i) \<in> since_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
             (claimd CA) (claimd CB)"
       unfolding since_settled_o_def using lt P by auto
@@ -3336,10 +3326,10 @@ proof -
       unfolding gtregion_denot claim_relo_claimd[OF sub da db] using lt by auto
     have RB: "rdenot (gtregion t CB) = {j. (t, j) \<in> claimd CB}"
       by (rule gtregion_denot)
-    have "i \<in> rdenot (gregion_since_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
+    have "i \<in> rdenot (region_since_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
                        (gtregion t CB))"
-      unfolding gregion_since_o_def region_of_pred_correct RA RB using ib P by auto
-    hence "(t, i) \<in> claimd (gclaim_sweep (gregion_since_o I obs)
+      unfolding region_since_o_def region_of_pred_correct RA RB using ib P by auto
+    hence "(t, i) \<in> claimd (gclaim_sweep (region_since_o I obs)
                     (claim_relo a\<alpha> a\<beta> CA) CB)"
       unfolding gclaim_sweep_correct by simp
     thus "(t, i) \<in> claimd (gclaim_since_o a\<alpha> a\<beta> I obs CA CB)"
@@ -3370,7 +3360,7 @@ proof -
     assume "(t, i) \<in> claimd (gclaim_until_o a\<alpha> a\<beta> I obs CA CB)"
     hence slab: "(t, i) \<in> claimd [(sarity (length a\<beta>),
                     Region (obs_lit_bound obs) [])]"
-      and swp: "(t, i) \<in> claimd (gclaim_sweep (gregion_until_o I obs)
+      and swp: "(t, i) \<in> claimd (gclaim_sweep (region_until_o I obs)
                     (claim_relo a\<alpha> a\<beta> CA) CB)"
       unfolding gclaim_until_o_def claim_inter_correct by auto
     have lt: "length t = length a\<beta>" using slab unfolding gclaimd_arity_slab by simp
@@ -3379,13 +3369,13 @@ proof -
       unfolding gtregion_denot claim_relo_claimd[OF sub da db] using lt by auto
     have RB: "rdenot (gtregion t CB) = {j. (t, j) \<in> claimd CB}"
       by (rule gtregion_denot)
-    have "i \<in> rdenot (gregion_until_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
+    have "i \<in> rdenot (region_until_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
                        (gtregion t CB))"
       using swp unfolding gclaim_sweep_correct by simp
     hence P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
             obs_known obs j \<and> (t, j) \<in> claimd CB
             \<and> (\<forall>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> claimd CA))"
-      unfolding gregion_until_o_def region_of_pred_correct RA RB by auto
+      unfolding region_until_o_def region_of_pred_correct RA RB by auto
     show "(t, i) \<in> until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
             (claimd CA) (claimd CB)"
       unfolding until_settled_o_def using lt P by auto
@@ -3406,10 +3396,10 @@ proof -
       unfolding gtregion_denot claim_relo_claimd[OF sub da db] using lt by auto
     have RB: "rdenot (gtregion t CB) = {j. (t, j) \<in> claimd CB}"
       by (rule gtregion_denot)
-    have "i \<in> rdenot (gregion_until_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
+    have "i \<in> rdenot (region_until_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
                        (gtregion t CB))"
-      unfolding gregion_until_o_def region_of_pred_correct RA RB using ib P by auto
-    hence "(t, i) \<in> claimd (gclaim_sweep (gregion_until_o I obs)
+      unfolding region_until_o_def region_of_pred_correct RA RB using ib P by auto
+    hence "(t, i) \<in> claimd (gclaim_sweep (region_until_o I obs)
                     (claim_relo a\<alpha> a\<beta> CA) CB)"
       unfolding gclaim_sweep_correct by simp
     thus "(t, i) \<in> claimd (gclaim_until_o a\<alpha> a\<beta> I obs CA CB)"
