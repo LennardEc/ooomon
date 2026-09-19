@@ -2291,6 +2291,94 @@ proof (intro allI impI)
             and ms = ms, OF p1 pmsc])
   qed
 qed
+subsection \<open>The ninth station, generically: ExtendEq\<close>
+
+text \<open>Extension appends a column defined by a term, so its settledness is relocation into
+  the wider layout and nothing else.  @{const CYL} is verbatim the right-hand side of the
+  relocation law, which is why the station needs no new interface operation.\<close>
+
+lemma gclaim_relo_CYL:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "claimd (claim_relo attrs out_attrs c) = CYL out_attrs attrs (claimd c)"
+  unfolding CYL_def claim_relo_claimd[OF sub da do_] ..
+
+fun gexeq_step_c ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> (1, 's) gcrinput \<Rightarrow> 's gcroutput list" where
+  "gexeq_step_c attrs out_attrs x t (GrVal k i v) =
+     (if ext_ok attrs x t v then [GoVal i (ext_tuple attrs out_attrs x t v)] else [])"
+| "gexeq_step_c attrs out_attrs x t (GrAdv k c) = [GoAdv (claim_relo attrs out_attrs c)]"
+| "gexeq_step_c attrs out_attrs x t (GrTS i s) = []"
+
+primcorec gextendeq_op_c ::
+  "nat list \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> Formula.trm \<Rightarrow> ((1, 's) gcrinput, 's gcroutput) op" where
+  "gextendeq_op_c attrs out_attrs x t = Op (\<lambda>y.
+     (gexeq_step_c attrs out_attrs x t y, gextendeq_op_c attrs out_attrs x t))"
+
+lemma gextendeq_op_c_step:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "map grout_of (fst (step (gextendeq_op_c attrs out_attrs x t) m))
+           = fst (step (extendeq_op_r attrs out_attrs x t) (grin_of m))"
+    and "snd (step (gextendeq_op_c attrs out_attrs x t) m) = gextendeq_op_c attrs out_attrs x t"
+    and "snd (step (extendeq_op_r attrs out_attrs x t) (grin_of m))
+           = extendeq_op_r attrs out_attrs x t"
+  by (cases m; simp add: gclaim_relo_CYL[OF sub da do_])+
+
+theorem gextendeq_op_c_steps:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "map grout_of (fst (steps (gextendeq_op_c attrs out_attrs x t) ms))
+           = fst (steps (extendeq_op_r attrs out_attrs x t) (map grin_of ms))"
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  show ?case
+    unfolding steps_Cons[of "gextendeq_op_c attrs out_attrs x t" m]
+              list.map(2) steps_Cons[of "extendeq_op_r attrs out_attrs x t" "grin_of m"]
+    using gextendeq_op_c_step[OF sub da do_, where m = m and x = x and t = t] Cons.hyps by simp
+qed
+
+lemma gextendeq_step_c_pure:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "GoAdv c \<in> set (gexeq_step_c attrs out_attrs x t m) \<Longrightarrow> tpure (length out_attrs) c"
+  by (cases m) (auto simp: tpure_claim_relo split: if_splits)
+
+lemma gextendeq_op_c_pure_run:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "GoAdv c \<in> set (fst (steps (gextendeq_op_c attrs out_attrs x t) ms))
+           \<Longrightarrow> tpure (length out_attrs) c"
+proof (induct ms)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (gextendeq_op_c attrs out_attrs x t) m) = gextendeq_op_c attrs out_attrs x t"
+    by simp
+  from Cons.prems consider
+      (hd) "GoAdv c \<in> set (fst (step (gextendeq_op_c attrs out_attrs x t) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gextendeq_op_c attrs out_attrs x t) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    hence "GoAdv c \<in> set (gexeq_step_c attrs out_attrs x t m)" by simp
+    thus ?thesis by (rule gextendeq_step_c_pure[OF sub da do_])
+  next
+    case tl
+    thus ?thesis unfolding nx by (rule Cons.hyps)
+  qed
+qed
+
+theorem gextendeq_op_c_csim:
+  assumes sub: "set attrs \<subseteq> set out_attrs"
+      and da: "distinct attrs" and do_: "distinct out_attrs"
+  shows "gcsim grin_of P (length out_attrs)
+           (gextendeq_op_c attrs out_attrs x t) (extendeq_op_r attrs out_attrs x t)"
+  unfolding gcsim_def
+  using gextendeq_op_c_steps[OF assms] gextendeq_op_c_pure_run[OF assms] by blast
 end
 
 section \<open>The tuple instance speaks the generic types\<close>
