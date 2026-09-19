@@ -138,6 +138,134 @@ primrec ginP :: "('k \<Rightarrow> nat) \<Rightarrow> ('k, 's) gcrinput \<Righta
 lemma ginP_tpure: "ginP na m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (na k) c | _ \<Rightarrow> True)"
   by (cases m) auto
 
+subsection \<open>The first station, generically: Equality\<close>
+
+text \<open>The high-water-mark operator, written against an arbitrary settledness language.  Its
+  advance is one stripe, the arity top of the node's layout over the interval the horizon just
+  crossed, which is why the core tier has to be able to name that top: the station needs a
+  selector for "every tuple of this width", and no combination of singletons, complements and
+  intersections produces one.\<close>
+
+definition geq_batch_c ::
+  "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> 's gcroutput list" where
+  "geq_batch_c t1 t2 n m =
+     concat (map (\<lambda>j. map (GoVal j) (eq_witness t1 t2)) [n ..< m])
+     @ [GoAdv (if n < m
+          then [(sarity (length (fv_tra (Equality t1 t2))), Region 0 [(n, m - 1)])]
+          else [])]"
+
+lemma gclaimd_slab:
+  "claimd (if n < m then [(sarity L, Region 0 [(n, m - 1)])] else [])
+     = {(v, j). j \<in> {n ..< m} \<and> length v = L}"
+proof (cases "n < m")
+  case True
+  show ?thesis using True by (auto simp: claimd_def sarity_correct rdenot_alt)
+next
+  case False
+  thus ?thesis by auto
+qed
+
+lemma geq_batch_c_erase:
+  "map grout_of (geq_batch_c t1 t2 n m) = eq_batch_r t1 t2 n m"
+proof -
+  have v: "map grout_of (concat (map (\<lambda>j. map (GoVal j) (eq_witness t1 t2)) [n ..< m]))
+             = concat (map (\<lambda>j. map (routput.Val j) (eq_witness t1 t2)) [n ..< m])"
+    by (simp add: map_concat comp_def)
+  show ?thesis
+    unfolding geq_batch_c_def eq_batch_r_def by (simp add: v gclaimd_slab)
+qed
+
+lemma tpure_geq_batch:
+  "GoAdv c \<in> set (geq_batch_c t1 t2 n m)
+     \<Longrightarrow> tpure (length (fv_tra (Equality t1 t2))) c"
+  unfolding geq_batch_c_def tpure_def by (auto simp: gclaimd_slab)
+
+fun geq_step_c ::
+  "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> 's gcpin \<Rightarrow> 's gcroutput list \<times> nat" where
+  "geq_step_c t1 t2 n (GVal q i v) = (geq_batch_c t1 t2 n (max n (Suc i)), max n (Suc i))"
+| "geq_step_c t1 t2 n (GAdv c) = ([], n)"
+| "geq_step_c t1 t2 n (GTS i t) = (geq_batch_c t1 t2 n (max n (Suc i)), max n (Suc i))"
+
+primcorec gequality_op_c ::
+  "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> nat \<Rightarrow> ('s gcpin, 's gcroutput) op" where
+  "gequality_op_c t1 t2 n = Op (\<lambda>x.
+     (fst (geq_step_c t1 t2 n x), gequality_op_c t1 t2 (snd (geq_step_c t1 t2 n x))))"
+
+lemma gequality_op_c_step:
+  obtains n' where
+    "map grout_of (fst (step (gequality_op_c t1 t2 n) m))
+       = fst (step (equality_op_r t1 t2 n) (gpin_of m))"
+    and "snd (step (gequality_op_c t1 t2 n) m) = gequality_op_c t1 t2 n'"
+    and "snd (step (equality_op_r t1 t2 n) (gpin_of m)) = equality_op_r t1 t2 n'"
+proof (cases m)
+  case (GVal q i v)
+  show ?thesis
+    by (rule that[of "max n (Suc i)"]) (simp_all add: GVal geq_batch_c_erase)
+next
+  case (GAdv c)
+  show ?thesis by (rule that[of n]) (simp_all add: GAdv)
+next
+  case (GTS i t)
+  show ?thesis
+    by (rule that[of "max n (Suc i)"]) (simp_all add: GTS geq_batch_c_erase)
+qed
+
+theorem gequality_op_c_steps:
+  "map grout_of (fst (steps (gequality_op_c t1 t2 n) ms))
+     = fst (steps (equality_op_r t1 t2 n) (map gpin_of ms))
+   \<and> (\<exists>n'. snd (steps (gequality_op_c t1 t2 n) ms) = gequality_op_c t1 t2 n'
+         \<and> snd (steps (equality_op_r t1 t2 n) (map gpin_of ms)) = equality_op_r t1 t2 n')"
+proof (induct ms arbitrary: n)
+  case Nil thus ?case by auto
+next
+  case (Cons m ms)
+  obtain n1 where
+    o1: "map grout_of (fst (step (gequality_op_c t1 t2 n) m))
+           = fst (step (equality_op_r t1 t2 n) (gpin_of m))"
+    and s1: "snd (step (gequality_op_c t1 t2 n) m) = gequality_op_c t1 t2 n1"
+    and r1: "snd (step (equality_op_r t1 t2 n) (gpin_of m)) = equality_op_r t1 t2 n1"
+    by (rule gequality_op_c_step)
+  show ?case
+    unfolding steps_Cons[of "gequality_op_c t1 t2 n" m]
+              list.map(2) steps_Cons[of "equality_op_r t1 t2 n" "gpin_of m"]
+    using o1 s1 r1 Cons.hyps[of n1] by auto
+qed
+
+lemma geq_step_c_pure:
+  "GoAdv c \<in> set (fst (geq_step_c t1 t2 n m))
+     \<Longrightarrow> tpure (length (fv_tra (Equality t1 t2))) c"
+  by (cases m) (auto dest: tpure_geq_batch)
+
+lemma gequality_op_c_pure_run:
+  "GoAdv c \<in> set (fst (steps (gequality_op_c t1 t2 n) ms))
+     \<Longrightarrow> tpure (length (fv_tra (Equality t1 t2))) c"
+proof (induct ms arbitrary: n)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (gequality_op_c t1 t2 n) m)
+              = gequality_op_c t1 t2 (snd (geq_step_c t1 t2 n m))" by simp
+  from Cons.prems consider
+      (hd) "GoAdv c \<in> set (fst (step (gequality_op_c t1 t2 n) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gequality_op_c t1 t2 n) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have "GoAdv c \<in> set (fst (geq_step_c t1 t2 n m))" using hd by simp
+    thus ?thesis by (rule geq_step_c_pure)
+  next
+    case tl
+    show ?thesis by (rule Cons.hyps[OF tl[unfolded nx]])
+  qed
+qed
+
+theorem gequality_op_c_csim:
+  "gcsim gpin_of P (length (fv_tra (Equality t1 t2)))
+     (gequality_op_c t1 t2 n) (equality_op_r t1 t2 n)"
+  unfolding gcsim_def
+  using gequality_op_c_steps gequality_op_c_pure_run by blast
+
 end
 
 section \<open>The tuple instance speaks the generic types\<close>

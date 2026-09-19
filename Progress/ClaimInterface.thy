@@ -39,9 +39,11 @@ locale settled_core = selector sdenot scompl sinter
     and sinter :: "'s \<Rightarrow> 's \<Rightarrow> 's list" +
   fixes sempty :: "'s \<Rightarrow> bool"
     and spoint :: "event_data list \<Rightarrow> 's"
+    and sarity :: "nat \<Rightarrow> 's"
     and spre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> 's \<Rightarrow> 's list"
   assumes sempty_correct: "sempty s \<longleftrightarrow> sdenot s = {}"
       and spoint_correct: "sdenot (spoint v) = {v}"
+      and sarity_correct: "sdenot (sarity L) = {t. length t = L}"
       and spre_correct:
         "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
          (\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs) \<Longrightarrow>
@@ -172,12 +174,13 @@ end
 
 subsection \<open>Tier two: relocation between layouts\<close>
 
-locale settled_relo = settled_core sdenot scompl sinter sempty spoint spre
+locale settled_relo = settled_core sdenot scompl sinter sempty spoint sarity spre
   for sdenot :: "'s \<Rightarrow> event_data list set"
     and scompl :: "'s \<Rightarrow> 's list"
     and sinter :: "'s \<Rightarrow> 's \<Rightarrow> 's list"
     and sempty :: "'s \<Rightarrow> bool"
     and spoint :: "event_data list \<Rightarrow> 's"
+    and sarity :: "nat \<Rightarrow> 's"
     and spre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> 's \<Rightarrow> 's list" +
   fixes srelo :: "nat list \<Rightarrow> nat list \<Rightarrow> 's \<Rightarrow> 's list"
   assumes srelo_arity: "s' \<in> set (srelo xs zs s) \<Longrightarrow> t \<in> sdenot s' \<Longrightarrow> length t = length zs"
@@ -229,12 +232,13 @@ end
 
 subsection \<open>Tier three: the bounded universal projection\<close>
 
-locale settled_full = settled_relo sdenot scompl sinter sempty spoint spre srelo
+locale settled_full = settled_relo sdenot scompl sinter sempty spoint sarity spre srelo
   for sdenot :: "'s \<Rightarrow> event_data list set"
     and scompl :: "'s \<Rightarrow> 's list"
     and sinter :: "'s \<Rightarrow> 's \<Rightarrow> 's list"
     and sempty :: "'s \<Rightarrow> bool"
     and spoint :: "event_data list \<Rightarrow> 's"
+    and sarity :: "nat \<Rightarrow> 's"
     and spre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> 's \<Rightarrow> 's list"
     and srelo :: "nat list \<Rightarrow> nat list \<Rightarrow> 's \<Rightarrow> 's list" +
   fixes scyl :: "nat \<Rightarrow> nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list"
@@ -255,10 +259,13 @@ lemma adenot_point: "adenot (ACell (map CIs v)) = {v}"
 
 interpretation TA: settled_full
   adenot asel_compl asel_inter
-  asel_empty "\<lambda>v. ACell (map CIs v)" asel_pre asel_relo acyl_exact
+  asel_empty "\<lambda>v. ACell (map CIs v)" "\<lambda>L. ACell (any_cell L)"
+  asel_pre asel_relo acyl_exact
 proof
   show "\<And>s. asel_empty s = (adenot s = {})" by (rule asel_empty_correct)
   show "\<And>v. adenot (ACell (map CIs v)) = {v}" by (rule adenot_point)
+  show "\<And>L. adenot (ACell (any_cell L)) = {t. length t = L}"
+    by (auto simp: cell_match_def)
   show "\<And>ts xs t a. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm
           \<Longrightarrow> (\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs)
           \<Longrightarrow> distinct xs \<Longrightarrow> length t = length xs
