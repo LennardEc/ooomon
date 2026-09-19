@@ -131,10 +131,16 @@ be an instance.
 All fifteen operators, the network wiring and the end-to-end capstone are
 written against the interface, in `Progress/ClaimGeneric.thy`. An instance
 therefore receives `gbuild_c` together with `gmonitor_correct_build_c` and its
-soundness and completeness corollaries, and re-proves no station theorem. The
-tuple selectors are carried through as an instance and checked against the
-shipped network: `instance_agrees_with_build_c` says that on the same policy and
-the same tokens the generic monitor emits the verdicts `build_c` emits.
+soundness and completeness corollaries, and re-proves no station theorem.
+
+There is no second, concrete copy. The tuple selectors are one instance of the
+interface, `Progress/ClaimInstance.thy` materialises them with a single
+`global_interpretation`, and `claimmon` runs that. Materialising is what makes
+an instance executable as well as correct: each locale constant becomes a global
+one whose defining equation is a code equation, so no per-constant restatement
+is needed. Three code equations are re-proved inside the locale, for the two
+shift windows and the time-point region of a tuple, because their constants
+carry the selector.
 
 One shape does not transcribe, and it is worth knowing before designing a
 language. The concrete kill claim of the negated temporal atoms names ONE

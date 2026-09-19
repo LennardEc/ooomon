@@ -2,18 +2,15 @@ theory ClaimGeneric
   imports ClaimInterface
 begin
 
-section \<open>Generic message types (phase two)\<close>
+section \<open>The message types\<close>
 
-text \<open>The stations cannot be written against an arbitrary settledness language while the MESSAGE
-  types still name a particular one.  @{typ croutput} mentions @{typ asel} in its advance
-  constructor, and so do the node input and the pin type, so every station signature is pinned to
-  the tuple selectors no matter how parametric the algebra underneath is.
+text \<open>Stations cannot be written against an arbitrary settledness language while the MESSAGE
+  types name a particular one.  An advance carries a claim, so the output type, the node input
+  and the pin type each mention the selector, and every station signature is pinned to it no
+  matter how parametric the algebra underneath is.
 
-  This theory introduces the same four types with the selector abstracted, alongside the concrete
-  ones rather than in place of them, so that the migration of the stations can proceed one at a
-  time and the existing development stays green throughout.  One type parameter suffices for all
-  four, because a fact selector is a name selector paired with a tuple selector, so abstracting
-  the tuple layer abstracts the fact layer with it.
+  One type parameter suffices for all four, because a fact selector is a name selector paired
+  with a tuple selector, so abstracting the tuple layer abstracts the fact layer with it.
 
   The erasures are what force these into the locale.  @{term grout_of} has to send an advance to
   the SET it denotes, which is @{const selector.claimd}, and the key type of that denotation has

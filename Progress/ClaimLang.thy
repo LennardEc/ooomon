@@ -1528,9 +1528,6 @@ subsection \<open>Window bounds, as an invariant\<close>
 definition bclaim :: "nat \<Rightarrow> ('s \<times> region) list \<Rightarrow> bool" where
   "bclaim N c \<longleftrightarrow> (\<forall>p \<in> set c. rdenot (snd p) \<subseteq> {0 ..< N})"
 
-lemma bclaim_union: "bclaim N c \<Longrightarrow> bclaim N d \<Longrightarrow> bclaim N (A.claim_union c d)"
-  by (auto simp: bclaim_def A.claim_union_def)
-
 lemma fold_max_acc: "(a :: nat) \<le> fold max l a"
 proof (induct l arbitrary: a)
   case Nil show ?case by simp
@@ -1596,14 +1593,8 @@ proof (intro ballI)
   thus "rdenot (snd p) \<subseteq> {0 ..< cbound c}" using rdenot_rbound[of "snd p"] by auto
 qed
 
-lemma claimd_bclaim_lt:
-  assumes "bclaim N c" and "(t, i) \<in> A.claimd c"
-  shows "i < N"
-  using assms unfolding bclaim_def A.claimd_def by fastforce
-
 context selector
 begin
-
 lemma claim_inter_regionsE:
   assumes "q \<in> set (claim_inter c d)"
   obtains p p' where "p \<in> set c" and "p' \<in> set d"
@@ -1627,9 +1618,6 @@ proof (unfold bclaim_def, intro ballI)
   have "rdenot (snd p') \<subseteq> {0 ..< N}" using b p by blast
   thus "rdenot (snd q) \<subseteq> {0 ..< N}" unfolding eq region_inter_correct by blast
 qed
-
-lemma bclaim_relo: "bclaim N c \<Longrightarrow> bclaim N (claim_relo xs zs c)"
-  by (auto simp: bclaim_def claim_relo_def)
 
 lemma ecyl_branches_bclaim:
   assumes "(ss, cl) \<in> set (ecyl_branches N xs ps)"
@@ -2029,23 +2017,12 @@ subsection \<open>The batch relation as an input claim\<close>
 
 subsection \<open>The heard-of region\<close>
 
-section \<open>@{const RSS} as a claim family\<close>
-
-text \<open>The composition.  It is PARAMETRIC in the two atomic suppliers and the heard-of region,
-  because they are the only places @{const RSS} reads the trace's CONTENT: @{term CP} represents
-  the @{const Pred} clause (settled or in the batch), @{term CB} the bare batch presence that the
-  anti-join and the two negated temporal clauses consult, and @{term RE} the heard-of prefix.
-  Everything above the atoms is the claim algebra: relocation to the merged columns, intersection,
-  union, the exact cylinder, and the six windows.\<close>
-
 lemma nclaim_slice_Nil [simp]: "nclaim_slice zs [] = {}"
   by (auto simp: nclaim_slice_def)
 
 text \<open>THE COMPOSITION THEOREM, conditioned on the term discipline @{const wf_tra} imposes: the
   atomic hypotheses are demanded only for variable-or-constant term lists, which is exactly where
   a predicate's preimage is a claim.\<close>
-
-section \<open>The discharge: monitor traces satisfy the atomic hypotheses\<close>
 
 section \<open>The finite input protocol\<close>
 
@@ -2064,16 +2041,9 @@ text \<open>THE REACHABILITY CAPSTONE of the input side: after any finite-protoc
   on its advance claims, since a semantically bounded claim may still carry an empty stripe with
   a stray region.\<close>
 
-section \<open>The claim store\<close>
+section \<open>Runs of an operator\<close>
 
-text \<open>THE TRANSPORTED CAPSTONE: on any reachable trace, the monitor semantics at the STORED
-  claims is sound and complete against @{const ooosat}, at every well-formed formula.  The
-  settledness notion of the run is now a finite object end to end: received as claims, kept as
-  claims, and consulted as claims.\<close>
-
-section \<open>The template operator: @{const Pred} over claims\<close>
-
-datatype croutput = CoVal tp "event_data list" | CoAdv "(asel \<times> region) list"
+text \<open>The three ways a run decomposes, used by every station's run theorem.\<close>
 
 subsection \<open>Runs\<close>
 
@@ -2106,42 +2076,14 @@ proof -
     unfolding steps_def using steps_acc[of ms vs1 q1] by (simp add: s1 steps_def)
 qed
 
-section \<open>The second station: @{const Equality} over claims\<close>
-
-text \<open>The high-water-mark operator's claim twin.  The stretch batch's advance is ONE stripe: the
-  any-cell of the node's arity over the interval the horizon just crossed.  The state is the same
-  number on both sides, so the simulation carries no side conditions at all.\<close>
-
-section \<open>The wave manifest\<close>
-
-section \<open>The third station: @{const Union} over claims\<close>
-
-text \<open>The first binary station, and the first consumer of relocation inside an operator: the
-  advance emission is the incoming claim intersected with the OTHER child's accumulated claim
-  under the sibling column permutation, which is @{const claim_relo} composed with
-  @{const selector.claim_inter} through @{thm [source] claim_relo_claimd}.  The station surfaces
-  the network's ARITY PURITY invariant: the operators only ever exchange claims whose tuples have
-  the speaker's arity, and the length guard the relocation carries is absorbed by exactly that.\<close>
-
-definition tpure :: "nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
-  "tpure L c \<longleftrightarrow> (\<forall>(t, i) \<in> A.claimd c. length t = L)"
-
-lemma tpure_union: "tpure L c \<Longrightarrow> tpure L d \<Longrightarrow> tpure L (A.claim_union c d)"
-  by (auto simp: tpure_def A.claim_union_correct)
-
 datatype 'k crinput =
     CrVal 'k tp "event_data list"
   | CrAdv 'k "(asel \<times> region) list"
   | CrTS tp ts
 
-section \<open>The fourth station: @{const Join} over claims\<close>
+section \<open>Layout permutations\<close>
 
-text \<open>The join operator's advance emission is the DELTA of the relational join of the two
-  accumulated sets.  At claim level the join is relocation of both children to the merged layout
-  followed by intersection, the delta is @{const selector.claim_minus}, and the bound the
-  difference needs is the state's own @{const bclaim}, threaded from the inputs.  The bridge from
-  @{const JOIN}'s map-restriction equations to @{const perm_tuple} is @{thm [source] map_of_zip_nth}
-  turned pointwise.\<close>
+text \<open>Reindexing a valuation between two variable layouts, and what a join does to it.\<close>
 
 lemma map_upds_index:
   assumes d: "distinct xs" and l: "length ys = length xs"
@@ -2255,15 +2197,9 @@ proof -
   qed
 qed
 
-section \<open>Deciding emptiness, and the executable validity of an advance\<close>
+section \<open>Deciding emptiness\<close>
 
-text \<open>Column selectors, cells and name selectors are NEVER empty, because their value types are
-  infinite; among the tuple selectors only @{const ACellNot} can be empty, exactly when its cell
-  is contained in its exclusion union, which @{const cells_diff} decides: its result cells are
-  all inhabited, so the difference is empty exactly when the LIST is.  On top sits claim
-  normalisation and, through it, the decision of the input protocol's advance validity: the
-  disjointness in @{const rvalid_pin} is an emptiness of an intersection, and the window
-  obligation is @{const bclaim} of the NORMALISED claim, which on inhabited stripes is exact.\<close>
+text \<open>Column selectors and cells are never empty, which is what makes emptiness of a tuple selector decidable by a finite difference.\<close>
 
 lemma csel_nonempty: "cdenot s \<noteq> {}"
 proof (cases s)
@@ -2379,12 +2315,6 @@ text \<open>THE EXECUTABLE VALIDITY of an advance message: disjointness against 
   claim is emptiness of an intersection, and the window obligation is the bound of the NORMALISED
   claim, exact because a surviving stripe is inhabited in both dimensions.\<close>
 
-section \<open>The relabeler stations: @{const ExtendEq} and @{const FilterEq} over claims\<close>
-
-text \<open>@{const CYL} is verbatim the right-hand side of @{thm [source] claim_relo_claimd}, so the
-  extension operator's advance is ONE relocation, and the filter's advance passes the claim
-  through untouched.  Both operators are stateless, so the run simulations need no threading.\<close>
-
 section \<open>Deciding membership and slice fullness\<close>
 
 text \<open>The anti-join tests membership of concrete pairs in its accumulated claims and FULLNESS of
@@ -2421,21 +2351,9 @@ fun asel_mem :: "event_data list \<Rightarrow> asel \<Rightarrow> bool" where
 lemma asel_mem_correct: "asel_mem t a \<longleftrightarrow> t \<in> adenot a"
   by (cases a) (auto simp: cell_mem_correct)
 
-definition claim_mem :: "event_data list \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> bool" where
-  "claim_mem t i c \<longleftrightarrow> (\<exists>p \<in> set c. asel_mem t (fst p) \<and> region_mem (snd p) i)"
+section \<open>Buffers and their domains\<close>
 
-lemma claim_mem_correct: "claim_mem t i c \<longleftrightarrow> (t, i) \<in> A.claimd c"
-  by (auto simp: claim_mem_def A.claimd_def asel_mem_correct region_mem_correct)
-
-section \<open>The seventh station: @{const AntiJoin} over claims\<close>
-
-text \<open>The catch-up scan of the two anti-join stations walks the time-points at which
-  \<alpha>-verdicts are buffered, which the reference operator reads off the buffer's DOMAIN.  A domain
-  is not computable from a partial function, but it need not be: a time-point contributes to the
-  scan only when it carries a buffered tuple that the incoming claim settles, and the claim's own
-  @{const cbound} caps those.  Walking @{term "[0 ..< cbound c]"} instead visits a different set
-  of time-points but exactly the same CONTRIBUTING ones, in the same order, so the emitted list is
-  unchanged.\<close>
+text \<open>Scanning a buffered epoch, and the finiteness the scan needs.\<close>
 
 lemma sorted_filter_id: "sorted xs \<Longrightarrow> sorted (filter P xs)"
   by (induct xs) auto
@@ -2547,13 +2465,9 @@ definition region_until_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<
      (\<lambda>i. obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
             obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)))"
 
-section \<open>The eighth station: @{const Since} over claims\<close>
+section \<open>Reference emissions carry only verdicts\<close>
 
-text \<open>The state is @{term "(obs, CA, CB, v\<alpha>, v\<beta>)"}: the observation sequence and the verdict
-  buffers verbatim, the two accumulated settled sets as claims.  Every branch mirrors
-  @{const since_op_r}: the value and timestamp verdicts are the SAME concrete computations,
-  converted constructor for constructor, and each advance and timestamp emits the settled DELTA
-  as a claim difference of two sweeps, whose bound is the sweep's own.\<close>
+text \<open>The reference operators' emission helpers never emit an advance, which is what lets a station inject them back into the claim output type.\<close>
 
 lemma alpha_out_all_Val:
   "x \<in> set (alpha_out proj I obs v\<alpha> v\<beta> a k) \<Longrightarrow> \<exists>i v. x = routput.Val i v"
@@ -2567,8 +2481,6 @@ lemma ts_out_all_Val:
   "x \<in> set (ts_out proj I obs obs' v\<alpha> v\<beta>) \<Longrightarrow> \<exists>i w. x = routput.Val i w"
   by (auto simp: ts_out_def)
 
-section \<open>The ninth station: @{const Until} over claims\<close>
-
 lemma alpha_out_fut_all_Val:
   "x \<in> set (alpha_out_fut proj I obs v\<alpha> v\<beta> a k) \<Longrightarrow> \<exists>i v. x = routput.Val i v"
   by (auto simp: alpha_out_fut_def split: if_splits)
@@ -2581,12 +2493,9 @@ lemma ts_out_fut_all_Val:
   "x \<in> set (ts_out_fut proj I obs obs' v\<alpha> v\<beta>) \<Longrightarrow> \<exists>i w. x = routput.Val i w"
   by (auto simp: ts_out_fut_def)
 
-section \<open>The tenth station: the negated temporal operators over claims\<close>
+section \<open>The negated-temporal candidate lists\<close>
 
-text \<open>@{const neg_settled_o} is the positive settled function per mode, so both negated
-  operators share the two sweeps through one mode-parametric window.  Their extra verdict
-  traffic, the @{const emit_delta} lists over @{const neg_emitted_o}, is concrete and reads the
-  accumulated left claim only through its denotation, which the state correspondence supplies.\<close>
+text \<open>The finite candidate set a negated temporal window ranges over.\<close>
 
 subsection \<open>The executable verdict enumeration\<close>
 
@@ -2610,7 +2519,9 @@ fun ninner_list :: "Temporal \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> n
 lemma set_ninner_list: "set (ninner_list mode j i) = neg_inner mode j i"
   by (cases mode) auto
 
-section \<open>The eleventh station: the existential projection over claims\<close>
+section \<open>The exact cylinder\<close>
+
+text \<open>The bounded universal projection, and the witness construction that makes it exact.  This is the top tier's first law at the tuple selectors.\<close>
 
 subsection \<open>A computable bound for any claim\<close>
 
@@ -2902,54 +2813,21 @@ proof -
   qed
 qed
 
-lemma nz_cols_ne: "nz_cols xs = filter (\<lambda>x. x \<noteq> 0) xs"
-  unfolding nz_cols_def by (rule filter_cong[OF refl]) auto
-
-lemma SSE_alt:
-  "SSE xs dn = {(u, i). length u = length (nz_cols xs) \<and>
-     (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> dn)}"
-  unfolding SSE_def cyl_proj_def nz_cols_ne ..
-
 subsection \<open>The station\<close>
-
-section \<open>The twelfth and thirteenth stations: @{const Prev} and @{const Next} over claims\<close>
-
-text \<open>Neither settled set needs a sweep: @{const prev_settled_o} shifts each stripe's region up
-  by one under a knownness guard plus a zero slab, and @{const next_settled_o} shifts it down.
-  The verdict traffic, gated by @{const special_certain}, is concrete and untouched.\<close>
-
-definition claim_prev_o :: "obs_seq \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
-  "claim_prev_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
-     ((AAny, region_of_pred (obs_lit_bound obs) (\<lambda>i. i = 0 \<and> obs_known obs i))
-      # map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
-           (\<lambda>i. obs_known obs i \<and> (\<exists>j. i = Suc j \<and> obs_known obs j \<and> j \<in> rdenot (snd p))))) CB)"
-
-definition claim_next_o :: "obs_seq \<Rightarrow> nat \<Rightarrow> (asel \<times> region) list \<Rightarrow> (asel \<times> region) list" where
-  "claim_next_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
-     (map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
-          (\<lambda>i. obs_known obs i \<and> obs_known obs (Suc i) \<and> Suc i \<in> rdenot (snd p)))) CB)"
 
 lemma pn_out_all_Val: "x \<in> set (map (\<lambda>(v, j). routput.Val (f j) v) l) \<Longrightarrow> \<exists>i v. x = routput.Val i v"
   by auto
 
-section \<open>The fourteenth station: the atomic-guard anti-join over claims\<close>
+section \<open>Points as cells\<close>
 
-text \<open>@{const antijoin_atom_op_r} adds one claim channel to the anti-join: the escape cylinder
-  over the guard-verdict log.  The log is a concrete list in the station's state, and each
-  logged verdict's escape slice is ONE relocated point cell, so the whole escape set
-  @{const ESCA} is a claim by construction and every emission subtracts it exactly.\<close>
+text \<open>A singleton tuple selector, which is the interface's point law at the tuple selectors.\<close>
 
 lemma cell_match_CIs: "cell_match (map CIs v) t \<longleftrightarrow> t = v"
   unfolding cell_match_def by (auto simp: list_eq_iff_nth_eq)
 
-section \<open>The fifteenth station: the negated-temporal atoms over claims\<close>
+section \<open>The kill predicate\<close>
 
-text \<open>@{const neg_atom_op_r} augments each negated-temporal settled set with the KILL set from
-  the \<alpha>-verdict log.  The log is finite and concrete, so tuple space partitions by which logged
-  \<alpha>-value the projection hits: each logged value contributes one relocated point cell whose
-  region is that value's own window sweep, and the tuples hitting no logged value share the
-  empty-log sweep behind one relocated complement stripe.  The kill set is therefore a claim by
-  construction, and every emission is again a bounded claim difference.\<close>
+text \<open>When a negated temporal atom's witness is ruled out.\<close>
 
 lemma in_K_list: "k \<in> set (map snd (filter (\<lambda>p. fst p = w) val)) \<longleftrightarrow> (w, k) \<in> set val"
   by force
@@ -2963,15 +2841,9 @@ fun nkill_pred :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarro
 | "nkill_pred Temporal.Future I obs K i =
      (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K))"
 
-section \<open>The network wiring: composing station simulations\<close>
+section \<open>Free variables of a policy\<close>
 
-text \<open>Every station theorem has the same shape: over any admissible run, the claim operator's
-  outputs erase to the reference operator's outputs, and its state stays inside the station
-  family.  @{const comp_op_r} composes children with a node operator, so the wiring layer needs
-  that shape as ONE predicate, closed under steps, together with the claim twin of the
-  composition and a fold invariant: the run-level predicate is transition-closed by prefix
-  cancellation, so no coinduction is needed.  The predicate also carries the output PURITY the
-  consumers demand: every advance claim a subnetwork emits denotes tuples of its own arity.\<close>
+text \<open>The column count a station's arity purity is stated against.\<close>
 
 lemma steps_single: "steps q [m] = (fst (step q m), snd (step q m))"
   by (simp add: steps_Cons)
@@ -2988,24 +2860,13 @@ text \<open>@{const relayout_op} pushes a column permutation over every output; 
   permutation of an advance is @{const claim_relo}, exact on arity-pure claims, and the wrapped
   station's own purity IS that hypothesis, so the simulation composes without a side condition.\<close>
 
-lemma tpure_claim_relo:
-  assumes sub: "set src \<subseteq> set dst" and ds: "distinct src" and dd: "distinct dst"
-  shows "tpure (length dst) (claim_relo src dst c)"
-  unfolding tpure_def claim_relo_claimd[OF sub ds dd] by auto
-
 subsection \<open>Station purity and the temporal csim corollaries\<close>
-
-lemma tpure_empty: "tpure n []"
-  unfolding tpure_def A.claimd_def by auto
 
 subsection \<open>The light stations as csim instances\<close>
 
 subsection \<open>The leaf stations as csim instances\<close>
 
 subsection \<open>The binary stations as csim instances\<close>
-
-lemma tpure_inter1: "tpure n a \<Longrightarrow> tpure n (A.claim_inter a b)"
-  unfolding tpure_def A.claim_inter_correct by auto
 
 subsection \<open>Case helpers, abstract in the children\<close>
 
@@ -3238,26 +3099,6 @@ lemma tregion_code [code]:
   "tregion t ps = foldr (\<lambda>p R. region_union (snd p) R)
                     (filter (\<lambda>p. asel_mem t (fst p)) ps) (Region 0 [])"
   unfolding tregion_def by (simp add: asel_mem_correct)
-
-lemma claim_prev_o_code [code]:
-  "claim_prev_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
-     ((AAny, region_of_pred (obs_lit_bound obs) (\<lambda>i. i = 0 \<and> obs_known obs i))
-      # map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
-           (\<lambda>i. obs_known obs i \<and> (case i of 0 \<Rightarrow> False
-                  | Suc j \<Rightarrow> obs_known obs j \<and> region_mem (snd p) j)))) CB)"
-proof -
-  have pw: "(obs_known obs i \<and> (\<exists>j. i = Suc j \<and> obs_known obs j \<and> j \<in> rdenot R))
-              = (obs_known obs i \<and> (case i of 0 \<Rightarrow> False
-                   | Suc j \<Rightarrow> obs_known obs j \<and> region_mem R j))" for i R
-    by (cases i) (auto simp: region_mem_correct)
-  show ?thesis unfolding claim_prev_o_def pw ..
-qed
-
-lemma claim_next_o_code [code]:
-  "claim_next_o obs n CB = A.claim_inter [(ACell (any_cell n), Region (obs_lit_bound obs) [])]
-     (map (\<lambda>p. (fst p, region_of_pred (obs_lit_bound obs)
-          (\<lambda>i. obs_known obs i \<and> obs_known obs (Suc i) \<and> region_mem (snd p) (Suc i)))) CB)"
-  unfolding claim_next_o_def by (simp add: region_mem_correct)
 
 lemma obs_known_code [code]:
   "obs_known obs i \<longleftrightarrow> (case find (inside_tp i) obs of
