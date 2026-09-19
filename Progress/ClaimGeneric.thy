@@ -1264,6 +1264,335 @@ theorem gnext_op_c_csim:
 
 end
 
+context settled_relo
+begin
+
+subsection \<open>The sixth station, generically: Union\<close>
+
+text \<open>The first station of the relocation tier, and the first binary one.  Its advance
+  emission is the incoming claim intersected with the other child's accumulated claim under the
+  sibling column permutation, so it consumes @{const claim_relo} and the arity purity that the
+  relocation's length guard is absorbed by.\<close>
+
+lemma gclaim_inter_relo:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+      and pc: "tpure (length zs) c"
+  shows "claimd (claim_inter c (claim_relo xs zs d))
+           = {(u, i). (u, i) \<in> claimd c \<and> (perm_tuple zs xs u, i) \<in> claimd d}"
+  unfolding claim_inter_correct claim_relo_claimd[OF sub dx dz]
+  using pc unfolding tpure_def by auto
+
+fun gunion_step_c ::
+  "(2 \<Rightarrow> ('s \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set)
+     \<Rightarrow> (2, 's) gcrinput
+     \<Rightarrow> 's gcroutput list \<times> ((2 \<Rightarrow> ('s \<times> region) list) \<times> (tp \<rightharpoonup> event_data list set))" where
+  "gunion_step_c DN attrs X (GrVal k i v) =
+     (let v' = (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) in
+      ((if v' \<in> (case X i of Some S \<Rightarrow> S | None \<Rightarrow> {}) then [] else [GoVal i v']),
+       (DN, X(i \<mapsto> (case X i of Some S \<Rightarrow> insert v' S | None \<Rightarrow> {v'})))))"
+| "gunion_step_c DN attrs X (GrAdv k c) =
+     ([GoAdv (if k = 1 then claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2))
+              else claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))],
+      (DN(k := claim_union (DN k) c), X))"
+| "gunion_step_c DN attrs X (GrTS i t) = ([], (DN, X))"
+
+primcorec gunion_op_c ::
+  "(2 \<Rightarrow> ('s \<times> region) list) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set)
+     \<Rightarrow> ((2, 's) gcrinput, 's gcroutput) op" where
+  "gunion_op_c DN attrs X = Op (\<lambda>x.
+     (fst (gunion_step_c DN attrs X x),
+      gunion_op_c (fst (snd (gunion_step_c DN attrs X x))) attrs
+                 (snd (snd (gunion_step_c DN attrs X x)))))"
+
+lemma gunion_op_c_step:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c. m = GrAdv k c \<Longrightarrow>
+                 tpure (length (attrs 1)) c \<or> k \<noteq> 1"
+      and mb2: "\<And>k c. m = GrAdv k c \<Longrightarrow> k = 1 \<or> tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+  obtains DN' X' where
+    "map grout_of (fst (step (gunion_op_c DN attrs X) m))
+       = fst (step (union_op_r dn attrs X) (grin_of m))"
+    and "snd (step (gunion_op_c DN attrs X) m) = gunion_op_c DN' attrs X'"
+    and "snd (step (union_op_r dn attrs X) (grin_of m))
+           = union_op_r (\<lambda>k. claimd (DN' k)) attrs X'"
+    and "tpure (length (attrs 1)) (DN' 1)"
+proof -
+  have dneq: "dn = (\<lambda>k. claimd (DN k))" using DN by (auto simp: fun_eq_iff)
+  show ?thesis
+  proof (cases m)
+  case (GrVal k i v)
+  show ?thesis
+  proof (rule that[of DN "X(i \<mapsto> (case X i of Some S \<Rightarrow>
+      insert (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) S
+    | None \<Rightarrow> {if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v}))"])
+    show "map grout_of (fst (step (gunion_op_c DN attrs X) m))
+            = fst (step (union_op_r dn attrs X) (grin_of m))"
+      unfolding GrVal by (simp add: Let_def)
+    show "snd (step (gunion_op_c DN attrs X) m) = gunion_op_c DN attrs (X(i \<mapsto> (case X i of
+        Some S \<Rightarrow> insert (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) S
+      | None \<Rightarrow> {if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v})))"
+      unfolding GrVal by (simp add: Let_def)
+    show "snd (step (union_op_r dn attrs X) (grin_of m))
+            = union_op_r (\<lambda>k. claimd (DN k)) attrs (X(i \<mapsto> (case X i of
+        Some S \<Rightarrow> insert (if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v) S
+      | None \<Rightarrow> {if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v})))"
+      unfolding GrVal dneq by (simp add: Let_def)
+    show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+  qed
+next
+  case (GrAdv k c)
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    have pc: "tpure (length (attrs 1)) c" using mb GrAdv True by blast
+    show ?thesis
+    proof (rule that[of "DN(k := claim_union (DN k) c)" X])
+      have "claimd (claim_inter c (claim_relo (attrs 2) (attrs 1) (DN 2)))
+              = {(u, i). (u, i) \<in> claimd c
+                  \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> claimd (DN 2)}"
+        by (rule gclaim_inter_relo[OF sub d2 d1 pc])
+      thus "map grout_of (fst (step (gunion_op_c DN attrs X) m))
+              = fst (step (union_op_r dn attrs X) (grin_of m))"
+        unfolding GrAdv dneq using True by simp
+      show "snd (step (gunion_op_c DN attrs X) m)
+              = gunion_op_c (DN(k := claim_union (DN k) c)) attrs X"
+        unfolding GrAdv by simp
+      show "snd (step (union_op_r dn attrs X) (grin_of m))
+              = union_op_r (\<lambda>k'. claimd ((DN(k := claim_union (DN k) c)) k')) attrs X"
+        unfolding GrAdv dneq
+        by (auto simp: fun_eq_iff claim_union_correct
+              intro!: arg_cong[where f = "\<lambda>d. union_op_r d attrs X"])
+      show "tpure (length (attrs 1)) ((DN(k := claim_union (DN k) c)) 1)"
+        using True p1 pc by (simp add: tpure_union)
+    qed
+  next
+    case False
+    have pc2: "tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+      using mb2 GrAdv False by blast
+    show ?thesis
+    proof (rule that[of "DN(k := claim_union (DN k) c)" X])
+      have "claimd (claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c))
+              = {(u, i). (u, i) \<in> claimd (DN 1)
+                  \<and> (perm_tuple (attrs 1) (attrs 2) u, i) \<in> claimd c}"
+        by (rule gclaim_inter_relo[OF sub d2 d1 p1])
+      thus "map grout_of (fst (step (gunion_op_c DN attrs X) m))
+              = fst (step (union_op_r dn attrs X) (grin_of m))"
+        unfolding GrAdv dneq using False by simp
+      show "snd (step (gunion_op_c DN attrs X) m)
+              = gunion_op_c (DN(k := claim_union (DN k) c)) attrs X"
+        unfolding GrAdv by simp
+      show "snd (step (union_op_r dn attrs X) (grin_of m))
+              = union_op_r (\<lambda>k'. claimd ((DN(k := claim_union (DN k) c)) k')) attrs X"
+        unfolding GrAdv dneq
+        by (auto simp: fun_eq_iff claim_union_correct
+              intro!: arg_cong[where f = "\<lambda>d. union_op_r d attrs X"])
+      show "tpure (length (attrs 1)) ((DN(k := claim_union (DN k) c)) 1)"
+        using False p1 by simp
+    qed
+  qed
+next
+  case (GrTS i t)
+  show ?thesis
+  proof (rule that[of DN X])
+    show "map grout_of (fst (step (gunion_op_c DN attrs X) m))
+            = fst (step (union_op_r dn attrs X) (grin_of m))"
+      unfolding GrTS by simp
+    show "snd (step (gunion_op_c DN attrs X) m) = gunion_op_c DN attrs X"
+      unfolding GrTS by simp
+    show "snd (step (union_op_r dn attrs X) (grin_of m))
+            = union_op_r (\<lambda>k. claimd (DN k)) attrs X"
+      unfolding GrTS dneq by simp
+    show "tpure (length (attrs 1)) (DN 1)" by (rule p1)
+  qed
+  qed
+qed
+
+theorem gunion_op_c_steps:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and mbs: "\<forall>c. GrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+      and mbs2: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+                   tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+  shows "map grout_of (fst (steps (gunion_op_c DN attrs X) ms))
+           = fst (steps (union_op_r dn attrs X) (map grin_of ms))
+       \<and> (\<exists>DN' X'. snd (steps (gunion_op_c DN attrs X) ms) = gunion_op_c DN' attrs X'
+             \<and> snd (steps (union_op_r dn attrs X) (map grin_of ms))
+                 = union_op_r (\<lambda>k. claimd (DN' k)) attrs X')"
+  using DN p1 mbs mbs2
+proof (induct ms arbitrary: DN dn X)
+  case Nil
+  have "union_op_r dn attrs X = union_op_r (\<lambda>k. claimd (DN k)) attrs X"
+    by (simp add: fun_eq_iff Nil.prems(1))
+  thus ?case by auto
+next
+  case (Cons m ms)
+  have mb: "\<And>k c. m = GrAdv k c \<Longrightarrow> tpure (length (attrs 1)) c \<or> k \<noteq> 1"
+    using Cons.prems(3) by auto
+  have mb2: "\<And>k c. m = GrAdv k c \<Longrightarrow> k = 1 \<or>
+               tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+    using Cons.prems(4) by auto
+  obtain DN1 X1 where
+    o1: "map grout_of (fst (step (gunion_op_c DN attrs X) m))
+           = fst (step (union_op_r dn attrs X) (grin_of m))"
+    and s1: "snd (step (gunion_op_c DN attrs X) m) = gunion_op_c DN1 attrs X1"
+    and r1: "snd (step (union_op_r dn attrs X) (grin_of m))
+               = union_op_r (\<lambda>k. claimd (DN1 k)) attrs X1"
+    and pp1: "tpure (length (attrs 1)) (DN1 1)"
+    using gunion_op_c_step[where DN = DN and dn = dn and attrs = attrs and X = X and m = m,
+            OF Cons.prems(1) sub d1 d2 Cons.prems(2) mb mb2] by blast
+  have tails: "\<forall>c. GrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+    and tails2: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+                   tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+    using Cons.prems(3,4) by auto
+  define dn1 where "dn1 = (\<lambda>k. claimd (DN1 k))"
+  have dn1e: "\<And>k. claimd (DN1 k) = dn1 k" by (simp add: dn1_def)
+  have IH: "map grout_of (fst (steps (gunion_op_c DN1 attrs X1) ms))
+              = fst (steps (union_op_r dn1 attrs X1) (map grin_of ms))
+          \<and> (\<exists>DN' X'. snd (steps (gunion_op_c DN1 attrs X1) ms) = gunion_op_c DN' attrs X'
+                \<and> snd (steps (union_op_r dn1 attrs X1) (map grin_of ms))
+                    = union_op_r (\<lambda>k. claimd (DN' k)) attrs X')"
+  proof (rule Cons.hyps)
+    show "\<And>k. claimd (DN1 k) = dn1 k" by (rule dn1e)
+    show "tpure (length (attrs 1)) (DN1 1)" by (rule pp1)
+    show "\<forall>c. GrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+      by (rule tails)
+    show "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+            tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+      by (rule tails2)
+  qed
+  show ?case
+    unfolding steps_Cons[of "gunion_op_c DN attrs X" m]
+              list.map(2) steps_Cons[of "union_op_r dn attrs X" "grin_of m"]
+    using o1 s1 r1 IH by (auto simp: dn1_def)
+qed
+
+lemma gunion_step_c_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = GrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+      and mem: "GoAdv c \<in> set (fst (gunion_step_c DN attrs X m))"
+  shows "tpure (length (attrs 1)) c"
+proof (cases m)
+  case (GrVal k i v)
+  show ?thesis using mem unfolding GrVal by (auto simp: Let_def split: if_splits)
+next
+  case (GrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    have ceq: "c = claim_inter c' (claim_relo (attrs 2) (attrs 1) (DN 2))"
+      using mem unfolding GrAdv using True by auto
+    have "tpure (length (attrs 1)) c'" using mb[OF GrAdv] True by simp
+    thus ?thesis unfolding ceq by (rule tpure_inter1)
+  next
+    case False
+    have ceq: "c = claim_inter (DN 1) (claim_relo (attrs 2) (attrs 1) c')"
+      using mem unfolding GrAdv using False by auto
+    show ?thesis unfolding ceq by (rule tpure_inter1[OF p1])
+  qed
+next
+  case (GrTS i t)
+  show ?thesis using mem unfolding GrTS by simp
+qed
+
+lemma gunion_state_pure:
+  assumes p1: "tpure (length (attrs 1)) (DN 1)"
+      and mb: "\<And>k c'. m = GrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+  shows "tpure (length (attrs 1)) (fst (snd (gunion_step_c DN attrs X m)) 1)"
+proof (cases m)
+  case (GrVal k i v)
+  show ?thesis unfolding GrVal by (simp add: Let_def p1)
+next
+  case (GrAdv k c')
+  show ?thesis
+  proof (cases "k = 1")
+    case True
+    show ?thesis unfolding GrAdv using True
+      by (simp add: tpure_union[OF p1 mb[OF GrAdv, unfolded True]])
+  next
+    case False
+    show ?thesis unfolding GrAdv using False by (simp add: p1)
+  qed
+next
+  case (GrTS i t)
+  show ?thesis unfolding GrTS by (simp add: p1)
+qed
+
+lemma gunion_op_c_pure_run:
+  shows "tpure (length (attrs 1)) (DN 1) \<Longrightarrow>
+    (\<forall>m \<in> set ms. (case m of GrAdv k c' \<Rightarrow> tpure (length (attrs k)) c' | _ \<Rightarrow> True)) \<Longrightarrow>
+    GoAdv c \<in> set (fst (steps (gunion_op_c DN attrs X) ms))
+      \<Longrightarrow> tpure (length (attrs 1)) c"
+proof (induct ms arbitrary: DN X)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have mb: "\<And>k c'. m = GrAdv k c' \<Longrightarrow> tpure (length (attrs (k :: 2))) c'"
+    using Cons.prems(2) by auto
+  have nx: "snd (step (gunion_op_c DN attrs X) m)
+              = gunion_op_c (fst (snd (gunion_step_c DN attrs X m))) attrs
+                           (snd (snd (gunion_step_c DN attrs X m)))"
+    by simp
+  from Cons.prems(3) consider
+      (hd) "GoAdv c \<in> set (fst (step (gunion_op_c DN attrs X) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gunion_op_c DN attrs X) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have memh: "GoAdv c \<in> set (fst (gunion_step_c DN attrs X m))" using hd by simp
+    show ?thesis
+      by (rule gunion_step_c_pure[where DN = DN and attrs = attrs and X = X and m = m,
+            OF Cons.prems(1) mb memh])
+  next
+    case tl
+    show ?thesis
+      by (rule Cons.hyps[OF
+            gunion_state_pure[where DN = DN and attrs = attrs and X = X and m = m,
+              OF Cons.prems(1) mb] _ tl[unfolded nx]])
+         (use Cons.prems(2) in auto)
+  qed
+qed
+
+theorem gunion_op_c_csim:
+  assumes DN: "\<And>k. claimd (DN k) = dn k"
+      and sub: "set (attrs 2) \<subseteq> set (attrs 1)"
+      and d1: "distinct (attrs 1)" and d2: "distinct (attrs 2)"
+      and p1: "tpure (length (attrs 1)) (DN 1)"
+      and Pex: "\<And>m. P m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+  shows "gcsim grin_of P (length (attrs 1)) (gunion_op_c DN attrs X) (union_op_r dn attrs X)"
+  unfolding gcsim_def
+proof (intro allI impI)
+  fix ms :: "(2, 's) gcrinput list" assume pms: "\<forall>m \<in> set ms. P m"
+  have pmsc: "\<forall>m \<in> set ms. (case m of GrAdv k c \<Rightarrow> tpure (length (attrs k)) c | _ \<Rightarrow> True)"
+    using pms Pex by blast
+  have mbs: "\<forall>c. GrAdv 1 c \<in> set ms \<longrightarrow> tpure (length (attrs 1)) c"
+    using pmsc by fastforce
+  have mbs2: "\<forall>k c. GrAdv k c \<in> set ms \<longrightarrow> k \<noteq> 1 \<longrightarrow>
+                tpure (length (attrs 1)) (claim_relo (attrs 2) (attrs 1) c)"
+    using tpure_claim_relo by blast
+  show "map grout_of (fst (steps (gunion_op_c DN attrs X) ms))
+          = fst (steps (union_op_r dn attrs X) (map grin_of ms))
+      \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gunion_op_c DN attrs X) ms))
+           \<longrightarrow> tpure (length (attrs 1)) c)"
+  proof (intro conjI allI impI)
+    show "map grout_of (fst (steps (gunion_op_c DN attrs X) ms))
+            = fst (steps (union_op_r dn attrs X) (map grin_of ms))"
+      using gunion_op_c_steps[where DN = DN and dn = dn and attrs = attrs and X = X
+              and ms = ms, OF DN sub d1 d2 p1 mbs mbs2] by blast
+  next
+    fix c assume "GoAdv c \<in> set (fst (steps (gunion_op_c DN attrs X) ms))"
+    thus "tpure (length (attrs 1)) c"
+      by (rule gunion_op_c_pure_run[where DN = DN and attrs = attrs and X = X and ms = ms,
+            OF p1 pmsc])
+  qed
+qed
+end
+
 section \<open>The tuple instance speaks the generic types\<close>
 
 text \<open>Nothing is assumed about @{typ asel} here beyond its being an instance, which is the point:

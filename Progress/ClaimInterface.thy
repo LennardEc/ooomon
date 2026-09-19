@@ -196,7 +196,7 @@ subsection \<open>Relocation of a claim between layouts\<close>
 definition claim_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
   "claim_relo xs zs c = concat (map (\<lambda>p. map (\<lambda>a. (a, snd p)) (srelo xs zs (fst p))) c)"
 
-lemma claim_relo_claimd:
+lemma claim_relo_claimd_idx:
   assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
   shows "claimd (claim_relo xs zs c)
            = {(t, i). length t = length zs \<and> (map (\<lambda>x. t ! index zs x) xs, i) \<in> claimd c}"
@@ -224,6 +224,19 @@ next
     using srelo_correct[OF sub dx dz lt] ps by blast
   show "y \<in> claimd (claim_relo xs zs c)"
     unfolding ye claim_relo_def claimd_def using p s' ts ir by auto
+qed
+
+text \<open>The stations phrase relocation with @{const perm_tuple}, so that is the form the
+  interface exports; the indexed form above is what the law is proved in.\<close>
+
+lemma claim_relo_claimd:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+  shows "claimd (claim_relo xs zs c)
+           = {(t, i). length t = length zs \<and> (perm_tuple zs xs t, i) \<in> claimd c}"
+proof -
+  have pt: "perm_tuple zs xs t = map (\<lambda>x. t ! index zs x) xs" for t
+    by (simp add: perm_tuple_def comp_def)
+  show ?thesis unfolding claim_relo_claimd_idx[OF sub dx dz] pt ..
 qed
 
 lemma tpure_claim_relo: "tpure (length zs) (claim_relo xs zs c)"
