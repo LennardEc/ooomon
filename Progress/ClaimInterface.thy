@@ -70,6 +70,14 @@ lemma tpure_inter1: "tpure L c \<Longrightarrow> tpure L (claim_inter c d)"
 lemma tpure_minus: "tpure L c \<Longrightarrow> bclaim N c \<Longrightarrow> tpure L (claim_minus N c d)"
   by (auto simp: tpure_def claim_minus_correct)
 
+lemma claimd_bclaim_lt:
+  assumes "bclaim N c" and "(t, i) \<in> claimd c"
+  shows "i < N"
+  using assms unfolding bclaim_def claimd_def by fastforce
+
+lemma bclaim_union: "bclaim N c \<Longrightarrow> bclaim N d \<Longrightarrow> bclaim N (claim_union c d)"
+  by (auto simp: bclaim_def claim_union_def)
+
 subsection \<open>Membership and a top, both derived\<close>
 
 text \<open>Neither membership nor a top element has to be supplied.  A singleton meets a selector
