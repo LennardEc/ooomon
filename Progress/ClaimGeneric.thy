@@ -35,6 +35,93 @@ datatype 's gcpin =
   | GAdv "('s gfsel \<times> region) list"
   | GTS tp ts
 
+subsection \<open>A selector-independent fact about matching and substitution\<close>
+
+text \<open>The Pred station has to line its emitted claim up with the reference operator's output,
+  which is phrased through @{const Monitor.match}.  That step involves no settledness language at
+  all, so it is proved once here for an arbitrary set of facts and reused.\<close>
+
+lemma pred_match_tsubst:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "(length t = length (fv_tra (Pred p ts))
+            \<and> ((p, tsubst (fv_tra (Pred p ts)) ts t), i) \<in> FC)
+         \<longleftrightarrow> (\<exists>w f. ((p, w), i) \<in> FC \<and> Monitor.match ts w = Some f
+               \<and> t = map (the \<circ> f) (fv_tra (Pred p ts)))"
+proof -
+  let ?xs = "fv_tra (Pred p ts)"
+  have wfd: "\<forall>tm \<in> set ts. Formula.is_Var tm \<or> Formula.is_Const tm" using wf by blast
+  have fvs: "\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set ?xs"
+    unfolding set_fv_tra_Pred by force
+  have fvn: "FV_tra (Pred STR '''' ts) = set ?xs" by simp
+  show ?thesis
+  proof
+    assume a: "length t = length ?xs \<and> ((p, tsubst ?xs ts t), i) \<in> FC"
+    hence lt: "length t = length ?xs" and mem: "((p, tsubst ?xs ts t), i) \<in> FC"
+      by simp_all
+    define f0 where "f0 = (\<lambda>x. if x \<in> set ?xs then Some (t ! index ?xs x) else None)"
+    have dom0: "dom f0 = set ?xs" unfolding f0_def dom_def by auto
+    have vx0: "the (f0 x) = t ! index ?xs x" if "Formula.Var x \<in> set ts" for x
+      using fvs[OF that] by (simp add: f0_def)
+    have ev0: "map (eval_trm f0) ts = tsubst ?xs ts t"
+      by (rule tsubst_eval_gen[OF wf vx0])
+    have mne: "Monitor.match ts (tsubst ?xs ts t) \<noteq> None"
+    proof
+      assume n: "Monitor.match ts (tsubst ?xs ts t) = None"
+      from match_NoneD[OF n wfd]
+      consider "length ts \<noteq> length (tsubst ?xs ts t)"
+        | "\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> tsubst ?xs ts t"
+        by blast
+      thus False
+      proof cases
+        case 1 thus False by simp
+      next
+        case 2
+        have "FV_tra (Pred STR '''' ts) \<subseteq> dom f0" unfolding fvn dom0 by simp
+        thus False using 2 ev0 by blast
+      qed
+    qed
+    then obtain f where mf: "Monitor.match ts (tsubst ?xs ts t) = Some f" by blast
+    have evf: "map (eval_trm f) ts = tsubst ?xs ts t"
+      using match_SomeD[OF mf wfd] by simp
+    have tf: "map (the \<circ> f) ?xs = t"
+    proof (rule nth_equalityI)
+      show "length (map (the \<circ> f) ?xs) = length t" using lt by simp
+      fix q assume "q < length (map (the \<circ> f) ?xs)"
+      hence q: "q < length ?xs" by simp
+      have xm: "?xs ! q \<in> set ?xs" using q by (rule nth_mem)
+      have vm: "Formula.Var (?xs ! q) \<in> set ts" by (rule fv_Var_mem[OF wf xm])
+      then obtain p' where p': "p' < length ts" and tsp: "ts ! p' = Formula.Var (?xs ! q)"
+        by (auto simp: in_set_conv_nth)
+      have "map (eval_trm f) ts ! p' = tsubst ?xs ts t ! p'" using evf by simp
+      hence "the (f (?xs ! q)) = t ! index ?xs (?xs ! q)"
+        using p' tsp by (simp add: tsubst_nth)
+      thus "map (the \<circ> f) ?xs ! q = t ! q"
+        using q index_nth_id[OF distinct_fv_tra q] by simp
+    qed
+    show "\<exists>w f. ((p, w), i) \<in> FC \<and> Monitor.match ts w = Some f
+            \<and> t = map (the \<circ> f) ?xs"
+      using mem mf tf by (intro exI[of _ "tsubst ?xs ts t"]) auto
+  next
+    assume "\<exists>w f. ((p, w), i) \<in> FC \<and> Monitor.match ts w = Some f
+              \<and> t = map (the \<circ> f) ?xs"
+    then obtain w f where memw: "((p, w), i) \<in> FC"
+      and mf: "Monitor.match ts w = Some f" and te: "t = map (the \<circ> f) ?xs" by blast
+    have evf: "map (eval_trm f) ts = w" using match_SomeD[OF mf wfd] by simp
+    have lt: "length t = length ?xs" using te by simp
+    have vxf: "the (f x) = t ! index ?xs x" if v: "Formula.Var x \<in> set ts" for x
+    proof -
+      have x: "x \<in> set ?xs" by (rule fvs[OF v])
+      have il: "index ?xs x < length ?xs" using x by (simp add: index_less_size_conv)
+      have "t ! index ?xs x = the (f (?xs ! index ?xs x))" using te il by simp
+      thus ?thesis using x by simp
+    qed
+    have "map (eval_trm f) ts = tsubst ?xs ts t" by (rule tsubst_eval_gen[OF wf vxf])
+    hence "w = tsubst ?xs ts t" using evf by simp
+    thus "length t = length ?xs \<and> ((p, tsubst ?xs ts t), i) \<in> FC"
+      using memw lt by simp
+  qed
+qed
+
 context settled_core
 begin
 
@@ -265,6 +352,272 @@ theorem gequality_op_c_csim:
      (gequality_op_c t1 t2 n) (equality_op_r t1 t2 n)"
   unfolding gcsim_def
   using gequality_op_c_steps gequality_op_c_pure_run by blast
+
+subsection \<open>The second station, generically: Pred\<close>
+
+text \<open>The leaf, and the station that forced the two remaining core operations into the interface.
+  It turns an incoming FACT claim into a TUPLE claim, which is the preimage under the predicate's
+  argument terms, and it has to know that the result is arity-pure at the node's layout.\<close>
+
+definition gpred_slice ::
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> ('s gfsel \<times> region) list
+     \<Rightarrow> ('s \<times> region) list" where
+  "gpred_slice r ts ic = concat (map (\<lambda>p. case fst p of GFSel ns s \<Rightarrow>
+       (if r \<in> ndenot ns
+        then map (\<lambda>a. (a, snd p)) (spre (fv_tra (Pred r ts)) ts s) else [])) ic)"
+
+lemma gpred_slice_claimd:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "claimd (gpred_slice p ts ic)
+     = {(t, i). length t = length (fv_tra (Pred p ts))
+                \<and> ((p, tsubst (fv_tra (Pred p ts)) ts t), i) \<in> gfclaimd ic}"
+proof -
+  let ?xs = "fv_tra (Pred p ts)"
+  have fvs: "\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set ?xs"
+    unfolding set_fv_tra_Pred by force
+  have dx: "distinct ?xs" by (rule distinct_fv_tra)
+  show ?thesis
+  proof (intro set_eqI iffI)
+    fix y assume yin: "y \<in> claimd (gpred_slice p ts ic)"
+    obtain t i where ye: "y = (t, i)" by (cases y) auto
+    obtain q where q: "q \<in> set (gpred_slice p ts ic)"
+      and tq: "t \<in> sdenot (fst q)" and iq: "i \<in> rdenot (snd q)"
+      using yin unfolding ye claimd_def by auto
+    from q obtain p0 ns s a' where p0: "p0 \<in> set ic" and fs: "fst p0 = GFSel ns s"
+      and rn: "p \<in> ndenot ns" and a': "a' \<in> set (spre ?xs ts s)" and qe: "q = (a', snd p0)"
+      unfolding gpred_slice_def by (auto split: gfsel.splits if_splits)
+    have ta: "t \<in> sdenot a'" using tq qe by simp
+    have lt: "length t = length ?xs" by (rule spre_arity[OF a' ta])
+    have "tsubst ?xs ts t \<in> sdenot s"
+      using spre_correct[OF wf fvs dx lt] a' ta by blast
+    hence "(p, tsubst ?xs ts t) \<in> gfdenot (fst p0)" unfolding fs using rn by simp
+    thus "y \<in> {(t, i). length t = length ?xs
+                 \<and> ((p, tsubst ?xs ts t), i) \<in> gfclaimd ic}"
+      unfolding ye using lt p0 iq qe by (auto simp: gfclaimd_def)
+  next
+    fix y assume "y \<in> {(t, i). length t = length ?xs
+                        \<and> ((p, tsubst ?xs ts t), i) \<in> gfclaimd ic}"
+    then obtain t i where ye: "y = (t, i)" and lt: "length t = length ?xs"
+      and mem: "((p, tsubst ?xs ts t), i) \<in> gfclaimd ic" by auto
+    from mem obtain p0 where p0: "p0 \<in> set ic"
+      and gd: "(p, tsubst ?xs ts t) \<in> gfdenot (fst p0)" and iq: "i \<in> rdenot (snd p0)"
+      unfolding gfclaimd_def by auto
+    obtain ns s where fs: "fst p0 = GFSel ns s" by (cases "fst p0") auto
+    have rn: "p \<in> ndenot ns" and ss: "tsubst ?xs ts t \<in> sdenot s"
+      using gd unfolding fs by auto
+    obtain a' where a': "a' \<in> set (spre ?xs ts s)" and ta: "t \<in> sdenot a'"
+      using spre_correct[OF wf fvs dx lt] ss by blast
+    have Fx: "(a', snd p0) \<in> set ((\<lambda>q. case fst q of GFSel ns s \<Rightarrow>
+                 (if p \<in> ndenot ns
+                  then map (\<lambda>a. (a, snd q)) (spre ?xs ts s) else [])) p0)"
+      using fs rn a' by simp
+    have m: "(a', snd p0) \<in> set (gpred_slice p ts ic)"
+      unfolding gpred_slice_def set_concat set_map using p0 Fx by blast
+    have t1: "t \<in> sdenot (fst (a', snd p0))" using ta by simp
+    have t2: "i \<in> rdenot (snd (a', snd p0))" using iq by simp
+    show "y \<in> claimd (gpred_slice p ts ic)"
+      unfolding ye claimd_def using m t1 t2 by blast
+  qed
+qed
+
+lemma tpure_gpred_slice:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "tpure (length (fv_tra (Pred p ts))) (gpred_slice p ts ic)"
+  unfolding tpure_def gpred_slice_claimd[OF wf] by auto
+
+lemma gpred_slice_tuples:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "claimd (gpred_slice p ts ic)
+     = {(u, i). \<exists>w f. ((p, w), i) \<in> gfclaimd ic \<and> Monitor.match ts w = Some f
+                 \<and> u = map (the \<circ> f) (fv_tra (Pred p ts))}"
+proof (intro set_eqI)
+  fix y :: "event_data list \<times> nat"
+  let ?xs = "fv_tra (Pred p ts)"
+  obtain t i where ye: "y = (t, i)" by (cases y) auto
+  have "(t, i) \<in> claimd (gpred_slice p ts ic)
+          \<longleftrightarrow> (length t = length ?xs \<and> ((p, tsubst ?xs ts t), i) \<in> gfclaimd ic)"
+    unfolding gpred_slice_claimd[OF wf] by simp
+  also have "... \<longleftrightarrow> (\<exists>w f. ((p, w), i) \<in> gfclaimd ic
+                        \<and> Monitor.match ts w = Some f \<and> t = map (the \<circ> f) ?xs)"
+    by (rule pred_match_tsubst[OF wf])
+  finally show "y \<in> claimd (gpred_slice p ts ic)
+                  \<longleftrightarrow> y \<in> {(u, i). \<exists>w f. ((p, w), i) \<in> gfclaimd ic
+                        \<and> Monitor.match ts w = Some f \<and> u = map (the \<circ> f) ?xs}"
+    unfolding ye by simp
+qed
+
+fun gpred_step_c ::
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> ('s \<times> region) list \<Rightarrow> 's gcpin
+     \<Rightarrow> 's gcroutput list \<times> ('s \<times> region) list" where
+  "gpred_step_c p ts C (GVal q i v) = (if p = q
+     then (map (GoVal i) (match ts v) @ [GoAdv (claim_points i (match ts v))],
+           claim_union C (claim_points i (match ts v)))
+     else ([], C))"
+| "gpred_step_c p ts C (GAdv c) =
+     ([GoAdv (claim_minus (cbound (gpred_slice p ts c)) (gpred_slice p ts c) C)], C)"
+| "gpred_step_c p ts C (GTS i t) = ([], C)"
+
+primcorec gpred_op_c ::
+  "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> ('s \<times> region) list
+     \<Rightarrow> ('s gcpin, 's gcroutput) op" where
+  "gpred_op_c p ts C = Op (\<lambda>x.
+     (fst (gpred_step_c p ts C x), gpred_op_c p ts (snd (gpred_step_c p ts C x))))"
+
+lemma gpred_op_c_step:
+  assumes C: "claimd C = P"
+      and wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  obtains C' where
+    "map grout_of (fst (step (gpred_op_c p ts C) m))
+       = fst (step (pred_op_r p ts P) (gpin_of m))"
+    and "snd (step (gpred_op_c p ts C) m) = gpred_op_c p ts C'"
+    and "snd (step (pred_op_r p ts P) (gpin_of m)) = pred_op_r p ts (claimd C')"
+proof (cases m)
+  case (GVal q i v)
+  show ?thesis
+  proof (cases "p = q")
+    case True
+    show ?thesis
+    proof (rule that[of "claim_union C (claim_points i (match ts v))"])
+      show "map grout_of (fst (step (gpred_op_c p ts C) m))
+              = fst (step (pred_op_r p ts P) (gpin_of m))"
+        unfolding GVal using True by (simp add: claimd_claim_points comp_def)
+      show "snd (step (gpred_op_c p ts C) m)
+              = gpred_op_c p ts (claim_union C (claim_points i (match ts v)))"
+        unfolding GVal using True by simp
+      show "snd (step (pred_op_r p ts P) (gpin_of m))
+              = pred_op_r p ts (claimd (claim_union C (claim_points i (match ts v))))"
+        unfolding GVal using True
+        by (simp add: claim_union_correct claimd_claim_points C)
+    qed
+  next
+    case False
+    show ?thesis
+    proof (rule that[of C])
+      show "map grout_of (fst (step (gpred_op_c p ts C) m))
+              = fst (step (pred_op_r p ts P) (gpin_of m))"
+        unfolding GVal using False by simp
+      show "snd (step (gpred_op_c p ts C) m) = gpred_op_c p ts C"
+        unfolding GVal using False by simp
+      show "snd (step (pred_op_r p ts P) (gpin_of m)) = pred_op_r p ts (claimd C)"
+        unfolding GVal using False by (simp add: C)
+    qed
+  qed
+next
+  case (GAdv c)
+  show ?thesis
+  proof (rule that[of C])
+    have "claimd (claim_minus (cbound (gpred_slice p ts c)) (gpred_slice p ts c) C)
+            = claimd (gpred_slice p ts c) - P"
+      unfolding claim_minus_correct[OF bclaim_cbound] C ..
+    also have "... = {(u, i). \<exists>w f. ((p, w), i) \<in> gfclaimd c
+                        \<and> Monitor.match ts w = Some f
+                        \<and> u = map (the \<circ> f) (fv_tra (Pred p ts))} - P"
+      unfolding gpred_slice_tuples[OF wf] ..
+    finally show "map grout_of (fst (step (gpred_op_c p ts C) m))
+                    = fst (step (pred_op_r p ts P) (gpin_of m))"
+      unfolding GAdv by simp
+    show "snd (step (gpred_op_c p ts C) m) = gpred_op_c p ts C"
+      unfolding GAdv by simp
+    show "snd (step (pred_op_r p ts P) (gpin_of m)) = pred_op_r p ts (claimd C)"
+      unfolding GAdv by (simp add: C)
+  qed
+next
+  case (GTS i t)
+  show ?thesis
+  proof (rule that[of C])
+    show "map grout_of (fst (step (gpred_op_c p ts C) m))
+            = fst (step (pred_op_r p ts P) (gpin_of m))"
+      unfolding GTS by simp
+    show "snd (step (gpred_op_c p ts C) m) = gpred_op_c p ts C"
+      unfolding GTS by simp
+    show "snd (step (pred_op_r p ts P) (gpin_of m)) = pred_op_r p ts (claimd C)"
+      unfolding GTS by (simp add: C)
+  qed
+qed
+
+theorem gpred_op_c_steps:
+  assumes C: "claimd C = P"
+      and wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "map grout_of (fst (steps (gpred_op_c p ts C) ms))
+           = fst (steps (pred_op_r p ts P) (map gpin_of ms))
+       \<and> (\<exists>C'. snd (steps (gpred_op_c p ts C) ms) = gpred_op_c p ts C'
+             \<and> snd (steps (pred_op_r p ts P) (map gpin_of ms))
+                 = pred_op_r p ts (claimd C'))"
+  using C
+proof (induct ms arbitrary: C P)
+  case Nil thus ?case by auto
+next
+  case (Cons m ms)
+  obtain C1 where
+    o1: "map grout_of (fst (step (gpred_op_c p ts C) m))
+           = fst (step (pred_op_r p ts P) (gpin_of m))"
+    and s1: "snd (step (gpred_op_c p ts C) m) = gpred_op_c p ts C1"
+    and r1: "snd (step (pred_op_r p ts P) (gpin_of m)) = pred_op_r p ts (claimd C1)"
+    using gpred_op_c_step[OF Cons.prems wf] by blast
+  have IH: "map grout_of (fst (steps (gpred_op_c p ts C1) ms))
+              = fst (steps (pred_op_r p ts (claimd C1)) (map gpin_of ms))
+          \<and> (\<exists>C'. snd (steps (gpred_op_c p ts C1) ms) = gpred_op_c p ts C'
+                \<and> snd (steps (pred_op_r p ts (claimd C1)) (map gpin_of ms))
+                    = pred_op_r p ts (claimd C'))"
+    by (rule Cons.hyps[OF refl])
+  show ?case
+    unfolding steps_Cons[of "gpred_op_c p ts C" m]
+              list.map(2) steps_Cons[of "pred_op_r p ts P" "gpin_of m"]
+    using o1 s1 r1 IH by auto
+qed
+
+lemma gpred_step_c_pure:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+      and mem: "GoAdv c \<in> set (fst (gpred_step_c p ts C m))"
+  shows "tpure (length (fv_tra (Pred p ts))) c"
+proof (cases m)
+  case (GVal q i v)
+  have ceq: "c = claim_points i (match ts v)"
+    using mem unfolding GVal by (auto split: if_splits)
+  show ?thesis unfolding ceq
+    by (rule tpure_claim_points) (auto split: option.splits)
+next
+  case (GAdv c')
+  have ceq: "c = claim_minus (cbound (gpred_slice p ts c')) (gpred_slice p ts c') C"
+    using mem unfolding GAdv by auto
+  show ?thesis unfolding ceq
+    by (rule tpure_minus[OF tpure_gpred_slice[OF wf] bclaim_cbound])
+next
+  case (GTS i t)
+  show ?thesis using mem unfolding GTS by simp
+qed
+
+lemma gpred_op_c_pure_run:
+  assumes wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "GoAdv c \<in> set (fst (steps (gpred_op_c p ts C) ms))
+           \<Longrightarrow> tpure (length (fv_tra (Pred p ts))) c"
+proof (induct ms arbitrary: C)
+  case Nil thus ?case by simp
+next
+  case (Cons m ms)
+  have nx: "snd (step (gpred_op_c p ts C) m)
+              = gpred_op_c p ts (snd (gpred_step_c p ts C m))" by simp
+  from Cons.prems consider
+      (hd) "GoAdv c \<in> set (fst (step (gpred_op_c p ts C) m))"
+    | (tl) "GoAdv c \<in> set (fst (steps (snd (step (gpred_op_c p ts C) m)) ms))"
+    unfolding steps_Cons by auto
+  then show ?case
+  proof cases
+    case hd
+    have hm: "GoAdv c \<in> set (fst (gpred_step_c p ts C m))" using hd by simp
+    show ?thesis by (rule gpred_step_c_pure[OF wf hm])
+  next
+    case tl
+    show ?thesis by (rule Cons.hyps[OF tl[unfolded nx]])
+  qed
+qed
+
+theorem gpred_op_c_csim:
+  assumes C: "claimd C = P"
+      and wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm"
+  shows "gcsim gpin_of Q (length (fv_tra (Pred p ts))) (gpred_op_c p ts C) (pred_op_r p ts P)"
+  unfolding gcsim_def
+  using gpred_op_c_steps[OF C wf] gpred_op_c_pure_run[OF wf] by blast
 
 end
 

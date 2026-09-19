@@ -44,6 +44,7 @@ locale settled_core = selector sdenot scompl sinter
   assumes sempty_correct: "sempty s \<longleftrightarrow> sdenot s = {}"
       and spoint_correct: "sdenot (spoint v) = {v}"
       and sarity_correct: "sdenot (sarity L) = {t. length t = L}"
+      and spre_arity: "s' \<in> set (spre xs ts s) \<Longrightarrow> t \<in> sdenot s' \<Longrightarrow> length t = length xs"
       and spre_correct:
         "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
          (\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs) \<Longrightarrow>
@@ -266,6 +267,9 @@ proof
   show "\<And>v. adenot (ACell (map CIs v)) = {v}" by (rule adenot_point)
   show "\<And>L. adenot (ACell (any_cell L)) = {t. length t = L}"
     by (auto simp: cell_match_def)
+  show "\<And>a' xs ts a t. a' \<in> set (asel_pre xs ts a) \<Longrightarrow> t \<in> adenot a'
+          \<Longrightarrow> length t = length xs"
+    by (rule asel_pre_arity)
   show "\<And>ts xs t a. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm
           \<Longrightarrow> (\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs)
           \<Longrightarrow> distinct xs \<Longrightarrow> length t = length xs
