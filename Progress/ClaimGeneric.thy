@@ -6295,4 +6295,57 @@ text \<open>And the generic fact denotation is the concrete one, once the name s
 lemma TA_gfdenot: "TA.gfdenot (GFSel ns s) = fdenot (FSel ns s)"
   by simp
 
+section \<open>What an instance receives\<close>
+
+text \<open>The claim the interface makes is that discharging its laws yields the monitor, not a
+  starting point for one.  That claim is checked here at the tuple selectors: the same policies,
+  the same input tokens, and the same verdicts as the shipped network, obtained by instantiating
+  and nothing else.\<close>
+
+primrec gfsel_inj :: "fsel \<Rightarrow> asel gfsel" where
+  "gfsel_inj (FSel ns as) = GFSel ns as"
+
+lemma TA_gfdenot_inj: "TA.gfdenot (gfsel_inj s) = fdenot s"
+  by (cases s) simp
+
+primrec gpin_inj :: "cpin \<Rightarrow> asel gcpin" where
+  "gpin_inj (CVal p i v) = GVal p i v"
+| "gpin_inj (CAdv c) = GAdv (map (\<lambda>p. (gfsel_inj (fst p), snd p)) c)"
+| "gpin_inj (CTS i t) = GTS i t"
+
+lemma TA_gfclaimd_inj:
+  "TA.gfclaimd (map (\<lambda>p. (gfsel_inj (fst p), snd p)) c) = F.claimd c"
+  by (auto simp: TA.gfclaimd_def F.claimd_def TA_gfdenot_inj)
+
+lemma TA_gpin_of_inj: "TA.gpin_of (gpin_inj x) = pin_of x"
+  by (cases x) (simp_all add: TA_gfclaimd_inj)
+
+text \<open>The generic capstone, instantiated.  This is the theorem a new settledness language buys
+  by discharging the seven laws.\<close>
+
+theorem instance_monitor_correct:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and run: "steps (TA.gbuild_c \<phi>) (map gpin_inj ms) = (out, M')"
+  shows "{(v, i). GoVal i v \<in> set out} = rverdicts (RSS \<pi>) \<pi> \<phi>"
+proof -
+  have e: "map (TA.gpin_of \<circ> gpin_inj) ms = map pin_of ms"
+    by (simp add: TA_gpin_of_inj comp_def)
+  show ?thesis
+    by (rule TA.gmonitor_correct_build_c[OF wf _ run]) (simp add: e leg)
+qed
+
+text \<open>And the instance is not merely correct in isolation: on the same policy and the same
+  tokens it emits the same verdicts as the network the tool ships, which is what makes the
+  generic layer a replacement rather than a parallel development.\<close>
+
+corollary instance_agrees_with_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map pin_of ms) rempty = Some \<pi>"
+      and rg:  "steps (TA.gbuild_c \<phi>) (map gpin_inj ms) = (outg, Mg)"
+      and rc:  "steps (build_c \<phi>) ms = (outc, Mc)"
+  shows "{(v, i). GoVal i v \<in> set outg} = {(v, i). CoVal i v \<in> set outc}"
+  unfolding instance_monitor_correct[OF wf leg rg] monitor_correct_build_c[OF wf leg rc] ..
+
+
 end

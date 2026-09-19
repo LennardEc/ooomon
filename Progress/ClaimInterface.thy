@@ -290,7 +290,7 @@ end
 
 section \<open>The tuple selectors are an instance of the top tier\<close>
 
-text \<open>Discharging the seven laws at @{typ asel} is exactly seven correctness lemmas the development
+text \<open>Discharging the nine remaining laws at @{typ asel} is exactly nine correctness lemmas the development
   already proves, which is the point: the interface is the interface the operators were already
   using, now named and graded.\<close>
 
@@ -334,7 +334,7 @@ subsection \<open>The instance's derived notions ARE the ones the stations use\<
 
 text \<open>This is what makes the interface more than a plausible wish list.  Every tuple-level notion
   the fifteen stations are stated over coincides, definitionally, with the one the locale derives
-  from the eight laws.  So a language that discharges those laws supplies exactly the vocabulary
+  from the eleven laws.  So a language that discharges those laws supplies exactly the vocabulary
   the stations already speak, and nothing further is hiding in @{typ asel}.\<close>
 
 lemma TA_tpure: "TA.tpure = tpure"

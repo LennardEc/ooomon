@@ -98,12 +98,18 @@ the monitor is open in that dimension. `Progress/ClaimInterface.thy` is the
 contract, in three tiers that follow the operators' dependencies, so you only
 discharge what your fragment needs:
 
-- `settled_core` (3 laws: emptiness, a singleton, the preimage under a
-  predicate's argument terms) carries `PRED`, `EQ`, `PREV`, `NEXT`, `FILTEREQ`.
+- `settled_core` (5 laws: emptiness, a singleton, an arity top, and two for the
+  preimage under a predicate's argument terms) carries `PRED`, `EQ`, `PREV`,
+  `NEXT`, `FILTEREQ`.
 - `settled_relo` adds relocation between two variable lists (2 laws) and with
-  it `UNION`, `JOIN`, `ANTIJOIN`, `EXTENDEQ` and the four temporal operators.
-- `settled_full` adds the bounded universal projection (1 law), needed by
-  `EXISTS` alone and much the hardest of the six.
+  it `UNION`, `JOIN`, `ANTIJOIN`, `EXTENDEQ`, the atomic-guard anti-join and the
+  four temporal operators.
+- `settled_full` adds the bounded universal projection (2 laws: it computes the
+  right set, and its regions are syntactically bounded), needed by `EXISTS`
+  alone and much the hardest of the eleven.
+
+Eleven laws in all, two of which are the selector algebra's own, so an instance
+that already interprets the algebra discharges nine.
 
 Discharging a tier's laws yields, already proved, everything the operators are
 phrased over: arity purity, claim membership, point claims, claim relocation
@@ -122,6 +128,19 @@ algebra laws and have singletons, but the preimage of a finite set under a
 column map that drops a column is neither finite nor cofinite, so they cannot
 be an instance.
 
-Note that the fifteen operators are still written against the concrete tuple
-selectors, so an instance today still re-proves the station theorems. Removing
-that is the remaining work and needs the message types generalised.
+All fifteen operators, the network wiring and the end-to-end capstone are
+written against the interface, in `Progress/ClaimGeneric.thy`. An instance
+therefore receives `gbuild_c` together with `gmonitor_correct_build_c` and its
+soundness and completeness corollaries, and re-proves no station theorem. The
+tuple selectors are carried through as an instance and checked against the
+shipped network: `instance_agrees_with_build_c` says that on the same policy and
+the same tokens the generic monitor emits the verdicts `build_c` emits.
+
+One shape does not transcribe, and it is worth knowing before designing a
+language. The concrete kill claim of the negated temporal atoms names ONE
+selector for "any tuple other than these finitely many". The interface has no
+such element, because a complement is a LIST there and so is an intersection.
+That stripe becomes a list of stripes sharing a region, which changes the shape
+of the claim and not its denotation. A language whose complement is a single
+element loses nothing; one whose complement is a list pays only in stripe
+count.
