@@ -1,0 +1,231 @@
+theory ClaimInterface
+  imports ClaimLang
+begin
+
+section \<open>What a settledness language has to supply\<close>
+
+text \<open>The claim algebra is already parametric.  @{locale selector} asks only for a complement and
+  an intersection with finite witnesses, and gives back @{const selector.claimd},
+  @{const selector.claim_union}, @{const selector.claim_inter}, @{const selector.claim_minus},
+  @{const cbound} and their correctness.  The OPERATORS need more than that, and that
+  extra was written concretely at @{typ asel}, so a new settledness language could only be had by
+  adapting the development rather than by instantiating it.
+
+  This theory writes the extra down as one locale.  A tuple-level settledness language is a
+  selector algebra over tuples that can additionally decide emptiness and membership, name a
+  singleton and a top, take preimages under the two column maps the network uses (a relocation
+  between variable lists, and a substitution of a predicate's argument terms), and form the
+  bounded universal projection that @{const Exists} needs.
+
+  Everything the stations phrase over tuple claims is then DERIVED here once, generically: arity
+  purity and its closure laws, membership in a claim, point claims, relocation of a claim, and
+  the cover test the anti-join uses.  The concrete @{typ asel} layer is exhibited as an instance,
+  so the interface is machine-checked to be sufficient rather than merely plausible.\<close>
+
+locale tuple_layer = selector sdenot scompl sinter
+  for sdenot :: "'s \<Rightarrow> event_data list set"
+    and scompl :: "'s \<Rightarrow> 's list"
+    and sinter :: "'s \<Rightarrow> 's \<Rightarrow> 's list" +
+  fixes sempty :: "'s \<Rightarrow> bool"
+    and smem :: "event_data list \<Rightarrow> 's \<Rightarrow> bool"
+    and spoint :: "event_data list \<Rightarrow> 's"
+    and sfull :: "'s"
+    and srelo :: "nat list \<Rightarrow> nat list \<Rightarrow> 's \<Rightarrow> 's list"
+    and spre :: "nat list \<Rightarrow> Formula.trm list \<Rightarrow> 's \<Rightarrow> 's list"
+    and scyl :: "nat \<Rightarrow> nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list"
+  assumes sempty_correct: "sempty s \<longleftrightarrow> sdenot s = {}"
+      and smem_correct: "smem t s \<longleftrightarrow> t \<in> sdenot s"
+      and spoint_correct: "sdenot (spoint v) = {v}"
+      and sfull_correct: "sdenot sfull = UNIV"
+      and srelo_arity: "s' \<in> set (srelo xs zs s) \<Longrightarrow> t \<in> sdenot s' \<Longrightarrow> length t = length zs"
+      and srelo_correct:
+        "set xs \<subseteq> set zs \<Longrightarrow> distinct xs \<Longrightarrow> distinct zs \<Longrightarrow> length t = length zs \<Longrightarrow>
+         (\<exists>s' \<in> set (srelo xs zs s). t \<in> sdenot s')
+           \<longleftrightarrow> map (\<lambda>x. t ! index zs x) xs \<in> sdenot s"
+      and spre_correct:
+        "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm \<Longrightarrow>
+         (\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs) \<Longrightarrow>
+         distinct xs \<Longrightarrow> length t = length xs \<Longrightarrow>
+         (\<exists>s' \<in> set (spre xs ts s). t \<in> sdenot s')
+           \<longleftrightarrow> tsubst xs ts t \<in> sdenot s"
+      and scyl_correct:
+        "distinct xs \<Longrightarrow>
+         claimd (scyl N xs c)
+           = {(u, i). length u = length (nz_cols xs) \<and> i < N \<and>
+                (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> claimd c)}"
+begin
+
+subsection \<open>Arity purity\<close>
+
+definition tpure :: "nat \<Rightarrow> ('s \<times> region) list \<Rightarrow> bool" where
+  "tpure L c \<longleftrightarrow> (\<forall>(t, i) \<in> claimd c. length t = L)"
+
+lemma tpure_empty [simp]: "tpure L []"
+  by (simp add: tpure_def)
+
+lemma tpure_union: "tpure L c \<Longrightarrow> tpure L d \<Longrightarrow> tpure L (claim_union c d)"
+  by (auto simp: tpure_def claim_union_correct)
+
+lemma tpure_inter1: "tpure L c \<Longrightarrow> tpure L (claim_inter c d)"
+  by (auto simp: tpure_def claim_inter_correct)
+
+lemma tpure_minus: "tpure L c \<Longrightarrow> bclaim N c \<Longrightarrow> tpure L (claim_minus N c d)"
+  by (auto simp: tpure_def claim_minus_correct)
+
+subsection \<open>Membership in a claim\<close>
+
+definition claim_mem :: "event_data list \<Rightarrow> nat \<Rightarrow> ('s \<times> region) list \<Rightarrow> bool" where
+  "claim_mem t i c \<longleftrightarrow> (\<exists>p \<in> set c. smem t (fst p) \<and> region_mem (snd p) i)"
+
+lemma claim_mem_correct: "claim_mem t i c \<longleftrightarrow> (t, i) \<in> claimd c"
+  by (auto simp: claim_mem_def claimd_def smem_correct region_mem_correct)
+
+subsection \<open>Point claims: what a value message contributes\<close>
+
+definition claim_points :: "nat \<Rightarrow> event_data list list \<Rightarrow> ('s \<times> region) list" where
+  "claim_points i vs = map (\<lambda>v. (spoint v, Region 0 [(i, i)])) vs"
+
+lemma claimd_claim_points: "claimd (claim_points i vs) = {(v, i) | v. v \<in> set vs}"
+  by (auto simp: claim_points_def claimd_def spoint_correct)
+
+lemma tpure_claim_points:
+  "\<forall>v \<in> set vs. length v = L \<Longrightarrow> tpure L (claim_points i vs)"
+  by (auto simp: tpure_def claimd_claim_points)
+
+subsection \<open>Relocation of a claim between layouts\<close>
+
+definition claim_relo :: "nat list \<Rightarrow> nat list \<Rightarrow> ('s \<times> region) list \<Rightarrow> ('s \<times> region) list" where
+  "claim_relo xs zs c = concat (map (\<lambda>p. map (\<lambda>a. (a, snd p)) (srelo xs zs (fst p))) c)"
+
+lemma claim_relo_claimd:
+  assumes sub: "set xs \<subseteq> set zs" and dx: "distinct xs" and dz: "distinct zs"
+  shows "claimd (claim_relo xs zs c)
+           = {(t, i). length t = length zs \<and> (map (\<lambda>x. t ! index zs x) xs, i) \<in> claimd c}"
+proof (intro set_eqI iffI)
+  fix y :: "event_data list \<times> nat"
+  assume "y \<in> claimd (claim_relo xs zs c)"
+  then obtain t i p s' where ye: "y = (t, i)" and p: "p \<in> set c"
+    and s': "s' \<in> set (srelo xs zs (fst p))" and ts: "t \<in> sdenot s'"
+    and ir: "i \<in> rdenot (snd p)"
+    unfolding claim_relo_def claimd_def by auto
+  have lt: "length t = length zs" by (rule srelo_arity[OF s' ts])
+  have "map (\<lambda>x. t ! index zs x) xs \<in> sdenot (fst p)"
+    using srelo_correct[OF sub dx dz lt] s' ts by blast
+  thus "y \<in> {(t, i). length t = length zs \<and> (map (\<lambda>x. t ! index zs x) xs, i) \<in> claimd c}"
+    unfolding ye using lt p ir by (auto simp: claimd_def)
+next
+  fix y :: "event_data list \<times> nat"
+  assume "y \<in> {(t, i). length t = length zs \<and> (map (\<lambda>x. t ! index zs x) xs, i) \<in> claimd c}"
+  then obtain t i where ye: "y = (t, i)" and lt: "length t = length zs"
+    and mem: "(map (\<lambda>x. t ! index zs x) xs, i) \<in> claimd c" by auto
+  from mem obtain p where p: "p \<in> set c"
+    and ps: "map (\<lambda>x. t ! index zs x) xs \<in> sdenot (fst p)" and ir: "i \<in> rdenot (snd p)"
+    unfolding claimd_def by auto
+  obtain s' where s': "s' \<in> set (srelo xs zs (fst p))" and ts: "t \<in> sdenot s'"
+    using srelo_correct[OF sub dx dz lt] ps by blast
+  show "y \<in> claimd (claim_relo xs zs c)"
+    unfolding ye claim_relo_def claimd_def using p s' ts ir by auto
+qed
+
+lemma tpure_claim_relo: "tpure (length zs) (claim_relo xs zs c)"
+  unfolding tpure_def claim_relo_def claimd_def using srelo_arity by auto
+
+subsection \<open>The cover test\<close>
+
+text \<open>A list of selectors covers the whole tuple space exactly when intersecting all their
+  complements leaves nothing, which the algebra computes and \<open>sempty\<close> decides.\<close>
+
+definition sels_inter :: "'s list \<Rightarrow> 's list \<Rightarrow> 's list" where
+  "sels_inter as bs = concat (map (\<lambda>a. concat (map (sinter a) bs)) as)"
+
+lemma sels_inter_correct:
+  "(\<Union>s \<in> set (sels_inter as bs). sdenot s)
+     = (\<Union>s \<in> set as. sdenot s) \<inter> (\<Union>s \<in> set bs. sdenot s)"
+  unfolding sels_inter_def using sinter_correct by auto
+
+definition sels_cover :: "'s list \<Rightarrow> bool" where
+  "sels_cover ss \<longleftrightarrow>
+     (\<forall>s' \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss [sfull]). sempty s')"
+
+lemma sels_cover_fold:
+  "(\<Union>s \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss acc0). sdenot s)
+     = (\<Union>s \<in> set acc0. sdenot s) - (\<Union>s \<in> set ss. sdenot s)"
+proof (induct ss arbitrary: acc0)
+  case Nil thus ?case by simp
+next
+  case (Cons a ss)
+  have "(\<Union>s \<in> set (sels_inter (scompl a) acc0). sdenot s)
+          = (\<Union>s \<in> set acc0. sdenot s) - sdenot a"
+    unfolding sels_inter_correct using scompl_correct[of a] by auto
+  thus ?case using Cons[of "sels_inter (scompl a) acc0"] by auto
+qed
+
+lemma sels_cover_correct: "sels_cover ss \<longleftrightarrow> (\<Union>s \<in> set ss. sdenot s) = UNIV"
+proof -
+  have "(\<Union>s \<in> set (fold (\<lambda>a acc. sels_inter (scompl a) acc) ss [sfull]). sdenot s)
+          = UNIV - (\<Union>s \<in> set ss. sdenot s)"
+    using sels_cover_fold[of ss "[sfull]"] by (simp add: sfull_correct)
+  thus ?thesis unfolding sels_cover_def using sempty_correct by auto
+qed
+
+end
+
+section \<open>The tuple selectors are an instance\<close>
+
+text \<open>Discharging the eight laws at @{typ asel} is exactly the eight correctness lemmas the
+  development already proves, which is the point: the interface is the interface the operators
+  were already using, now named.\<close>
+
+lemma adenot_point: "adenot (ACell (map CIs v)) = {v}"
+  by (auto simp: cell_match_CIs)
+
+interpretation TA: tuple_layer
+  adenot asel_compl asel_inter
+  asel_empty asel_mem "\<lambda>v. ACell (map CIs v)" AAny
+  asel_relo asel_pre acyl_exact
+proof
+  show "\<And>s. asel_empty s = (adenot s = {})" by (rule asel_empty_correct)
+  show "\<And>t s. asel_mem t s = (t \<in> adenot s)" by (rule asel_mem_correct)
+  show "\<And>v. adenot (ACell (map CIs v)) = {v}" by (rule adenot_point)
+  show "adenot AAny = UNIV" by simp
+  show "\<And>a' xs zs a t. a' \<in> set (asel_relo xs zs a) \<Longrightarrow> t \<in> adenot a'
+          \<Longrightarrow> length t = length zs"
+    by (rule asel_relo_arity)
+  show "\<And>xs zs t a. set xs \<subseteq> set zs \<Longrightarrow> distinct xs \<Longrightarrow> distinct zs
+          \<Longrightarrow> length t = length zs
+          \<Longrightarrow> (\<exists>a' \<in> set (asel_relo xs zs a). t \<in> adenot a')
+              = (map (\<lambda>x. t ! index zs x) xs \<in> adenot a)"
+    by (rule asel_relo_correct)
+  show "\<And>ts xs t a. \<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm
+          \<Longrightarrow> (\<And>x. Formula.Var x \<in> set ts \<Longrightarrow> x \<in> set xs)
+          \<Longrightarrow> distinct xs \<Longrightarrow> length t = length xs
+          \<Longrightarrow> (\<exists>a' \<in> set (asel_pre xs ts a). t \<in> adenot a')
+              = (tsubst xs ts t \<in> adenot a)"
+    by (rule asel_pre_correct)
+  show "\<And>xs N c. distinct xs \<Longrightarrow> A.claimd (acyl_exact N xs c)
+          = {(u, i). length u = length (nz_cols xs) \<and> i < N \<and>
+               (\<forall>t. length t = length xs \<and> cyl_proj xs t = u \<longrightarrow> (t, i) \<in> A.claimd c)}"
+    by (rule claimd_acyl_exact)
+qed
+
+subsection \<open>The instance's derived notions ARE the ones the stations use\<close>
+
+text \<open>This is what makes the interface more than a plausible wish list.  Every tuple-level notion
+  the fifteen stations are stated over coincides, definitionally, with the one the locale derives
+  from the eight laws.  So a language that discharges those laws supplies exactly the vocabulary
+  the stations already speak, and nothing further is hiding in @{typ asel}.\<close>
+
+lemma TA_tpure: "TA.tpure = tpure"
+  by (rule ext)+ (simp add: TA.tpure_def tpure_def)
+
+lemma TA_claim_mem: "TA.claim_mem = claim_mem"
+  by (rule ext)+ (simp add: TA.claim_mem_def claim_mem_def)
+
+lemma TA_claim_relo: "TA.claim_relo = claim_relo"
+  by (rule ext)+ (simp add: TA.claim_relo_def claim_relo_def)
+
+lemma TA_claim_points:
+  "TA.claim_points i us = map (\<lambda>u. (ACell (map CIs u), Region 0 [(i, i)])) us"
+  by (simp add: TA.claim_points_def)
+
+end

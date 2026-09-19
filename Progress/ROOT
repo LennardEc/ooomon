@@ -17,4 +17,5 @@ session Progress = MFODL_Monitor_Optimized +
     ClaimLang
     ClaimExample
     ClaimExport
+    ClaimInterface
   export_files (in "generated") "Progress.ClaimExport:code/timelymon_claim.ocaml"
