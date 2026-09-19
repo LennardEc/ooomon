@@ -713,14 +713,19 @@ next
 qed
 
 theorem gfiltereq_op_c_csim:
-  assumes Pex: "\<And>m. P m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
+  assumes Pex: "\<And>k c. P (GrAdv k c) \<Longrightarrow> tpure n c"
   shows "gcsim grin_of P n (gfiltereq_op_c attrs neg t1 t2) (filtereq_op_r attrs neg t1 t2)"
   unfolding gcsim_def
 proof (intro allI impI)
   fix ms :: "(1, 's) gcrinput list"
   assume pms: "\<forall>m \<in> set ms. P m"
   have pms': "\<forall>m \<in> set ms. (case m of GrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True)"
-    using pms Pex by blast
+  proof
+    fix m assume "m \<in> set ms"
+    hence "P m" using pms by blast
+    thus "case m of GrAdv k c \<Rightarrow> tpure n c | _ \<Rightarrow> True"
+      by (cases m) (auto dest: Pex)
+  qed
   show "map grout_of (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
           = fst (steps (filtereq_op_r attrs neg t1 t2) (map grin_of ms))
       \<and> (\<forall>c. GoAdv c \<in> set (fst (steps (gfiltereq_op_c attrs neg t1 t2) ms))
@@ -5636,6 +5641,637 @@ proof (intro allI impI conjI)
     have "c = claim_relo src dst c0" using ye unfolding GoAdv by simp
     thus ?thesis using tpure_claim_relo by simp
   qed
+qed
+section \<open>The claim network, generically\<close>
+
+text \<open>The capstone: a policy compiles to a network of generic stations, the network
+  simulates the reference monitor, and the monitor's verdicts are the reference verdicts.  An
+  instance of the interface therefore gets the whole chain, not a starting point for one.\<close>
+
+fun gbuild_c :: "tra \<Rightarrow> ('s gcpin, 's gcroutput) op" where
+  "gbuild_c (Pred p ts) = gpred_op_c p ts []"
+| "gbuild_c (Equality t1 t2) = gequality_op_c t1 t2 0"
+| "gbuild_c (Exists \<alpha>) = gcomp_op_c (\<lambda>k::1. gbuild_c \<alpha>) (gexists_op_c (fv_tra \<alpha>) [] Map.empty)"
+| "gbuild_c (FilterEq \<alpha> neg t1 t2) =
+     gcomp_op_c (\<lambda>k::1. gbuild_c \<alpha>) (gfiltereq_op_c (fv_tra \<alpha>) neg t1 t2)"
+| "gbuild_c (ExtendEq \<alpha> x t) =
+     gcomp_op_c (\<lambda>k::1. gbuild_c \<alpha>) (gextendeq_op_c (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
+| "gbuild_c (Union \<alpha> \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (gunion_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty)"
+| "gbuild_c (Join \<alpha> \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (gjoin_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty))"
+| "gbuild_c (AntiJoin \<alpha> \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (if atomic_tra \<beta>
+        then gantijoin_atom_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) []
+               (\<lambda>_. Map.empty)
+        else gantijoin_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)
+               (\<lambda>_. Map.empty))"
+| "gbuild_c (Prev I \<beta>) =
+     gcomp_op_c (\<lambda>k::1. gbuild_c \<beta>) (gprev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])"
+| "gbuild_c (Next I \<beta>) =
+     gcomp_op_c (\<lambda>k::1. gbuild_c \<beta>) (gnext_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])"
+| "gbuild_c (Since \<alpha> I \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (grelayout_op_c (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))
+         (gsince_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+| "gbuild_c (Until \<alpha> I \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (grelayout_op_c (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))
+         (guntil_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+| "gbuild_c (NegSince \<alpha> I \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (grelayout_op_c (fv_tra \<beta>) (fv_tra (NegSince \<alpha> I \<beta>))
+         (if atomic_tra \<alpha>
+          then gneg_atom_op_c Temporal.Past (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []
+          else gneg_op_c Temporal.Past (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+| "gbuild_c (NegUntil \<alpha> I \<beta>) =
+     gcomp_op_c (\<lambda>k. if k = 1 then gbuild_c \<alpha> else gbuild_c \<beta>)
+       (grelayout_op_c (fv_tra \<beta>) (fv_tra (NegUntil \<alpha> I \<beta>))
+         (if atomic_tra \<alpha>
+          then gneg_atom_op_c Temporal.Future (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []
+          else gneg_op_c Temporal.Future (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))"
+
+subsection \<open>Case helpers, abstract in the children\<close>
+
+lemma ginP_Pex: "ginP na m \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (na k) c | _ \<Rightarrow> True)"
+  by (cases m) auto
+
+
+lemma gbuild_c_Exists:
+  assumes ch: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+  shows "gcsim gpin_of PP (length (fv_tra (Exists \<alpha>)))
+           (gcomp_op_c (\<lambda>k::1. Ca) (gexists_op_c (fv_tra \<alpha>) [] Map.empty))
+           (comp_op_r (\<lambda>k::1. Ra) (exists_op_r (fv_tra \<alpha>) {} Map.empty))"
+proof -
+  have nd: "gcsim grin_of (ginP (\<lambda>_ :: 1. length (fv_tra \<alpha>))) (length (nz_cols (fv_tra \<alpha>)))
+              (gexists_op_c (fv_tra \<alpha>) [] Map.empty) (exists_op_r (fv_tra \<alpha>) {} Map.empty)"
+    by (rule gexists_op_c_csim[OF claimd_Nil distinct_fv_tra])
+  have main: "gcsim gpin_of PP (length (nz_cols (fv_tra \<alpha>)))
+                (gcomp_op_c (\<lambda>k::1. Ca) (gexists_op_c (fv_tra \<alpha>) [] Map.empty))
+                (comp_op_r (\<lambda>k::1. Ra) (exists_op_r (fv_tra \<alpha>) {} Map.empty))"
+    by (rule gcomp_op_c_sim_1[OF ch nd])
+  have aeq: "length (fv_tra (Exists \<alpha>)) = length (nz_cols (fv_tra \<alpha>))"
+    by (simp add: fv_tra_Exists_shift nz_cols_def)
+  show ?thesis unfolding aeq by (rule main)
+qed
+
+lemma gbuild_c_FilterEq:
+  assumes wft1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and wft2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+      and ch: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+  shows "gcsim gpin_of PP (length (fv_tra (FilterEq \<alpha> neg t1 t2)))
+           (gcomp_op_c (\<lambda>k::1. Ca) (gfiltereq_op_c (fv_tra \<alpha>) neg t1 t2))
+           (comp_op_r (\<lambda>k::1. Ra) (filtereq_op_r (fv_tra \<alpha>) neg t1 t2))"
+proof -
+  have fvF: "fv_tra (FilterEq \<alpha> neg t1 t2) = fv_tra \<alpha>"
+    by (rule fv_tra_FilterEq[OF wft1 wft2])
+  have nd: "gcsim grin_of (ginP (\<lambda>_ :: 1. length (fv_tra \<alpha>))) (length (fv_tra \<alpha>))
+              (gfiltereq_op_c (fv_tra \<alpha>) neg t1 t2) (filtereq_op_r (fv_tra \<alpha>) neg t1 t2)"
+  proof (rule gfiltereq_op_c_csim)
+    fix k :: 1 and c
+    assume "ginP (\<lambda>_ :: 1. length (fv_tra \<alpha>)) (GrAdv k c)"
+    thus "tpure (length (fv_tra \<alpha>)) c" by simp
+  qed
+  show ?thesis unfolding fvF by (rule gcomp_op_c_sim_1[OF ch nd])
+qed
+
+lemma gbuild_c_ExtendEq:
+  assumes sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (ExtendEq \<alpha> x t))"
+      and ch: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+  shows "gcsim gpin_of PP (length (fv_tra (ExtendEq \<alpha> x t)))
+           (gcomp_op_c (\<lambda>k::1. Ca) (gextendeq_op_c (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t))
+           (comp_op_r (\<lambda>k::1. Ra) (extendeq_op_r (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t))"
+proof -
+  have nd: "gcsim grin_of (ginP (\<lambda>_ :: 1. length (fv_tra \<alpha>))) (length (fv_tra (ExtendEq \<alpha> x t)))
+              (gextendeq_op_c (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)
+              (extendeq_op_r (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t)"
+    by (rule gextendeq_op_c_csim[OF sub distinct_fv_tra distinct_fv_tra])
+  show ?thesis by (rule gcomp_op_c_sim_1[OF ch nd])
+qed
+
+lemma gbuild_c_Prev:
+  assumes ch: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (Prev I \<beta>)))
+           (gcomp_op_c (\<lambda>k::1. Cb) (gprev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+           (comp_op_r (\<lambda>k::1. Rb) (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+proof -
+  have nd: "gcsim grin_of (ginP (\<lambda>_ :: 1. length (fv_tra \<beta>))) (card (FV_tra \<beta>))
+              (gprev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])
+              (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} [])"
+    by (rule gprev_op_c_csim[OF claimd_Nil])
+  have main: "gcsim gpin_of PP (card (FV_tra \<beta>))
+                (gcomp_op_c (\<lambda>k::1. Cb) (gprev_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+                (comp_op_r (\<lambda>k::1. Rb) (prev_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+    by (rule gcomp_op_c_sim_1[OF ch nd])
+  have aeq: "length (fv_tra (Prev I \<beta>)) = card (FV_tra \<beta>)"
+    unfolding card_FV_len by (simp add: fv_tra_def)
+  show ?thesis unfolding aeq by (rule main)
+qed
+
+lemma gbuild_c_Next:
+  assumes ch: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (Next I \<beta>)))
+           (gcomp_op_c (\<lambda>k::1. Cb) (gnext_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+           (comp_op_r (\<lambda>k::1. Rb) (next_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+proof -
+  have nd: "gcsim grin_of (ginP (\<lambda>_ :: 1. length (fv_tra \<beta>))) (card (FV_tra \<beta>))
+              (gnext_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] [])
+              (next_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} [])"
+    by (rule gnext_op_c_csim[OF claimd_Nil])
+  have main: "gcsim gpin_of PP (card (FV_tra \<beta>))
+                (gcomp_op_c (\<lambda>k::1. Cb) (gnext_op_c I (card (FV_tra \<beta>)) [InfInterval 0 0] [] []))
+                (comp_op_r (\<lambda>k::1. Rb) (next_op_r I (card (FV_tra \<beta>)) [InfInterval 0 0] {} []))"
+    by (rule gcomp_op_c_sim_1[OF ch nd])
+  have aeq: "length (fv_tra (Next I \<beta>)) = card (FV_tra \<beta>)"
+    unfolding card_FV_len by (simp add: fv_tra_def)
+  show ?thesis unfolding aeq by (rule main)
+qed
+
+
+lemma gbuild_c_Union:
+  assumes fveq: "FV_tra \<alpha> = FV_tra \<beta>"
+      and cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (Union \<alpha> \<beta>)))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (gunion_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (union_op_r (\<lambda>_. {}) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) Map.empty))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have nd: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (?fam 1))
+              (gunion_op_c (\<lambda>_. []) ?fam Map.empty) (union_op_r (\<lambda>_. {}) ?fam Map.empty)"
+  proof (rule gunion_op_c_csim)
+    show "\<And>k. claimd ((\<lambda>_. []) k) = (\<lambda>_. {}) k" by simp
+    show "set (?fam 2) \<subseteq> set (?fam 1)" using fveq by simp
+    show "distinct (?fam 1)" by simp
+    show "distinct (?fam 2)" by simp
+    show "tpure (length (?fam 1)) ((\<lambda>_. []) 1)" by (simp add: tpure_empty)
+    show "\<And>m. ginP (\<lambda>k. length (?fam k)) m
+            \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (?fam k)) c | _ \<Rightarrow> True)"
+      by (rule ginP_Pex)
+  qed
+  have main: "gcsim gpin_of PP (length (?fam 1))
+                (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb) (gunion_op_c (\<lambda>_. []) ?fam Map.empty))
+                (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb) (union_op_r (\<lambda>_. {}) ?fam Map.empty))"
+    by (rule gcomp_op_c_sim_2[OF ch nd])
+  have absb: "sane_union (fv_tra \<alpha>) (fv_tra \<beta>) = fv_tra \<alpha>"
+    using fveq by (intro sane_union_absorb) auto
+  have fvU: "fv_tra (Union \<alpha> \<beta>) = fv_tra \<alpha>"
+    using absb unfolding fv_tra_def by simp
+  show ?thesis unfolding fvU using main by simp
+qed
+
+lemma gbuild_c_Join:
+  assumes cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (Join \<alpha> \<beta>)))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (gjoin_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty)))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (join_op_r (\<lambda>_. {}) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) (\<lambda>_. Map.empty)))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have nd: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (sane_union (?fam 1) (?fam 2)))
+              (gjoin_op_c (\<lambda>_. []) ?fam (\<lambda>_. Map.empty))
+              (join_op_r (\<lambda>_. {}) ?fam (\<lambda>_. Map.empty))"
+  proof (rule gjoin_op_c_csim)
+    show "\<And>k. claimd ((\<lambda>_. []) k) = (\<lambda>_. {}) k" by simp
+    show "distinct (?fam 1)" by simp
+    show "distinct (?fam 2)" by simp
+    show "tpure (length (?fam 1)) ((\<lambda>_. []) 1)" by (simp add: tpure_empty)
+    show "tpure (length (?fam 2)) ((\<lambda>_. []) 2)" by (simp add: tpure_empty)
+    show "\<And>m. ginP (\<lambda>k. length (?fam k)) m
+            \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (?fam k)) c | _ \<Rightarrow> True)"
+      by (rule ginP_Pex)
+  qed
+  have main: "gcsim gpin_of PP (length (sane_union (?fam 1) (?fam 2)))
+                (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+                   (gjoin_op_c (\<lambda>_. []) ?fam (\<lambda>_. Map.empty)))
+                (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+                   (join_op_r (\<lambda>_. {}) ?fam (\<lambda>_. Map.empty)))"
+    by (rule gcomp_op_c_sim_2[OF ch nd])
+  have fvJ: "fv_tra (Join \<alpha> \<beta>) = sane_union (fv_tra \<alpha>) (fv_tra \<beta>)"
+    unfolding fv_tra_def by simp
+  show ?thesis unfolding fvJ using main by simp
+qed
+
+lemma gbuild_c_AntiJoin:
+  assumes fvsub: "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
+      and cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (AntiJoin \<alpha> \<beta>)))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (if atomic_tra \<beta>
+               then gantijoin_atom_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) []
+                      (\<lambda>_. Map.empty)
+               else gantijoin_op_c (\<lambda>_. []) (\<lambda>k. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>)
+                      (\<lambda>_. Map.empty)))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (if atomic_tra \<beta>
+               then antijoin_atom_op_r (length (fv_tra \<alpha>)) (\<lambda>_. {})
+                      (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) {} (\<lambda>_. Map.empty)
+               else antijoin_op_r (\<lambda>_. {}) (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>))
+                      (\<lambda>_. Map.empty)))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have absb: "sane_union (fv_tra \<alpha>) (fv_tra \<beta>) = fv_tra \<alpha>"
+    using fvsub by (intro sane_union_absorb) auto
+  have fvA: "fv_tra (AntiJoin \<alpha> \<beta>) = fv_tra \<alpha>"
+    using absb unfolding fv_tra_def by simp
+  show ?thesis
+  proof (cases "atomic_tra \<beta>")
+    case True
+    have nd: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (?fam 1))
+                (gantijoin_atom_op_c (\<lambda>_. []) ?fam [] (\<lambda>_. Map.empty))
+                (antijoin_atom_op_r (length (?fam 1)) (\<lambda>_. {})
+                   (perm_tuple (?fam 1) (?fam 2)) (set ([] :: (event_data list \<times> nat) list))
+                   (\<lambda>_. Map.empty))"
+    proof (rule gantijoin_atom_op_c_csim)
+      show "\<And>k. claimd ((\<lambda>_. []) k) = (\<lambda>_. {}) k" by simp
+      show "set (?fam 2) \<subseteq> set (?fam 1)" using fvsub by simp
+      show "distinct (?fam 1)" by simp
+      show "distinct (?fam 2)" by simp
+      show "tpure (length (?fam 1)) ((\<lambda>_. []) 1)" by (simp add: tpure_empty)
+      show "finite (dom (((\<lambda>_. Map.empty) :: 2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) (1::2)))"
+        by simp
+      show "\<And>m. ginP (\<lambda>k. length (?fam k)) m
+              \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (?fam k)) c | _ \<Rightarrow> True)"
+        by (rule ginP_Pex)
+    qed
+    have main: "gcsim gpin_of PP (length (?fam 1))
+                  (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+                     (gantijoin_atom_op_c (\<lambda>_. []) ?fam [] (\<lambda>_. Map.empty)))
+                  (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+                     (antijoin_atom_op_r (length (?fam 1)) (\<lambda>_. {})
+                        (perm_tuple (?fam 1) (?fam 2)) (set ([] :: (event_data list \<times> nat) list))
+                        (\<lambda>_. Map.empty)))"
+      by (rule gcomp_op_c_sim_2[OF ch nd])
+    show ?thesis unfolding fvA using main True by simp
+  next
+    case False
+    have nd: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (?fam 1))
+                (gantijoin_op_c (\<lambda>_. []) ?fam (\<lambda>_. Map.empty))
+                (antijoin_op_r (\<lambda>_. {}) (perm_tuple (?fam 1) (?fam 2)) (\<lambda>_. Map.empty))"
+    proof (rule gantijoin_op_c_csim)
+      show "\<And>k. claimd ((\<lambda>_. []) k) = (\<lambda>_. {}) k" by simp
+      show "set (?fam 2) \<subseteq> set (?fam 1)" using fvsub by simp
+      show "distinct (?fam 1)" by simp
+      show "distinct (?fam 2)" by simp
+      show "tpure (length (?fam 1)) ((\<lambda>_. []) 1)" by (simp add: tpure_empty)
+      show "finite (dom (((\<lambda>_. Map.empty) :: 2 \<Rightarrow> (tp \<rightharpoonup> event_data list list)) (1::2)))"
+        by simp
+      show "\<And>m. ginP (\<lambda>k. length (?fam k)) m
+              \<Longrightarrow> (case m of GrAdv k c \<Rightarrow> tpure (length (?fam k)) c | _ \<Rightarrow> True)"
+        by (rule ginP_Pex)
+    qed
+    have main: "gcsim gpin_of PP (length (?fam 1))
+                  (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+                     (gantijoin_op_c (\<lambda>_. []) ?fam (\<lambda>_. Map.empty)))
+                  (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+                     (antijoin_op_r (\<lambda>_. {}) (perm_tuple (?fam 1) (?fam 2)) (\<lambda>_. Map.empty)))"
+      by (rule gcomp_op_c_sim_2[OF ch nd])
+    show ?thesis unfolding fvA using main False by simp
+  qed
+qed
+
+
+lemma gbuild_c_Since:
+  assumes fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (Since \<alpha> I \<beta>)))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))
+                (gsince_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)))
+                (since_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] [])))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have st: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra \<beta>))
+              (gsince_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])
+              (since_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] [])"
+    by (rule gsince_op_c_csim[OF claimd_Nil claimd_Nil fvsub distinct_fv_tra distinct_fv_tra])
+  have seteq: "set (fv_tra \<beta>) = set (fv_tra (Since \<alpha> I \<beta>))"
+    unfolding fv_tra_def using fvsub by (auto simp: set_sane_union fv_tra_def)
+  have rl: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra (Since \<alpha> I \<beta>)))
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>))
+                (gsince_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (Since \<alpha> I \<beta>)))
+                (since_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] []))"
+    by (rule grelayout_op_c_sim[OF seteq distinct_fv_tra distinct_fv_tra st])
+  show ?thesis unfolding card_FV_len by (rule gcomp_op_c_sim_2[OF ch rl])
+qed
+
+lemma gbuild_c_Until:
+  assumes fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra (Until \<alpha> I \<beta>)))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))
+                (guntil_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)))
+                (until_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] [])))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have st: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra \<beta>))
+              (guntil_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])
+              (until_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] [])"
+    by (rule guntil_op_c_csim[OF claimd_Nil claimd_Nil fvsub distinct_fv_tra distinct_fv_tra])
+  have seteq: "set (fv_tra \<beta>) = set (fv_tra (Until \<alpha> I \<beta>))"
+    unfolding fv_tra_def using fvsub by (auto simp: set_sane_union fv_tra_def)
+  have rl: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra (Until \<alpha> I \<beta>)))
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>))
+                (guntil_op_c (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)))
+                (until_op_r (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] []))"
+    by (rule grelayout_op_c_sim[OF seteq distinct_fv_tra distinct_fv_tra st])
+  show ?thesis unfolding card_FV_len by (rule gcomp_op_c_sim_2[OF ch rl])
+qed
+
+lemma gbuild_c_NegT:
+  fixes NT :: tra
+  assumes fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and seteq: "set (fv_tra \<beta>) = set (fv_tra NT)"
+      and cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra NT))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra NT)
+                (gneg_op_c mode (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra NT))
+                (neg_op_r mode (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] [])))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have st: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra \<beta>))
+              (gneg_op_c mode (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])
+              (neg_op_r mode (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] [])"
+    by (rule gneg_op_c_csim[OF claimd_Nil claimd_Nil fvsub distinct_fv_tra distinct_fv_tra])
+  have rl: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra NT))
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra NT)
+                (gneg_op_c mode (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra NT))
+                (neg_op_r mode (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] []))"
+    by (rule grelayout_op_c_sim[OF seteq distinct_fv_tra distinct_fv_tra st])
+  show ?thesis unfolding card_FV_len by (rule gcomp_op_c_sim_2[OF ch rl])
+qed
+
+lemma gbuild_c_NegAtomT:
+  fixes NT :: tra
+  assumes fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
+      and seteq: "set (fv_tra \<beta>) = set (fv_tra NT)"
+      and cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) Ca Ra"
+      and chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) Cb Rb"
+  shows "gcsim gpin_of PP (length (fv_tra NT))
+           (gcomp_op_c (\<lambda>k. if k = 1 then Ca else Cb)
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra NT)
+                (gneg_atom_op_c mode (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])))
+           (comp_op_r (\<lambda>k. if k = 1 then Ra else Rb)
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra NT))
+                (neg_atom_op_r mode (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (card (FV_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] [])))"
+proof -
+  let ?fam = "\<lambda>k :: 2. if k = 1 then fv_tra \<alpha> else fv_tra \<beta>"
+  have ch: "gcsim gpin_of PP (length (?fam k)) ((\<lambda>k. if k = 1 then Ca else Cb) k)
+              ((\<lambda>k. if k = 1 then Ra else Rb) k)" for k
+  proof (cases "k = 1")
+    case True thus ?thesis using cha by simp
+  next
+    case False thus ?thesis using chb by simp
+  qed
+  have st: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra \<beta>))
+              (gneg_atom_op_c mode (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] [])
+              (neg_atom_op_r mode (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                 [InfInterval 0 0] {} {} [] [])"
+    by (rule gneg_atom_op_c_csim[OF claimd_Nil claimd_Nil fvsub
+          distinct_fv_tra distinct_fv_tra])
+  have rl: "gcsim grin_of (ginP (\<lambda>k. length (?fam k))) (length (fv_tra NT))
+              (grelayout_op_c (fv_tra \<beta>) (fv_tra NT)
+                (gneg_atom_op_c mode (fv_tra \<alpha>) (fv_tra \<beta>) I [InfInterval 0 0] [] [] [] []))
+              (relayout_op (perm_tuple (fv_tra \<beta>) (fv_tra NT))
+                (neg_atom_op_r mode (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I (length (fv_tra \<beta>))
+                   [InfInterval 0 0] {} {} [] []))"
+    by (rule grelayout_op_c_sim[OF seteq distinct_fv_tra distinct_fv_tra st])
+  show ?thesis unfolding card_FV_len by (rule gcomp_op_c_sim_2[OF ch rl])
+qed
+
+subsection \<open>The network simulation\<close>
+
+theorem gbuild_c_csim:
+  "wf_tra \<phi> \<Longrightarrow> gcsim gpin_of PP (length (fv_tra \<phi>)) (gbuild_c \<phi>) (build_r \<phi>)"
+proof (induct \<phi>)
+  case (Pred p ts)
+  have wf: "\<forall>tm \<in> set ts. Formula.is_Const tm \<or> Formula.is_Var tm" using Pred by simp
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gpred_op_c_csim[OF claimd_Nil wf])
+next
+  case (ExtendEq \<alpha> x t)
+  have sub: "set (fv_tra \<alpha>) \<subseteq> set (fv_tra (ExtendEq \<alpha> x t))"
+    unfolding fv_tra_def by (auto simp: set_sane_union)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_ExtendEq[OF sub ExtendEq.hyps]) (use ExtendEq.prems in simp)
+next
+  case (FilterEq \<alpha> neg t1 t2)
+  have wft1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" and wft2: "Formula.fv_trm t2 \<subseteq> FV_tra \<alpha>"
+    using FilterEq.prems by auto
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_FilterEq[OF wft1 wft2 FilterEq.hyps]) (use FilterEq.prems in simp)
+next
+  case (Equality t1 t2)
+  show ?case unfolding gbuild_c.simps build_r.simps by (rule gequality_op_c_csim)
+next
+  case (Union \<alpha> \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Union[OF _ Union.hyps(1) Union.hyps(2)])
+       (use Union.prems in auto)
+next
+  case (Join \<alpha> \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Join[OF Join.hyps(1) Join.hyps(2)]) (use Join.prems in auto)
+next
+  case (AntiJoin \<alpha> \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_AntiJoin[OF _ AntiJoin.hyps(1) AntiJoin.hyps(2)])
+       (use AntiJoin.prems in auto)
+next
+  case (Exists \<alpha>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Exists[OF Exists.hyps]) (use Exists.prems in simp)
+next
+  case (Next I \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Next[OF Next.hyps]) (use Next.prems in simp)
+next
+  case (Prev I \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Prev[OF Prev.hyps]) (use Prev.prems in simp)
+next
+  case (Since \<alpha> I \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Since[OF _ Since.hyps(1) Since.hyps(2)]) (use Since.prems in auto)
+next
+  case (Until \<alpha> I \<beta>)
+  show ?case unfolding gbuild_c.simps build_r.simps
+    by (rule gbuild_c_Until[OF _ Until.hyps(1) Until.hyps(2)]) (use Until.prems in auto)
+next
+  case (NegSince \<alpha> I \<beta>)
+  have fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using NegSince.prems by simp
+  have seteq: "set (fv_tra \<beta>) = set (fv_tra (NegSince \<alpha> I \<beta>))"
+    unfolding fv_tra_def using fvsub by (auto simp: set_sane_union fv_tra_def)
+  have cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) (gbuild_c \<alpha>) (build_r \<alpha>)"
+    using NegSince.hyps(1) NegSince.prems by simp
+  have chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) (gbuild_c \<beta>) (build_r \<beta>)"
+    using NegSince.hyps(2) NegSince.prems by simp
+  show ?case
+  proof (cases "atomic_tra \<alpha>")
+    case True
+    show ?thesis unfolding gbuild_c.simps build_r.simps negsince_atom_op_r_def
+      using gbuild_c_NegAtomT[OF fvsub seteq cha chb] True by simp
+  next
+    case False
+    show ?thesis unfolding gbuild_c.simps build_r.simps negsince_op_r_def
+      using gbuild_c_NegT[OF fvsub seteq cha chb] False by simp
+  qed
+next
+  case (NegUntil \<alpha> I \<beta>)
+  have fvsub: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>" using NegUntil.prems by simp
+  have seteq: "set (fv_tra \<beta>) = set (fv_tra (NegUntil \<alpha> I \<beta>))"
+    unfolding fv_tra_def using fvsub by (auto simp: set_sane_union fv_tra_def)
+  have cha: "gcsim gpin_of PP (length (fv_tra \<alpha>)) (gbuild_c \<alpha>) (build_r \<alpha>)"
+    using NegUntil.hyps(1) NegUntil.prems by simp
+  have chb: "gcsim gpin_of PP (length (fv_tra \<beta>)) (gbuild_c \<beta>) (build_r \<beta>)"
+    using NegUntil.hyps(2) NegUntil.prems by simp
+  show ?case
+  proof (cases "atomic_tra \<alpha>")
+    case True
+    show ?thesis unfolding gbuild_c.simps build_r.simps neguntil_atom_op_r_def
+      using gbuild_c_NegAtomT[OF fvsub seteq cha chb] True by simp
+  next
+    case False
+    show ?thesis unfolding gbuild_c.simps build_r.simps neguntil_op_r_def
+      using gbuild_c_NegT[OF fvsub seteq cha chb] False by simp
+  qed
+qed
+
+subsection \<open>End-to-end correctness of the executable network\<close>
+
+text \<open>Composing the simulation with the reference capstones: running the CLAIM network on any
+  finite token list whose erasure drives the empty trace to @{term \<pi>} emits exactly the semantic
+  verdict set at @{term \<pi>}, every emitted verdict is true of every complete trace the input
+  embeds into, and every true verdict whose @{const RSS} condition holds is emitted.  The
+  network's state is claims end to end, its messages are finite, and no hypothesis mentions the
+  monitor beyond well-formedness of the formula.\<close>
+
+
+corollary gmonitor_correct_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map gpin_of ms) rempty = Some \<pi>"
+      and run: "steps (gbuild_c \<phi>) ms = (out, M')"
+  shows "{(v, i). GoVal i v \<in> set out} = rverdicts (RSS \<pi>) \<pi> \<phi>"
+proof -
+  obtain outr Mr where runr: "steps (build_r \<phi>) (map gpin_of ms) = (outr, Mr)" by fastforce
+  have sim: "gcsim gpin_of (\<lambda>_. True) (length (fv_tra \<phi>)) (gbuild_c \<phi>) (build_r \<phi>)"
+    by (rule gbuild_c_csim[OF wf])
+  have er: "map grout_of out = outr"
+    using gcsimD_out[OF sim, of ms] run runr by simp
+  have vs: "{(v, i). GoVal i v \<in> set out} = {(v, i). routput.Val i v \<in> set outr}"
+    unfolding er[symmetric] by (auto simp: GoVal_erase_mem)
+  show ?thesis unfolding vs by (rule monitor_correct_build_r[OF wf leg runr])
+qed
+
+corollary gmonitor_sound_wrt_trace_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map gpin_of ms) rempty = Some \<pi>"
+      and run: "steps (gbuild_c \<phi>) ms = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and o:   "GoVal i t \<in> set out"
+      and v:   "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"
+  shows "ooosat \<sigma> v i \<phi>"
+proof -
+  obtain outr Mr where runr: "steps (build_r \<phi>) (map gpin_of ms) = (outr, Mr)" by fastforce
+  have sim: "gcsim gpin_of (\<lambda>_. True) (length (fv_tra \<phi>)) (gbuild_c \<phi>) (build_r \<phi>)"
+    by (rule gbuild_c_csim[OF wf])
+  have er: "map grout_of out = outr"
+    using gcsimD_out[OF sim, of ms] run runr by simp
+  have o': "routput.Val i t \<in> set outr"
+    unfolding er[symmetric] using o by (simp add: GoVal_erase_mem)
+  show ?thesis by (rule monitor_sound_wrt_trace_build_r[OF wf leg runr emb o' v])
+qed
+
+corollary gmonitor_complete_wrt_trace_build_c:
+  assumes wf:  "wf_tra \<phi>"
+      and leg: "extend_rts (map gpin_of ms) rempty = Some \<pi>"
+      and run: "steps (gbuild_c \<phi>) ms = (out, M')"
+      and emb: "rembed \<pi> \<sigma>"
+      and cov: "(\<lambda>x. Some (v ! x), i) \<in> RSS \<pi> \<phi>"
+      and sat: "ooosat \<sigma> v i \<phi>"
+  shows "GoVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
+proof -
+  obtain outr Mr where runr: "steps (build_r \<phi>) (map gpin_of ms) = (outr, Mr)" by fastforce
+  have sim: "gcsim gpin_of (\<lambda>_. True) (length (fv_tra \<phi>)) (gbuild_c \<phi>) (build_r \<phi>)"
+    by (rule gbuild_c_csim[OF wf])
+  have er: "map grout_of out = outr"
+    using gcsimD_out[OF sim, of ms] run runr by simp
+  have "routput.Val i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set outr"
+    by (rule monitor_complete_wrt_trace_build_r[OF wf leg runr emb cov sat])
+  thus ?thesis unfolding er[symmetric] by (simp add: GoVal_erase_mem)
 qed
 end
 
