@@ -665,6 +665,43 @@ text \<open>The two statements the development exists to make.  Soundness is unc
   monitor cannot report what it has not yet been told, and \<^const>\<open>compl_set\<close> is exactly the
   record of what it has been told.\<close>
 
+text \<open>First from any coupled state.  Soundness needs no history: a verdict a batch emits is a
+  verdict of the observation the batch reaches, and therefore holds on every trace that
+  observation embeds into.  Completeness does need the history, because the verdict owed at a
+  settled time-point may have been emitted before the batch began, and a state carries no record
+  of that.  The honest mid-run statement is therefore a disjunction, already a verdict of the
+  observation the batch started from, or emitted by the batch.  From the empty observation the
+  first disjunct vanishes, which gives the forms that follow.\<close>
+
+theorem monitor_sound_wrt_trace_from:
+  assumes wf:  "wf_state \<pi> M \<phi>"
+      and leg: "extends_list xs \<pi> \<pi>'"
+      and run: "steps M xs = (out, M')"
+      and emb: "rembed \<pi>' \<sigma>"
+      and o:   "oVal i t \<in> set out"
+      and v:   "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"
+  shows "ooosat \<sigma> v i \<phi>"
+proof -
+  have "(t, i) \<in> oooverdicts \<pi>' \<phi>"
+    using monitor_correct_range[OF wf leg run] o by blast
+  thus ?thesis by (rule oooverdicts_sound[OF emb _ v])
+qed
+
+theorem monitor_complete_wrt_trace_from:
+  assumes wf:  "wf_state \<pi> M \<phi>"
+      and leg: "extends_list xs \<pi> \<pi>'"
+      and run: "steps M xs = (out, M')"
+      and emb: "rembed \<pi>' \<sigma>"
+      and cov: "i \<in> compl_set \<pi>' \<phi>"
+      and sat: "ooosat \<sigma> v i \<phi>"
+  shows "(map (\<lambda>x. v ! x) (fv_tra \<phi>), i) \<in> oooverdicts \<pi> \<phi> \<or>
+         oVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
+proof -
+  have "(map (\<lambda>x. v ! x) (fv_tra \<phi>), i) \<in> oooverdicts \<pi>' \<phi>"
+    by (rule oooverdicts_complete[OF emb cov sat])
+  thus ?thesis using monitor_correct_range[OF wf leg run] by blast
+qed
+
 theorem monitor_sound_wrt_trace_range:
   assumes wf: "wf_state rempty M \<phi>"
       and leg: "extends_list evs rempty \<pi>"
@@ -673,11 +710,7 @@ theorem monitor_sound_wrt_trace_range:
       and o: "oVal i t \<in> set out"
       and v: "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"
   shows "ooosat \<sigma> v i \<phi>"
-proof -
-  have "(t, i) \<in> oooverdicts \<pi> \<phi>"
-    using monitor_correct_range_rempty[OF wf leg run] o by blast
-  thus ?thesis by (rule oooverdicts_sound[OF emb _ v])
-qed
+  by (rule monitor_sound_wrt_trace_from[OF wf leg run emb o v])
 
 theorem monitor_complete_wrt_trace_range:
   assumes wf: "wf_state rempty M \<phi>"
@@ -687,11 +720,7 @@ theorem monitor_complete_wrt_trace_range:
       and cov: "i \<in> compl_set \<pi> \<phi>"
       and sat: "ooosat \<sigma> v i \<phi>"
   shows "oVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
-proof -
-  have "(map (\<lambda>x. v ! x) (fv_tra \<phi>), i) \<in> oooverdicts \<pi> \<phi>"
-    by (rule oooverdicts_complete[OF emb cov sat])
-  thus ?thesis using monitor_correct_range_rempty[OF wf leg run] by blast
-qed
+  using monitor_complete_wrt_trace_from[OF wf leg run emb cov sat] by simp
 
 section \<open>For the network the build function produces\<close>
 
