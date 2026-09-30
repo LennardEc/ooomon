@@ -512,6 +512,130 @@ corollary monitor_route_insensitive:
   shows "{(v, i). oVal i v \<in> set out} = {(v, i). oVal i v \<in> set out'}"
   using monitor_correct_range[OF wfM e1 r1] monitor_correct_range[OF wfN e2 r2] by simp
 
+text \<open>(5) A run of any number of batches.  The two-batch statement telescopes, and a consumer of the
+  stream sees many batches, so the run form is stated once.  A run cut into batches is described
+  by two functions, one collecting the outputs batch by batch, one threading the observation from
+  each batch to the next.  The corollary is the partition over the whole run: the batches emit
+  pairwise disjoint verdict sets, and together they emit exactly the composite delta.  Pairwise
+  is stated on positions rather than on the set of emitted sets, so that two batches emitting the
+  same non-empty set would be a violation and not an identification.\<close>
+
+fun steps_batches ::
+  "('a pinput, 'a output) op \<Rightarrow> 'a pinput list list
+     \<Rightarrow> 'a output list list \<times> ('a pinput, 'a output) op" where
+  "steps_batches M [] = ([], M)"
+| "steps_batches M (b # bs) = (case steps M b of (out, M') \<Rightarrow>
+     (case steps_batches M' bs of (outs, M'') \<Rightarrow> (out # outs, M'')))"
+
+fun extends_batches ::
+  "'a pinput list list \<Rightarrow> (Formula.name \<times> 'a list) rtrace
+     \<Rightarrow> (Formula.name \<times> 'a list) rtrace \<Rightarrow> bool" where
+  "extends_batches [] \<pi> \<pi>' = (\<pi> = \<pi>')"
+| "extends_batches (b # bs) \<pi> \<pi>'' =
+     (\<exists>\<pi>'. extends_list b \<pi> \<pi>' \<and> extends_batches bs \<pi>' \<pi>'')"
+
+lemma oooverdicts_mono_batches:
+  "extends_batches bs \<pi> \<pi>' \<Longrightarrow> oooverdicts \<pi> \<phi> \<subseteq> oooverdicts \<pi>' \<phi>"
+proof (induct bs arbitrary: \<pi>)
+  case Nil thus ?case by simp
+next
+  case (Cons b bs)
+  from Cons.prems obtain \<pi>\<^sub>1
+    where e: "extends_list b \<pi> \<pi>\<^sub>1" and es: "extends_batches bs \<pi>\<^sub>1 \<pi>'" by auto
+  show ?case using oooverdicts_mono_list[OF e] Cons.hyps[OF es] by blast
+qed
+
+lemma monitor_run_partition_aux:
+  "wf_state \<pi> M \<phi> \<Longrightarrow> extends_batches bs \<pi> \<pi>' \<Longrightarrow> steps_batches M bs = (outs, M') \<Longrightarrow>
+   length outs = length bs \<and> wf_state \<pi>' M' \<phi> \<and>
+   (\<forall>j k. j < k \<longrightarrow> k < length outs \<longrightarrow>
+      {(v, i). oVal i v \<in> set (outs ! j)} \<inter> {(v, i). oVal i v \<in> set (outs ! k)} = {}) \<and>
+   (\<Union>out \<in> set outs. {(v, i). oVal i v \<in> set out}) = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>"
+proof (induct bs arbitrary: \<pi> M outs M')
+  case Nil
+  hence "\<pi>' = \<pi>" and "outs = []" and "M' = M" by simp_all
+  thus ?case using Nil.prems(1) by simp
+next
+  case (Cons b bs)
+  from Cons.prems(2) obtain \<pi>\<^sub>1
+    where e: "extends_list b \<pi> \<pi>\<^sub>1" and es: "extends_batches bs \<pi>\<^sub>1 \<pi>'" by auto
+  obtain out\<^sub>1 M\<^sub>1 where s1: "steps M b = (out\<^sub>1, M\<^sub>1)" by fastforce
+  obtain outs' M\<^sub>2 where s2: "steps_batches M\<^sub>1 bs = (outs', M\<^sub>2)" by fastforce
+  from Cons.prems(3) s1 s2 have o: "outs = out\<^sub>1 # outs'" and m: "M' = M\<^sub>2" by simp_all
+  have wf1: "wf_state \<pi>\<^sub>1 M\<^sub>1 \<phi>" using steps_correct[OF Cons.prems(1) e s1] by blast
+  have d1: "{(v, i). oVal i v \<in> set out\<^sub>1} = oooverdicts \<pi>\<^sub>1 \<phi> - oooverdicts \<pi> \<phi>"
+    by (rule monitor_correct_range[OF Cons.prems(1) e s1])
+  from Cons.hyps[OF wf1 es s2]
+  have len: "length outs' = length bs" and wf2: "wf_state \<pi>' M\<^sub>2 \<phi>"
+    and pw: "\<forall>j k. j < k \<longrightarrow> k < length outs' \<longrightarrow>
+       {(v, i). oVal i v \<in> set (outs' ! j)} \<inter> {(v, i). oVal i v \<in> set (outs' ! k)} = {}"
+    and un: "(\<Union>out \<in> set outs'. {(v, i). oVal i v \<in> set out})
+               = oooverdicts \<pi>' \<phi> - oooverdicts \<pi>\<^sub>1 \<phi>"
+    by blast+
+  have m1: "oooverdicts \<pi> \<phi> \<subseteq> oooverdicts \<pi>\<^sub>1 \<phi>" by (rule oooverdicts_mono_list[OF e])
+  have m2: "oooverdicts \<pi>\<^sub>1 \<phi> \<subseteq> oooverdicts \<pi>' \<phi>" by (rule oooverdicts_mono_batches[OF es])
+  have tail_sub: "{(v, i). oVal i v \<in> set (outs' ! k)} \<subseteq> oooverdicts \<pi>' \<phi> - oooverdicts \<pi>\<^sub>1 \<phi>"
+    if k: "k < length outs'" for k
+  proof -
+    have "outs' ! k \<in> set outs'" using k by (rule nth_mem)
+    hence "{(v, i). oVal i v \<in> set (outs' ! k)}
+             \<subseteq> (\<Union>out \<in> set outs'. {(v, i). oVal i v \<in> set out})" by blast
+    thus ?thesis unfolding un .
+  qed
+  show ?case
+  proof (intro conjI)
+    show "length outs = length (b # bs)" unfolding o using len by simp
+    show "wf_state \<pi>' M' \<phi>" unfolding m by (rule wf2)
+    show "\<forall>j k. j < k \<longrightarrow> k < length outs \<longrightarrow>
+        {(v, i). oVal i v \<in> set (outs ! j)} \<inter> {(v, i). oVal i v \<in> set (outs ! k)} = {}"
+    proof (intro allI impI)
+      fix j k assume jk: "j < k" and kl: "k < length outs"
+      obtain k' where k': "k = Suc k'" using jk by (cases k) auto
+      show "{(v, i). oVal i v \<in> set (outs ! j)} \<inter> {(v, i). oVal i v \<in> set (outs ! k)} = {}"
+      proof (cases j)
+        case 0
+        have "{(v, i). oVal i v \<in> set (outs' ! k')} \<subseteq> oooverdicts \<pi>' \<phi> - oooverdicts \<pi>\<^sub>1 \<phi>"
+          using tail_sub kl unfolding o k' by simp
+        thus ?thesis unfolding o 0 k' using d1 by auto
+      next
+        case (Suc j')
+        have "j' < k'" and "k' < length outs'" using jk kl unfolding Suc k' o by simp_all
+        thus ?thesis unfolding o Suc k' using pw by simp
+      qed
+    qed
+    have "(\<Union>out \<in> set outs. {(v, i). oVal i v \<in> set out})
+            = {(v, i). oVal i v \<in> set out\<^sub>1} \<union> (\<Union>out \<in> set outs'. {(v, i). oVal i v \<in> set out})"
+      unfolding o by simp
+    also have "\<dots> = (oooverdicts \<pi>\<^sub>1 \<phi> - oooverdicts \<pi> \<phi>) \<union> (oooverdicts \<pi>' \<phi> - oooverdicts \<pi>\<^sub>1 \<phi>)"
+      unfolding d1 un ..
+    also have "\<dots> = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>" using m1 m2 by blast
+    finally show "(\<Union>out \<in> set outs. {(v, i). oVal i v \<in> set out})
+                    = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>" .
+  qed
+qed
+
+corollary monitor_run_partition:
+  assumes wf: "wf_state \<pi> M \<phi>"
+      and leg: "extends_batches bs \<pi> \<pi>'"
+      and run: "steps_batches M bs = (outs, M')"
+  shows "length outs = length bs"
+    and "j < k \<Longrightarrow> k < length outs \<Longrightarrow>
+           {(v, i). oVal i v \<in> set (outs ! j)} \<inter> {(v, i). oVal i v \<in> set (outs ! k)} = {}"
+    and "(\<Union>out \<in> set outs. {(v, i). oVal i v \<in> set out}) = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>"
+  using monitor_run_partition_aux[OF wf leg run] by blast+
+
+text \<open>From the empty observation the subtracted set vanishes, so over the whole run the verdicts of
+  the observed trace are emitted exactly once each, in the batch during which they became due.\<close>
+
+corollary monitor_run_partition_build:
+  assumes wf: "wf_tra \<phi>"
+      and leg: "extends_batches bs rempty \<pi>"
+      and run: "steps_batches (build \<phi>) bs = (outs, M')"
+  shows "(\<Union>out \<in> set outs. {(v, i). oVal i v \<in> set out}) = oooverdicts \<pi> \<phi>"
+    and "j < k \<Longrightarrow> k < length outs \<Longrightarrow>
+           {(v, i). oVal i v \<in> set (outs ! j)} \<inter> {(v, i). oVal i v \<in> set (outs ! k)} = {}"
+  using monitor_run_partition[OF wf_state_build[OF wf] leg run] by auto
+
 section \<open>Sound and complete against satisfaction\<close>
 
 text \<open>The two statements the development exists to make.  Soundness is unconditional: anything the
