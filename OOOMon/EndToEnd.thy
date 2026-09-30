@@ -466,6 +466,27 @@ proof -
   finally show ?thesis .
 qed
 
+text \<open>(2') The same fact without the history.  A verdict emitted by a batch is a verdict of every
+  later observation, however the run continues.  This is the semantic content of "no verdict is
+  ever retracted" stated from a mid-run state, where the cumulative output is not available; the
+  later batch's output does not even appear.  The \<^const>\<open>rempty\<close> form at the end of this file
+  compares two cumulative outputs instead, which it can because from the empty observation the
+  cumulative output is pinned exactly.\<close>
+
+corollary monitor_verdicts_stable_range:
+  assumes wf:  "wf_state \<pi> M \<phi>"
+      and leg: "extends_list xs \<pi> \<pi>'"
+      and ext: "extends_list ys \<pi>' \<pi>''"
+      and run: "steps M xs = (out, M')"
+  shows "{(v, i). oVal i v \<in> set out} \<subseteq> oooverdicts \<pi>'' \<phi>"
+proof -
+  have "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>"
+    by (rule monitor_correct_range[OF wf leg run])
+  also have "\<dots> \<subseteq> oooverdicts \<pi>' \<phi>" by blast
+  also have "\<dots> \<subseteq> oooverdicts \<pi>'' \<phi>" by (rule oooverdicts_mono_list[OF ext])
+  finally show ?thesis .
+qed
+
 text \<open>(3) Consecutive batches partition the new verdicts.  This is the statement a chain
   \<open>\<pi> \<rightarrow> \<pi>' \<rightarrow> \<pi>''\<close> actually needs, and it is stronger than a stability inclusion: nothing is
   emitted twice across the two batches, and together they emit precisely what the composite step
