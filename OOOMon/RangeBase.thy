@@ -1,7 +1,7 @@
-theory Base
+theory RangeBase
   imports
     "MFODL_Monitor_Optimized.Monitor"
-    "ObservationSequence"
+    "RangeObservationSequence"
     "List-Index.List_Index"
     "HOL-Library.Numeral_Type"
     "HOL-Library.Cardinality"
@@ -818,7 +818,7 @@ lemma length_fv_tra[simp]: "length (fv_tra \<alpha>) = card (fv (mfotl_of_tra \<
 lemma match_SomeD: "Monitor.match ts v = Some f \<Longrightarrow>
   \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>
   length ts = length v \<and> dom f = FV_tra (Pred STR '''' ts) \<and> map (eval_trm f) ts = v"
-  by (induction ts v arbitrary: f rule: match.induct, auto split: if_splits option.splits trm.splits, blast, smt (verit) Formula.fvi_trm.simps(1) Base.eval_trm.simps(1,2) bot_least diff_zero fun_upd_apply le_neq_implies_less match_fvi_trm_Some singletonI trm.is_Const_def trm.is_Var_def zero_order(3))
+  by (induction ts v arbitrary: f rule: match.induct, auto split: if_splits option.splits trm.splits, blast, smt (verit) Formula.fvi_trm.simps(1) RangeBase.eval_trm.simps(1,2) bot_least diff_zero fun_upd_apply le_neq_implies_less match_fvi_trm_Some singletonI trm.is_Const_def trm.is_Var_def zero_order(3))
 
 lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
   \<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t \<Longrightarrow>

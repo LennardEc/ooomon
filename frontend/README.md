@@ -82,7 +82,7 @@ equation prints as `map (nth x) indices`, and OCaml already matches `x`
 against `x :: xs` when building the partial application `nth x` \-- so the
 empty tuple of a closed subformula aborted even though the index list is
 empty and no index is ever taken. `perm_tuple` now carries a `[code]`
-equation that keeps `nth` fully applied under the binder (`OOOMon/Base.thy`);
+equation that keeps `nth` fully applied under the binder (`OOOMon/RangeBase.thy`);
 closed policies emit their `@tp ()` verdicts like every other tool. t9 is the
 MonitoringFace shape that surfaced it.
 

@@ -1,0 +1,9 @@
+(*  The bridge between the two developments.  Neither Progress nor OOOMonitor imports the
+    other; this session imports both and proves that the per-time-point completion notion
+    Progress transcribes in Ch2Probe is OOOMon's own.  *)
+session Bridge = Progress +
+  sessions
+    OOOMonitor
+    "List-Index"
+  theories
+    RangeRefinedBridge

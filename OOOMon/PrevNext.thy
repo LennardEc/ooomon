@@ -849,7 +849,7 @@ text \<open>\<^bold>\<open>DEFECT: the lemma below is UNUSABLE as stated, and bo
 
   It claimed \<^const>\<open>valid_inputs\<close> was "typed to the BINARY channel, so a unary operator
   cannot use it".  Its body never mentions anything binary -- \<open>k\<close> is only an index -- and it
-  is now typed \<open>('k \<Rightarrow> tpset) \<Rightarrow> ...\<close> (Base.thy).  Widening it
+  is now typed \<open>('k \<Rightarrow> tpset) \<Rightarrow> ...\<close> (RangeBase.thy).  Widening it
   broke nothing.
 
   It then claimed freshness had to be stated against the completed set the batch ENDS with, since
@@ -1129,7 +1129,7 @@ qed
 section \<open>Spec-level verdict law\<close>
 
 text \<open>\<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> bind no variables, so the free-variable
-  list passes straight through.  These are missing from \<open>fv_tra_simps\<close> (Base.thy), which
+  list passes straight through.  These are missing from \<open>fv_tra_simps\<close> (RangeBase.thy), which
   covers only the spatial constructors and the window operators.\<close>
 
 lemma fv_tra_Prev [simp]: "fv_tra (Prev I \<beta>) = fv_tra \<beta>"

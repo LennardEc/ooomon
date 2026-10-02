@@ -1,5 +1,5 @@
 theory Temporal
-  imports Base
+  imports RangeBase
 begin
 
 datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (seq: nat) (lowest_out: nat) (highest_out: nat)

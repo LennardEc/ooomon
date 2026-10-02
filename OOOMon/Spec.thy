@@ -15,7 +15,7 @@
 *)
 
 theory Spec
-  imports Base
+  imports RangeBase
 begin
 
 section \<open>The interval test, and its determined-to-fail form\<close>
@@ -337,7 +337,7 @@ lemma ooomon_NegUntil_utest:
   by (simp add: utest_def)
 
 text \<open>\<^bold>\<open>This is what the range token was built for.\<close>  The prefix development gates the
-  negative conjunct on a WATERMARK, \<open>k < wm \<pi> \<alpha>\<close> (Base.thy): absence of an
+  negative conjunct on a WATERMARK, \<open>k < wm \<pi> \<alpha>\<close> (RangeBase.thy): absence of an
   alpha-verdict counts as falsity only below a scalar frontier, so a NegSince verdict waits for the
   whole PREFIX under \<open>i\<close> to be settled.  Here the gate is POINTWISE MEMBERSHIP,
   \<open>k \<in> compl_set \<pi> \<alpha>\<close>, which is the \<^const>\<open>AntiJoin\<close> pattern applied

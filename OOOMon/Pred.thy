@@ -140,7 +140,7 @@ proof -
       qed
       have vw: "map (the o u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
         if "map (eval_trm u) ts = v" for u
-        by (smt (verit, del_insts) Base.eval_trm.simps(1) comp_def map_eq_conv sd(2) that tvar)
+        by (smt (verit, del_insts) RangeBase.eval_trm.simps(1) comp_def map_eq_conv sd(2) that tvar)
       have veval: "map (eval_trm u) ts = v"
         if uv: "map (the o u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
         and du: "FV_tra (Pred p ts) \<subseteq> dom u" for u

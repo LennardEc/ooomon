@@ -1,4 +1,4 @@
-theory ObservationSequence
+theory RangeObservationSequence
   imports "HOL-Library.Extended_Nat"
 begin
 
