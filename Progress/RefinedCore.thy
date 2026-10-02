@@ -588,6 +588,67 @@ text \<open>The embedding travels backwards along growth, but not unconditionall
   smaller.  This is what makes settledness derived from completions accumulate, the
   compatible completions only shrink as honest observation grows.\<close>
 
+section \<open>Every refined trace has a completion\<close>
+
+text \<open>The soundness and completeness theorems of the refined development are implications over
+  completions, and this section shows there is always at least one, for every refined trace and
+  with no hypothesis.  The witness keeps the trace's facts and gives each time-point the greatest
+  known timestamp at or below it, which is its own timestamp where one is recorded.  Past the
+  recorded length it adds one per step, so the timestamps grow without bound.  Because the witness
+  carries exactly the trace's facts, it adds no fact at a settled pair, and the settledness clause
+  of the embedding holds trivially.\<close>
+
+text \<open>The lower bound pinches at a dated time-point, since the recorded timestamps are sorted.\<close>
+
+lemma rlower_eq_known:
+  assumes "r\<tau> \<pi> i = Some u"
+  shows "rlower \<pi> i = u"
+proof -
+  let ?S = "insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> i}))"
+  have fin: "finite ?S" by (simp add: Option.these_def)
+  have mem: "u \<in> ?S" using assms by (force simp: in_these_eq)
+  have le: "y \<le> u" if "y \<in> ?S" for y
+  proof -
+    from that consider "y = 0" | x where "x \<le> i" "r\<tau> \<pi> x = Some y"
+      by (auto simp: in_these_eq)
+    then show ?thesis
+    proof cases
+      case 1 then show ?thesis by simp
+    next
+      case 2 then show ?thesis using r\<tau>_Some_mono[OF 2(2) assms 2(1)] by simp
+    qed
+  qed
+  show ?thesis unfolding rlower_def using fin mem le by (intro Max_eqI) auto
+qed
+
+definition rwit_stamp :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat" where
+  "rwit_stamp \<pi> i = rlower \<pi> i + (i - rlength \<pi>)"
+
+lemma rwit_stamp_mono: "i \<le> j \<Longrightarrow> rwit_stamp \<pi> i \<le> rwit_stamp \<pi> j"
+  unfolding rwit_stamp_def using rlower_mono_tp[of i j \<pi>] by (intro add_mono) auto
+
+lemma rwit_stamp_unbounded: "\<exists>i. x < rwit_stamp \<pi> i"
+  by (rule exI[of _ "rlength \<pi> + Suc x"]) (simp add: rwit_stamp_def)
+
+lift_definition rwit :: "'a rtrace \<Rightarrow> 'a trace" is
+  "\<lambda>\<pi>. smap (\<lambda>i. (r\<Gamma> \<pi> i, rwit_stamp \<pi> i)) nats"
+  by (simp add: ssorted_iff_mono sincreasing_def stream.map_comp o_def
+      rwit_stamp_mono rwit_stamp_unbounded)
+
+lemma \<Gamma>_rwit [simp]: "\<Gamma> (rwit \<pi>) i = r\<Gamma> \<pi> i"
+  by transfer simp
+
+lemma \<tau>_rwit [simp]: "\<tau> (rwit \<pi>) i = rwit_stamp \<pi> i"
+  by transfer simp
+
+lemma rembed_rwit: "rembed \<pi> (rwit \<pi>)"
+  unfolding rembed_def
+  by (auto split: option.splits simp: rwit_stamp_def rlower_eq_known
+        intro: less_imp_le[OF r\<tau>_rlength])
+
+theorem rembed_exists: "\<exists>\<sigma>. rembed \<pi> \<sigma>"
+  using rembed_rwit by blast
+
 section \<open>A two-sided window guard\<close>
 
 text \<open>@{const rreach_past} and @{const rreach} test only the RIGHT endpoint of the interval, so

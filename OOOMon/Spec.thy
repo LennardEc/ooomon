@@ -1588,6 +1588,55 @@ lemma dset_rembed: "i \<in> dset \<pi> \<Longrightarrow> x \<in> \<Gamma> \<sigm
 lemma r\<tau>_rembed: "r\<tau> \<pi> i = Some t \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> \<tau> \<sigma> i = t"
   unfolding rembed_def by (auto split: option.splits)
 
+section \<open>Every range trace has a completion\<close>
+
+text \<open>The soundness and completeness theorems below are implications over completions, and this
+  section shows there is always at least one, for every range trace and with no hypothesis.  The
+  witness keeps the trace's facts and gives each time-point the greatest known timestamp at or
+  below it, which is its own timestamp where one is recorded; past the recorded length it adds one
+  per step, so the timestamps grow without bound.  Keeping exactly the trace's facts makes both
+  fact clauses of the embedding equalities, including at completed time-points.\<close>
+
+lemma lower_mono_tp:
+  assumes "j \<le> j'"
+  shows "lower \<pi> j \<le> lower \<pi> j'"
+proof -
+  have "insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> j}))
+        \<subseteq> insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> j'}))"
+    using assms by (force simp: Option.these_def)
+  moreover have "finite (insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> j'})))"
+    by (simp add: Option.these_def)
+  ultimately show ?thesis unfolding lower_def by (intro Max_mono) auto
+qed
+
+definition rwit_stamp :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat" where
+  "rwit_stamp \<pi> i = lower \<pi> i + (i - rlength \<pi>)"
+
+lemma rwit_stamp_mono: "i \<le> j \<Longrightarrow> rwit_stamp \<pi> i \<le> rwit_stamp \<pi> j"
+  unfolding rwit_stamp_def using lower_mono_tp[of i j \<pi>] by (intro add_mono) auto
+
+lemma rwit_stamp_unbounded: "\<exists>i. x < rwit_stamp \<pi> i"
+  by (rule exI[of _ "rlength \<pi> + Suc x"]) (simp add: rwit_stamp_def)
+
+lift_definition rwit :: "'a rtrace \<Rightarrow> 'a trace" is
+  "\<lambda>\<pi>. smap (\<lambda>i. (r\<Gamma> \<pi> i, rwit_stamp \<pi> i)) nats"
+  by (simp add: ssorted_iff_mono sincreasing_def stream.map_comp o_def
+      rwit_stamp_mono rwit_stamp_unbounded)
+
+lemma \<Gamma>_rwit [simp]: "\<Gamma> (rwit \<pi>) i = r\<Gamma> \<pi> i"
+  by transfer simp
+
+lemma \<tau>_rwit [simp]: "\<tau> (rwit \<pi>) i = rwit_stamp \<pi> i"
+  by transfer simp
+
+lemma rembed_rwit: "rembed \<pi> (rwit \<pi>)"
+  unfolding rembed_def
+  by (auto split: option.splits simp: rwit_stamp_def lower_eq_known
+        intro: less_imp_le[OF r\<tau>_rlength])
+
+theorem rembed_exists: "\<exists>\<sigma>. rembed \<pi> \<sigma>"
+  using rembed_rwit by blast
+
 section \<open>The real timestamp lies inside the recorded bounds\<close>
 
 text \<open>Transferred from the refined development: the proofs read
