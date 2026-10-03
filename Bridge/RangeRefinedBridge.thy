@@ -1,5 +1,5 @@
 theory RangeRefinedBridge
-  imports "Progress.Ch2Probe" "OOOMonitor.Spec"
+  imports "Progress.Ch2Probe" "Progress.EndToEndRefined" "OOOMonitor.Spec"
 begin
 
 section \<open>OOOMon's completion notion is the one Progress transcribes\<close>
@@ -7,7 +7,8 @@ section \<open>OOOMon's completion notion is the one Progress transcribes\<close
 text \<open>Progress's @{theory Progress.Ch2Probe} proves that a per-time-point completion notion is a
   coherent settledness family.  That notion was transcribed from OOOMon, and this theory shows the
   transcription is faithful.  Formulas, traces and completions of the two developments correspond
-  one to one, and under the correspondence the two completion sets are equal.
+  one to one, and under the correspondence the two completion sets are equal, satisfaction is the
+  same, and at completed pairs the two monitors return the same verdicts.
 
   Names that both developments declare are written in full here: @{text "RangeBase."} and
   @{text "Spec."} for OOOMon, @{text "Base."}, @{text "RefinedCore."} and @{text "Ch2Probe."} for
@@ -147,5 +148,97 @@ corollary range_compl_set_le_RSS:
   "tp_settled (\<lambda>\<psi>. Spec.compl_set \<pi> (tra_to_range \<psi>)) \<phi>
      \<subseteq> RSS (rt_of_ctrace (ctrace_of_range \<pi>)) \<phi>"
   unfolding range_compl_set_family by (rule compl_set_le_RSS)
+
+
+subsection \<open>Satisfaction\<close>
+
+text \<open>Both developments define satisfaction as MFODL satisfaction of the translated formula, and
+  the two translations are declared identically, as are the free-variable functions and the
+  environment agreement relation.\<close>
+
+lemma mfotl_of_tra_bridge: "Base.mfotl_of_tra (tra_of_range \<phi>) = RangeBase.mfotl_of_tra \<phi>"
+  by (induction \<phi>) simp_all
+
+theorem ooosat_bridge: "Base.ooosat \<sigma> v i (tra_of_range \<phi>) \<longleftrightarrow> RangeBase.ooosat \<sigma> v i \<phi>"
+  by (simp add: Base.ooosat_def RangeBase.ooosat_def mfotl_of_tra_bridge)
+
+lemma fv_tra_bridge: "Base.fv_tra (tra_of_range \<phi>) = RangeBase.fv_tra \<phi>"
+proof -
+  have u: "Base.sane_union = RangeBase.sane_union"
+    by (intro ext) (simp add: Base.sane_union_def RangeBase.sane_union_def)
+  have r: "Base.sane_remdups = RangeBase.sane_remdups"
+    by (simp add: Base.sane_remdups_def RangeBase.sane_remdups_def)
+  have t: "Base.fvi_trm b s = RangeBase.fvi_trm b s" for b s
+    by (induction s) (simp_all add: u)
+  have "Base.fvi_tra b (tra_of_range \<phi>) = RangeBase.fvi_tra b \<phi>" for b
+    by (induction \<phi> arbitrary: b) (simp_all add: u r t[abs_def])
+  thus ?thesis by (simp add: Base.fv_tra_def RangeBase.fv_tra_def)
+qed
+
+lemma env_agree_bridge: "RefinedTruth.env_agree X m v \<longleftrightarrow> Spec.env_agree X m v"
+  by (simp add: RefinedTruth.env_agree_def Spec.env_agree_def)
+
+text \<open>A partial valuation agrees with some list environment on any finite set of variables.\<close>
+
+lemma env_agree_witness: "\<exists>v. Spec.env_agree (set xs) m v"
+proof
+  let ?n = "Suc (Max (insert 0 (set xs)))"
+  show "Spec.env_agree (set xs) m (map (\<lambda>x. the (m x)) [0..<?n])"
+    unfolding Spec.env_agree_def
+  proof
+    fix x assume "x \<in> set xs"
+    hence "x \<le> Max (insert 0 (set xs))" by (intro Max_ge) auto
+    hence "x < ?n" by simp
+    thus "map (\<lambda>x. the (m x)) [0..<?n] ! x = the (m x)" by (simp del: upt_Suc)
+  qed
+qed
+
+subsection \<open>Verdicts\<close>
+
+text \<open>The verdict-level bridge.  OOOMon's monitor is sound everywhere and complete on its
+  completion set.  The refined monitor at the network's family is sound everywhere and complete on
+  that family, which contains the completion set.  The two developments mean the same completions
+  and the same satisfaction, and a completion always exists.  So at a completed pair the two
+  monitors return the same verdict, for every partial valuation.  Outside the completion set they
+  can differ in both directions, which is why the bridge is stated on it and nowhere else.\<close>
+
+abbreviation rt_of_range :: "'a RangeBase.rtrace \<Rightarrow> 'a RefinedCore.rtrace" where
+  "rt_of_range \<pi> \<equiv> rt_of_ctrace (ctrace_of_range \<pi>)"
+
+theorem ooomon_bridge:
+  assumes c: "i \<in> Spec.compl_set \<pi> \<phi>"
+  shows "Spec.ooomon \<pi> m i \<phi> \<longleftrightarrow>
+         ooomon_rt (RSS (rt_of_range \<pi>)) (rt_of_range \<pi>) m i (tra_of_range \<phi>)"
+proof -
+  obtain \<sigma> where e: "Spec.rembed \<pi> \<sigma>" using Spec.rembed_exists by blast
+  have e': "RefinedCore.rembed (rt_of_range \<pi>) \<sigma>" using e by (simp add: rembed_bridge)
+  obtain v where ag: "Spec.env_agree (RangeBase.FV_tra \<phi>) m v" using env_agree_witness by blast
+  have ag': "RefinedTruth.env_agree (Base.FV_tra (tra_of_range \<phi>)) m v"
+    using ag by (simp add: env_agree_bridge fv_tra_bridge)
+  have rss: "(m, i) \<in> RSS (rt_of_range \<pi>) (tra_of_range \<phi>)"
+    using range_compl_set_le_RSS[of \<pi> "tra_of_range \<phi>"] c by (auto simp: tp_settled_def)
+  show ?thesis
+  proof
+    assume "Spec.ooomon \<pi> m i \<phi>"
+    hence "RangeBase.ooosat \<sigma> v i \<phi>" using e ag by (rule Spec.ooomon_sound)
+    hence "Base.ooosat \<sigma> v i (tra_of_range \<phi>)" by (simp add: ooosat_bridge)
+    thus "ooomon_rt (RSS (rt_of_range \<pi>)) (rt_of_range \<pi>) m i (tra_of_range \<phi>)"
+      using rss e' coherent_rt_RSS ag' by (rule ooomon_rt_complete)
+  next
+    assume "ooomon_rt (RSS (rt_of_range \<pi>)) (rt_of_range \<pi>) m i (tra_of_range \<phi>)"
+    hence "Base.ooosat \<sigma> v i (tra_of_range \<phi>)" using e' coherent_rt_RSS ag' by (rule ooomon_rt_sound)
+    hence "RangeBase.ooosat \<sigma> v i \<phi>" by (simp add: ooosat_bridge)
+    thus "Spec.ooomon \<pi> m i \<phi>" using c e ag by (rule Spec.ooomon_complete)
+  qed
+qed
+
+text \<open>The same statement for the emitted verdict tuples: restricted to completed time-points,
+  OOOMon's verdict set and the refined network's verdict set are equal.\<close>
+
+theorem verdict_bridge:
+  "Spec.oooverdicts \<pi> \<phi> \<inter> {(w, i). i \<in> Spec.compl_set \<pi> \<phi>}
+   = rverdicts (RSS (rt_of_range \<pi>)) (rt_of_range \<pi>) (tra_of_range \<phi>)
+       \<inter> {(w, i). i \<in> Spec.compl_set \<pi> \<phi>}"
+  by (auto simp: Spec.oooverdicts_def rverdicts_def fv_tra_bridge ooomon_bridge)
 
 end
