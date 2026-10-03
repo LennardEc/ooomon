@@ -241,4 +241,144 @@ theorem verdict_bridge:
        \<inter> {(w, i). i \<in> Spec.compl_set \<pi> \<phi>}"
   by (auto simp: Spec.oooverdicts_def rverdicts_def fv_tra_bridge ooomon_bridge)
 
+
+subsection \<open>Outside the completion set\<close>
+
+text \<open>The bridge is stated on completed pairs and cannot be stated on anything larger.  Off the
+  completion set the two monitors disagree in both directions, for well-formed formulas, and each
+  direction has its own cause.  Both witnesses use one time-point that nothing has completed.\<close>
+
+text \<open>OOOMon reports more.  Its window clauses pass the interval test on the diagonal
+  @{text "j = i"} whenever @{text "mem 0 I"}, without consulting the timestamp box.  That is sound,
+  since a point's distance from itself is zero.  Progress tests the box even there, and at an
+  undated time-point with no dated successor the box is unbounded, so a point interval fails it.
+  The witness is one undated time-point carrying @{text p}, and the formula
+  @{text "q S\<^sub>[\<^sub>0\<^sub>,\<^sub>0\<^sub>] p"}.\<close>
+
+lift_definition diag_trace :: "(Formula.name \<times> event_data list) RangeBase.rtrace" is
+  "([({(STR ''p'', [])}, None)], {})"
+  by auto
+
+lemma diag_trace_obs [simp]:
+  "RangeBase.r\<Gamma> diag_trace i = (if i = 0 then {(STR ''p'', [])} else {})"
+  "RangeBase.r\<tau> diag_trace i = None"
+  "RangeBase.dset diag_trace = {}"
+  by (transfer; simp)+
+
+lemma diag_trace_bounds [simp]:
+  "RangeBase.lower diag_trace i = 0"
+  "RangeBase.upper diag_trace i = \<infinity>"
+proof -
+  have none: "Option.these ((\<lambda>_. None) ` A) = {}" for A :: "'b set"
+    by (auto simp: Option.these_def)
+  show "RangeBase.lower diag_trace i = 0" "RangeBase.upper diag_trace i = \<infinity>"
+    by (simp_all add: RangeBase.lower_def RangeBase.upper_def none)
+qed
+
+definition diag_fml :: RangeBase.tra where
+  "diag_fml = RangeBase.tra.Since (RangeBase.tra.Pred (STR ''q'') []) (point 0)
+                                  (RangeBase.tra.Pred (STR ''p'') [])"
+
+theorem diagonal_gap:
+  "RangeBase.wf_tra diag_fml" "Base.wf_tra (tra_of_range diag_fml)"
+  "0 \<notin> Spec.compl_set diag_trace diag_fml"
+  "Spec.ooomon diag_trace m 0 diag_fml"
+  "\<not> ooomon_rt (RSS (rt_of_range diag_trace)) (rt_of_range diag_trace) m 0
+       (tra_of_range diag_fml)"
+proof -
+  show "RangeBase.wf_tra diag_fml" "Base.wf_tra (tra_of_range diag_fml)"
+    by (simp_all add: diag_fml_def RangeBase.fv_tra_def Base.fv_tra_def
+          RangeBase.sane_remdups_def Base.sane_remdups_def
+          RangeBase.sane_union_def Base.sane_union_def)
+  show "0 \<notin> Spec.compl_set diag_trace diag_fml" "Spec.ooomon diag_trace m 0 diag_fml"
+    by (simp_all add: diag_fml_def)
+  show "\<not> ooomon_rt (RSS (rt_of_range diag_trace)) (rt_of_range diag_trace) m 0
+          (tra_of_range diag_fml)"
+  proof
+    assume "ooomon_rt (RSS (rt_of_range diag_trace)) (rt_of_range diag_trace) m 0
+              (tra_of_range diag_fml)"
+    hence box: "\<forall>\<tau> \<tau>'. rlower (rt_of_range diag_trace) 0 \<le> \<tau> \<longrightarrow>
+                  enat \<tau> \<le> rupper (rt_of_range diag_trace) 0 \<longrightarrow>
+                  rlower (rt_of_range diag_trace) 0 \<le> \<tau>' \<longrightarrow>
+                  enat \<tau>' \<le> rupper (rt_of_range diag_trace) 0 \<longrightarrow> mem (\<tau> - \<tau>') (point 0)"
+      by (simp add: diag_fml_def)
+    from box[rule_format, of 1 0] show False by (simp add: rlower_bridge rupper_bridge)
+  qed
+qed
+
+text \<open>Progress reports more.  Its anti-join settles a guard that is a single atom as soon as the
+  guard's fact is present, since presence alone decides it.  OOOMon asks for the guard's
+  time-point to be completed.  The witness is one time-point carrying @{text "r(0)"} and
+  @{text "q(0)"}, and the formula @{text "r(x) \<and> \<not> (q(x) \<and> \<not> q(x))"}, whose
+  guard is unsatisfiable and is decided as soon as @{text "q(0)"} has arrived.\<close>
+
+lift_definition escape_trace :: "(Formula.name \<times> event_data list) RangeBase.rtrace" is
+  "([({(STR ''r'', [EInt 0]), (STR ''q'', [EInt 0])}, None)], {})"
+  by auto
+
+lemma escape_trace_obs [simp]:
+  "RangeBase.r\<Gamma> escape_trace i =
+     (if i = 0 then {(STR ''r'', [EInt 0]), (STR ''q'', [EInt 0])} else {})"
+  "RangeBase.dset escape_trace = {}"
+  by (transfer; simp)+
+
+definition escape_fml :: RangeBase.tra where
+  "escape_fml = RangeBase.tra.AntiJoin (RangeBase.tra.Pred (STR ''r'') [Formula.Var 0])
+     (RangeBase.tra.AntiJoin (RangeBase.tra.Pred (STR ''q'') [Formula.Var 0])
+                             (RangeBase.tra.Pred (STR ''q'') [Formula.Var 0]))"
+
+theorem escape_gap:
+  "RangeBase.wf_tra escape_fml" "Base.wf_tra (tra_of_range escape_fml)"
+  "0 \<notin> Spec.compl_set escape_trace escape_fml"
+  "\<not> Spec.ooomon escape_trace m 0 escape_fml"
+  "ooomon_rt (RSS (rt_of_range escape_trace)) (rt_of_range escape_trace) [0 \<mapsto> EInt 0] 0
+     (tra_of_range escape_fml)"
+proof -
+  show "RangeBase.wf_tra escape_fml" "Base.wf_tra (tra_of_range escape_fml)"
+    by (simp_all add: escape_fml_def RangeBase.fv_tra_def Base.fv_tra_def
+          RangeBase.sane_remdups_def Base.sane_remdups_def
+          RangeBase.sane_union_def Base.sane_union_def)
+  show "0 \<notin> Spec.compl_set escape_trace escape_fml" "\<not> Spec.ooomon escape_trace m 0 escape_fml"
+    by (simp_all add: escape_fml_def)
+  show "ooomon_rt (RSS (rt_of_range escape_trace)) (rt_of_range escape_trace) [0 \<mapsto> EInt 0] 0
+          (tra_of_range escape_fml)"
+    by (simp add: escape_fml_def r\<Gamma>_rt_of_ctrace)
+qed
+
+text \<open>The same two disagreements in the emitted verdict tuples, and the conclusion they force:
+  neither direction of @{thm [source] ooomon_bridge} survives without its hypothesis.\<close>
+
+corollary gap_verdicts:
+  "([], 0) \<in> Spec.oooverdicts diag_trace diag_fml"
+  "([], 0) \<notin> rverdicts (RSS (rt_of_range diag_trace)) (rt_of_range diag_trace)
+                  (tra_of_range diag_fml)"
+  "([EInt 0], 0) \<in> rverdicts (RSS (rt_of_range escape_trace)) (rt_of_range escape_trace)
+                        (tra_of_range escape_fml)"
+  "([EInt 0], 0) \<notin> Spec.oooverdicts escape_trace escape_fml"
+proof -
+  have fd: "RangeBase.fv_tra diag_fml = []"
+    by (simp add: diag_fml_def RangeBase.fv_tra_def RangeBase.sane_remdups_def
+          RangeBase.sane_union_def List.union_def)
+  have fe: "RangeBase.fv_tra escape_fml = [0]"
+    by (simp add: escape_fml_def RangeBase.fv_tra_def RangeBase.sane_remdups_def
+          RangeBase.sane_union_def List.union_def)
+  show "([], 0) \<in> Spec.oooverdicts diag_trace diag_fml"
+    using diagonal_gap(4)[of Map.empty] by (force simp: Spec.oooverdicts_def fd)
+  show "([], 0) \<notin> rverdicts (RSS (rt_of_range diag_trace)) (rt_of_range diag_trace)
+                     (tra_of_range diag_fml)"
+    using diagonal_gap(5) by (auto simp: rverdicts_def)
+  show "([EInt 0], 0) \<in> rverdicts (RSS (rt_of_range escape_trace)) (rt_of_range escape_trace)
+                          (tra_of_range escape_fml)"
+    using escape_gap(5) by (force simp: rverdicts_def fv_tra_bridge fe)
+  show "([EInt 0], 0) \<notin> Spec.oooverdicts escape_trace escape_fml"
+    using escape_gap(4) by (auto simp: Spec.oooverdicts_def)
+qed
+
+corollary ooomon_bridge_needs_compl_set:
+  "\<not> (\<forall>\<pi> m i \<phi>. Spec.ooomon \<pi> m i \<phi> \<longrightarrow>
+        ooomon_rt (RSS (rt_of_range \<pi>)) (rt_of_range \<pi>) m i (tra_of_range \<phi>))"
+  "\<not> (\<forall>\<pi> m i \<phi>. ooomon_rt (RSS (rt_of_range \<pi>)) (rt_of_range \<pi>) m i (tra_of_range \<phi>)
+        \<longrightarrow> Spec.ooomon \<pi> m i \<phi>)"
+  using diagonal_gap(4,5) escape_gap(4,5) by blast+
+
 end
