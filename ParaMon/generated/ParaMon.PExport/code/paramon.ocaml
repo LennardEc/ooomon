@@ -1,0 +1,2252 @@
+module Uint32 : sig
+  val less : int32 -> int32 -> bool
+  val less_eq : int32 -> int32 -> bool
+  val shiftl : int32 -> Z.t -> int32
+  val shiftr : int32 -> Z.t -> int32
+  val shiftr_signed : int32 -> Z.t -> int32
+  val test_bit : int32 -> Z.t -> bool
+end = struct
+
+(* negative numbers have their highest bit set, 
+   so they are greater than positive ones *)
+let less x y =
+  if Int32.compare x Int32.zero < 0 then
+    Int32.compare y Int32.zero < 0 && Int32.compare x y < 0
+  else Int32.compare y Int32.zero < 0 || Int32.compare x y < 0;;
+
+let less_eq x y =
+  if Int32.compare x Int32.zero < 0 then
+    Int32.compare y Int32.zero < 0 && Int32.compare x y <= 0
+  else Int32.compare y Int32.zero < 0 || Int32.compare x y <= 0;;
+
+let shiftl x n = Int32.shift_left x (Z.to_int n);;
+
+let shiftr x n = Int32.shift_right_logical x (Z.to_int n);;
+
+let shiftr_signed x n = Int32.shift_right x (Z.to_int n);;
+
+let test_bit x n =
+  Int32.compare 
+    (Int32.logand x (Int32.shift_left Int32.one (Z.to_int n)))
+    Int32.zero
+  <> 0;;
+
+end;; (*struct Uint32*)
+
+module FloatUtil : sig
+  val iszero : float -> bool
+  val isinfinite : float -> bool
+  val isnan : float -> bool
+  val copysign : float -> float -> float
+  val compare : float -> float -> Z.t
+end = struct
+  let iszero x = (Pervasives.classify_float x = Pervasives.FP_zero);;
+  let isinfinite x = (Pervasives.classify_float x = Pervasives.FP_infinite);;
+  let isnan x = (Pervasives.classify_float x = Pervasives.FP_nan);;
+  let copysign x y = if isnan y then Pervasives.nan else Pervasives.copysign x y;;
+  let compare x y = Z.of_int (Pervasives.compare x y);;
+end;;
+
+module Str_Literal : sig
+  val literal_of_asciis : Z.t list -> string
+  val asciis_of_literal: string -> Z.t list
+end = struct
+
+(* deliberate clones not relying on List._ module *)
+
+let rec length xs = match xs with
+    [] -> 0
+  | x :: xs -> 1 + length xs;;
+
+let rec nth xs n = match xs with
+  (x :: xs) -> if n <= 0 then x else nth xs (n - 1);;
+
+let rec map_range f n =
+  if n <= 0
+    then []
+    else
+      let m = n - 1
+    in map_range f m @ [f m];;
+
+let implode f xs =
+  String.init (length xs) (fun n -> f (nth xs n));;
+
+let explode f s =
+  map_range (fun n -> f (String.get s n)) (String.length s);;
+
+let z_128 = Z.of_int 128;;
+
+let check_ascii k =
+  if 0 <= k && k < 128
+  then k
+  else failwith "Non-ASCII character in literal";;
+
+let char_of_ascii k = Char.chr (Z.to_int (Z.rem k z_128));;
+
+let ascii_of_char c = Z.of_int (check_ascii (Char.code c));;
+
+let literal_of_asciis ks = implode char_of_ascii ks;;
+
+let asciis_of_literal s = explode ascii_of_char s;;
+
+end;;
+
+module ParaMon : sig
+  type nat
+  val integer_of_nat : nat -> Z.t
+  type runs
+  val rep_runs : runs -> (nat * nat) list * nat option
+  type 'a cdd = CLeaf of runs | CNode of nat * ('a * 'a cdd) list * 'a cdd
+  type event_data = EInt of Z.t | EFloat of float | EString of string
+  type ('a, 'b) rbt
+  type 'a set
+  type 'a tcdd = TLeaf of runs | TNode of nat * ('a, 'a tcdd) rbt * 'a tcdd
+  type etcdd
+  type pclaim = PT of nat * etcdd
+  type pout = OV of nat * nat * event_data list | OC of pclaim
+  type trm = Var of nat | Const of event_data | Plus of trm * trm |
+    Minus of trm * trm | UMinus of trm | Mult of trm * trm | Div of trm * trm |
+    Mod of trm * trm | F2i of trm | I2f of trm
+  type emode = EPrefix | EFinal
+  type i
+  type ptra = PPred of string * trm list | PExtendEq of ptra * nat * trm |
+    PFilterEq of ptra * bool * trm * trm | PEquality of trm * trm |
+    PUnion of ptra * ptra | PJoin of ptra * ptra | PAntiJoin of ptra * ptra |
+    PExists of ptra | PNext of i * ptra | PPrev of i * ptra |
+    PSince of ptra * i * ptra | PUntil of ptra * i * ptra |
+    PNegSince of ptra * i * ptra | PNegUntil of ptra * i * ptra |
+    POnce of i * ptra | PEventually of i * ptra
+  type dclass = DConsistent | DConflicting | DUnknown
+  type rawtok = RVal of string * nat * event_data list |
+    RAdv of
+      ((string * ((nat * event_data cdd) list * event_data cdd)) list *
+        ((nat * event_data cdd) list * event_data cdd))
+    | RTS of nat * nat | REnd of emode
+  type areport = AAccepted | AMaybeClipped | AEmpty | ASettledFact | ADuplicate
+    | ADated of dclass | AOutOfBox
+  type pkernel = KClaims | KPresence
+  type 'a ppin
+  val runs_empty : runs
+  val runs_tail : nat -> runs -> runs
+  val nat_of_integer : Z.t -> nat
+  val entries : ('a, 'b) rbt -> ('a * 'b) list
+  val fv_ptra : ptra -> nat list
+  val runs_ins : nat -> nat -> runs -> runs
+  val et_rep : etcdd -> event_data tcdd
+  val w1_init :
+    (((string * ((nat * etcdd) list * etcdd)) list *
+       ((nat * etcdd) list * etcdd)) *
+      (((string * ((nat * etcdd) list * etcdd)) list *
+         ((nat * etcdd) list * etcdd)) *
+        ((nat * (nat * (nat * nat))) list * nat))) *
+      pclaim
+  val w1_step :
+    pkernel ->
+      string ->
+        trm list ->
+          (((string * ((nat * etcdd) list * etcdd)) list *
+             ((nat * etcdd) list * etcdd)) *
+            (((string * ((nat * etcdd) list * etcdd)) list *
+               ((nat * etcdd) list * etcdd)) *
+              ((nat * (nat * (nat * nat))) list * nat))) *
+            pclaim ->
+            rawtok ->
+              pout list *
+                (areport *
+                  ((((string * ((nat * etcdd) list * etcdd)) list *
+                      ((nat * etcdd) list * etcdd)) *
+                     (((string * ((nat * etcdd) list * etcdd)) list *
+                        ((nat * etcdd) list * etcdd)) *
+                       ((nat * (nat * (nat * nat))) list * nat))) *
+                    pclaim))
+  val wf_ptra : ptra -> bool
+end = struct
+
+type nat = Nat of Z.t;;
+
+let rec integer_of_nat (Nat x) = x;;
+
+let rec equal_nata m n = Z.equal (integer_of_nat m) (integer_of_nat n);;
+
+type 'a equal = {equal : 'a -> 'a -> bool};;
+let equal _A = _A.equal;;
+
+let equal_nat = ({equal = equal_nata} : nat equal);;
+
+let rec less_eq_nat m n = Z.leq (integer_of_nat m) (integer_of_nat n);;
+
+type 'a ord = {less_eq : 'a -> 'a -> bool; less : 'a -> 'a -> bool};;
+let less_eq _A = _A.less_eq;;
+let less _A = _A.less;;
+
+let rec less_nat m n = Z.lt (integer_of_nat m) (integer_of_nat n);;
+
+let ord_nat = ({less_eq = less_eq_nat; less = less_nat} : nat ord);;
+
+type 'a preorder = {ord_preorder : 'a ord};;
+
+type 'a order = {preorder_order : 'a preorder};;
+
+let preorder_nat = ({ord_preorder = ord_nat} : nat preorder);;
+
+let order_nat = ({preorder_order = preorder_nat} : nat order);;
+
+let ceq_nata : (nat -> nat -> bool) option = Some equal_nata;;
+
+type 'a ceq = {ceq : ('a -> 'a -> bool) option};;
+let ceq _A = _A.ceq;;
+
+let ceq_nat = ({ceq = ceq_nata} : nat ceq);;
+
+type ('a, 'b) phantom = Phantom of 'b;;
+
+type set_impla = Set_Choose | Set_Collect | Set_DList | Set_RBT | Set_Monada;;
+
+let set_impl_nata : (nat, set_impla) phantom = Phantom Set_RBT;;
+
+type 'a set_impl = {set_impl : ('a, set_impla) phantom};;
+let set_impl _A = _A.set_impl;;
+
+let set_impl_nat = ({set_impl = set_impl_nata} : nat set_impl);;
+
+type 'a linorder = {order_linorder : 'a order};;
+
+let linorder_nat = ({order_linorder = order_nat} : nat linorder);;
+
+let cEnum_nat :
+  (nat list * (((nat -> bool) -> bool) * ((nat -> bool) -> bool))) option
+  = None;;
+
+type 'a cenum =
+  {cEnum :
+     ('a list * ((('a -> bool) -> bool) * (('a -> bool) -> bool))) option};;
+let cEnum _A = _A.cEnum;;
+
+let cenum_nat = ({cEnum = cEnum_nat} : nat cenum);;
+
+type ordera = Eq | Lt | Gt;;
+
+let rec eq _A a b = equal _A a b;;
+
+let rec comparator_of (_A1, _A2)
+  x y = (if less _A2.order_linorder.preorder_order.ord_preorder x y then Lt
+          else (if eq _A1 x y then Eq else Gt));;
+
+let rec compare_nat x = comparator_of (equal_nat, linorder_nat) x;;
+
+let ccompare_nata : (nat -> nat -> ordera) option = Some compare_nat;;
+
+type 'a ccompare = {ccompare : ('a -> 'a -> ordera) option};;
+let ccompare _A = _A.ccompare;;
+
+let ccompare_nat = ({ccompare = ccompare_nata} : nat ccompare);;
+
+let rec equal_proda _A _B (x1, x2) (y1, y2) = eq _A x1 y1 && eq _B x2 y2;;
+
+type runs = Abs_runs of ((nat * nat) list * nat option);;
+
+let rec rep_runs (Abs_runs x) = x;;
+
+let rec equal_prod _A _B = ({equal = equal_proda _A _B} : ('a * 'b) equal);;
+
+let rec equal_optiona _A x0 x1 = match x0, x1 with None, Some x2 -> false
+                           | Some x2, None -> false
+                           | Some x2, Some y2 -> eq _A x2 y2
+                           | None, None -> true;;
+
+let rec equal_option _A = ({equal = equal_optiona _A} : ('a option) equal);;
+
+let rec equal_lista _A
+  x0 x1 = match x0, x1 with [], x21 :: x22 -> false
+    | x21 :: x22, [] -> false
+    | x21 :: x22, y21 :: y22 -> eq _A x21 y21 && equal_lista _A x22 y22
+    | [], [] -> true;;
+
+let rec equal_list _A = ({equal = equal_lista _A} : ('a list) equal);;
+
+let rec equal_runs
+  a b = equal_proda (equal_list (equal_prod equal_nat equal_nat))
+          (equal_option equal_nat) (rep_runs a) (rep_runs b);;
+
+type 'a cdd = CLeaf of runs | CNode of nat * ('a * 'a cdd) list * 'a cdd;;
+
+let rec equal_cdd _A = ({equal = equal_cdda _A} : 'a cdd equal)
+and equal_cdda _A
+  x0 x1 = match x0, x1 with CLeaf x1, CNode (x21, x22, x23) -> false
+    | CNode (x21, x22, x23), CLeaf x1 -> false
+    | CNode (x21, x22, x23), CNode (y21, y22, y23) ->
+        equal_nata x21 y21 &&
+          (equal_lista (equal_prod _A (equal_cdd _A)) x22 y22 &&
+            equal_cdda _A x23 y23)
+    | CLeaf x1, CLeaf y1 -> equal_runs x1 y1;;
+
+let equal_literal = ({equal = (fun a b -> ((a : string) = b))} : string equal);;
+
+let ord_literal =
+  ({less_eq = (fun a b -> ((a : string) <= b));
+     less = (fun a b -> ((a : string) < b))}
+    : string ord);;
+
+let preorder_literal = ({ord_preorder = ord_literal} : string preorder);;
+
+let order_literal = ({preorder_order = preorder_literal} : string order);;
+
+let linorder_literal = ({order_linorder = order_literal} : string linorder);;
+
+type enat = Enat of nat | Infinity_enat;;
+
+let rec less_eq_enat q x1 = match q, x1 with Enat m, Enat n -> less_eq_nat m n
+                       | q, Infinity_enat -> true
+                       | Infinity_enat, Enat n -> false;;
+
+let rec less_enat x0 q = match x0, q with Enat m, Enat n -> less_nat m n
+                    | Enat m, Infinity_enat -> true
+                    | Infinity_enat, q -> false;;
+
+let ord_enat = ({less_eq = less_eq_enat; less = less_enat} : enat ord);;
+
+let rec equal_unita u v = true;;
+
+let equal_unit = ({equal = equal_unita} : unit equal);;
+
+let equal_integer = ({equal = Z.equal} : Z.t equal);;
+
+let ord_integer = ({less_eq = Z.leq; less = Z.lt} : Z.t ord);;
+
+let preorder_integer = ({ord_preorder = ord_integer} : Z.t preorder);;
+
+let order_integer = ({preorder_order = preorder_integer} : Z.t order);;
+
+let linorder_integer = ({order_linorder = order_integer} : Z.t linorder);;
+
+let rec lcompare_double
+  x y = (if FloatUtil.iszero x && FloatUtil.iszero y
+          then FloatUtil.compare (FloatUtil.copysign 1.0 x)
+                 (FloatUtil.copysign 1.0 y)
+          else FloatUtil.compare x y);;
+
+let rec equal_double x y = Z.equal (lcompare_double x y) Z.zero;;
+
+type event_data = EInt of Z.t | EFloat of float | EString of string;;
+
+let rec equal_event_dataa
+  x0 x1 = match x0, x1 with EFloat x2, EString x3 -> false
+    | EString x3, EFloat x2 -> false
+    | EInt x1, EString x3 -> false
+    | EString x3, EInt x1 -> false
+    | EInt x1, EFloat x2 -> false
+    | EFloat x2, EInt x1 -> false
+    | EString x3, EString y3 -> ((x3 : string) = y3)
+    | EFloat x2, EFloat y2 -> equal_double x2 y2
+    | EInt x1, EInt y1 -> Z.equal x1 y1;;
+
+let equal_event_data = ({equal = equal_event_dataa} : event_data equal);;
+
+type num = One | Bit0 of num | Bit1 of num;;
+
+type color = R | B;;
+
+type ('a, 'b) rbt = Empty |
+  Branch of color * ('a, 'b) rbt * 'a * 'b * ('a, 'b) rbt;;
+
+type ('b, 'a) mapping_rbt = Mapping_RBT of ('b, 'a) rbt;;
+
+type 'a set_dlist = Abs_dlist of 'a list;;
+
+type 'a set = Collect_set of ('a -> bool) | DList_set of 'a set_dlist |
+  RBT_set of ('a, unit) mapping_rbt | Set_Monad of 'a list |
+  Complement of 'a set;;
+
+type scls = SCopy | SDrop | SComp;;
+
+type 'a tcdd = TLeaf of runs | TNode of nat * ('a, 'a tcdd) rbt * 'a tcdd;;
+
+type etcdd = Abs_etcdd of event_data tcdd;;
+
+type pclaim = PT of nat * etcdd;;
+
+type pout = OV of nat * nat * event_data list | OC of pclaim;;
+
+type trm = Var of nat | Const of event_data | Plus of trm * trm |
+  Minus of trm * trm | UMinus of trm | Mult of trm * trm | Div of trm * trm |
+  Mod of trm * trm | F2i of trm | I2f of trm;;
+
+type emode = EPrefix | EFinal;;
+
+type i = Abs_I of (nat * enat);;
+
+type ptra = PPred of string * trm list | PExtendEq of ptra * nat * trm |
+  PFilterEq of ptra * bool * trm * trm | PEquality of trm * trm |
+  PUnion of ptra * ptra | PJoin of ptra * ptra | PAntiJoin of ptra * ptra |
+  PExists of ptra | PNext of i * ptra | PPrev of i * ptra |
+  PSince of ptra * i * ptra | PUntil of ptra * i * ptra |
+  PNegSince of ptra * i * ptra | PNegUntil of ptra * i * ptra |
+  POnce of i * ptra | PEventually of i * ptra;;
+
+type dclass = DConsistent | DConflicting | DUnknown;;
+
+type rawtok = RVal of string * nat * event_data list |
+  RAdv of
+    ((string * ((nat * event_data cdd) list * event_data cdd)) list *
+      ((nat * event_data cdd) list * event_data cdd))
+  | RTS of nat * nat | REnd of emode;;
+
+type rop = RUnion | RInter | RMinus;;
+
+type 'a fclaim =
+  FCl of
+    ((string * ((nat * 'a cdd) list * 'a cdd)) list *
+      ((nat * 'a cdd) list * 'a cdd));;
+
+type areport = AAccepted | AMaybeClipped | AEmpty | ASettledFact | ADuplicate |
+  ADated of dclass | AOutOfBox;;
+
+type pkernel = KClaims | KPresence;;
+
+type 'a ppin = PVal of string * nat * 'a list | PAdv of 'a fclaim |
+  PTS of nat * nat;;
+
+type ('a, 'b) generator = Generator of (('b -> bool) * ('b -> 'a * 'b));;
+
+let rec id x = (fun xa -> xa) x;;
+
+let rec plus_nat m n = Nat (Z.add (integer_of_nat m) (integer_of_nat n));;
+
+let one_nat : nat = Nat (Z.of_int 1);;
+
+let rec suc n = plus_nat n one_nat;;
+
+let rec comp f g = (fun x -> f (g x));;
+
+let rec max _A a b = (if less_eq _A a b then b else a);;
+
+let rec minus_nat
+  m n = Nat (max ord_integer Z.zero
+              (Z.sub (integer_of_nat m) (integer_of_nat n)));;
+
+let zero_nat : nat = Nat Z.zero;;
+
+let rec nth
+  (x :: xs) n =
+    (if equal_nata n zero_nat then x else nth xs (minus_nat n one_nat));;
+
+let rec fold f x1 s = match f, x1, s with f, [], s -> s
+               | f, x :: xs, s -> fold f xs (f x s);;
+
+let rec rev xs = fold (fun a b -> a :: b) xs [];;
+
+let rec find uu x1 = match uu, x1 with uu, [] -> None
+               | p, x :: xs -> (if p x then Some x else find p xs);;
+
+let rec foldl f a x2 = match f, a, x2 with f, a, [] -> a
+                | f, a, x :: xs -> foldl f (f a x) xs;;
+
+let rec maps
+  f xs = rev (foldl (fun acc x -> fold (fun a b -> a :: b) (f x) acc) [] xs);;
+
+let rec null = function [] -> true
+               | x :: xs -> false;;
+
+let rec foldr f x1 = match f, x1 with f, [] -> id
+                | f, x :: xs -> comp (f x) (foldr f xs);;
+
+let rec membera _A x0 y = match x0, y with [], y -> false
+                     | x :: xs, y -> eq _A x y || membera _A xs y;;
+
+let rec inserta _A x xs = (if membera _A xs x then xs else x :: xs);;
+
+let rec union _A = fold (inserta _A);;
+
+let rec map_of _A
+  x0 k = match x0, k with [], k -> None
+    | (l, v) :: ps, k -> (if eq _A l k then Some v else map_of _A ps k);;
+
+let rec snd (x1, x2) = x2;;
+
+let rec fst (x1, x2) = x1;;
+
+let rec alook
+  a m = (match map_of equal_nat (fst a) m with None -> snd a | Some c -> c);;
+
+let runs_empty : runs = Abs_runs ([], None);;
+
+let rec cpath
+  k x1 r = match k, x1, r with k, [], r -> CLeaf r
+    | k, v :: vs, r -> CNode (k, [(v, cpath (suc k) vs r)], CLeaf runs_empty);;
+
+let rec length_tailrec x0 n = match x0, n with [], n -> n
+                         | x :: xs, n -> length_tailrec xs (suc n);;
+
+let rec size_list xs = length_tailrec xs zero_nat;;
+
+let rec find_index
+  uu x1 = match uu, x1 with uu, [] -> zero_nat
+    | p, x :: xs ->
+        (if p x then zero_nat else plus_nat (find_index p xs) one_nat);;
+
+let rec index _A xs = (fun a -> find_index (fun x -> eq _A x a) xs);;
+
+let rec map f x1 = match f, x1 with f, [] -> []
+              | f, x21 :: x22 -> f x21 :: map f x22;;
+
+let rec cpull
+  ts xs x2 = match ts, xs, x2 with ts, xs, CLeaf r -> CLeaf r
+    | ts, xs, CNode (j, bs, d) ->
+        (if less_nat j (size_list ts)
+          then (match nth ts j
+                 with Var x ->
+                   CNode (index equal_nat xs x,
+                           map (fun p -> (fst p, cpull ts xs (snd p))) bs,
+                           cpull ts xs d)
+                 | Const c ->
+                   (match map_of equal_event_data bs c
+                     with None -> cpull ts xs d | Some a -> cpull ts xs a)
+                 | Plus (_, _) -> cpull ts xs d | Minus (_, _) -> cpull ts xs d
+                 | UMinus _ -> cpull ts xs d | Mult (_, _) -> cpull ts xs d
+                 | Div (_, _) -> cpull ts xs d | Mod (_, _) -> cpull ts xs d
+                 | F2i _ -> cpull ts xs d | I2f _ -> cpull ts xs d)
+          else cpull ts xs d);;
+
+let rec flook
+  f p = (match map_of equal_literal (fst f) p with None -> snd f
+          | Some a -> a);;
+
+let rec min _A a b = (if less_eq _A a b then a else b);;
+
+let rec absorb
+  x0 t = match x0, t with [], t -> ([], t)
+    | (l, h) :: rs, t ->
+        (let (rsa, ta) = absorb rs t in
+          (if less_nat h ta then ((l, h) :: rsa, ta)
+            else ([], min ord_nat l ta)));;
+
+let rec rins
+  lo hi x2 = match lo, hi, x2 with
+    lo, hi, [] -> (if less_nat lo hi then [(lo, hi)] else [])
+    | lo, hi, (l, h) :: rs ->
+        (if less_eq_nat hi lo then (l, h) :: rs
+          else (if less_nat hi l then (lo, hi) :: (l, h) :: rs
+                 else (if less_nat h lo then (l, h) :: rins lo hi rs
+                        else rins (min ord_nat lo l) (max ord_nat hi h) rs)));;
+
+let rec oins
+  lo hi x =
+    (match x with (rs, None) -> (rins lo hi rs, None)
+      | (rs, Some t) ->
+        (if less_eq_nat hi lo || less_nat hi t then (rins lo hi rs, Some t)
+          else (let (rsa, ta) = absorb rs (min ord_nat lo t) in
+                 (rsa, Some ta))));;
+
+let rec omin x0 t = match x0, t with None, t -> t
+               | Some v, None -> Some v
+               | Some a, Some b -> Some (min ord_nat a b);;
+
+let rec rmem
+  i x1 = match i, x1 with i, [] -> false
+    | i, (l, h) :: rs ->
+        (if less_nat i l then false else less_nat i h || rmem i rs);;
+
+let rec runs_full
+  x = (let (rs, t) = rep_runs x in
+        null rs && equal_optiona equal_nat t (Some zero_nat));;
+
+let rec tisF
+  t = (match t with TLeaf a -> runs_full a | TNode (_, _, _) -> false);;
+
+let rec is_none = function None -> true
+                  | Some x -> false;;
+
+let rec onull x = (let (rs, t) = x in null rs && is_none t);;
+
+let rec runs_null x = onull (rep_runs x);;
+
+let rec tisE
+  t = (match t with TLeaf a -> runs_null a | TNode (_, _, _) -> false);;
+
+let rec cls1
+  x0 d2 = match x0, d2 with
+    RUnion, d2 ->
+      (if tisE d2 then SCopy else (if tisF d2 then SDrop else SComp))
+    | RInter, d2 ->
+        (if tisF d2 then SCopy else (if tisE d2 then SDrop else SComp))
+    | RMinus, d2 ->
+        (if tisE d2 then SCopy else (if tisF d2 then SDrop else SComp));;
+
+let rec cls2
+  x0 d1 = match x0, d1 with
+    RUnion, d1 ->
+      (if tisE d1 then SCopy else (if tisF d1 then SDrop else SComp))
+    | RInter, d1 ->
+        (if tisF d1 then SCopy else (if tisE d1 then SDrop else SComp))
+    | RMinus, d1 -> (if tisE d1 then SDrop else SComp);;
+
+let rec balance
+  x0 s t x3 = match x0, s, t, x3 with
+    Branch (R, a, w, x, b), s, t, Branch (R, c, y, z, d) ->
+      Branch (R, Branch (B, a, w, x, b), s, t, Branch (B, c, y, z, d))
+    | Branch (R, Branch (R, a, w, x, b), s, t, c), y, z, Empty ->
+        Branch (R, Branch (B, a, w, x, b), s, t, Branch (B, c, y, z, Empty))
+    | Branch (R, Branch (R, a, w, x, b), s, t, c), y, z,
+        Branch (B, va, vb, vc, vd)
+        -> Branch
+             (R, Branch (B, a, w, x, b), s, t,
+               Branch (B, c, y, z, Branch (B, va, vb, vc, vd)))
+    | Branch (R, Empty, w, x, Branch (R, b, s, t, c)), y, z, Empty ->
+        Branch (R, Branch (B, Empty, w, x, b), s, t, Branch (B, c, y, z, Empty))
+    | Branch (R, Branch (B, va, vb, vc, vd), w, x, Branch (R, b, s, t, c)), y,
+        z, Empty
+        -> Branch
+             (R, Branch (B, Branch (B, va, vb, vc, vd), w, x, b), s, t,
+               Branch (B, c, y, z, Empty))
+    | Branch (R, Empty, w, x, Branch (R, b, s, t, c)), y, z,
+        Branch (B, va, vb, vc, vd)
+        -> Branch
+             (R, Branch (B, Empty, w, x, b), s, t,
+               Branch (B, c, y, z, Branch (B, va, vb, vc, vd)))
+    | Branch (R, Branch (B, ve, vf, vg, vh), w, x, Branch (R, b, s, t, c)), y,
+        z, Branch (B, va, vb, vc, vd)
+        -> Branch
+             (R, Branch (B, Branch (B, ve, vf, vg, vh), w, x, b), s, t,
+               Branch (B, c, y, z, Branch (B, va, vb, vc, vd)))
+    | Empty, w, x, Branch (R, b, s, t, Branch (R, c, y, z, d)) ->
+        Branch (R, Branch (B, Empty, w, x, b), s, t, Branch (B, c, y, z, d))
+    | Branch (B, va, vb, vc, vd), w, x,
+        Branch (R, b, s, t, Branch (R, c, y, z, d))
+        -> Branch
+             (R, Branch (B, Branch (B, va, vb, vc, vd), w, x, b), s, t,
+               Branch (B, c, y, z, d))
+    | Empty, w, x, Branch (R, Branch (R, b, s, t, c), y, z, Empty) ->
+        Branch (R, Branch (B, Empty, w, x, b), s, t, Branch (B, c, y, z, Empty))
+    | Empty, w, x,
+        Branch (R, Branch (R, b, s, t, c), y, z, Branch (B, va, vb, vc, vd))
+        -> Branch
+             (R, Branch (B, Empty, w, x, b), s, t,
+               Branch (B, c, y, z, Branch (B, va, vb, vc, vd)))
+    | Branch (B, va, vb, vc, vd), w, x,
+        Branch (R, Branch (R, b, s, t, c), y, z, Empty)
+        -> Branch
+             (R, Branch (B, Branch (B, va, vb, vc, vd), w, x, b), s, t,
+               Branch (B, c, y, z, Empty))
+    | Branch (B, va, vb, vc, vd), w, x,
+        Branch (R, Branch (R, b, s, t, c), y, z, Branch (B, ve, vf, vg, vh))
+        -> Branch
+             (R, Branch (B, Branch (B, va, vb, vc, vd), w, x, b), s, t,
+               Branch (B, c, y, z, Branch (B, ve, vf, vg, vh)))
+    | Empty, s, t, Empty -> Branch (B, Empty, s, t, Empty)
+    | Empty, s, t, Branch (B, va, vb, vc, vd) ->
+        Branch (B, Empty, s, t, Branch (B, va, vb, vc, vd))
+    | Empty, s, t, Branch (v, Empty, vb, vc, Empty) ->
+        Branch (B, Empty, s, t, Branch (v, Empty, vb, vc, Empty))
+    | Empty, s, t, Branch (v, Branch (B, ve, vf, vg, vh), vb, vc, Empty) ->
+        Branch
+          (B, Empty, s, t,
+            Branch (v, Branch (B, ve, vf, vg, vh), vb, vc, Empty))
+    | Empty, s, t, Branch (v, Empty, vb, vc, Branch (B, vf, vg, vh, vi)) ->
+        Branch
+          (B, Empty, s, t,
+            Branch (v, Empty, vb, vc, Branch (B, vf, vg, vh, vi)))
+    | Empty, s, t,
+        Branch
+          (v, Branch (B, ve, vj, vk, vl), vb, vc, Branch (B, vf, vg, vh, vi))
+        -> Branch
+             (B, Empty, s, t,
+               Branch
+                 (v, Branch (B, ve, vj, vk, vl), vb, vc,
+                   Branch (B, vf, vg, vh, vi)))
+    | Branch (B, va, vb, vc, vd), s, t, Empty ->
+        Branch (B, Branch (B, va, vb, vc, vd), s, t, Empty)
+    | Branch (B, va, vb, vc, vd), s, t, Branch (B, ve, vf, vg, vh) ->
+        Branch (B, Branch (B, va, vb, vc, vd), s, t, Branch (B, ve, vf, vg, vh))
+    | Branch (B, va, vb, vc, vd), s, t, Branch (v, Empty, vf, vg, Empty) ->
+        Branch
+          (B, Branch (B, va, vb, vc, vd), s, t,
+            Branch (v, Empty, vf, vg, Empty))
+    | Branch (B, va, vb, vc, vd), s, t,
+        Branch (v, Branch (B, vi, vj, vk, vl), vf, vg, Empty)
+        -> Branch
+             (B, Branch (B, va, vb, vc, vd), s, t,
+               Branch (v, Branch (B, vi, vj, vk, vl), vf, vg, Empty))
+    | Branch (B, va, vb, vc, vd), s, t,
+        Branch (v, Empty, vf, vg, Branch (B, vj, vk, vl, vm))
+        -> Branch
+             (B, Branch (B, va, vb, vc, vd), s, t,
+               Branch (v, Empty, vf, vg, Branch (B, vj, vk, vl, vm)))
+    | Branch (B, va, vb, vc, vd), s, t,
+        Branch
+          (v, Branch (B, vi, vn, vo, vp), vf, vg, Branch (B, vj, vk, vl, vm))
+        -> Branch
+             (B, Branch (B, va, vb, vc, vd), s, t,
+               Branch
+                 (v, Branch (B, vi, vn, vo, vp), vf, vg,
+                   Branch (B, vj, vk, vl, vm)))
+    | Branch (v, Empty, vb, vc, Empty), s, t, Empty ->
+        Branch (B, Branch (v, Empty, vb, vc, Empty), s, t, Empty)
+    | Branch (v, Empty, vb, vc, Branch (B, ve, vf, vg, vh)), s, t, Empty ->
+        Branch
+          (B, Branch (v, Empty, vb, vc, Branch (B, ve, vf, vg, vh)), s, t,
+            Empty)
+    | Branch (v, Branch (B, vf, vg, vh, vi), vb, vc, Empty), s, t, Empty ->
+        Branch
+          (B, Branch (v, Branch (B, vf, vg, vh, vi), vb, vc, Empty), s, t,
+            Empty)
+    | Branch
+        (v, Branch (B, vf, vg, vh, vi), vb, vc, Branch (B, ve, vj, vk, vl)),
+        s, t, Empty
+        -> Branch
+             (B, Branch
+                   (v, Branch (B, vf, vg, vh, vi), vb, vc,
+                     Branch (B, ve, vj, vk, vl)),
+               s, t, Empty)
+    | Branch (v, Empty, vf, vg, Empty), s, t, Branch (B, va, vb, vc, vd) ->
+        Branch
+          (B, Branch (v, Empty, vf, vg, Empty), s, t,
+            Branch (B, va, vb, vc, vd))
+    | Branch (v, Empty, vf, vg, Branch (B, vi, vj, vk, vl)), s, t,
+        Branch (B, va, vb, vc, vd)
+        -> Branch
+             (B, Branch (v, Empty, vf, vg, Branch (B, vi, vj, vk, vl)), s, t,
+               Branch (B, va, vb, vc, vd))
+    | Branch (v, Branch (B, vj, vk, vl, vm), vf, vg, Empty), s, t,
+        Branch (B, va, vb, vc, vd)
+        -> Branch
+             (B, Branch (v, Branch (B, vj, vk, vl, vm), vf, vg, Empty), s, t,
+               Branch (B, va, vb, vc, vd))
+    | Branch
+        (v, Branch (B, vj, vk, vl, vm), vf, vg, Branch (B, vi, vn, vo, vp)),
+        s, t, Branch (B, va, vb, vc, vd)
+        -> Branch
+             (B, Branch
+                   (v, Branch (B, vj, vk, vl, vm), vf, vg,
+                     Branch (B, vi, vn, vo, vp)),
+               s, t, Branch (B, va, vb, vc, vd));;
+
+let rec rbt_comp_ins
+  c f k v x4 = match c, f, k, v, x4 with
+    c, f, k, v, Empty -> Branch (R, Empty, k, v, Empty)
+    | c, f, k, v, Branch (B, l, x, y, r) ->
+        (match c k x with Eq -> Branch (B, l, x, f k y v, r)
+          | Lt -> balance (rbt_comp_ins c f k v l) x y r
+          | Gt -> balance l x y (rbt_comp_ins c f k v r))
+    | c, f, k, v, Branch (R, l, x, y, r) ->
+        (match c k x with Eq -> Branch (R, l, x, f k y v, r)
+          | Lt -> Branch (R, rbt_comp_ins c f k v l, x, y, r)
+          | Gt -> Branch (R, l, x, y, rbt_comp_ins c f k v r));;
+
+let rec paint c x1 = match c, x1 with c, Empty -> Empty
+                | c, Branch (uu, l, k, v, r) -> Branch (c, l, k, v, r);;
+
+let rec rbt_comp_insert_with_key c f k v t = paint B (rbt_comp_ins c f k v t);;
+
+let rec rbt_comp_insert c = rbt_comp_insert_with_key c (fun _ _ nv -> nv);;
+
+let rec balance_right
+  a k x xa3 = match a, k, x, xa3 with
+    a, k, x, Branch (R, b, s, y, c) ->
+      Branch (R, a, k, x, Branch (B, b, s, y, c))
+    | Branch (B, a, k, x, b), s, y, Empty ->
+        balance (Branch (R, a, k, x, b)) s y Empty
+    | Branch (B, a, k, x, b), s, y, Branch (B, va, vb, vc, vd) ->
+        balance (Branch (R, a, k, x, b)) s y (Branch (B, va, vb, vc, vd))
+    | Branch (R, a, k, x, Branch (B, b, s, y, c)), t, z, Empty ->
+        Branch (R, balance (paint R a) k x b, s, y, Branch (B, c, t, z, Empty))
+    | Branch (R, a, k, x, Branch (B, b, s, y, c)), t, z,
+        Branch (B, va, vb, vc, vd)
+        -> Branch
+             (R, balance (paint R a) k x b, s, y,
+               Branch (B, c, t, z, Branch (B, va, vb, vc, vd)))
+    | Empty, k, x, Empty -> Empty
+    | Branch (R, va, vb, vc, Empty), k, x, Empty -> Empty
+    | Branch (R, va, vb, vc, Branch (R, ve, vf, vg, vh)), k, x, Empty -> Empty
+    | Empty, k, x, Branch (B, va, vb, vc, vd) -> Empty
+    | Branch (R, ve, vf, vg, Empty), k, x, Branch (B, va, vb, vc, vd) -> Empty
+    | Branch (R, ve, vf, vg, Branch (R, vi, vj, vk, vl)), k, x,
+        Branch (B, va, vb, vc, vd)
+        -> Empty;;
+
+let rec balance_left
+  x0 s y c = match x0, s, y, c with
+    Branch (R, a, k, x, b), s, y, c ->
+      Branch (R, Branch (B, a, k, x, b), s, y, c)
+    | Empty, k, x, Branch (B, a, s, y, b) ->
+        balance Empty k x (Branch (R, a, s, y, b))
+    | Branch (B, va, vb, vc, vd), k, x, Branch (B, a, s, y, b) ->
+        balance (Branch (B, va, vb, vc, vd)) k x (Branch (R, a, s, y, b))
+    | Empty, k, x, Branch (R, Branch (B, a, s, y, b), t, z, c) ->
+        Branch (R, Branch (B, Empty, k, x, a), s, y, balance b t z (paint R c))
+    | Branch (B, va, vb, vc, vd), k, x,
+        Branch (R, Branch (B, a, s, y, b), t, z, c)
+        -> Branch
+             (R, Branch (B, Branch (B, va, vb, vc, vd), k, x, a), s, y,
+               balance b t z (paint R c))
+    | Empty, k, x, Empty -> Empty
+    | Empty, k, x, Branch (R, Empty, vb, vc, vd) -> Empty
+    | Empty, k, x, Branch (R, Branch (R, ve, vf, vg, vh), vb, vc, vd) -> Empty
+    | Branch (B, va, vb, vc, vd), k, x, Empty -> Empty
+    | Branch (B, va, vb, vc, vd), k, x, Branch (R, Empty, vf, vg, vh) -> Empty
+    | Branch (B, va, vb, vc, vd), k, x,
+        Branch (R, Branch (R, vi, vj, vk, vl), vf, vg, vh)
+        -> Empty;;
+
+let rec combine
+  xa0 x = match xa0, x with Empty, x -> x
+    | Branch (v, va, vb, vc, vd), Empty -> Branch (v, va, vb, vc, vd)
+    | Branch (R, a, k, x, b), Branch (R, c, s, y, d) ->
+        (match combine b c
+          with Empty -> Branch (R, a, k, x, Branch (R, Empty, s, y, d))
+          | Branch (R, b2, t, z, c2) ->
+            Branch (R, Branch (R, a, k, x, b2), t, z, Branch (R, c2, s, y, d))
+          | Branch (B, b2, t, z, c2) ->
+            Branch (R, a, k, x, Branch (R, Branch (B, b2, t, z, c2), s, y, d)))
+    | Branch (B, a, k, x, b), Branch (B, c, s, y, d) ->
+        (match combine b c
+          with Empty -> balance_left a k x (Branch (B, Empty, s, y, d))
+          | Branch (R, b2, t, z, c2) ->
+            Branch (R, Branch (B, a, k, x, b2), t, z, Branch (B, c2, s, y, d))
+          | Branch (B, b2, t, z, c2) ->
+            balance_left a k x (Branch (B, Branch (B, b2, t, z, c2), s, y, d)))
+    | Branch (B, va, vb, vc, vd), Branch (R, b, k, x, c) ->
+        Branch (R, combine (Branch (B, va, vb, vc, vd)) b, k, x, c)
+    | Branch (R, a, k, x, b), Branch (B, va, vb, vc, vd) ->
+        Branch (R, a, k, x, combine b (Branch (B, va, vb, vc, vd)));;
+
+let rec rbt_comp_del
+  c x xa2 = match c, x, xa2 with c, x, Empty -> Empty
+    | c, x, Branch (uu, a, y, s, b) ->
+        (match c x y with Eq -> combine a b
+          | Lt -> rbt_comp_del_from_left c x a y s b
+          | Gt -> rbt_comp_del_from_right c x a y s b)
+and rbt_comp_del_from_left
+  c x xa2 y s b = match c, x, xa2, y, s, b with
+    c, x, Branch (B, lt, z, v, rt), y, s, b ->
+      balance_left (rbt_comp_del c x (Branch (B, lt, z, v, rt))) y s b
+    | c, x, Empty, y, s, b -> Branch (R, rbt_comp_del c x Empty, y, s, b)
+    | c, x, Branch (R, va, vb, vc, vd), y, s, b ->
+        Branch (R, rbt_comp_del c x (Branch (R, va, vb, vc, vd)), y, s, b)
+and rbt_comp_del_from_right
+  c x a y s xa5 = match c, x, a, y, s, xa5 with
+    c, x, a, y, s, Branch (B, lt, z, v, rt) ->
+      balance_right a y s (rbt_comp_del c x (Branch (B, lt, z, v, rt)))
+    | c, x, a, y, s, Empty -> Branch (R, a, y, s, rbt_comp_del c x Empty)
+    | c, x, a, y, s, Branch (R, va, vb, vc, vd) ->
+        Branch (R, a, y, s, rbt_comp_del c x (Branch (R, va, vb, vc, vd)));;
+
+let rec rbt_comp_delete c k t = paint B (rbt_comp_del c k t);;
+
+let rec tdrop uu uv = match uu, uv with TLeaf r1, TLeaf r2 -> equal_runs r1 r2
+                | TNode (v, va, vb), uv -> false
+                | uu, TNode (v, va, vb) -> false;;
+
+let rec tupd
+  c z kv r =
+    (let (k, v) = kv in
+      (if tdrop v z then rbt_comp_delete c k r else rbt_comp_insert c k v r));;
+
+let rec fun_upda equal f aa b a = (if equal aa a then b else f a);;
+
+let rec impl_of _B (Mapping_RBT x) = x;;
+
+let rec the (Some x2) = x2;;
+
+let rec insertc _A
+  xc xd xe =
+    Mapping_RBT (rbt_comp_insert (the (ccompare _A)) xc xd (impl_of _A xe));;
+
+let rec list_of_dlist _A (Abs_dlist x) = x;;
+
+let rec list_member
+  equal x1 y = match equal, x1, y with equal, [], y -> false
+    | equal, x :: xs, y -> equal x y || list_member equal xs y;;
+
+let rec list_insert
+  equal x xs = (if list_member equal xs x then xs else x :: xs);;
+
+let rec insertb _A
+  xb xc = Abs_dlist (list_insert (the (ceq _A)) xb (list_of_dlist _A xc));;
+
+let rec deletea _A
+  xb xc = Mapping_RBT (rbt_comp_delete (the (ccompare _A)) xb (impl_of _A xc));;
+
+let rec list_remove1
+  equal x xa2 = match equal, x, xa2 with equal, x, [] -> []
+    | equal, x, y :: xs ->
+        (if equal x y then xs else y :: list_remove1 equal x xs);;
+
+let rec removea _A
+  xb xc = Abs_dlist (list_remove1 (the (ceq _A)) xb (list_of_dlist _A xc));;
+
+let rec insert (_A1, _A2)
+  xa x1 = match xa, x1 with
+    xa, Complement x -> Complement (remove (_A1, _A2) xa x)
+    | x, RBT_set rbt ->
+        (match ccompare _A2
+          with None ->
+            failwith "insert RBT_set: ccompare = None"
+              (fun _ -> insert (_A1, _A2) x (RBT_set rbt))
+          | Some _ -> RBT_set (insertc _A2 x () rbt))
+    | x, DList_set dxs ->
+        (match ceq _A1
+          with None ->
+            failwith "insert DList_set: ceq = None"
+              (fun _ -> insert (_A1, _A2) x (DList_set dxs))
+          | Some _ -> DList_set (insertb _A1 x dxs))
+    | x, Set_Monad xs -> Set_Monad (x :: xs)
+    | x, Collect_set a ->
+        (match ceq _A1
+          with None ->
+            failwith "insert Collect_set: ceq = None"
+              (fun _ -> insert (_A1, _A2) x (Collect_set a))
+          | Some eq -> Collect_set (fun_upda eq a x true))
+and remove (_A1, _A2)
+  x xa1 = match x, xa1 with
+    x, Complement a -> Complement (insert (_A1, _A2) x a)
+    | x, RBT_set rbt ->
+        (match ccompare _A2
+          with None ->
+            failwith "remove RBT_set: ccompare = None"
+              (fun _ -> remove (_A1, _A2) x (RBT_set rbt))
+          | Some _ -> RBT_set (deletea _A2 x rbt))
+    | x, DList_set dxs ->
+        (match ceq _A1
+          with None ->
+            failwith "remove DList_set: ceq = None"
+              (fun _ -> remove (_A1, _A2) x (DList_set dxs))
+          | Some _ -> DList_set (removea _A1 x dxs))
+    | x, Collect_set a ->
+        (match ceq _A1
+          with None ->
+            failwith "remove Collect: ceq = None"
+              (fun _ -> remove (_A1, _A2) x (Collect_set a))
+          | Some eq -> Collect_set (fun_upda eq a x false));;
+
+let rec memberc _A xa = list_member (the (ceq _A)) (list_of_dlist _A xa);;
+
+let rec rbt_comp_lookup
+  c x1 k = match c, x1, k with c, Empty, k -> None
+    | c, Branch (uu, l, x, y, r), k ->
+        (match c k x with Eq -> Some y | Lt -> rbt_comp_lookup c l k
+          | Gt -> rbt_comp_lookup c r k);;
+
+let rec lookup _A xa = rbt_comp_lookup (the (ccompare _A)) (impl_of _A xa);;
+
+let rec memberb _A t x = equal_optiona equal_unit (lookup _A t x) (Some ());;
+
+let rec member (_A1, _A2)
+  x xa1 = match x, xa1 with
+    x, Set_Monad xs ->
+      (match ceq _A1
+        with None ->
+          failwith "member Set_Monad: ceq = None"
+            (fun _ -> member (_A1, _A2) x (Set_Monad xs))
+        | Some eq -> list_member eq xs x)
+    | xa, Complement x -> not (member (_A1, _A2) xa x)
+    | x, RBT_set rbt -> memberb _A2 rbt x
+    | x, DList_set dxs -> memberc _A1 dxs x
+    | x, Collect_set a -> a x;;
+
+let rec fun_upd _A f a b = (fun x -> (if eq _A x a then b else f x));;
+
+let rec filter
+  p x1 = match p, x1 with p, [] -> []
+    | p, x :: xs -> (if p x then x :: filter p xs else filter p xs);;
+
+let rec rlast a x1 = match a, x1 with a, [] -> a
+                | a, (l, h) :: rs -> rlast h rs;;
+
+let rec rgaps
+  a x1 = match a, x1 with a, [] -> []
+    | a, (l, h) :: rs -> (if less_nat a l then [(a, l)] else []) @ rgaps h rs;;
+
+let rec ocomp
+  x = (match x with (rs, None) -> (rgaps zero_nat rs, Some (rlast zero_nat rs))
+        | (rs, Some s) ->
+          (rgaps zero_nat rs @
+             (if less_nat (rlast zero_nat rs) s then [(rlast zero_nat rs, s)]
+               else []),
+            None));;
+
+let rec otail
+  t1 x =
+    (let (rs, t) = x in
+     let (rsa, ta) =
+       absorb rs (match t with None -> t1 | Some t0 -> min ord_nat t0 t1) in
+      (rsa, Some ta));;
+
+let rec rcoal
+  = function [] -> []
+    | [x] -> [x]
+    | (l1, h1) :: (l2, h2) :: rs ->
+        (if less_eq_nat l2 h1 then rcoal ((l1, max ord_nat h1 h2) :: rs)
+          else (l1, h1) :: rcoal ((l2, h2) :: rs));;
+
+let rec comparator_double
+  x y = (let c = lcompare_double x y in
+          (if Z.equal c Z.zero then Eq
+            else (if Z.lt c Z.zero then Lt else Gt)));;
+
+let rec comparator_event_data
+  x0 x1 = match x0, x1 with
+    EInt x, EInt y -> comparator_of (equal_integer, linorder_integer) x y
+    | EInt x, EFloat ya -> Lt
+    | EInt x, EString yb -> Lt
+    | EFloat x, EInt y -> Gt
+    | EFloat x, EFloat ya -> comparator_double x ya
+    | EFloat x, EString yb -> Lt
+    | EString x, EInt y -> Gt
+    | EString x, EFloat ya -> Gt
+    | EString x, EString yb ->
+        comparator_of (equal_literal, linorder_literal) x yb;;
+
+let rec rbt_comp_bulkload
+  c xs = foldr (fun (a, b) -> rbt_comp_insert c a b) xs Empty;;
+
+let rec delete _A k = filter (fun (ka, _) -> not (eq _A k ka));;
+
+let rec clearjunk _A = function [] -> []
+                       | p :: ps -> p :: clearjunk _A (delete _A (fst p) ps);;
+
+let rec tcdd_of _A
+  c x1 = match c, x1 with c, CLeaf r -> TLeaf r
+    | c, CNode (col, bs, d) ->
+        (let da = tcdd_of _A c d in
+         let bsa =
+           filter (fun p -> not (tdrop (snd p) da))
+             (map (fun p -> (fst p, tcdd_of _A c (snd p))) (clearjunk _A bs))
+           in
+          (if null bsa then da else TNode (col, rbt_comp_bulkload c bsa, da)));;
+
+let rec et_of
+  xa = Abs_etcdd (tcdd_of equal_event_data comparator_event_data xa);;
+
+let rec runs_tail xb xc = Abs_runs (otail xb (rep_runs xc));;
+
+let tfull : 'a tcdd = TLeaf (runs_tail zero_nat runs_empty);;
+
+let rec tleaf
+  c x1 u = match c, x1, u with c, TLeaf r, u -> r
+    | c, TNode (col, m, d), u ->
+        (if less_nat col (size_list u)
+          then (match rbt_comp_lookup c m (nth u col) with None -> tleaf c d u
+                 | Some b -> tleaf c b u)
+          else tleaf c d u);;
+
+let rec tnode
+  c col dres base vis =
+    (match fold (tupd c dres) vis base with Empty -> dres
+      | Branch (color, rbt1, a, b, rbt2) ->
+        TNode (col, Branch (color, rbt1, a, b, rbt2), dres));;
+
+let rec tpick
+  c m d k = (match rbt_comp_lookup c m k with None -> d | Some b -> b);;
+
+let rec gen_keys kts x1 = match kts, x1 with [], Empty -> []
+                   | (k, t) :: kts, Empty -> k :: gen_keys kts t
+                   | kts, Branch (c, l, k, v, r) -> gen_keys ((k, r) :: kts) l;;
+
+let rec keys x = gen_keys [] x;;
+
+let rec rbt_baliR
+  t1 ab bb x3 = match t1, ab, bb, x3 with
+    t1, ab, bb, Branch (R, t2, aa, ba, Branch (R, t3, a, b, t4)) ->
+      Branch (R, Branch (B, t1, ab, bb, t2), aa, ba, Branch (B, t3, a, b, t4))
+    | t1, ab, bb, Branch (R, Branch (R, t2, aa, ba, t3), a, b, Empty) ->
+        Branch
+          (R, Branch (B, t1, ab, bb, t2), aa, ba, Branch (B, t3, a, b, Empty))
+    | t1, ab, bb,
+        Branch (R, Branch (R, t2, aa, ba, t3), a, b, Branch (B, va, vb, vc, vd))
+        -> Branch
+             (R, Branch (B, t1, ab, bb, t2), aa, ba,
+               Branch (B, t3, a, b, Branch (B, va, vb, vc, vd)))
+    | t1, a, b, Empty -> Branch (B, t1, a, b, Empty)
+    | t1, a, b, Branch (B, va, vb, vc, vd) ->
+        Branch (B, t1, a, b, Branch (B, va, vb, vc, vd))
+    | t1, a, b, Branch (v, Empty, vb, vc, Empty) ->
+        Branch (B, t1, a, b, Branch (v, Empty, vb, vc, Empty))
+    | t1, a, b, Branch (v, Branch (B, ve, vf, vg, vh), vb, vc, Empty) ->
+        Branch
+          (B, t1, a, b, Branch (v, Branch (B, ve, vf, vg, vh), vb, vc, Empty))
+    | t1, a, b, Branch (v, Empty, vb, vc, Branch (B, vf, vg, vh, vi)) ->
+        Branch
+          (B, t1, a, b, Branch (v, Empty, vb, vc, Branch (B, vf, vg, vh, vi)))
+    | t1, a, b,
+        Branch
+          (v, Branch (B, ve, vj, vk, vl), vb, vc, Branch (B, vf, vg, vh, vi))
+        -> Branch
+             (B, t1, a, b,
+               Branch
+                 (v, Branch (B, ve, vj, vk, vl), vb, vc,
+                   Branch (B, vf, vg, vh, vi)));;
+
+let rec equal_color x0 x1 = match x0, x1 with R, B -> false
+                      | B, R -> false
+                      | B, B -> true
+                      | R, R -> true;;
+
+let rec bheight
+  = function Empty -> zero_nat
+    | Branch (c, lt, k, v, rt) ->
+        (if equal_color c B then suc (bheight lt) else bheight lt);;
+
+let rec rbt_joinR
+  l a b r =
+    (if less_eq_nat (bheight l) (bheight r) then Branch (R, l, a, b, r)
+      else (match l
+             with Branch (R, la, ab, ba, ra) ->
+               Branch (R, la, ab, ba, rbt_joinR ra a b r)
+             | Branch (B, la, ab, ba, ra) ->
+               rbt_baliR la ab ba (rbt_joinR ra a b r)));;
+
+let rec rbt_baliL
+  x0 a b t4 = match x0, a, b, t4 with
+    Branch (R, Branch (R, t1, ab, bb, t2), aa, ba, t3), a, b, t4 ->
+      Branch (R, Branch (B, t1, ab, bb, t2), aa, ba, Branch (B, t3, a, b, t4))
+    | Branch (R, Empty, ab, bb, Branch (R, t2, aa, ba, t3)), a, b, t4 ->
+        Branch
+          (R, Branch (B, Empty, ab, bb, t2), aa, ba, Branch (B, t3, a, b, t4))
+    | Branch
+        (R, Branch (B, va, vb, vc, vd), ab, bb, Branch (R, t2, aa, ba, t3)),
+        a, b, t4
+        -> Branch
+             (R, Branch (B, Branch (B, va, vb, vc, vd), ab, bb, t2), aa, ba,
+               Branch (B, t3, a, b, t4))
+    | Empty, a, b, t2 -> Branch (B, Empty, a, b, t2)
+    | Branch (B, va, vb, vc, vd), a, b, t2 ->
+        Branch (B, Branch (B, va, vb, vc, vd), a, b, t2)
+    | Branch (v, Empty, vb, vc, Empty), a, b, t2 ->
+        Branch (B, Branch (v, Empty, vb, vc, Empty), a, b, t2)
+    | Branch (v, Empty, vb, vc, Branch (B, ve, vf, vg, vh)), a, b, t2 ->
+        Branch
+          (B, Branch (v, Empty, vb, vc, Branch (B, ve, vf, vg, vh)), a, b, t2)
+    | Branch (v, Branch (B, vf, vg, vh, vi), vb, vc, Empty), a, b, t2 ->
+        Branch
+          (B, Branch (v, Branch (B, vf, vg, vh, vi), vb, vc, Empty), a, b, t2)
+    | Branch
+        (v, Branch (B, vf, vg, vh, vi), vb, vc, Branch (B, ve, vj, vk, vl)),
+        a, b, t2
+        -> Branch
+             (B, Branch
+                   (v, Branch (B, vf, vg, vh, vi), vb, vc,
+                     Branch (B, ve, vj, vk, vl)),
+               a, b, t2);;
+
+let rec rbt_joinL
+  l a b r =
+    (if less_eq_nat (bheight r) (bheight l) then Branch (R, l, a, b, r)
+      else (match r
+             with Branch (R, la, ab, ba, ra) ->
+               Branch (R, rbt_joinL l a b la, ab, ba, ra)
+             | Branch (B, la, ab, ba, ra) ->
+               rbt_baliL (rbt_joinL l a b la) ab ba ra));;
+
+let rec rbt_join
+  l a b r =
+    (let bhl = bheight l in
+     let bhr = bheight r in
+      (if less_nat bhr bhl then paint B (rbt_joinR l a b r)
+        else (if less_nat bhl bhr then paint B (rbt_joinL l a b r)
+               else Branch (B, l, a, b, r))));;
+
+let rec rbt_split_comp
+  c x1 k = match c, x1, k with c, Empty, k -> (Empty, (None, Empty))
+    | c, Branch (uu, l, a, b, r), x ->
+        (match c x a with Eq -> (l, (Some b, r))
+          | Lt ->
+            (let (l1, (beta, l2)) = rbt_split_comp c l x in
+              (l1, (beta, rbt_join l2 a b r)))
+          | Gt ->
+            (let (r1, (beta, r2)) = rbt_split_comp c r x in
+              (rbt_join l a b r1, (beta, r2))));;
+
+let rec nat_of_integer k = Nat (max ord_integer Z.zero k);;
+
+let rec folda
+  f xa1 x = match f, xa1, x with f, Empty, x -> x
+    | f, Branch (c, lt, k, v, rt), x -> folda f rt (f k v (folda f lt x));;
+
+let rec rbt_comp_union_swap_rec
+  c f gamma t1 t2 =
+    (let bh1 = bheight t1 in
+     let bh2 = bheight t2 in
+     let (gammaa, (t2a, (bh2a, (t1a, _)))) =
+       (if less_nat bh1 bh2 then (not gamma, (t1, (bh1, (t2, bh2))))
+         else (gamma, (t2, (bh2, (t1, bh1)))))
+       in
+     let fa = (if gammaa then (fun k v va -> f k va v) else f) in
+      (if less_nat bh2a (nat_of_integer (Z.of_int 4))
+        then folda (rbt_comp_insert_with_key c fa) t2a t1a
+        else (match t1a with Empty -> t2a
+               | Branch (_, l1, a, b, r1) ->
+                 (let (l2, (beta, r2)) = rbt_split_comp c t2a a in
+                   rbt_join (rbt_comp_union_swap_rec c f gammaa l1 l2) a
+                     (match beta with None -> b | Some ca -> fa a b ca)
+                     (rbt_comp_union_swap_rec c f gammaa r1 r2)))));;
+
+let rec rbt_comp_union_with_key
+  c f t1 t2 = paint B (rbt_comp_union_swap_rec c f false t1 t2);;
+
+let rec tunion c m1 m2 = rbt_comp_union_with_key c (fun _ v _ -> v) m1 m2;;
+
+let rec gen_entries
+  kvts x1 = match kvts, x1 with [], Empty -> []
+    | (kv, t) :: kvts, Empty -> kv :: gen_entries kvts t
+    | kvts, Branch (c, l, k, v, r) -> gen_entries (((k, v), r) :: kvts) l;;
+
+let rec entries x = gen_entries [] x;;
+
+let rec map_filter
+  f x1 = match f, x1 with f, [] -> []
+    | f, x :: xs ->
+        (match f x with None -> map_filter f xs
+          | Some y -> y :: map_filter f xs);;
+
+let rec map_filter_comp_inter
+  c f t1 t2 =
+    map_filter
+      (fun (k, v) ->
+        (match rbt_comp_lookup c t1 k with None -> None
+          | Some va -> Some (k, f k va v)))
+      (entries t2);;
+
+let rec map_prod f g (a, b) = (f a, g b);;
+
+let rec divmod_nat
+  m n = (let k = integer_of_nat m in
+         let l = integer_of_nat n in
+          map_prod nat_of_integer nat_of_integer
+            (if Z.equal k Z.zero then (Z.zero, Z.zero)
+              else (if Z.equal l Z.zero then (Z.zero, k)
+                     else (fun k l -> if Z.equal Z.zero l then (Z.zero, l) else
+                            Z.div_rem (Z.abs k) (Z.abs l))
+                            k l)));;
+
+let rec apfst f (x, y) = (f x, y);;
+
+let rec rbtreeify_g
+  n kvs =
+    (if equal_nata n zero_nat || equal_nata n one_nat then (Empty, kvs)
+      else (let (na, r) = divmod_nat n (nat_of_integer (Z.of_int 2)) in
+             (if equal_nata r zero_nat
+               then (let (t1, (k, v) :: kvsa) = rbtreeify_g na kvs in
+                      apfst (fun a -> Branch (B, t1, k, v, a))
+                        (rbtreeify_g na kvsa))
+               else (let (t1, (k, v) :: kvsa) = rbtreeify_f na kvs in
+                      apfst (fun a -> Branch (B, t1, k, v, a))
+                        (rbtreeify_g na kvsa)))))
+and rbtreeify_f
+  n kvs =
+    (if equal_nata n zero_nat then (Empty, kvs)
+      else (if equal_nata n one_nat
+             then (let (k, v) :: kvsa = kvs in
+                    (Branch (R, Empty, k, v, Empty), kvsa))
+             else (let (na, r) = divmod_nat n (nat_of_integer (Z.of_int 2)) in
+                    (if equal_nata r zero_nat
+                      then (let (t1, (k, v) :: kvsa) = rbtreeify_f na kvs in
+                             apfst (fun a -> Branch (B, t1, k, v, a))
+                               (rbtreeify_g na kvsa))
+                      else (let (t1, (k, v) :: kvsa) = rbtreeify_f na kvs in
+                             apfst (fun a -> Branch (B, t1, k, v, a))
+                               (rbtreeify_f na kvsa))))));;
+
+let rec rbtreeify kvs = fst (rbtreeify_g (suc (size_list kvs)) kvs);;
+
+let rec is_rbt_empty
+  t = (match t with Empty -> true | Branch (_, _, _, _, _) -> false);;
+
+let rec rbt_split_min
+  = function Empty -> failwith "undefined"
+    | Branch (uu, l, a, b, r) ->
+        (if is_rbt_empty l then (a, (b, r))
+          else (let (aa, (ba, la)) = rbt_split_min l in
+                 (aa, (ba, rbt_join la a b r))));;
+
+let rec rbt_join2
+  l r = (if is_rbt_empty r then l
+          else (let (a, (b, c)) = rbt_split_min r in rbt_join l a b c));;
+
+let rec rbt_comp_inter_swap_rec
+  c f gamma t1 t2 =
+    (let bh1 = bheight t1 in
+     let bh2 = bheight t2 in
+     let (gammaa, (t2a, (bh2a, (t1a, _)))) =
+       (if less_nat bh1 bh2 then (not gamma, (t1, (bh1, (t2, bh2))))
+         else (gamma, (t2, (bh2, (t1, bh1)))))
+       in
+     let fa = (if gammaa then (fun k v va -> f k va v) else f) in
+      (if less_nat bh2a (nat_of_integer (Z.of_int 4))
+        then rbtreeify (map_filter_comp_inter c fa t1a t2a)
+        else (match t1a with Empty -> Empty
+               | Branch (_, l1, a, b, r1) ->
+                 (let (l2, (beta, r2)) = rbt_split_comp c t2a a in
+                  let l = rbt_comp_inter_swap_rec c f gammaa l1 l2 in
+                  let r = rbt_comp_inter_swap_rec c f gammaa r1 r2 in
+                   (match beta with None -> rbt_join2 l r
+                     | Some ba -> rbt_join l a (fa a b ba) r)))));;
+
+let rec rbt_comp_inter_with_key
+  c f t1 t2 = paint B (rbt_comp_inter_swap_rec c f false t1 t2);;
+
+let rec tinter c m1 m2 = rbt_comp_inter_with_key c (fun _ v _ -> v) m1 m2;;
+
+let rec tplan
+  c op m1 d1 m2 d2 =
+    (match (cls1 op d2, cls2 op d1)
+      with (SCopy, SCopy) -> (tunion c m1 m2, keys (tinter c m1 m2))
+      | (SCopy, SDrop) -> (m1, keys (tinter c m1 m2))
+      | (SCopy, SComp) -> (m1, keys m2)
+      | (SDrop, SCopy) -> (m2, keys (tinter c m1 m2))
+      | (SDrop, SDrop) -> (Empty, keys (tinter c m1 m2))
+      | (SDrop, SComp) -> (Empty, keys m2) | (SComp, SCopy) -> (m2, keys m1)
+      | (SComp, SDrop) -> (Empty, keys m1)
+      | (SComp, SComp) -> (Empty, keys (tunion c m1 m2)));;
+
+let rec collect _A
+  p = (match cEnum _A with None -> Collect_set p
+        | Some (enum, _) -> Set_Monad (filter p enum));;
+
+let rec sane_union _A l r = rev (union _A r (rev l));;
+
+let rec fvi_trm
+  b x1 = match b, x1 with
+    b, Var x -> (if less_eq_nat b x then [minus_nat x b] else [])
+    | b, Const uu -> []
+    | b, Plus (x, y) -> sane_union equal_nat (fvi_trm b x) (fvi_trm b y)
+    | b, Minus (x, y) -> sane_union equal_nat (fvi_trm b x) (fvi_trm b y)
+    | b, UMinus x -> fvi_trm b x
+    | b, Mult (x, y) -> sane_union equal_nat (fvi_trm b x) (fvi_trm b y)
+    | b, Div (x, y) -> sane_union equal_nat (fvi_trm b x) (fvi_trm b y)
+    | b, Mod (x, y) -> sane_union equal_nat (fvi_trm b x) (fvi_trm b y)
+    | b, F2i x -> fvi_trm b x
+    | b, I2f x -> fvi_trm b x;;
+
+let rec remdups _A
+  = function [] -> []
+    | x :: xs ->
+        (if membera _A xs x then remdups _A xs else x :: remdups _A xs);;
+
+let rec etaof
+  a = (map (fun p -> (fst p, et_of (snd p))) (fst a), et_of (snd a));;
+
+let rec etfof
+  f = (map (fun p -> (fst p, etaof (snd p))) (fst f), etaof (snd f));;
+
+let rec sane_remdups _A = comp (comp rev (remdups _A)) rev;;
+
+let rec fvi_ptra
+  i x1 = match i, x1 with
+    i, PPred (r, ts) -> sane_remdups equal_nat (maps (fvi_trm i) ts)
+    | i, PExtendEq (alpha, x, t) ->
+        sane_union equal_nat (fvi_ptra i alpha)
+          (sane_union equal_nat (fvi_trm i (Var x)) (fvi_trm i t))
+    | i, PFilterEq (alpha, neg, t1, t2) ->
+        sane_union equal_nat
+          (sane_union equal_nat (fvi_ptra i alpha) (fvi_trm i t1))
+          (fvi_trm i t2)
+    | i, PEquality (t1, t2) ->
+        sane_union equal_nat (fvi_trm i t1) (fvi_trm i t2)
+    | i, PUnion (alpha, beta) ->
+        sane_union equal_nat (fvi_ptra i alpha) (fvi_ptra i beta)
+    | i, PJoin (alpha, beta) ->
+        sane_union equal_nat (fvi_ptra i alpha) (fvi_ptra i beta)
+    | i, PAntiJoin (alpha, beta) ->
+        sane_union equal_nat (fvi_ptra i alpha) (fvi_ptra i beta)
+    | i, PExists alpha -> fvi_ptra (plus_nat i one_nat) alpha
+    | ia, PNext (i, beta) -> fvi_ptra ia beta
+    | ia, PPrev (i, beta) -> fvi_ptra ia beta
+    | ia, PSince (alpha, i, beta) ->
+        sane_union equal_nat (fvi_ptra ia alpha) (fvi_ptra ia beta)
+    | ia, PUntil (alpha, i, beta) ->
+        sane_union equal_nat (fvi_ptra ia alpha) (fvi_ptra ia beta)
+    | ia, PNegSince (alpha, i, beta) ->
+        sane_union equal_nat (fvi_ptra ia alpha) (fvi_ptra ia beta)
+    | ia, PNegUntil (alpha, i, beta) ->
+        sane_union equal_nat (fvi_ptra ia alpha) (fvi_ptra ia beta)
+    | ia, POnce (i, beta) -> fvi_ptra ia beta
+    | ia, PEventually (i, beta) -> fvi_ptra ia beta;;
+
+let rec fv_ptra alpha = fvi_ptra zero_nat alpha;;
+
+let pc_empty : pclaim = PT (zero_nat, et_of (CLeaf runs_empty));;
+
+let rec runs_ins xc xd xe = Abs_runs (oins xc xd (rep_runs xe));;
+
+let rec matcha
+  x0 uv = match x0, uv with [], [] -> Some (fun _ -> None)
+    | Const x :: ts, y :: ys ->
+        (if equal_event_dataa x y then matcha ts ys else None)
+    | Var x :: ts, y :: ys ->
+        (match matcha ts ys with None -> None
+          | Some f ->
+            (match f x with None -> Some (fun_upd equal_nat f x (Some y))
+              | Some z -> (if equal_event_dataa y z then Some f else None)))
+    | Var vb :: va, [] -> None
+    | Plus (vb, vc) :: va, uv -> None
+    | Minus (vb, vc) :: va, uv -> None
+    | UMinus vb :: va, uv -> None
+    | Mult (vb, vc) :: va, uv -> None
+    | Div (vb, vc) :: va, uv -> None
+    | Mod (vb, vc) :: va, uv -> None
+    | F2i vb :: va, uv -> None
+    | I2f vb :: va, uv -> None
+    | v :: va, [] -> None
+    | [], v :: va -> None;;
+
+let rec pc_new
+  p ts w i =
+    (match matcha ts w with None -> pc_empty
+      | Some f ->
+        PT (size_list (fv_ptra (PPred (p, ts))),
+             et_of (cpath zero_nat (map (comp the f) (fv_ptra (PPred (p, ts))))
+                     (runs_ins i (suc i) runs_empty))));;
+
+let rec is_Const = function Var x1 -> false
+                   | Const x2 -> true
+                   | Plus (x31, x32) -> false
+                   | Minus (x41, x42) -> false
+                   | UMinus x5 -> false
+                   | Mult (x61, x62) -> false
+                   | Div (x71, x72) -> false
+                   | Mod (x81, x82) -> false
+                   | F2i x9 -> false
+                   | I2f x10 -> false;;
+
+let rec rmerge
+  x0 ys = match x0, ys with [], ys -> ys
+    | v :: va, [] -> v :: va
+    | x :: xs, y :: ys ->
+        (if less_eq_nat (fst x) (fst y) then x :: rmerge xs (y :: ys)
+          else y :: rmerge (x :: xs) ys);;
+
+let rec ounion_lin
+  x y = (let (rs1, t1) = x in
+         let (rs2, t2) = y in
+         let rs = rcoal (rmerge rs1 rs2) in
+          (match omin t1 t2 with None -> (rs, None)
+            | Some t -> (let (rsa, ta) = absorb rs t in (rsa, Some ta))));;
+
+let rec ominus_lin x y = ocomp (ounion_lin (ocomp x) y);;
+
+let rec runs_minus a b = Abs_runs (ominus_lin (rep_runs a) (rep_runs b));;
+
+let rec runs_inter a b = runs_minus a (runs_minus a b);;
+
+let cempty : 'a cdd = CLeaf runs_empty;;
+
+let cfull : 'a cdd = CLeaf (runs_tail zero_nat runs_empty);;
+
+let rec clitnot c ks = CNode (c, map (fun k -> (k, cempty)) ks, cfull);;
+
+let rec runs_union a b = Abs_runs (ounion_lin (rep_runs a) (rep_runs b));;
+
+let rec mknode _A
+  c bs d =
+    (let bsa = filter (fun p -> not (equal_cdda _A (snd p) d)) (clearjunk _A bs)
+       in
+      (if null bsa then d else CNode (c, bsa, d)));;
+
+let rec cpick _A bs d k = (match map_of _A bs k with None -> d | Some b -> b);;
+
+let rec oapply _A
+  f x1 x2 = match f, x1, x2 with f, CLeaf r1, CLeaf r2 -> CLeaf (f r1 r2)
+    | f, CNode (c, bs, d), CLeaf r ->
+        mknode _A c (map (fun p -> (fst p, oapply _A f (snd p) (CLeaf r))) bs)
+          (oapply _A f d (CLeaf r))
+    | f, CLeaf r, CNode (c, bs, d) ->
+        mknode _A c (map (fun p -> (fst p, oapply _A f (CLeaf r) (snd p))) bs)
+          (oapply _A f (CLeaf r) d)
+    | f, CNode (c1, bs1, d1), CNode (c2, bs2, d2) ->
+        (if equal_nata c1 c2
+          then mknode _A c1
+                 (map (fun k ->
+                        (k, oapply _A f (cpick _A bs1 d1 k)
+                              (cpick _A bs2 d2 k)))
+                   (remdups _A (map fst bs1 @ map fst bs2)))
+                 (oapply _A f d1 d2)
+          else (if less_nat c1 c2
+                 then mknode _A c1
+                        (map (fun p ->
+                               (fst p,
+                                 oapply _A f (snd p) (CNode (c2, bs2, d2))))
+                          bs1)
+                        (oapply _A f d1 (CNode (c2, bs2, d2)))
+                 else mknode _A c2
+                        (map (fun p ->
+                               (fst p,
+                                 oapply _A f (CNode (c1, bs1, d1)) (snd p)))
+                          bs2)
+                        (oapply _A f (CNode (c1, bs1, d1)) d2)));;
+
+let rec clit c k = CNode (c, [(k, cfull)], cempty);;
+
+let rec creorder _A
+  = function CLeaf r -> CLeaf r
+    | CNode (c, bs, d) ->
+        foldr (comp (oapply _A runs_union)
+                (fun k ->
+                  oapply _A runs_inter (clit c k)
+                    (creorder _A (cpick _A bs d k))))
+          (remdups _A (map fst bs))
+          (oapply _A runs_inter (clitnot c (remdups _A (map fst bs)))
+            (creorder _A d));;
+
+let rec list_all p x1 = match p, x1 with p, [] -> true
+                   | p, x :: xs -> p x && list_all p xs;;
+
+let rec is_Var = function Var x1 -> true
+                 | Const x2 -> false
+                 | Plus (x31, x32) -> false
+                 | Minus (x41, x42) -> false
+                 | UMinus x5 -> false
+                 | Mult (x61, x62) -> false
+                 | Div (x71, x72) -> false
+                 | Mod (x81, x82) -> false
+                 | F2i x9 -> false
+                 | I2f x10 -> false;;
+
+let rec frestrict f p m = alook (flook f p) m;;
+
+let rec pc_pre
+  p ts (FCl f) =
+    (if list_all (fun t -> is_Var t || is_Const t) ts
+      then PT (size_list (fv_ptra (PPred (p, ts))),
+                et_of (creorder equal_event_data
+                        (cpull ts (fv_ptra (PPred (p, ts)))
+                          (frestrict f p (size_list ts)))))
+      else failwith "pc_pre: argument neither variable nor constant"
+             (fun _ -> pc_pre p ts (FCl f)));;
+
+let rec pmatch
+  p ts w =
+    (match matcha ts w with None -> []
+      | Some f -> [map (comp the f) (fv_ptra (PPred (p, ts)))]);;
+
+let rec et_rep (Abs_etcdd x) = x;;
+
+let rec et_isE xa = tisE (et_rep xa);;
+
+let tempty : 'a tcdd = TLeaf runs_empty;;
+
+let rec tshort
+  x0 t1 t2 = match x0, t1, t2 with
+    RUnion, t1, t2 ->
+      (if tisE t1 then Some t2
+        else (if tisE t2 then Some t1
+               else (if tisF t1 || tisF t2 then Some tfull else None)))
+    | RInter, t1, t2 ->
+        (if tisE t1 || tisE t2 then Some tempty
+          else (if tisF t1 then Some t2
+                 else (if tisF t2 then Some t1 else None)))
+    | RMinus, t1, t2 ->
+        (if tisE t1 then Some tempty
+          else (if tisE t2 then Some t1
+                 else (if tisF t2 then Some tempty else None)));;
+
+let rec tsplit
+  col t =
+    (match t with TLeaf _ -> (Empty, t)
+      | TNode (c, m, d) -> (if equal_nata c col then (m, d) else (Empty, t)));;
+
+let rec of_phantom (Phantom x) = x;;
+
+let rec emptya _A = Mapping_RBT Empty;;
+
+let rec empty _A = Abs_dlist [];;
+
+let rec set_empty_choose (_A1, _A2)
+  = (match ccompare _A2
+      with None ->
+        (match ceq _A1 with None -> Set_Monad []
+          | Some _ -> DList_set (empty _A1))
+      | Some _ -> RBT_set (emptya _A2));;
+
+let rec set_empty (_A1, _A2)
+  = function Set_Collect -> Collect_set (fun _ -> false)
+    | Set_DList -> DList_set (empty _A1)
+    | Set_RBT -> RBT_set (emptya _A2)
+    | Set_Monada -> Set_Monad []
+    | Set_Choose -> set_empty_choose (_A1, _A2);;
+
+let rec set_aux (_A1, _A2)
+  = function Set_Monada -> (fun a -> Set_Monad a)
+    | Set_Choose ->
+        (match ccompare _A2
+          with None ->
+            (match ceq _A1 with None -> (fun a -> Set_Monad a)
+              | Some _ ->
+                foldl (fun s x -> insert (_A1, _A2) x s)
+                  (DList_set (empty _A1)))
+          | Some _ ->
+            foldl (fun s x -> insert (_A1, _A2) x s) (RBT_set (emptya _A2)))
+    | impl ->
+        foldl (fun s x -> insert (_A1, _A2) x s) (set_empty (_A1, _A2) impl);;
+
+let rec set (_A1, _A2, _A3)
+  xs = set_aux (_A1, _A2) (of_phantom (set_impl _A3)) xs;;
+
+let rec superset _A xs = list_all (membera _A xs);;
+
+let rec etflook
+  f p = (match map_of equal_literal (fst f) p with None -> snd f
+          | Some a -> a);;
+
+let rec etalook
+  a m = (match map_of equal_nat (fst a) m with None -> snd a | Some t -> t);;
+
+let rec etrestrict f p m = etalook (etflook f p) m;;
+
+let rec omem_lin
+  i x = (let (rs, t) = x in
+          rmem i rs ||
+            (match t with None -> false | Some s -> less_eq_nat s i));;
+
+let rec runs_mem i r = omem_lin i (rep_runs r);;
+
+let rec etleaf t u = tleaf comparator_event_data (et_rep t) u;;
+
+let rec etfmem f p w i = runs_mem i (etleaf (etrestrict f p (size_list w)) w);;
+
+let rec ts_hi
+  x0 i = match x0, i with [], i -> Infinity_enat
+    | (l, (h, (a, b))) :: rs, i ->
+        (if less_nat i l then min ord_enat (Enat a) (ts_hi rs i)
+          else ts_hi rs i);;
+
+let rec ts_lo
+  x0 i = match x0, i with [], i -> zero_nat
+    | (l, (h, (a, b))) :: rs, i ->
+        (if less_eq_nat h i then max ord_nat b (ts_lo rs i) else ts_lo rs i);;
+
+let rec ropr = function RUnion -> runs_union
+               | RInter -> runs_inter
+               | RMinus -> runs_minus;;
+
+let rec tleafop
+  op t1 t2 =
+    (match (t1, t2) with (TLeaf r1, TLeaf r2) -> TLeaf (ropr op r1 r2)
+      | (TLeaf _, TNode (_, _, _)) -> t1 | (TNode (_, _, _), _) -> t1);;
+
+let rec tmincol
+  t1 t2 =
+    (match (t1, t2) with (TLeaf _, TLeaf _) -> zero_nat
+      | (TLeaf _, TNode (c2, _, _)) -> c2 | (TNode (c1, _, _), TLeaf _) -> c1
+      | (TNode (c1, _, _), TNode (c2, _, _)) -> min ord_nat c1 c2);;
+
+let rec tboth_leaves
+  t1 t2 =
+    (match (t1, t2) with (TLeaf _, TLeaf _) -> true
+      | (TLeaf _, TNode (_, _, _)) -> false | (TNode (_, _, _), _) -> false);;
+
+let rec tsapply
+  c op t1 t2 =
+    (match tshort op t1 t2
+      with None ->
+        (if tboth_leaves t1 t2 then tleafop op t1 t2
+          else (let col = tmincol t1 t2 in
+                let s1 = tsplit col t1 in
+                let s2 = tsplit col t2 in
+                let dres = tsapply c op (snd s1) (snd s2) in
+                let p = tplan c op (fst s1) (snd s1) (fst s2) (snd s2) in
+                 tnode c col dres (fst p)
+                   (map (fun k ->
+                          (k, tsapply c op (tpick c (fst s1) (snd s1) k)
+                                (tpick c (fst s2) (snd s2) k)))
+                     (snd p))))
+      | Some r -> r);;
+
+let rec foldb _A x xc = fold x (list_of_dlist _A xc);;
+
+let rec et_same t u = tdrop (et_rep t) (et_rep u);;
+
+let rec eta_isE
+  a = list_all (fun p -> et_isE (snd p)) (fst a) && et_isE (snd a);;
+
+let rec et_apply
+  xc xd xe =
+    Abs_etcdd (tsapply comparator_event_data xc (et_rep xd) (et_rep xe));;
+
+let rec etacomb
+  op a1 a2 =
+    (let d = et_apply op (snd a1) (snd a2) in
+      (filter (fun p -> not (et_same (snd p) d))
+         (map (fun m -> (m, et_apply op (etalook a1 m) (etalook a2 m)))
+           (remdups equal_nat (map fst (fst a1) @ map fst (fst a2)))),
+        d));;
+
+let rec etf_isE
+  f = list_all (fun p -> eta_isE (snd p)) (fst f) && eta_isE (snd f);;
+
+let rec eta_same
+  a b = null (fst a) && (null (fst b) && et_same (snd a) (snd b));;
+
+let rec etfcomb
+  op f1 f2 =
+    (let d = etacomb op (snd f1) (snd f2) in
+      (filter (fun p -> not (eta_same (snd p) d))
+         (map (fun p -> (p, etacomb op (etflook f1 p) (etflook f2 p)))
+           (remdups equal_literal (map fst (fst f1) @ map fst (fst f2)))),
+        d));;
+
+let et_empty : etcdd = et_of (CLeaf runs_empty);;
+
+let etf_empty :
+  (string * ((nat * etcdd) list * etcdd)) list * ((nat * etcdd) list * etcdd)
+  = ([], ([], et_empty));;
+
+let adm_init :
+  ((string * ((nat * etcdd) list * etcdd)) list *
+    ((nat * etcdd) list * etcdd)) *
+    (((string * ((nat * etcdd) list * etcdd)) list *
+       ((nat * etcdd) list * etcdd)) *
+      ((nat * (nat * (nat * nat))) list * nat))
+  = (etf_empty, (etf_empty, ([], zero_nat)));;
+
+let w1_init :
+  (((string * ((nat * etcdd) list * etcdd)) list *
+     ((nat * etcdd) list * etcdd)) *
+    (((string * ((nat * etcdd) list * etcdd)) list *
+       ((nat * etcdd) list * etcdd)) *
+      ((nat * (nat * (nat * nat))) list * nat))) *
+    pclaim
+  = (adm_init, pc_empty);;
+
+let rec pc_union
+  (PT (n, t1)) (PT (m, t2)) =
+    (if equal_nata n m then PT (n, et_apply RUnion t1 t2)
+      else (if et_isE t2 then PT (n, t1)
+             else (if et_isE t1 then PT (m, t2)
+                    else failwith "pc_union: arities differ"
+                           (fun _ -> pc_union (PT (n, t1)) (PT (m, t2))))));;
+
+let rec pc_minus
+  (PT (n, t1)) (PT (m, t2)) =
+    (if equal_nata n m then PT (n, et_apply RMinus t1 t2) else PT (n, t1));;
+
+let rec pred_step_p
+  pa ts p x =
+    (match x
+      with PVal (q, i, w) ->
+        (if ((pa : string) = q)
+          then (map (fun a -> OV (i, suc i, a)) (pmatch pa ts w) @
+                  [OC (pc_new pa ts w i)],
+                 pc_union p (pc_new pa ts w i))
+          else ([], p))
+      | PAdv a ->
+        ([OC (pc_minus (pc_pre pa ts a) p)], pc_minus p (pc_pre pa ts a))
+      | PTS (_, _) -> ([], p));;
+
+let rec pred_step_c
+  p ts s x =
+    (match x
+      with PVal (q, i, w) ->
+        ((if ((p : string) = q)
+           then map (fun a -> OV (i, suc i, a)) (pmatch p ts w) else []),
+          ())
+      | PAdv a -> ([OC (pc_pre p ts a)], ()) | PTS (_, _) -> ([], ()));;
+
+let rec fold_step
+  stp s x2 = match stp, s, x2 with stp, s, [] -> ([], s)
+    | stp, s, x :: xs -> (let (o1, s1) = stp s x in
+                          let (os, a) = fold_step stp s1 xs in
+                           (o1 @ os, a));;
+
+let rec etf_single
+  p w i =
+    ([(p, ([(size_list w,
+              et_of (cpath zero_nat w (runs_ins i (suc i) runs_empty)))],
+            et_empty))],
+      ([], et_empty));;
+
+let rec ts_dated
+  x0 i = match x0, i with [], i -> false
+    | (l, (h, (a, b))) :: rs, i ->
+        less_eq_nat l i && less_nat i h || ts_dated rs i;;
+
+let rec ts_dclass
+  r i t =
+    (match
+      find (fun ra -> less_eq_nat (fst ra) i && less_nat i (fst (snd ra))) r
+      with None -> DUnknown
+      | Some (l, (h, (a, b))) ->
+        (if equal_nata i l && equal_nata a t ||
+              (equal_nata i (minus_nat h one_nat) && equal_nata b t ||
+                equal_nata a t && equal_nata b t)
+          then DConsistent
+          else (if less_nat t a ||
+                     (less_nat b t ||
+                       (equal_nata i l && not (equal_nata a t) ||
+                         equal_nata i (minus_nat h one_nat) &&
+                           not (equal_nata b t)))
+                 then DConflicting else DUnknown)));;
+
+let rec cdd_of_tc
+  = function TLeaf r -> CLeaf r
+    | TNode (col, m, d) ->
+        CNode (col, map (fun p -> (fst p, cdd_of_tc (snd p))) (entries m),
+                cdd_of_tc d);;
+
+let rec acdd_of_et
+  a = (map (fun p -> (fst p, cdd_of_tc (et_rep (snd p)))) (fst a),
+        cdd_of_tc (et_rep (snd a)));;
+
+let rec fcdd_of_et
+  f = (map (fun p -> (fst p, acdd_of_et (snd p))) (fst f), acdd_of_et (snd f));;
+
+let rec adm_claim
+  s f = (let (sa, (p, (r, n))) = s in
+         let x = etfof f in
+          (if etf_isE (etfcomb RInter x sa)
+            then (if etf_isE x then ([], (AEmpty, s))
+                   else ([PAdv (FCl f)],
+                          (AAccepted,
+                            (etfcomb RUnion sa x,
+                              (etfcomb RMinus p x, (r, n))))))
+            else (let fresh = etfcomb RMinus x sa in
+                   (if etf_isE fresh then ([], (AEmpty, s))
+                     else ([PAdv (FCl (fcdd_of_et fresh))],
+                            (AMaybeClipped,
+                              (etfcomb RUnion sa x,
+                                (etfcomb RMinus p x, (r, n)))))))));;
+
+let rec end_fcdd
+  x0 n = match x0, n with
+    EPrefix, n -> ([], ([], CLeaf (runs_ins zero_nat n runs_empty)))
+    | EFinal, n -> ([], ([], CLeaf (runs_tail zero_nat runs_empty)));;
+
+let rec ts_mlo
+  r i t =
+    (match find (fun ra -> equal_nata (fst (snd ra)) i) r with None -> (i, t)
+      | Some (l, (_, (a, _))) -> (l, a));;
+
+let rec ts_mhi
+  r i t =
+    (match find (fun ra -> equal_nata (fst ra) (suc i)) r
+      with None -> (suc i, t) | Some (_, (h, (_, a))) -> (h, a));;
+
+let rec ts_ins
+  r i t =
+    filter (fun ra -> less_nat (fst (snd ra)) i) r @
+      [(fst (ts_mlo r i t),
+         (fst (ts_mhi r i t), (snd (ts_mlo r i t), snd (ts_mhi r i t))))] @
+        filter (fun ra -> less_nat (suc i) (fst ra)) r;;
+
+let rec adm_step
+  s x = (let (sa, (p, (r, n))) = s in
+          (match x
+            with RVal (pa, i, v) ->
+              (if etfmem sa pa v i then ([], (ASettledFact, s))
+                else (if etfmem p pa v i then ([], (ADuplicate, s))
+                       else ([PVal (pa, i, v)],
+                              (AAccepted,
+                                (sa, (etfcomb RUnion p (etf_single pa v i),
+                                       (r, max ord_nat n (suc i))))))))
+            | RAdv a -> adm_claim s a
+            | RTS (i, t) ->
+              (if ts_dated r i then ([], (ADated (ts_dclass r i t), s))
+                else (if less_eq_nat (ts_lo r i) t &&
+                           less_eq_enat (Enat t) (ts_hi r i)
+                       then ([PTS (i, t)],
+                              (AAccepted,
+                                (sa, (p, (ts_ins r i t,
+   max ord_nat n (suc i))))))
+                       else ([], (AOutOfBox, s))))
+            | REnd m -> adm_claim s (end_fcdd m n)));;
+
+let rec w1_step
+  k p ts s x =
+    (let (sa, pa) = s in
+     let (ins, (rep, saa)) = adm_step sa x in
+      (match k
+        with KClaims ->
+          (let (outs, _) = fold_step (pred_step_c p ts) () ins in
+            (outs, (rep, (saa, pa))))
+        | KPresence ->
+          (let (outs, pb) = fold_step (pred_step_p p ts) pa ins in
+            (outs, (rep, (saa, pb))))));;
+
+let rec uniona _A = foldb _A (insertb _A);;
+
+let rec uminus_set = function Complement b -> b
+                     | Collect_set p -> Collect_set (fun x -> not (p x))
+                     | a -> Complement a;;
+
+let rec inter_list _A
+  xb xc =
+    Mapping_RBT
+      (fold (fun k -> rbt_comp_insert (the (ccompare _A)) k ())
+        (filter
+          (fun x ->
+            not (is_none
+                  (rbt_comp_lookup (the (ccompare _A)) (impl_of _A xb) x)))
+          xc)
+        Empty);;
+
+let rec filterb _A
+  xb xc = Mapping_RBT (rbtreeify (filter xb (entries (impl_of _A xc))));;
+
+let rec meet _A
+  xc xd xe =
+    Mapping_RBT
+      (rbt_comp_inter_with_key (the (ccompare _A)) xc (impl_of _A xd)
+        (impl_of _A xe));;
+
+let rec filtera _A xb xc = Abs_dlist (filter xb (list_of_dlist _A xc));;
+
+let rec join _A
+  xc xd xe =
+    Mapping_RBT
+      (rbt_comp_union_with_key (the (ccompare _A)) xc (impl_of _A xd)
+        (impl_of _A xe));;
+
+let rec sup_set (_A1, _A2)
+  ba b = match ba, b with
+    ba, Complement b -> Complement (inf_set (_A1, _A2) (uminus_set ba) b)
+    | Complement ba, b -> Complement (inf_set (_A1, _A2) ba (uminus_set b))
+    | RBT_set rbt1, RBT_set rbt2 ->
+        (match ccompare _A2
+          with None ->
+            failwith "union RBT_set RBT_set: ccompare = None"
+              (fun _ -> sup_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
+          | Some _ -> RBT_set (join _A2 (fun _ _ -> id) rbt1 rbt2))
+    | RBT_set rbt, DList_set dxs ->
+        (match ccompare _A2
+          with None ->
+            failwith "union RBT_set DList_set: ccompare = None"
+              (fun _ -> sup_set (_A1, _A2) (RBT_set rbt) (DList_set dxs))
+          | Some _ ->
+            (match ceq _A1
+              with None ->
+                failwith "union RBT_set DList_set: ceq = None"
+                  (fun _ -> sup_set (_A1, _A2) (RBT_set rbt) (DList_set dxs))
+              | Some _ ->
+                RBT_set (foldb _A1 (fun k -> insertc _A2 k ()) dxs rbt)))
+    | DList_set dxs, RBT_set rbt ->
+        (match ccompare _A2
+          with None ->
+            failwith "union DList_set RBT_set: ccompare = None"
+              (fun _ -> sup_set (_A1, _A2) (RBT_set rbt) (DList_set dxs))
+          | Some _ ->
+            (match ceq _A1
+              with None ->
+                failwith "union DList_set RBT_set: ceq = None"
+                  (fun _ -> sup_set (_A1, _A2) (RBT_set rbt) (DList_set dxs))
+              | Some _ ->
+                RBT_set (foldb _A1 (fun k -> insertc _A2 k ()) dxs rbt)))
+    | DList_set dxs1, DList_set dxs2 ->
+        (match ceq _A1
+          with None ->
+            failwith "union DList_set DList_set: ceq = None"
+              (fun _ -> sup_set (_A1, _A2) (DList_set dxs1) (DList_set dxs2))
+          | Some _ -> DList_set (uniona _A1 dxs1 dxs2))
+    | Set_Monad zs, RBT_set rbt2 ->
+        (match ccompare _A2
+          with None ->
+            failwith "union Set_Monad RBT_set: ccompare = None"
+              (fun _ -> sup_set (_A1, _A2) (Set_Monad zs) (RBT_set rbt2))
+          | Some _ -> RBT_set (fold (fun k -> insertc _A2 k ()) zs rbt2))
+    | RBT_set rbt1, Set_Monad zs ->
+        (match ccompare _A2
+          with None ->
+            failwith "union RBT_set Set_Monad: ccompare = None"
+              (fun _ -> sup_set (_A1, _A2) (RBT_set rbt1) (Set_Monad zs))
+          | Some _ -> RBT_set (fold (fun k -> insertc _A2 k ()) zs rbt1))
+    | Set_Monad ws, DList_set dxs2 ->
+        (match ceq _A1
+          with None ->
+            failwith "union Set_Monad DList_set: ceq = None"
+              (fun _ -> sup_set (_A1, _A2) (Set_Monad ws) (DList_set dxs2))
+          | Some _ -> DList_set (fold (insertb _A1) ws dxs2))
+    | DList_set dxs1, Set_Monad ws ->
+        (match ceq _A1
+          with None ->
+            failwith "union DList_set Set_Monad: ceq = None"
+              (fun _ -> sup_set (_A1, _A2) (DList_set dxs1) (Set_Monad ws))
+          | Some _ -> DList_set (fold (insertb _A1) ws dxs1))
+    | Set_Monad xs, Set_Monad ys -> Set_Monad (xs @ ys)
+    | b, Collect_set a -> Collect_set (fun x -> a x || member (_A1, _A2) x b)
+    | Collect_set a, b -> Collect_set (fun x -> a x || member (_A1, _A2) x b)
+and inf_set (_A1, _A2)
+  g ga = match g, ga with
+    RBT_set rbt1, Set_Monad xs ->
+      (match ccompare _A2
+        with None ->
+          failwith "inter RBT_set Set_Monad: ccompare = None"
+            (fun _ -> inf_set (_A1, _A2) (RBT_set rbt1) (Set_Monad xs))
+        | Some _ -> RBT_set (inter_list _A2 rbt1 xs))
+    | Set_Monad xs, RBT_set rbt1 ->
+        (match ccompare _A2
+          with None ->
+            failwith "inter Set_Monad RBT_set: ccompare = None"
+              (fun _ -> inf_set (_A1, _A2) (RBT_set rbt1) (Set_Monad xs))
+          | Some _ -> RBT_set (inter_list _A2 rbt1 xs))
+    | Set_Monad xs, DList_set dxs2 ->
+        (match ceq _A1
+          with None ->
+            failwith "inter Set_Monad DList_set: ceq = None"
+              (fun _ -> inf_set (_A1, _A2) (Set_Monad xs) (DList_set dxs2))
+          | Some eq -> DList_set (filtera _A1 (list_member eq xs) dxs2))
+    | Set_Monad xs1, Set_Monad xs2 ->
+        (match ceq _A1
+          with None ->
+            failwith "inter Set_Monad Set_Monad: ceq = None"
+              (fun _ -> inf_set (_A1, _A2) (Set_Monad xs1) (Set_Monad xs2))
+          | Some eq -> Set_Monad (filter (list_member eq xs2) xs1))
+    | RBT_set rbt, DList_set dxs ->
+        (match ccompare _A2
+          with None ->
+            failwith "inter RBT_set DList_set: ccompare = None"
+              (fun _ -> inf_set (_A1, _A2) (RBT_set rbt) (DList_set dxs))
+          | Some _ ->
+            (match ceq _A1
+              with None ->
+                failwith "inter RBT_set DList_set: ceq = None"
+                  (fun _ -> inf_set (_A1, _A2) (RBT_set rbt) (DList_set dxs))
+              | Some _ -> RBT_set (inter_list _A2 rbt (list_of_dlist _A1 dxs))))
+    | RBT_set rbt1, RBT_set rbt2 ->
+        (match ccompare _A2
+          with None ->
+            failwith "inter RBT_set RBT_set: ccompare = None"
+              (fun _ -> inf_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
+          | Some _ -> RBT_set (meet _A2 (fun _ _ -> id) rbt1 rbt2))
+    | DList_set dxs1, Set_Monad xs ->
+        (match ceq _A1
+          with None ->
+            failwith "inter DList_set Set_Monad: ceq = None"
+              (fun _ -> inf_set (_A1, _A2) (DList_set dxs1) (Set_Monad xs))
+          | Some eq -> DList_set (filtera _A1 (list_member eq xs) dxs1))
+    | DList_set dxs1, DList_set dxs2 ->
+        (match ceq _A1
+          with None ->
+            failwith "inter DList_set DList_set: ceq = None"
+              (fun _ -> inf_set (_A1, _A2) (DList_set dxs1) (DList_set dxs2))
+          | Some _ -> DList_set (filtera _A1 (memberc _A1 dxs2) dxs1))
+    | DList_set dxs, RBT_set rbt ->
+        (match ccompare _A2
+          with None ->
+            failwith "inter DList_set RBT_set: ccompare = None"
+              (fun _ -> inf_set (_A1, _A2) (DList_set dxs) (RBT_set rbt))
+          | Some _ ->
+            (match ceq _A1
+              with None ->
+                failwith "inter DList_set RBT_set: ceq = None"
+                  (fun _ -> inf_set (_A1, _A2) (DList_set dxs) (RBT_set rbt))
+              | Some _ -> RBT_set (inter_list _A2 rbt (list_of_dlist _A1 dxs))))
+    | Complement ba, Complement b -> Complement (sup_set (_A1, _A2) ba b)
+    | g, RBT_set rbt2 ->
+        (match ccompare _A2
+          with None ->
+            failwith "inter RBT_set2: ccompare = None"
+              (fun _ -> inf_set (_A1, _A2) g (RBT_set rbt2))
+          | Some _ ->
+            RBT_set
+              (filterb _A2 (comp (fun x -> member (_A1, _A2) x g) fst) rbt2))
+    | RBT_set rbt1, g ->
+        (match ccompare _A2
+          with None ->
+            failwith "inter RBT_set1: ccompare = None"
+              (fun _ -> inf_set (_A1, _A2) (RBT_set rbt1) g)
+          | Some _ ->
+            RBT_set
+              (filterb _A2 (comp (fun x -> member (_A1, _A2) x g) fst) rbt1))
+    | h, DList_set dxs2 ->
+        (match ceq _A1
+          with None ->
+            failwith "inter DList_set2: ceq = None"
+              (fun _ -> inf_set (_A1, _A2) h (DList_set dxs2))
+          | Some _ ->
+            DList_set (filtera _A1 (fun x -> member (_A1, _A2) x h) dxs2))
+    | DList_set dxs1, h ->
+        (match ceq _A1
+          with None ->
+            failwith "inter DList_set1: ceq = None"
+              (fun _ -> inf_set (_A1, _A2) (DList_set dxs1) h)
+          | Some _ ->
+            DList_set (filtera _A1 (fun x -> member (_A1, _A2) x h) dxs1))
+    | i, Set_Monad xs -> Set_Monad (filter (fun x -> member (_A1, _A2) x i) xs)
+    | Set_Monad xs, i -> Set_Monad (filter (fun x -> member (_A1, _A2) x i) xs)
+    | j, Collect_set a -> Collect_set (fun x -> a x && member (_A1, _A2) x j)
+    | Collect_set a, j -> Collect_set (fun x -> a x && member (_A1, _A2) x j);;
+
+let rec fvi_trma
+  b x1 = match b, x1 with
+    b, Var x ->
+      (if less_eq_nat b x
+        then insert (ceq_nat, ccompare_nat) (minus_nat x b)
+               (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+        else set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
+    | b, Const uu ->
+        set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata)
+    | b, Plus (x, y) ->
+        sup_set (ceq_nat, ccompare_nat) (fvi_trma b x) (fvi_trma b y)
+    | b, Minus (x, y) ->
+        sup_set (ceq_nat, ccompare_nat) (fvi_trma b x) (fvi_trma b y)
+    | b, UMinus x -> fvi_trma b x
+    | b, Mult (x, y) ->
+        sup_set (ceq_nat, ccompare_nat) (fvi_trma b x) (fvi_trma b y)
+    | b, Div (x, y) ->
+        sup_set (ceq_nat, ccompare_nat) (fvi_trma b x) (fvi_trma b y)
+    | b, Mod (x, y) ->
+        sup_set (ceq_nat, ccompare_nat) (fvi_trma b x) (fvi_trma b y)
+    | b, F2i x -> fvi_trma b x
+    | b, I2f x -> fvi_trma b x;;
+
+let rec equal_order x0 x1 = match x0, x1 with Lt, Gt -> false
+                      | Gt, Lt -> false
+                      | Eq, Gt -> false
+                      | Gt, Eq -> false
+                      | Eq, Lt -> false
+                      | Lt, Eq -> false
+                      | Gt, Gt -> true
+                      | Lt, Lt -> true
+                      | Eq, Eq -> true;;
+
+let rec generator (Generator x) = x;;
+
+let rec has_next g = fst (generator g);;
+
+let rec next g = snd (generator g);;
+
+let rec sorted_list_subset_fusion
+  less eq g1 g2 s1 s2 =
+    (if has_next g1 s1
+      then (let (x, s1a) = next g1 s1 in
+             has_next g2 s2 &&
+               (let (y, s2a) = next g2 s2 in
+                 (if eq x y then sorted_list_subset_fusion less eq g1 g2 s1a s2a
+                   else less y x &&
+                          sorted_list_subset_fusion less eq g1 g2 s1 s2a)))
+      else true);;
+
+let rec list_all_fusion
+  g p s =
+    (if has_next g s
+      then (let (x, sa) = next g s in p x && list_all_fusion g p sa)
+      else true);;
+
+let rec rbt_keys_next
+  = function ((k, t) :: kts, Empty) -> (k, (kts, t))
+    | (kts, Branch (c, l, k, v, r)) -> rbt_keys_next ((k, r) :: kts, l);;
+
+let rec rbt_has_next = function ([], Empty) -> false
+                       | (vb :: vc, va) -> true
+                       | (v, Branch (vb, vc, vd, ve, vf)) -> true;;
+
+let rbt_keys_generator :
+  ('a, (('a * ('a, 'b) rbt) list * ('a, 'b) rbt)) generator
+  = Generator (rbt_has_next, rbt_keys_next);;
+
+let rec lt_of_comp
+  acomp x y = (match acomp x y with Eq -> false | Lt -> true | Gt -> false);;
+
+let rec dlist_all _A x xc = list_all x (list_of_dlist _A xc);;
+
+let rec rbt_init x = ([], x);;
+
+let rec init _A xa = rbt_init (impl_of _A xa);;
+
+let rec less_eq_set (_A1, _A2, _A3)
+  x0 b = match x0, b with
+    RBT_set rbt1, RBT_set rbt2 ->
+      (match ccompare _A3
+        with None ->
+          failwith "subset RBT_set RBT_set: ccompare = None"
+            (fun _ -> less_eq_set (_A1, _A2, _A3) (RBT_set rbt1) (RBT_set rbt2))
+        | Some c ->
+          (match ceq _A2
+            with None ->
+              sorted_list_subset_fusion (lt_of_comp c)
+                (fun x y -> equal_order (c x y) Eq) rbt_keys_generator
+                rbt_keys_generator (init _A3 rbt1) (init _A3 rbt2)
+            | Some eq ->
+              sorted_list_subset_fusion (lt_of_comp c) eq rbt_keys_generator
+                rbt_keys_generator (init _A3 rbt1) (init _A3 rbt2)))
+    | Complement a1, Complement a2 -> less_eq_set (_A1, _A2, _A3) a2 a1
+    | Collect_set p, Complement a ->
+        less_eq_set (_A1, _A2, _A3) a (collect _A1 (fun x -> not (p x)))
+    | RBT_set rbt, b ->
+        (match ccompare _A3
+          with None ->
+            failwith "subset RBT_set1: ccompare = None"
+              (fun _ -> less_eq_set (_A1, _A2, _A3) (RBT_set rbt) b)
+          | Some _ ->
+            list_all_fusion rbt_keys_generator (fun x -> member (_A2, _A3) x b)
+              (init _A3 rbt))
+    | DList_set dxs, c ->
+        (match ceq _A2
+          with None ->
+            failwith "subset DList_set1: ceq = None"
+              (fun _ -> less_eq_set (_A1, _A2, _A3) (DList_set dxs) c)
+          | Some _ -> dlist_all _A2 (fun x -> member (_A2, _A3) x c) dxs)
+    | Set_Monad xs, c -> list_all (fun x -> member (_A2, _A3) x c) xs;;
+
+let rec list_all2_fusion
+  p g1 g2 s1 s2 =
+    (if has_next g1 s1
+      then has_next g2 s2 &&
+             (let (x, s1a) = next g1 s1 in
+              let (y, s2a) = next g2 s2 in
+               p x y && list_all2_fusion p g1 g2 s1a s2a)
+      else not (has_next g2 s2));;
+
+let rec set_eq (_A1, _A2, _A3)
+  a b = match a, b with
+    RBT_set rbt1, RBT_set rbt2 ->
+      (match ccompare _A3
+        with None ->
+          failwith "set_eq RBT_set RBT_set: ccompare = None"
+            (fun _ -> set_eq (_A1, _A2, _A3) (RBT_set rbt1) (RBT_set rbt2))
+        | Some c ->
+          (match ceq _A2
+            with None ->
+              list_all2_fusion (fun x y -> equal_order (c x y) Eq)
+                rbt_keys_generator rbt_keys_generator (init _A3 rbt1)
+                (init _A3 rbt2)
+            | Some eq ->
+              list_all2_fusion eq rbt_keys_generator rbt_keys_generator
+                (init _A3 rbt1) (init _A3 rbt2)))
+    | Complement a, Complement b -> set_eq (_A1, _A2, _A3) a b
+    | a, b ->
+        less_eq_set (_A1, _A2, _A3) a b && less_eq_set (_A1, _A2, _A3) b a;;
+
+let rec wf_ptra
+  = function PPred (r, ts) -> list_all (fun t -> is_Const t || is_Var t) ts
+    | PExtendEq (alpha, x, t) ->
+        wf_ptra alpha &&
+          less_eq_set (cenum_nat, ceq_nat, ccompare_nat) (fvi_trma zero_nat t)
+            (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_ptra alpha))
+    | PFilterEq (alpha, neg, t1, t2) ->
+        wf_ptra alpha &&
+          (less_eq_set (cenum_nat, ceq_nat, ccompare_nat) (fvi_trma zero_nat t1)
+             (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_ptra alpha)) &&
+            less_eq_set (cenum_nat, ceq_nat, ccompare_nat)
+              (fvi_trma zero_nat t2)
+              (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_ptra alpha)))
+    | PEquality (t1, t2) ->
+        is_Const t1 && is_Const t2 ||
+          (is_Var t1 || is_Var t2) && (is_Const t1 || is_Const t2)
+    | PUnion (alpha, beta) ->
+        wf_ptra alpha &&
+          (wf_ptra beta &&
+            set_eq (cenum_nat, ceq_nat, ccompare_nat)
+              (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_ptra alpha))
+              (set (ceq_nat, ccompare_nat, set_impl_nat) (fv_ptra beta)))
+    | PJoin (alpha, beta) -> wf_ptra alpha && wf_ptra beta
+    | PAntiJoin (alpha, beta) ->
+        wf_ptra alpha &&
+          (wf_ptra beta && superset equal_nat (fv_ptra alpha) (fv_ptra beta))
+    | PExists alpha -> wf_ptra alpha
+    | PNext (i, beta) -> wf_ptra beta
+    | PPrev (i, beta) -> wf_ptra beta
+    | PSince (alpha, i, beta) ->
+        wf_ptra alpha &&
+          (wf_ptra beta && superset equal_nat (fv_ptra beta) (fv_ptra alpha))
+    | PUntil (alpha, i, beta) ->
+        wf_ptra alpha &&
+          (wf_ptra beta && superset equal_nat (fv_ptra beta) (fv_ptra alpha))
+    | PNegSince (alpha, i, beta) ->
+        wf_ptra alpha &&
+          (wf_ptra beta && superset equal_nat (fv_ptra beta) (fv_ptra alpha))
+    | PNegUntil (alpha, i, beta) ->
+        wf_ptra alpha &&
+          (wf_ptra beta && superset equal_nat (fv_ptra beta) (fv_ptra alpha))
+    | POnce (i, beta) -> wf_ptra beta
+    | PEventually (i, beta) -> wf_ptra beta;;
+
+end;; (*struct ParaMon*)

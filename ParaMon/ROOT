@@ -1,0 +1,33 @@
+(*  ParaMon: an efficient out-of-order monitor with parametric settledness.
+    Plan and decision log: ../PLAN_PARAMETRIC_OOO_MONITOR.md.
+    Naming: every transcribed or edited definition carries a "p" prefix (ptra, ptrace,
+    pmon, pcoherent, ...) so nothing clashes with the parent session Progress. *)
+session ParaMon = Progress +
+  sessions
+    "List-Index"
+  theories
+    PSyntax
+    PTrace
+    PEmbed
+    PClaim
+    PProtocol
+    PSpec
+    PMeta
+    PTranslation
+    PRuns
+    PWire
+    PPred
+    PCdd
+    PCddCanon
+    PCddShort
+    PTcdd
+    PTStore
+    PFacts
+    PAdmit
+    PMonW1
+    PW1Link
+    PExport
+    PNatNative
+    PExportNative
+  export_files (in "generated") "ParaMon.PExport:code/paramon.ocaml"
+  export_files (in "generated") "ParaMon.PExportNative:code/paramon_native.ocaml"
