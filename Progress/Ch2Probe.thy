@@ -1,5 +1,5 @@
 theory Ch2Probe
-  imports RefinedTruth
+  imports RefinedTruth AdequacyRefined
 begin
 
 section \<open>The Chapter 2 correspondence\<close>
@@ -102,6 +102,102 @@ corollary ch2_sound:
 
 corollary ch2_le_finest: "tp_settled (compl_set \<pi>) \<phi> \<subseteq> finest_rt (rt_of_ctrace \<pi>) \<phi>"
   by (rule coherent_rt_le_finest[OF ch2_coherent_rt])
+
+subsection \<open>The network settles every completed pair\<close>
+
+text \<open>Coherence places the earlier notion inside the licence.  It also lies inside the family the
+  refined network actually threads, @{const RSS}, so on a per-time-point trace the network settles
+  at least every pair the earlier development settles.  Each clause of @{const RSS} contains the
+  shape of the matching clause of @{const compl_set}, and the one further fact used is that a
+  completed time-point is dated (@{thm [source] compl_set_c\<tau>}).
+
+  The window argument is made once per direction.  The negated windows reuse it, because
+  @{const compl_set} treats a negated window exactly as its positive twin, and @{const RSS} does
+  too up to its kill escape, which only adds pairs.\<close>
+
+lemma Since_compl_set_le_RSS:
+  assumes A: "\<And>v k. k \<in> compl_set \<pi> \<alpha> \<Longrightarrow> (v, k) \<in> RSS (rt_of_ctrace \<pi>) \<alpha>"
+      and B: "\<And>v j. j \<in> compl_set \<pi> \<beta> \<Longrightarrow> (v, j) \<in> RSS (rt_of_ctrace \<pi>) \<beta>"
+      and i: "i \<in> compl_set \<pi> (Since \<alpha> I \<beta>)"
+  shows "(v, i) \<in> RSS (rt_of_ctrace \<pi>) (Since \<alpha> I \<beta>)"
+proof -
+  from i have ia: "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>"
+    and w: "\<forall>j\<le>i. \<not> ifail (rt_of_ctrace \<pi>) i j I \<longrightarrow>
+              j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>)"
+    by auto
+  have "r\<tau> (rt_of_ctrace \<pi>) j \<noteq> None \<and> (v, j) \<in> RSS (rt_of_ctrace \<pi>) \<beta> \<and>
+          (\<forall>k \<in> {j <.. i}. (v, k) \<in> RSS (rt_of_ctrace \<pi>) \<alpha>)"
+    if "j \<in> nreach_past (rt_of_ctrace \<pi>) I i" for j
+  proof -
+    from that w have jb: "j \<in> compl_set \<pi> \<beta>" and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>"
+      unfolding nreach_past_def by auto
+    show ?thesis using compl_set_c\<tau>[OF jb] B[OF jb] A ka by auto
+  qed
+  thus ?thesis using ia compl_set_c\<tau> by auto
+qed
+
+lemma Until_compl_set_le_RSS:
+  assumes A: "\<And>v k. k \<in> compl_set \<pi> \<alpha> \<Longrightarrow> (v, k) \<in> RSS (rt_of_ctrace \<pi>) \<alpha>"
+      and B: "\<And>v j. j \<in> compl_set \<pi> \<beta> \<Longrightarrow> (v, j) \<in> RSS (rt_of_ctrace \<pi>) \<beta>"
+      and i: "i \<in> compl_set \<pi> (Until \<alpha> I \<beta>)"
+  shows "(v, i) \<in> RSS (rt_of_ctrace \<pi>) (Until \<alpha> I \<beta>)"
+proof -
+  from i have ia: "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>"
+    and w: "\<forall>j\<ge>i. \<not> ufail (rt_of_ctrace \<pi>) i j I \<longrightarrow>
+              j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>)"
+    by auto
+  have "r\<tau> (rt_of_ctrace \<pi>) j \<noteq> None \<and> (v, j) \<in> RSS (rt_of_ctrace \<pi>) \<beta> \<and>
+          (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS (rt_of_ctrace \<pi>) \<alpha>)"
+    if "j \<in> nreach (rt_of_ctrace \<pi>) I i" for j
+  proof -
+    from that w have jb: "j \<in> compl_set \<pi> \<beta>" and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>"
+      unfolding nreach_def by auto
+    show ?thesis using compl_set_c\<tau>[OF jb] B[OF jb] A ka by auto
+  qed
+  thus ?thesis using ia compl_set_c\<tau> by auto
+qed
+
+theorem compl_set_le_RSS: "tp_settled (compl_set \<pi>) \<phi> \<subseteq> RSS (rt_of_ctrace \<pi>) \<phi>"
+proof -
+  have "(v, i) \<in> RSS (rt_of_ctrace \<pi>) \<phi>" if "i \<in> compl_set \<pi> \<phi>" for v i
+    using that
+  proof (induction \<phi> arbitrary: v i)
+    case (Pred r ts)
+    thus ?case by (simp add: rsettled_rt_of_ctrace)
+  next
+    case (Equality t1 t2)
+    thus ?case by (simp add: cdset_known)
+  next
+    case (Prev I \<beta>)
+    from Prev.prems have ib: "i \<in> compl_set \<pi> \<beta>" and pre: "i = 0 \<or> i - 1 \<in> compl_set \<pi> \<beta>"
+      by auto
+    have "r\<tau> (rt_of_ctrace \<pi>) j \<noteq> None \<and> (v, j) \<in> RSS (rt_of_ctrace \<pi>) \<beta>" if "i = Suc j" for j
+    proof -
+      have jb: "j \<in> compl_set \<pi> \<beta>" using pre that by auto
+      show ?thesis using compl_set_c\<tau>[OF jb] Prev.IH[OF jb] by auto
+    qed
+    thus ?case using compl_set_c\<tau>[OF ib] by auto
+  next
+    case (Next I \<beta>)
+    from Next.prems have ib: "i \<in> compl_set \<pi> \<beta>" and sb: "Suc i \<in> compl_set \<pi> \<beta>" by auto
+    show ?case using compl_set_c\<tau>[OF ib] compl_set_c\<tau>[OF sb] Next.IH[OF sb] by auto
+  next
+    case (Since \<alpha> I \<beta>)
+    show ?case by (rule Since_compl_set_le_RSS[OF Since.IH Since.prems])
+  next
+    case (Until \<alpha> I \<beta>)
+    show ?case by (rule Until_compl_set_le_RSS[OF Until.IH Until.prems])
+  next
+    case (NegSince \<alpha> I \<beta>)
+    have "i \<in> compl_set \<pi> (Since \<alpha> I \<beta>)" using NegSince.prems by simp
+    from Since_compl_set_le_RSS[OF NegSince.IH this] show ?case by auto
+  next
+    case (NegUntil \<alpha> I \<beta>)
+    have "i \<in> compl_set \<pi> (Until \<alpha> I \<beta>)" using NegUntil.prems by simp
+    from Until_compl_set_le_RSS[OF NegUntil.IH this] show ?case by auto
+  qed auto
+  thus ?thesis unfolding tp_settled_def by auto
+qed
 
 subsection \<open>Why the original guard could not do this\<close>
 

@@ -130,16 +130,22 @@ theorem compl_set_bridge:
   "Ch2Probe.compl_set (ctrace_of_range \<pi>) (tra_of_range \<phi>) = Spec.compl_set \<pi> \<phi>"
   by (induction \<phi>) simp_all
 
-text \<open>So OOOMon's own completion set, indexed by Progress's formulas, is the coherent family of
-  @{thm [source] ch2_coherent_rt}.\<close>
+text \<open>So OOOMon's own completion set, indexed by Progress's formulas, is the family that
+  @{theory Progress.Ch2Probe} studies.  It is therefore coherent, and the refined network settles
+  every pair it settles.\<close>
+
+lemma range_compl_set_family:
+  "(\<lambda>\<psi>. Spec.compl_set \<pi> (tra_to_range \<psi>)) = Ch2Probe.compl_set (ctrace_of_range \<pi>)"
+  by (rule ext) (simp only: compl_set_bridge[symmetric] tra_of_to_range)
 
 corollary range_compl_set_coherent:
   "coherent_rt (rt_of_ctrace (ctrace_of_range \<pi>))
-     (tp_settled (\<lambda>\<phi>. Spec.compl_set \<pi> (tra_to_range \<phi>)))"
-proof -
-  have "(\<lambda>\<phi>. Spec.compl_set \<pi> (tra_to_range \<phi>)) = Ch2Probe.compl_set (ctrace_of_range \<pi>)"
-    by (rule ext) (simp only: compl_set_bridge[symmetric] tra_of_to_range)
-  thus ?thesis using ch2_coherent_rt by simp
-qed
+     (tp_settled (\<lambda>\<psi>. Spec.compl_set \<pi> (tra_to_range \<psi>)))"
+  unfolding range_compl_set_family by (rule ch2_coherent_rt)
+
+corollary range_compl_set_le_RSS:
+  "tp_settled (\<lambda>\<psi>. Spec.compl_set \<pi> (tra_to_range \<psi>)) \<phi>
+     \<subseteq> RSS (rt_of_ctrace (ctrace_of_range \<pi>)) \<phi>"
+  unfolding range_compl_set_family by (rule compl_set_le_RSS)
 
 end
