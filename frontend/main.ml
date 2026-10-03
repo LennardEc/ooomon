@@ -169,7 +169,7 @@ let parse_signature file =
 
 let parse_data t =
   let len = String.length t in
-  if len >= 2 && t.[0] = '"' && t.[len - 1] = '"' then
+  if len >= 2 && ((t.[0] = '"' && t.[len - 1] = '"') || (t.[0] = '\'' && t.[len - 1] = '\'')) then
     M.EString (String.sub t 1 (len - 2))
   else if String.contains t '.' then
     (match float_of_string t with
@@ -268,6 +268,38 @@ let tm_is_elapsed line =
     | None -> None
   else None
 
+(* Splits "name, k=v, ..." at the commas outside quoted values, with
+   TimelyMon's value grammar: a value opening with '"' runs to the next '"',
+   one opening with '\'' closes at a '\'' followed by spaces and a comma or
+   the end, a bare value runs to the next comma.  Real logs carry commas
+   inside quoted values (Wikimedia page titles, for one). *)
+let tm_split_fields s =
+  let n = String.length s in
+  let fields = ref [] and start = ref 0 in
+  let in_dq = ref false and in_sq = ref false and value_start = ref false in
+  for i = 0 to n - 1 do
+    let c = s.[i] in
+    if !in_dq then (if c = '"' then in_dq := false)
+    else if !in_sq then begin
+      if c = '\'' then begin
+        let j = ref (i + 1) in
+        while !j < n && s.[!j] = ' ' do incr j done;
+        if !j >= n || s.[!j] = ',' then in_sq := false
+      end
+    end else
+      match c with
+      | ',' ->
+          fields := String.sub s !start (i - !start) :: !fields;
+          start := i + 1;
+          value_start := false
+      | '=' -> value_start := true
+      | ' ' -> ()
+      | '"' when !value_start -> in_dq := true; value_start := false
+      | '\'' when !value_start -> in_sq := true; value_start := false
+      | _ -> value_start := false
+  done;
+  List.rev (String.sub s !start (n - !start) :: !fields)
+
 let tm_parse_line lineno line : M.event_data M.pinput list =
   let line = String.trim line in
   if line = "" || line.[0] = '#' || line = ";;" then []
@@ -295,7 +327,7 @@ let tm_parse_line lineno line : M.event_data M.pinput list =
         end else []
     | None ->
         let body = tm_strip_prefix line in
-        let fields = String.split_on_char ',' body |> List.map String.trim in
+        let fields = tm_split_fields body |> List.map String.trim in
         (match fields with
          | name :: rest when name <> "" ->
              let tp = ref None and ts = ref None and args = ref [] in
@@ -383,6 +415,45 @@ let print_output = function
       end
 
 (* ------------------------------------------------------------------ *)
+(* source guard                                                        *)
+(* ------------------------------------------------------------------ *)
+
+(* A completion claim promises that its time-points receive no further
+   events, and the proven core is correct only for inputs that keep that
+   promise.  A fact arriving at an already completed time-point breaks it
+   (a grace period that was too short, say), so the unverified glue drops it
+   before the core and counts it, as TimelyMon's source guard does.
+   Completed = every tp below [cmp_below], plus the points and the wider
+   ranges claimed above it, absorbed into the prefix as it reaches them. *)
+let cmp_below = ref 0
+let cmp_points : (int, unit) Hashtbl.t = Hashtbl.create 1024
+let cmp_ranges = ref []
+let late_dropped = ref 0
+
+let rec absorb () =
+  if Hashtbl.mem cmp_points !cmp_below then begin
+    Hashtbl.remove cmp_points !cmp_below;
+    incr cmp_below;
+    absorb ()
+  end else
+    match List.find_opt (fun (lo, hi) -> lo <= !cmp_below && !cmp_below < hi) !cmp_ranges with
+    | Some (_, hi) -> cmp_below := hi; absorb ()
+    | None -> ()
+
+let note_completion lo hi =
+  if hi > lo then begin
+    if lo <= !cmp_below then (if hi > !cmp_below then cmp_below := hi)
+    else if hi = lo + 1 then Hashtbl.replace cmp_points lo ()
+    else cmp_ranges := (lo, hi) :: !cmp_ranges;
+    absorb ();
+    cmp_ranges := List.filter (fun (_, hi) -> hi > !cmp_below) !cmp_ranges
+  end
+
+let completed tp =
+  tp < !cmp_below || Hashtbl.mem cmp_points tp
+  || List.exists (fun (lo, hi) -> lo <= tp && tp < hi) !cmp_ranges
+
+(* ------------------------------------------------------------------ *)
 (* main loop                                                           *)
 (* ------------------------------------------------------------------ *)
 
@@ -402,15 +473,28 @@ let run phi ic =
         let op =
           List.fold_left
             (fun op tok ->
-              let outs, op' = M.step op tok in
-              List.iter print_output outs;
-              op')
+              match tok with
+              | M.PVal (_, tp, _) when completed (int_of_nat tp) ->
+                  incr late_dropped;
+                  if !late_dropped <= 20 then
+                    Printf.eprintf "warning: line %d: fact at completed tp %d dropped\n%!"
+                      lineno (int_of_nat tp);
+                  op
+              | _ ->
+                  (match tok with
+                   | M.PCmp (lo, hi) -> note_completion (int_of_nat lo) (int_of_nat hi)
+                   | _ -> ());
+                  let outs, op' = M.step op tok in
+                  List.iter print_output outs;
+                  op')
             op toks
         in
         if !ack then Printf.printf "Event count %d\n" lineno;
         flush stdout;
         loop op (lineno + 1)
     | exception End_of_file ->
+        if !late_dropped > 0 then
+          Printf.eprintf "source guard: %d late fact(s) dropped\n%!" !late_dropped;
         if !tm_format then begin
           let hi = !tm_max_tp + 1 in
           if hi > !tm_last_wm then begin

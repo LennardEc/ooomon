@@ -34,9 +34,25 @@ Native token format (mirrors the formal `pinput` one to one):
     c LO HI        completion claim [LO,HI)
 
 TimelyMon format (`-format timelymon`): the tool's own CSV lines
-`name, tp=N[, ts=N][, k=v ...]` and `watermark N` lines. Watermarks are
-time-point watermarks and become prefix claims; each time-point's `ts` is
-forwarded once and checked for consistency.
+`name, tp=N[, ts=N][, k=v ...]`, `watermark N` lines and `elapsed TP @ TS`
+point claims (each optionally decorated as `>WATERMARK N<` / `>ELAPSED TP @ TS<`,
+the spelling MonitoringFace uses). Watermarks are time-point watermarks and
+become prefix claims `[last, N)`; an elapse completes exactly `[TP, TP+1)` and
+dates TP, so it may claim a time-point that has no events. Each time-point's
+`ts` is forwarded once and checked for consistency. Values follow TimelyMon's
+grammar: `"..."` and `'...'` are strings and may contain commas, apostrophes
+and `=` (Wikimedia page titles do); `tests/quoting.sh` checks it.
+
+Source guard (both formats): a completion claim promises that its time-points
+receive no further events, and the proven core is correct only for inputs that
+keep the promise. A fact arriving at an already completed time-point (a grace
+period that was too short, say) is dropped before the core, warned about on
+stderr (the first 20) and counted in a final `source guard: N late fact(s)
+dropped` line, as TimelyMon does. `tests/guard.sh` checks it.
+
+Time-points are numbered from 0 and the core works over that range, so number
+them densely (for example the rank of the event second, as suite D does);
+unix seconds as time-points overflow the stack.
 
 `-columns` validates the policy (`wf_tra`), prints only the `# columns` header
 (the output variable order, for pairing scripts), and exits.
