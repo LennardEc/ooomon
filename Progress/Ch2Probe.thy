@@ -321,4 +321,28 @@ next
   qed
 qed
 
+
+subsection \<open>The hypotheses hold together, on a family that claims something\<close>
+
+text \<open>The correctness theorems assume a completion and a coherent family.  Both exist on every
+  trace (@{thm [source] rembed_exists}, @{thm [source] ch2_coherent_rt}), so neither assumption is
+  vacuous.  On @{const probe_trace} the family is not empty either.  It settles every valuation at
+  time-point 0 for @{term probe_fml}, and so does the family the network threads.\<close>
+
+corollary probe_nonvacuous:
+  "coherent_rt (rt_of_ctrace probe_trace) (tp_settled (compl_set probe_trace))"
+  "\<exists>\<sigma>. rembed (rt_of_ctrace probe_trace) \<sigma>"
+  "(v, 0) \<in> tp_settled (compl_set probe_trace) probe_fml"
+  "(v, 0) \<in> RSS (rt_of_ctrace probe_trace) probe_fml"
+proof -
+  show "coherent_rt (rt_of_ctrace probe_trace) (tp_settled (compl_set probe_trace))"
+    by (rule ch2_coherent_rt)
+  show "\<exists>\<sigma>. rembed (rt_of_ctrace probe_trace) \<sigma>"
+    by (rule rembed_exists)
+  show s: "(v, 0) \<in> tp_settled (compl_set probe_trace) probe_fml"
+    using probe_complete_at_0 by (simp add: tp_settled_def)
+  show "(v, 0) \<in> RSS (rt_of_ctrace probe_trace) probe_fml"
+    using compl_set_le_RSS s by blast
+qed
+
 end
