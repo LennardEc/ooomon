@@ -14,7 +14,7 @@ Requires opam packages `zarith` and `stdlib-shims` on `PATH`:
 
 ## Run
 
-    ./ooomon -formula F [-sig S] [-log L] [-format native|timelymon] [-canon] [-no-claims] [-columns]
+    ./ooomon -formula F [-sig S] [-log L] [-format native|timelymon] [-canon] [-no-claims] [-columns] [-trace-end]
 
 Policies are fragment-direct s-expressions over the well-formed fragment
 (`wf_tra` gates them):
@@ -61,6 +61,67 @@ Output: `@tp (v,...)` verdicts and completion claims, printed as `!complete tp`
 for a single closed time-point and `!complete [lo,hi]` (INCLUSIVE bounds) for a
 range; with `-canon`
 verdicts only, as `tp|v1|v2` lines for set comparison.
+
+## End of input as trace end (`-trace-end`)
+
+By default the input is a prefix of an infinite trace. At EOF the timelymon
+format claims every time-point seen complete, but a window of a future
+operator that reaches past the last time-stamp stays open, so the verdicts at
+the last time-points of a policy such as `p AND NOT EVENTUALLY[1,600] q` are
+never given. MonPoly ends its log with an empty time-point at time-stamp
+infinity and decides them. `-trace-end` (off by default) does the same, with
+proven-core steps only. At EOF it
+
+1. claims every time-point of the input complete. The trace is `[0, s)`,
+   where `s` is one above the highest time-point the input named by an
+   event, a time-stamp or a completion claim (a watermark `n` names every
+   time-point below `n`);
+2. dates a sentinel time-point `s` at `T + R + 1` and claims it complete,
+   without events. `T` is the largest time-stamp of the input and `R` the
+   sum over the policy's intervals of the right bound (of the left bound for
+   an unbounded interval);
+3. prints no verdict and no claim at or above `s`. A verdict at a time-point
+   the input has not named yet is held back until the input names it, and
+   dropped at EOF (a `PREV [0,*]` verdict at `last + 1`, for instance).
+
+No interval bound exceeds `R`, so for every interval of the policy the
+sentinel sits where time-stamp infinity would:
+
+- Bounded intervals, past or future: the sentinel lies outside every bounded
+  window of every real time-point, so such a window holds only real,
+  complete time-points and is decided as on the finite trace. A subformula
+  evaluated AT the sentinel (a negation, true on its empty database) never
+  reaches a real verdict through a bounded window, at any nesting depth.
+- Unbounded future intervals (`UNTIL` or `NEGUNTIL` with `[a,*]`): the window
+  holds the sentinel and the time-points after it, which the input never
+  dates or claims, so a verdict that needs the whole window (the UNTIL
+  false) stays open. A witness AT the sentinel does decide a verdict, which
+  then holds on the trace followed by one empty time-point (MonPoly's
+  convention; MonPoly rejects these policies). The frontend warns on stderr
+  (`warning: -trace-end: ...`) when the policy has such an interval.
+- `NEXT [a,b]` at the last time-point is false (the gap to the sentinel
+  exceeds `b`); `NEXT [a,*]` reads its operand at the empty sentinel, as
+  MonPoly does.
+- Past windows: a real time-point never sees the sentinel, and the
+  sentinel's own past windows reach a real time-point only when unbounded.
+- Time-stamp ties: the sentinel's time-stamp lies strictly above every
+  time-stamp, so even a `[0,0]` window of the last time-point excludes it;
+  ties among real time-points are untouched.
+- Empty input: nothing is appended and nothing is printed.
+- Watermark vs point-claim input: point claims (`ELAPSED tp @ ts`) date every
+  time-point they complete; watermarks date nothing, so under watermarks a
+  time-point without events has no time-stamp. Its time-stamp is then only
+  known to lie between its dated neighbours (for a trailing one, between the
+  last dated time-point and the sentinel), and its windows are decided only
+  when every such time-stamp gives the same verdict. Otherwise both kinds of
+  input, from stdin or `-log`, are handled alike.
+
+`tests/trace_end.sh` checks these cases. On the Nokia case study
+(MonitoringFace runs A and B: 20 settings, point-claim and watermark streams,
+60 lanes) the verdict set with `-trace-end` equals MonPoly's and TimelyMon's
+in every lane. Without the flag the negated future policies (`no_reinsert`,
+`no_recopy`, `no_quick_recopy`) miss the verdicts at their last 5 to 53
+time-points; the flag leaves every other policy's verdicts unchanged.
 
 ## Differential campaign against TimelyMon
 

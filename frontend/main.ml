@@ -8,6 +8,17 @@ let int_of_nat n = Z.to_int (M.integer_of_nat n)
 
 exception Parse of string
 
+(* Sum over the policy's intervals of the right bound, or of the left bound
+   for an unbounded one: no single interval reaches further, so a time-stamp
+   more than this far from every time-stamp of the trace lies outside every
+   bounded interval and inside every unbounded one (see [close_trace]). *)
+let interval_reach = ref Z.zero
+
+(* the policy has an UNTIL or NEGUNTIL with an unbounded interval: under
+   -trace-end its windows never close, and a witness at the sentinel can
+   decide them (see [close_trace]); MonPoly rejects such policies *)
+let unbounded_until = ref false
+
 (* ------------------------------------------------------------------ *)
 (* policy parser: fragment-direct s-expressions                        *)
 (* ------------------------------------------------------------------ *)
@@ -65,7 +76,7 @@ let parse_formula (toks : string list) : M.tra =
        | z -> M.Const (M.EInt z)
        | exception _ -> raise (Parse ("bad term: " ^ t)))
   in
-  let parse_interval () =
+  let parse_interval ?(until = false) () =
     expect "[";
     let l = parse_nat_tok (next ()) in
     expect ",";
@@ -75,6 +86,9 @@ let parse_formula (toks : string list) : M.tra =
       else M.Enat (nat (parse_nat_tok rt))
     in
     expect "]";
+    interval_reach :=
+      Z.add !interval_reach (Z.of_int (if rt = "*" then l else parse_nat_tok rt));
+    if until && rt = "*" then unbounded_until := true;
     M.interval (nat l) r
   in
   let rec parse () =
@@ -112,13 +126,15 @@ let parse_formula (toks : string list) : M.tra =
           let a = parse () in let iv = parse_interval () in let b = parse () in
           M.Since (a, iv, b)
       | "UNTIL" ->
-          let a = parse () in let iv = parse_interval () in let b = parse () in
+          let a = parse () in let iv = parse_interval ~until:true () in
+          let b = parse () in
           M.Until (a, iv, b)
       | "NEGSINCE" ->
           let a = parse () in let iv = parse_interval () in let b = parse () in
           M.NegSince (a, iv, b)
       | "NEGUNTIL" ->
-          let a = parse () in let iv = parse_interval () in let b = parse () in
+          let a = parse () in let iv = parse_interval ~until:true () in
+          let b = parse () in
           M.NegUntil (a, iv, b)
       | _ -> raise (Parse ("unknown operator: " ^ kw))
     in
@@ -454,6 +470,113 @@ let completed tp =
   || List.exists (fun (lo, hi) -> lo <= tp && tp < hi) !cmp_ranges
 
 (* ------------------------------------------------------------------ *)
+(* -trace-end: the end of the input is the end of the trace            *)
+(* ------------------------------------------------------------------ *)
+
+(* By default the input is a prefix of an infinite trace: a window of a
+   future operator that reaches past the last time-stamp stays open, and the
+   verdicts that depend on it are never given.  With -trace-end the end of
+   the input ends the trace, as for MonPoly (whose end of log is an empty
+   time-point at time-stamp infinity) and TimelyMon.  At EOF the glue claims
+   every time-point of the input complete and appends ONE sentinel
+   time-point s = last + 1 without events, dated
+
+     ts(s) = (largest time-stamp of the input) + interval_reach + 1
+
+   and claimed complete.  These are ordinary input tokens processed by the
+   proven core, so its guarantee (every verdict holds on every trace
+   consistent with the input) covers the extended input.  No interval bound
+   exceeds interval_reach and ts(s) - ts(i) > interval_reach for every dated
+   real time-point i, so for every interval of the policy the sentinel sits
+   where time-stamp infinity would:
+   - outside every bounded interval, past or future, of every dated real
+     time-point.  A bounded window of a real time-point holds only real
+     time-points, all complete, and is decided as on the finite trace.
+     Subformulas evaluated AT the sentinel (a negation, true on its empty
+     database) never reach a real verdict through a bounded window, at any
+     nesting depth: each step from a real time-point either stays among the
+     real time-points or crosses to the sentinel, outside every bounded
+     interval;
+   - inside every unbounded interval [a,*].  Such a window also holds the
+     time-points after the sentinel, which the input never dates or claims,
+     so a verdict that needs the whole window (UNTIL or NEGUNTIL false at a
+     real time-point) stays open.  A verdict that a witness AT the sentinel
+     decides IS given: it holds on the trace followed by one empty
+     time-point, MonPoly's convention (MonPoly rejects unbounded UNTIL and
+     EVENTUALLY, not NEXT);
+   - NEXT [a,b] at the last real time-point is false (the gap to the
+     sentinel exceeds b: the strong next of a finite trace); NEXT [a,*]
+     there reads its operand at the empty sentinel, as MonPoly does;
+   - a past window AT the sentinel reaches a real time-point only when it
+     is unbounded.
+   Time-stamp ties: ts(s) lies strictly above every time-stamp, so even a
+   [0,0] window of the last time-point excludes the sentinel; ties among
+   real time-points are untouched.
+   The sentinel and everything at or above it is fiction: no verdict or
+   claim there is printed.  A verdict at a time-point the input has not
+   named yet (PREV [0,*] at last + 1, decided once last completes) is held
+   back until the input names that time-point, and dropped at EOF, when it
+   lies at or beyond the sentinel.  Events, time-stamps and completion
+   claims name time-points (a watermark n names all below n), so the trace
+   is [0, s).  Empty input names nothing: nothing is appended or printed.
+   Point claims (ELAPSED) date every time-point they complete; watermarks
+   date nothing, so under watermarks a time-point without events stays
+   undated.  Its time-stamp is then only known to lie between its dated
+   neighbours (for a trailing one: between the last dated time-point and
+   the sentinel), and its windows are decided only when every such
+   time-stamp gives the same verdict.  Both input formats, stdin or -log. *)
+let trace_end = ref false
+let named_hi = ref 0             (* 1 + highest time-point the input named *)
+let max_ts = ref Z.zero          (* largest time-stamp the input carried *)
+let held : M.event_data M.output list ref = ref []   (* newest first *)
+
+let rec emit out =
+  if not !trace_end then print_output out
+  else
+    match out with
+    | M.OVal (tp, _) ->
+        if int_of_nat tp < !named_hi then print_output out
+        else held := out :: !held
+    | M.OCmp (lo, hi) ->
+        let lo' = int_of_nat lo and hi' = int_of_nat hi in
+        let cut = max lo' (min hi' !named_hi) in
+        if cut > lo' then print_output (M.OCmp (lo, nat cut));
+        if hi' > cut then held := M.OCmp (nat cut, hi) :: !held
+
+and name_below n =
+  if n > !named_hi then begin
+    named_hi := n;
+    let pending = List.rev !held in
+    held := [];
+    List.iter emit pending
+  end
+
+let note_token = function
+  | M.PVal (_, tp, _) -> name_below (int_of_nat tp + 1)
+  | M.PTS (tp, ts) ->
+      let ts = M.integer_of_nat ts in
+      if Z.gt ts !max_ts then max_ts := ts;
+      name_below (int_of_nat tp + 1)
+  | M.PCmp (lo, hi) ->
+      if int_of_nat hi > int_of_nat lo then name_below (int_of_nat hi)
+
+let close_trace op =
+  let s = !named_hi in
+  if s > 0 then begin
+    let ts = Z.add (Z.add !max_ts !interval_reach) Z.one in
+    let toks =
+      (if !cmp_below < s then [M.PCmp (nat !cmp_below, nat s)] else [])
+      @ [M.PTS (nat s, M.nat_of_integer ts); M.PCmp (nat s, nat (s + 1))]
+    in
+    ignore
+      (List.fold_left
+         (fun op tok -> let outs, op' = M.step op tok in List.iter emit outs; op')
+         op toks)
+  end;
+  held := [];
+  flush stdout
+
+(* ------------------------------------------------------------------ *)
 (* main loop                                                           *)
 (* ------------------------------------------------------------------ *)
 
@@ -461,7 +584,8 @@ let tm_format = ref false
 
 (* In timelymon mode EOF means the stream is over: mirror TimelyMon's EOF flush
    by claiming completion of every time-point seen.  Unverified glue, like the
-   parsers: the claim token itself is processed by the proven core. *)
+   parsers: the claim token itself is processed by the proven core.  With
+   -trace-end, [close_trace] then appends the sentinel (both formats). *)
 let run phi ic =
   let rec loop op lineno =
     match input_line ic with
@@ -484,8 +608,9 @@ let run phi ic =
                   (match tok with
                    | M.PCmp (lo, hi) -> note_completion (int_of_nat lo) (int_of_nat hi)
                    | _ -> ());
+                  if !trace_end then note_token tok;
                   let outs, op' = M.step op tok in
-                  List.iter print_output outs;
+                  List.iter emit outs;
                   op')
             op toks
         in
@@ -495,14 +620,19 @@ let run phi ic =
     | exception End_of_file ->
         if !late_dropped > 0 then
           Printf.eprintf "source guard: %d late fact(s) dropped\n%!" !late_dropped;
-        if !tm_format then begin
-          let hi = !tm_max_tp + 1 in
-          if hi > !tm_last_wm then begin
-            let outs, _ = M.step op (M.PCmp (nat !tm_last_wm, nat hi)) in
-            List.iter print_output outs;
-            flush stdout
-          end
-        end
+        let op =
+          if !tm_format then begin
+            let hi = !tm_max_tp + 1 in
+            if hi > !tm_last_wm then begin
+              note_completion !tm_last_wm hi;
+              let outs, op' = M.step op (M.PCmp (nat !tm_last_wm, nat hi)) in
+              List.iter emit outs;
+              flush stdout;
+              op'
+            end else op
+          end else op
+        in
+        if !trace_end then close_trace op
   in
   loop (M.build phi) 1
 
@@ -511,7 +641,8 @@ let () =
   let log_file = ref "" in
   let sig_file = ref "" in
   let columns_only = ref false in
-  let usage = "ooomon -formula FILE [-sig FILE] [-log FILE] [-no-claims]" in
+  let usage =
+    "ooomon -formula FILE [-sig FILE] [-log FILE] [-no-claims] [-trace-end]" in
   Arg.parse
     [ ("-formula", Arg.Set_string formula_file, "policy file (fragment s-expression)");
       ("-sig", Arg.Set_string sig_file, "signature file (arity checks)");
@@ -519,6 +650,9 @@ let () =
       ("-no-claims", Arg.Clear show_claims, "suppress completion claims");
       ("-ack", Arg.Set ack,
        "acknowledge every input line (Event count N) for lockstep drivers");
+      ("-trace-end", Arg.Set trace_end,
+       "end of input ends the trace: decide windows reaching past the last \
+        time-stamp as on the finite trace (sentinel time-point, never printed)");
       ("-format", Arg.String (fun s ->
            match s with
            | "timelymon" -> tm_format := true
@@ -557,6 +691,11 @@ let () =
          (List.map (fun n -> "x" ^ string_of_int (int_of_nat n)) (M.fv_tra phi)));
     exit 0
   end;
+  if !trace_end && !unbounded_until then
+    prerr_endline
+      "warning: -trace-end: the policy has an UNTIL with an unbounded \
+       interval; such windows never close, and a witness at the sentinel \
+       decides them as on the trace followed by one empty time-point";
   if not !canon then
     Printf.printf "# columns: %s\n%!"
       (String.concat " "
