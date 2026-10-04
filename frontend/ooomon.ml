@@ -198,10 +198,10 @@ let rec minus_nata
   m n = Nat (max ord_integer Z.zero
               (Z.sub (integer_of_nat m) (integer_of_nat n)));;
 
-type 'a minus = {minusa : 'a -> 'a -> 'a};;
-let minusa _A = _A.minusa;;
+type 'a minus = {minus : 'a -> 'a -> 'a};;
+let minus _A = _A.minus;;
 
-let minus_nat = ({minusa = minus_nata} : nat minus);;
+let minus_nat = ({minus = minus_nata} : nat minus);;
 
 let rec min _A a b = (if less_eq _A a b then a else b);;
 
@@ -2163,9 +2163,7 @@ let rec tps_insert_range
   lo hi t = Abs_tpset (smerge (rep_tpset t) (upt lo hi));;
 
 let rec clean_up_buffer
-  buf frontier =
-    fold (fun k bufa -> fun_upd equal_nat bufa k None) (upt zero_nata frontier)
-      buf;;
+  buf frontier = (fun k -> (if less_nat k frontier then None else buf k));;
 
 let rec clean_up_buffer2 buf frontier k = clean_up_buffer (buf k) (frontier k);;
 
@@ -2183,8 +2181,7 @@ let rec bot_set (_A1, _A2, _A3)
 
 let rec atLeastLessThan (_A1, _A2, _A3, _A4, _A5)
   a b = (let d =
-           minusa
-             _A4.comm_semiring_1_cancel_interval.semiring_1_cancel_comm_semiring_1_cancel.semiring_0_cancel_semiring_1_cancel.cancel_comm_monoid_add_semiring_0_cancel.cancel_ab_semigroup_add_cancel_comm_monoid_add.minus_cancel_ab_semigroup_add
+           minus _A4.comm_semiring_1_cancel_interval.semiring_1_cancel_comm_semiring_1_cancel.semiring_0_cancel_semiring_1_cancel.cancel_comm_monoid_add_semiring_0_cancel.cancel_ab_semigroup_add_cancel_comm_monoid_add.minus_cancel_ab_semigroup_add
              b (one _A4.comm_semiring_1_cancel_interval.comm_semiring_1_comm_semiring_1_cancel.semiring_1_comm_semiring_1.semiring_numeral_semiring_1.numeral_semiring_numeral.one_numeral)
            in
           (if less _A4.linorder_interval.order_linorder.preorder_order.ord_preorder
@@ -2843,38 +2840,31 @@ let rec qual_band
 
 let rec up (Range (x21, x22)) = x22;;
 
-let rec collect_seq
-  mode tp x2 cmp acc = match mode, tp, x2, cmp, acc with
-    mode, tp, [], cmp, acc -> acc
-    | mode, tp, x :: xs, cmp, acc ->
+let rec count_seq
+  mode tp x2 cmp n = match mode, tp, x2, cmp, n with mode, tp, [], cmp, n -> n
+    | mode, tp, x :: xs, cmp, n ->
         (if cmp tp x
-          then collect_seq mode
+          then count_seq mode
                  (if equal_Temporal mode Past then plus_nata tp one_nata
                    else minus_nata tp one_nata)
-                 xs cmp (acc @ [x])
-          else acc);;
+                 xs cmp (suc n)
+          else n);;
 
 let rec get_pseq
   mode tp sequences =
     (if equal_Temporal mode Past
-      then (let seq =
-              filtera (less_nat tp)
-                (sort_key linorder_nat (fun x -> x) sequences)
-              in
-            let seqs =
-              collect_seq mode tp seq
-                (fun i -> equal_nata (plus_nata i one_nata)) []
-              in
-             Range (tp, plus_nata tp (size_list seqs)))
-      else (let seq =
-              filtera (fun i -> less_nat i tp)
-                (rev (sort_key linorder_nat (fun x -> x) sequences))
-              in
-            let seqs =
-              collect_seq mode tp seq
-                (fun i -> equal_nata (minus_nata i one_nata)) []
-              in
-             Range (minus_nata tp (size_list seqs), tp)));;
+      then Range (tp, plus_nata tp
+                        (count_seq mode tp
+                          (filtera (less_nat tp)
+                            (sort_key linorder_nat (fun x -> x) sequences))
+                          (fun i -> equal_nata (plus_nata i one_nata))
+                          zero_nata))
+      else Range (minus_nata tp
+                    (count_seq mode tp
+                      (filtera (fun i -> less_nat i tp)
+                        (rev (sort_key linorder_nat (fun x -> x) sequences)))
+                      (fun i -> equal_nata (minus_nata i one_nata)) zero_nata),
+                   tp));;
 
 let rec compute_sat
   mode tp i obs seqs =
@@ -3099,16 +3089,19 @@ let rec neg_comp_res_fut
      let satsa = Sats (activea, parkeda) in
       update_sats_time Future satsa obs i);;
 
-let rec tps_top
-  t = (if set_eq (cenum_nat, ceq_nat, ccompare_nat) (set_of t)
-            (set_empty (ceq_nat, ccompare_nat) (of_phantom set_impl_nata))
-        then zero_nata
-        else maxa (ceq_nat, ccompare_nat, lattice_nat, linorder_nat)
-               (set_of t));;
+let rec tps_top t = fold (max ord_nat) (rep_tpset t) zero_nata;;
 
-let rec tps_holes
-  t = filtera (fun k -> not (member (ceq_nat, ccompare_nat) k (set_of t)))
-        (upt zero_nata (suc (tps_top t)));;
+let rec mem_head j ys = (match ys with [] -> false | y :: _ -> equal_nata y j);;
+
+let rec holes_walk
+  xs k n =
+    (if equal_nata n zero_nata then []
+      else (let ys = dropWhile (fun x -> less_nat x k) xs in
+             (if mem_head k ys
+               then holes_walk ys (suc k) (minus_nata n one_nata)
+               else k :: holes_walk ys (suc k) (minus_nata n one_nata))));;
+
+let rec tps_holes t = holes_walk (rep_tpset t) zero_nata (suc (tps_top t));;
 
 let rec anti_gaps pseq t = pseq @ tps_holes t;;
 
@@ -3249,54 +3242,38 @@ let rec obs_end = function Literal (a, uu) -> a
                   | Interval (uv, uw, b, ux) -> b
                   | InfInterval (a, uy) -> a;;
 
+let rec approx_walk
+  rest j n =
+    (if equal_nata n zero_nata then []
+      else (let r = dropWhile (obs_dead j) rest in
+             to_ts_range (the (find (inside_tp j) r)) ::
+               approx_walk r (suc j) (minus_nata n one_nata)));;
+
+let rec walk_find
+  p rest j n =
+    (if equal_nata n zero_nata then None
+      else (let r = dropWhile (obs_dead j) rest in
+            let bx = to_ts_range (the (find (inside_tp j) r)) in
+             (if p j bx then Some j
+               else walk_find p r (suc j) (minus_nata n one_nata))));;
+
 let rec wm_until_op
   i obs m_in =
-    (match
-      find (fun ia ->
-             list_all
-               (fun l ->
-                 less_eq_enat (Enat (fst (approximate_ts l obs)))
-                   (plus_enat (snd (approximate_ts ia obs)) (right i)))
-               (upt zero_nata m_in))
-        (upt zero_nata
-          (suc (suc (fold (comp (max ord_nat) obs_end) obs zero_nata))))
-      with None ->
-        failwith "wm_until_op: no witness below the horizon"
-          (fun _ -> wm_until_op i obs m_in)
-      | Some ia -> ia);;
-
-let rec filter_comp_minus
-  c t1 t2 =
-    filtera (fun (k, _) -> is_none (rbt_comp_lookup c t2 k)) (entries t1);;
-
-let rec small_rbt t = less_nat (bheight t) (nat_of_integer (Z.of_int 4));;
-
-let rec comp_minus
-  c t1 t2 =
-    (if small_rbt t2 then folda (fun k _ -> rbt_comp_delete c k) t2 t1
-      else (if small_rbt t1 then rbtreeify (filter_comp_minus c t1 t2)
-             else (match t2 with Empty -> t1
-                    | Branch (_, l2, a, _, r2) ->
-                      (let (l1, (_, r1)) = rbt_split_comp c t1 a in
-                        rbt_join2 (comp_minus c l1 l2)
-                          (comp_minus c r1 r2)))));;
-
-let rec rbt_comp_minus c t1 t2 = paint B (comp_minus c t1 t2);;
-
-let rec minus _A
-  xb xc =
-    Mapping_RBT
-      (rbt_comp_minus (the (ccompare _A)) (impl_of _A xb) (impl_of _A xc));;
-
-let rec minus_set (_A1, _A2)
-  a b = match a, b with
-    RBT_set rbt1, RBT_set rbt2 ->
-      (match ccompare _A2
-        with None ->
-          failwith "minus RBT_set RBT_set: ccompare = None"
-            (fun _ -> minus_set (_A1, _A2) (RBT_set rbt1) (RBT_set rbt2))
-        | Some _ -> RBT_set (minus _A2 rbt1 rbt2))
-    | a, b -> inf_set (_A1, _A2) a (uminus_set b);;
+    (if equal_nata m_in zero_nata then zero_nata
+      else (let m =
+              fold (comp (max ord_nat) fst) (approx_walk obs zero_nata m_in)
+                zero_nata
+              in
+             (match
+               walk_find
+                 (fun _ bx ->
+                   less_eq_enat (Enat m) (plus_enat (snd bx) (right i)))
+                 obs zero_nata
+                 (suc (suc (fold (comp (max ord_nat) obs_end) obs zero_nata)))
+               with None ->
+                 failwith "wm_until_op: no witness below the horizon"
+                   (fun _ -> wm_until_op i obs m_in)
+               | Some ia -> ia)));;
 
 let zero_enat : enat = Enat zero_nata;;
 
@@ -3305,55 +3282,56 @@ let rec minus_enat
     | Infinity_enat, n -> Infinity_enat
     | Enat a, Infinity_enat -> zero_enat;;
 
-let rec tp_fails
-  ia obs j i =
-    equal_nata i j &&
-      not (less_eq_nat (left ia) zero_nata &&
-            less_eq_enat (Enat zero_nata) (right ia)) ||
-      (let (li, ui) = approximate_ts i obs in
-       let (lj, uj) = approximate_ts j obs in
-        less_enat ui (Enat li) ||
-          (less_enat uj (Enat lj) ||
-            (less_enat (minus_enat ui (Enat lj)) (Enat (left ia)) ||
-              (match uj
-                with Enat u -> less_enat (right ia) (Enat (minus_nata li u))
-                | Infinity_enat -> false))));;
+let rec box_fails
+  bi bj i =
+    (let (li, ui) = bi in
+     let (lj, uj) = bj in
+      less_enat ui (Enat li) ||
+        (less_enat uj (Enat lj) ||
+          (less_enat (minus_enat ui (Enat lj)) (Enat (left i)) ||
+            (match uj
+              with Enat u -> less_enat (right i) (Enat (minus_nata li u))
+              | Infinity_enat -> false))));;
+
+let rec until_walk
+  ia i bi rest ca cb acc j n =
+    (if equal_nata n zero_nata then true
+      else (let r = dropWhile (obs_dead j) rest in
+            let bj = to_ts_range (the (find (inside_tp j) r)) in
+            let e1 = dropWhile (fun x -> less_nat x j) ca in
+            let e2 = dropWhile (fun x -> less_nat x j) cb in
+             (equal_nata j i &&
+                not (less_eq_nat (left ia) zero_nata &&
+                      less_eq_enat (Enat zero_nata) (right ia)) ||
+               (box_fails bj bi ia || mem_head j e2 && acc)) &&
+               until_walk ia i bi r e1 e2 (acc && mem_head j e1) (suc j)
+                 (minus_nata n one_nata)));;
 
 let rec until_ok
   dn obs ia i =
     (let j0 = suc (fold (comp (max ord_nat) obs_end) obs i) in
-      (if tp_fails ia obs i j0
+     let bi = approximate_ts i obs in
+      (if box_fails (approximate_ts j0 obs) bi ia
         then (covered (dn (one_bit0a finite_num1)) i ||
                covered
                  (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
                        (Bit0 One)))
                  i) &&
-               list_all
-                 (fun j ->
-                   (if not (tp_fails ia obs i j)
-                     then covered
-                            (dn (numeral
-                                  (numeral_bit0 (card_UNIV_num1, finite_num1))
-                                  (Bit0 One)))
-                            j &&
-                            list_all (covered (dn (one_bit0a finite_num1)))
-                              (upt i j)
-                     else true))
-                 (upt i j0)
+               until_walk ia i bi obs (rep_tpset (dn (one_bit0a finite_num1)))
+                 (rep_tpset
+                   (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                         (Bit0 One))))
+                 true i (minus_nata j0 i)
         else false));;
 
-let rec until_set
-  dn obs i =
-    filter (ceq_nat, ccompare_nat) (until_ok dn obs i)
+let rec newly_until
+  dna obsa dn obs i =
+    filter (ceq_nat, ccompare_nat)
+      (fun ia -> until_ok dn obs i ia && not (until_ok dna obsa i ia))
       (sup_set (ceq_nat, ccompare_nat) (set_of (dn (one_bit0a finite_num1)))
         (set_of
           (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
                 (Bit0 One)))));;
-
-let rec newly_until
-  dna obsa dn obs i =
-    minus_set (ceq_nat, ccompare_nat) (until_set dn obs i)
-      (until_set dna obsa i);;
 
 let rec find_index
   uu x1 = match uu, x1 with uu, [] -> zero_nata
@@ -3579,23 +3557,25 @@ let rec clean_up_temporal _A
        in
       (back_indexa, map_of (equal_list _A) new_map));;
 
-let rec approx_walk
-  rest j n =
-    (if equal_nata n zero_nata then []
+let rec since_walk
+  ia i bi c rest cb j n =
+    (if equal_nata n zero_nata then true
       else (let r = dropWhile (obs_dead j) rest in
-             to_ts_range (the (find (inside_tp j) r)) ::
-               approx_walk r (suc j) (minus_nata n one_nata)));;
+            let bj = to_ts_range (the (find (inside_tp j) r)) in
+            let e2 = dropWhile (fun x -> less_nat x j) cb in
+             (less_enat (plus_enat (snd bj) (right ia)) (Enat (fst bi)) ||
+               (equal_nata i j &&
+                  not (less_eq_nat (left ia) zero_nata &&
+                        less_eq_enat (Enat zero_nata) (right ia)) ||
+                 (box_fails bi bj ia ||
+                   mem_head j e2 && less_eq_nat i (plus_nata j c)))) &&
+               since_walk ia i bi c r e2 (suc j) (minus_nata n one_nata)));;
 
-let rec box_fails
-  bi bj i =
-    (let (li, ui) = bi in
-     let (lj, uj) = bj in
-      less_enat ui (Enat li) ||
-        (less_enat uj (Enat lj) ||
-          (less_enat (minus_enat ui (Enat lj)) (Enat (left i)) ||
-            (match uj
-              with Enat u -> less_enat (right i) (Enat (minus_nata li u))
-              | Infinity_enat -> false))));;
+let rec run_len
+  k x1 = match k, x1 with k, [] -> zero_nata
+    | k, x :: xs ->
+        (if equal_nata (suc x) k then suc (run_len x xs)
+          else (if equal_nata x k then run_len k xs else zero_nata));;
 
 let rec since_ok
   dn obs ia i =
@@ -3604,22 +3584,16 @@ let rec since_ok
         (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1)) (Bit0 One)))
         i) &&
       (let bi = approximate_ts i obs in
-       let li = fst bi in
-        list_all
-          (fun (j, bj) ->
-            less_enat (plus_enat (snd bj) (right ia)) (Enat li) ||
-              (if not (equal_nata i j &&
-                         not (less_eq_nat (left ia) zero_nata &&
-                               less_eq_enat (Enat zero_nata) (right ia)) ||
-                        box_fails bi bj ia)
-                then covered
-                       (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
-                             (Bit0 One)))
-                       j &&
-                       list_all (covered (dn (one_bit0a finite_num1)))
-                         (upt (suc j) (suc i))
-                else true))
-          (zip (upt zero_nata (suc i)) (approx_walk obs zero_nata (suc i))));;
+       let c =
+         run_len (suc i)
+           (rev (filtera (fun x -> less_eq_nat x i)
+                  (rep_tpset (dn (one_bit0a finite_num1)))))
+         in
+        since_walk ia i bi c obs
+          (rep_tpset
+            (dn (numeral (numeral_bit0 (card_UNIV_num1, finite_num1))
+                  (Bit0 One))))
+          zero_nata (suc i));;
 
 let rec newly_since
   dna obsa dn obs i =
@@ -3786,12 +3760,11 @@ let rec equality_op
                equality_op t1 t2 (max ord_nat n (suc i)))
            | PCmp (lo, hi) -> ([OCmp (lo, hi)], equality_op t1 t2 n)));;
 
-let rec buf_clear
-  k i bufs =
+let rec buf_clear_range
+  k lo hi bufs =
     fun_upd (equal_bit0 finite_num1) bufs k
-      (fun_upd equal_nat (bufs k) i None);;
-
-let rec buf_clear_range k lo hi bufs = fold (buf_clear k) (upt lo hi) bufs;;
+      (fun j ->
+        (if less_eq_nat lo j && less_nat j hi then None else bufs k j));;
 
 let rec antijoin_op _A
   dn proj bufs =
@@ -3989,11 +3962,12 @@ let rec comp_op (_A1, _A2)
 
 let rec clean_up_pseq_fut_pos
   f_tp pseq =
-    filtera
-      (fun n ->
-        less_eq_nat f_tp n ||
-          list_all (membera equal_nat pseq) (upt (suc n) f_tp))
-      pseq;;
+    (let c =
+       run_len f_tp
+         (filtera (fun n -> less_nat n f_tp)
+           (rev (sort_key linorder_nat (fun x -> x) pseq)))
+       in
+      filtera (fun n -> less_eq_nat f_tp (suc (plus_nata n c))) pseq);;
 
 let rec clean_up_temporal_fut_pos _A
   f_tp i obs_seq back_index mapping =
