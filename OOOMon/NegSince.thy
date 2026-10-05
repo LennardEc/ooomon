@@ -337,7 +337,7 @@ text \<open>The per-key timestamp output delta, by citation.  \<open>neg_compute
   \<open>obs\<close> moves -- so the absence argument is fixed and the bridge applies, exactly as the
   coordinator's triage predicted.  Two prefix lemmas are cited at the widened channel and nothing is
   re-proved: \<open>neg_comp_res_live_eq_update\<close> (the recomputation is a no-op at maximality) and
-  \<open>update_time_out_gc\<close> (what a timestamp insert emits).\<close>
+  \<open>update_time_out_gc_live\<close> (what a timestamp insert emits).\<close>
 
 lemma rneg_comp_res_out_gc:
   assumes wf:      "wf_Sats Temporal.Past m proj I obs (absent (set_of ta) ooov\<alpha>) ooov\<beta> v sats"
@@ -406,7 +406,7 @@ proof -
   have dist': "distinct pseq'" unfolding pseq'_def by (rule distinct_absent_list)
   show ?thesis
     unfolding eq nc abs
-    by (rule update_time_out_gc[OF wf[unfolded abs] obs' wfobs notlit tslo tshi
+    by (rule update_time_out_gc_live[OF wf[unfolded abs] obs' wfobs notlit tslo tshi
               amax[unfolded abs] pmax[unfolded abs] inv'[unfolded abs] dist' exJ exFr])
 qed
 
@@ -891,7 +891,7 @@ proof (rule ccontr)
         using plive pbeta jeq pb pb0 by (simp add: live_verdicts_def)
       have jseqlive: "(v, mm, j) \<in> SEQ proj (absent (set_of ta) ooov\<alpha>) (live_verdicts m I obs ooov\<beta>)"
         using jseq' jlive' by (auto simp: SEQ_def live_verdicts_def)
-      show ?thesis using seq_imp_active_out_gc[OF wf jseqlive jqual] by simp
+      show ?thesis using seq_imp_active_out_gc_live[OF wf jseqlive jqual] by simp
     qed
   qed
   with mm_notold show False by blast
@@ -1052,7 +1052,7 @@ proof -
                           (live_verdicts m I obs ooov\<beta>)"
           using jseq jlv by (auto simp: SEQ_def live_verdicts_def)
         have "mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
-          using seq_imp_active_out_gc[OF wf jseqlive jqual] by auto
+          using seq_imp_active_out_gc_live[OF wf jseqlive jqual] by auto
         with mm_notoldregion show False by blast
       qed
       show "mm \<in> {mm. \<exists>j. (v, mm, j) \<in> SEQ proj (absent (set_of ta') ooov\<alpha>) ooov\<beta>
@@ -1122,7 +1122,7 @@ proof -
                         (live_verdicts m I obs ooov\<beta>)"
         using jseq jlv by (auto simp: SEQ_def live_verdicts_def)
       have mm_newregion: "mm \<in> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-        using seq_imp_active_out_gc[OF wf'_i jseqlive jqual] nact_eq by auto
+        using seq_imp_active_out_gc_live[OF wf'_i jseqlive jqual] nact_eq by auto
       have mm_notoldregion: "mm \<notin> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
       proof
         assume "mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
@@ -1916,7 +1916,7 @@ text \<open>\<^bold>\<open>The triage rule of this port, in three classes, cheap
     the widened channel, at the cost of a ~45-line per-key bridge (the break list has to be swapped
     for the live part of the widened one).  Examples: \<open>insert_neg_beta_in_sats_out_gc\<close>,
     \<open>insert_neg_beta_in_sats_seqmax_gc\<close>, \<open>neg_comp_res_live_eq_update\<close>,
-    \<open>update_time_out_gc\<close>.
+    \<open>update_time_out_gc_live\<close>.
   \<^enum> \<^bold>\<open>MOVING\<close> -- an alpha claim widens the set, so the two absent sets differ.  The bridge
     is useless and provably so (\<open>synth_hole_filled_not_subset\<close>,
     \<open>synth_gap_opened_not_superset\<close>); prove it with \<^const>\<open>absent\<close> and

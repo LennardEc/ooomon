@@ -895,7 +895,7 @@ lemma clean_up_pseq_fut_pos_code5 [code]:
       in filter (\<lambda>n. f_tp \<le> Suc (n + c)) pseq)"
 proof -
   define d where "d = filter (\<lambda>n. n < f_tp) (rev (sort pseq))"
-  have sd: "sorted (rev d)" unfolding d_def by (simp add: rev_filter sorted_wrt_filter)
+  have sd: "sorted (rev d)" unfolding d_def by (simp add: rev_filter)
   have bd: "\<forall>x \<in> set d. x \<le> f_tp" unfolding d_def by auto
   have md: "\<And>j. j < f_tp \<Longrightarrow> j \<in> set d \<longleftrightarrow> j \<in> set pseq" unfolding d_def by auto
   have per: "\<And>n. (f_tp \<le> n \<or> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq))
@@ -958,7 +958,7 @@ proof -
     case False
     have ne: "set (Rep_tpset t) \<noteq> {}" using False by (simp add: set_of.rep_eq)
     have "Max (set (0 # Rep_tpset t)) = max 0 (Max (set (Rep_tpset t)))"
-      using ne by (simp add: Max_insert)
+      using ne by simp
     also have "\<dots> = Max (set_of t)" by (simp add: set_of.rep_eq)
     finally have M: "Max (set (0 # Rep_tpset t)) = Max (set_of t)" .
     show ?thesis unfolding tps_top_def F M using False by simp
@@ -1073,7 +1073,7 @@ proof -
   have s1: "sorted (Rep_tpset (dn 1))" using Rep_tpset[of "dn 1"] by simp
   have s2: "sorted (Rep_tpset (dn 2))" using Rep_tpset[of "dn 2"] by simp
   have sd: "sorted (rev (rev (filter (\<lambda>x. x \<le> i) (Rep_tpset (dn 1)))))"
-    using s1 by (simp add: sorted_wrt_filter)
+    using s1 by simp
   have bd: "\<forall>x \<in> set (rev (filter (\<lambda>x. x \<le> i) (Rep_tpset (dn 1)))). x \<le> Suc i" by auto
   have suffix: "\<And>j. (\<forall>k \<in> set [Suc j ..< Suc i]. k \<in> set_of (dn 1)) \<longleftrightarrow> i \<le> j + c"
   proof -

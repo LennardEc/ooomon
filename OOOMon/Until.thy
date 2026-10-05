@@ -2136,7 +2136,7 @@ proof -
   have e: "map beta_tp (fst (split_on_opt_time_passive Temporal.Future xs [] new acc obs I)) = map beta_tp (filter ?P xs)"
     using split_passive_old_beta_fut[of xs "[]" new acc obs I] by simp
   have "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (filter ?P xs)"
-    by (rule sorted_wrt_filter_keep[OF assms])
+    by (rule sorted_wrt_filter[OF assms])
   hence "sorted_wrt (<) (map beta_tp (filter ?P xs))" by (simp add: sorted_wrt_map)
   hence "sorted_wrt (<) (map beta_tp (fst (split_on_opt_time_passive Temporal.Future xs [] new acc obs I)))"
     using e by simp
@@ -2233,7 +2233,7 @@ proof -
     using ga by (simp add: sorted_wrt_map pseq_fn_sat_geom)
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b)
               (filter ?Q (map (\<lambda>s. pseq_fn_sat Temporal.Future s p) acts))"
-    by (rule sorted_wrt_filter_keep[OF gm])
+    by (rule sorted_wrt_filter[OF gm])
   show ?thesis unfolding keq
     by (rule out_gap_imp_no_overlap[OF keptwf[unfolded keq] gf])
 qed
@@ -2249,7 +2249,7 @@ proof -
            (filter (\<lambda>e. \<not> (new_output_fut e (qual_band_fut I obs (lowest_tp e) (Ranges.Range (seq e) (highest_tp e)))
                            \<or> new_output_fut e (qual_band_fut I obs (highest_tp e) (Ranges.Range (seq e) (highest_tp e)))))
             (map (\<lambda>s. pseq_fn_sat Temporal.Future s p) acts))"
-    by (rule sorted_wrt_filter_keep)
+    by (rule sorted_wrt_filter)
   thus ?thesis by (simp add: split_active_filter_fut)
 qed
 
@@ -4389,9 +4389,9 @@ proof -
   proof (intro conjI)
     show "\<forall>s\<in>set (active sats'). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using c1 actL by auto
     show "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats')"
-      using actL sorted_wrt_filter_keep[OF c2] by simp
+      using actL sorted_wrt_filter[OF c2] by simp
     show "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats')"
-      using parkL sorted_wrt_filter_keep[OF c3] by simp
+      using parkL sorted_wrt_filter[OF c3] by simp
     show "\<not> overlap (active sats') Temporal.Future"
       using actL overlap_filter_nov[OF c1 c2 c4 wf] by simp
     show "\<forall>s\<in>set (active sats'). sat_endpoints_ok Temporal.Future I obs s" using c5 actL by auto
@@ -6709,13 +6709,13 @@ proof -
                               \<or> new_output_fut e (qual_band_fut I obs' (highest_tp e) (Ranges.Range (seq e) (highest_tp e))))) (active sats)"
     by (simp add: split_active_filter_fut)
   have kept_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (fst (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I))"
-    unfolding keq by (rule sorted_wrt_filter_keep[OF aC2])
+    unfolding keq by (rule sorted_wrt_filter[OF aC2])
   have ga: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (active sats)"
     by (rule out_gap_sorted[OF aC1 aC2 aC4 wfobs])
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b)
               (filter (\<lambda>e. \<not> (new_output_fut e (qual_band_fut I obs' (lowest_tp e) (Ranges.Range (seq e) (highest_tp e)))
                               \<or> new_output_fut e (qual_band_fut I obs' (highest_tp e) (Ranges.Range (seq e) (highest_tp e))))) (active sats))"
-    by (rule sorted_wrt_filter_keep[OF ga])
+    by (rule sorted_wrt_filter[OF ga])
   have kept_nov: "\<not> overlap (fst (split_on_opt_time_active Temporal.Future (active sats) [] [] [] obs' I)) Temporal.Future"
     unfolding keq by (rule out_gap_imp_no_overlap[OF kept_wf[unfolded keq] gf])
   show ?thesis using kept_wf kept_sorted kept_nov kept_eok by blast
@@ -10070,7 +10070,8 @@ proof -
     qed
     text \<open>The conversion is read with the time-point first: the qualifying pair of a Future
       window is \<open>(i, j)\<close> where the Past one is \<open>(j, i)\<close>, and so is the test.\<close>
-    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
+    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast
+    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w) (fv_tra (Until \<alpha> I \<beta>))"
       unfolding v_def fvU by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> (\<lambda>(v, i). (perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v, i)) `
@@ -10111,7 +10112,8 @@ proof -
       qed
       show "ooomon \<pi> w' k \<alpha>" using monk ooomon_cong[OF agree] by blast
     qed
-    have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast    have ooomon: "ooomon \<pi> w' i (Until \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
+    have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast
+    have ooomon: "ooomon \<pi> w' i (Until \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
     have dmU: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w') (fv_tra (Until \<alpha> I \<beta>))"

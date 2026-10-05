@@ -91,9 +91,9 @@ proof -
     show "\<forall>s\<in>set (active sats'). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       using c1 actL by auto
     show "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats')"
-      using actL sorted_wrt_filter_keep[OF c2] by simp
+      using actL sorted_wrt_filter[OF c2] by simp
     show "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats')"
-      using parkL sorted_wrt_filter_keep[OF c3] by simp
+      using parkL sorted_wrt_filter[OF c3] by simp
     show "\<not> overlap (active sats') Temporal.Past"
       using actL overlap_filter_nov[OF c1 c2 c4 wf] by simp
     show "\<forall>s\<in>set (active sats'). sat_endpoints_ok Temporal.Past I obs s" using c5 actL by auto
@@ -1468,7 +1468,7 @@ proof -
   thus ?thesis by blast
 qed
 
-lemma seq_imp_active_out_gc:
+lemma seq_imp_active_out_gc_live:
   assumes wf:  "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and seq: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)"
       and ir:  "tp_qualifies I obs j mm"
@@ -1597,14 +1597,14 @@ proof (rule ccontr)
       have jlive': "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using plive pbeta jeq pb by (simp add: live_verdicts_def)
       have jseqlive: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)"
         using jseq jlive' by (auto simp: SEQ_def live_verdicts_def)
-      show ?thesis using seq_imp_active_out_gc[OF wf jseqlive jqual] 
+      show ?thesis using seq_imp_active_out_gc_live[OF wf jseqlive jqual] 
         by simp
     qed
   qed
   with mm_notold show False by blast
 qed
 
-lemma update_time_out_gc:
+lemma update_time_out_gc_live:
   assumes wf:     "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and obs':   "obs' = insert_into_obsseq tp ts obs"
       and wfobs:  "wf_obs_seq obs"
@@ -1701,7 +1701,7 @@ proof -
         hence jlv: "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using jlive by (simp add: live_verdicts_def)
         have jseqlive: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>)" using jseq jlv by (auto simp: SEQ_def live_verdicts_def)
         have "mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
-          using seq_imp_active_out_gc[OF wf jseqlive jqual] by auto
+          using seq_imp_active_out_gc_live[OF wf jseqlive jqual] by auto
         with mm_notoldregion show False by blast
       qed
       show "mm \<in> {mm. \<exists>j. (v, mm, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs' j mm}
@@ -1731,7 +1731,7 @@ proof -
       hence jlv: "(v, j) \<in> live_verdicts m I obs' ooov\<beta>" using jlive lvbridge by (simp add: live_verdicts_def)
       have jseqlive: "(v, mm, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs' ooov\<beta>)" using jseq jlv by (auto simp: SEQ_def live_verdicts_def)
       have mm_newregion: "mm \<in> (\<Union>s\<in>set nact. {lowest_out s..highest_out s})"
-        using seq_imp_active_out_gc[OF wf' jseqlive jqual'] nact_eq by auto
+        using seq_imp_active_out_gc_live[OF wf' jseqlive jqual'] nact_eq by auto
       have mm_notoldregion: "mm \<notin> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
       proof
         assume "mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
@@ -2565,7 +2565,7 @@ proof -
       hence "(v, j) \<in> live_verdicts m I obs ooov\<beta>" using jlive by (simp add: live_verdicts_def)
       hence jseqlive: "(v, mm, j) \<in> SEQ proj (absent_below wm_\<alpha> ooov\<alpha>) (live_verdicts m I obs ooov\<beta>)" using jseq by (auto simp: SEQ_def live_verdicts_def)
       have "mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})"
-        using seq_imp_active_out_gc[OF wf jseqlive jqual] by auto
+        using seq_imp_active_out_gc_live[OF wf jseqlive jqual] by auto
       thus "mm \<in> {lowest_out lone..highest_out lone} \<and> mm \<in> (\<Union>s\<in>set (active sats). {lowest_out s..highest_out s})" using mn by auto
     qed
     have "set (snd (insert_neg_beta_in_sats sats Temporal.Past i I obs ?send))
@@ -4839,7 +4839,8 @@ proof -
               \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
         using kc notin by blast
     qed
-    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
+    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast
+    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w) (fv_tra (NegUntil \<alpha> I \<beta>))"
       unfolding v_def fvN by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> (\<lambda>(v, i). (perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v, i)) `
@@ -4879,7 +4880,8 @@ proof -
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
     qed
-    have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast    have ooomon: "ooomon \<pi> w' i (NegUntil \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
+    have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast
+    have ooomon: "ooomon \<pi> w' i (NegUntil \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
     have dmN: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w') (fv_tra (NegUntil \<alpha> I \<beta>))"
@@ -7942,13 +7944,13 @@ proof -
   have aC2map: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats))"
     using aC2 by (simp add: sorted_wrt_map ranti_pseq_fn_sat_geom)
   have kept_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I))"
-    unfolding keq by (rule sorted_wrt_filter_keep[OF aC2map])
+    unfolding keq by (rule sorted_wrt_filter[OF aC2map])
   have ga0: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (active sats)"
     by (rule out_gap_sorted[OF aC1 aC2 aC4 wfobs])
   have gamap: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats))"
     using ga0 by (simp add: sorted_wrt_map ranti_pseq_fn_sat_geom)
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I))"
-    unfolding keq by (rule sorted_wrt_filter_keep[OF gamap])
+    unfolding keq by (rule sorted_wrt_filter[OF gamap])
   have kept_nov: "\<not> overlap (fst (split_on_opt_time_active Temporal.Past (map (\<lambda>s. ranti_pseq_fn_sat s pseq ta') (active sats)) [] [] [] obs I)) Temporal.Past"
     by (rule out_gap_imp_no_overlap[OF kept_wf gf])
   show ?thesis using kept_wf kept_sorted kept_nov kept_eok by blast
@@ -9516,13 +9518,13 @@ proof -
   have aC2map: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats))"
     using aC2 by (simp add: sorted_wrt_map ranti_pseq_fn_sat_fut_geom)
   have kept_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (fst (split_on_opt_time_active Temporal.Future (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats)) [] [] [] obs I))"
-    unfolding keq by (rule sorted_wrt_filter_keep[OF aC2map])
+    unfolding keq by (rule sorted_wrt_filter[OF aC2map])
   have ga0: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (active sats)"
     by (rule out_gap_sorted[OF aC1 aC2 aC4 wfobs])
   have gamap: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats))"
     using ga0 by (simp add: sorted_wrt_map ranti_pseq_fn_sat_fut_geom)
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (fst (split_on_opt_time_active Temporal.Future (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats)) [] [] [] obs I))"
-    unfolding keq by (rule sorted_wrt_filter_keep[OF gamap])
+    unfolding keq by (rule sorted_wrt_filter[OF gamap])
   have kept_nov: "\<not> overlap (fst (split_on_opt_time_active Temporal.Future (map (\<lambda>s0. ranti_pseq_fn_sat_fut mval s0 pseq ta') (active sats)) [] [] [] obs I)) Temporal.Future"
     by (rule out_gap_imp_no_overlap[OF kept_wf gf])
   show ?thesis using kept_wf kept_sorted kept_nov kept_eok by blast

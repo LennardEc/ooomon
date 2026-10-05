@@ -1630,7 +1630,7 @@ proof -
     using ga by (simp add: sorted_wrt_map pseq_fn_sat_geom)
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b)
               (filter ?Q (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts))"
-    by (rule sorted_wrt_filter_keep[OF gm])
+    by (rule sorted_wrt_filter[OF gm])
   show ?thesis unfolding keq
     by (rule out_gap_imp_no_overlap[OF keptwf[unfolded keq] gf])
 qed
@@ -2330,9 +2330,9 @@ proof -
     show "\<forall>s\<in>set (active sats'). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s"
       using wfd Asub by blast
     show "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats')"
-      unfolding AF using sa by (rule sorted_wrt_filter_keep)
+      unfolding AF using sa by (rule sorted_wrt_filter)
     show "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats')"
-      unfolding PF using sp by (rule sorted_wrt_filter_keep)
+      unfolding PF using sp by (rule sorted_wrt_filter)
     show "\<not> overlap (active sats') Temporal.Past"
     proof -
       have e: "active sats' = dropWhile (\<lambda>x. \<not> alive_act fr_new I obs x) (active sats)"
@@ -3304,13 +3304,13 @@ proof -
                               \<or> new_output e (qual_band I obs' (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))) (active sats)"
     by (rule split_active_kept_sublist)
   have kept_sorted: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (fst (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I))"
-    unfolding keq by (rule sorted_wrt_filter_keep[OF aC2])
+    unfolding keq by (rule sorted_wrt_filter[OF aC2])
   have ga: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (active sats)"
     using output_gap_from_ordered'[OF aC1 aC2 aC4 aC_ord] by simp
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b)
               (filter (\<lambda>e. \<not> (new_output e (qual_band I obs' (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
                               \<or> new_output e (qual_band I obs' (highest_tp e) (Ranges.Range (lowest_tp e) (seq e))))) (active sats))"
-    by (rule sorted_wrt_filter_keep[OF ga])
+    by (rule sorted_wrt_filter[OF ga])
   have kept_nov: "\<not> overlap (fst (split_on_opt_time_active Temporal.Past (active sats) [] [] [] obs' I)) Temporal.Past"
     unfolding keq by (rule out_gap_imp_no_overlap[OF kept_wf[unfolded keq] gf])
   show ?thesis using kept_wf kept_sorted kept_nov kept_eok by blast

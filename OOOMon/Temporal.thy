@@ -2643,7 +2643,7 @@ proof -
   have ga: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) sats"
     by (rule out_gap_sorted[OF wfa srt nov wfobs])
   have gf: "sorted_wrt (\<lambda>a b. highest_out a + 1 < lowest_out b) (filter P sats)"
-    by (rule sorted_wrt_filter_keep[OF ga])
+    by (rule sorted_wrt_filter[OF ga])
   have wff: "\<forall>x\<in>set (filter P sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v x" using wfa by auto
   show ?thesis by (rule out_gap_imp_no_overlap[OF wff gf])
 qed
@@ -6198,7 +6198,7 @@ proof -
            (filter (\<lambda>e. \<not> (new_output e (qual_band I obs (lowest_tp e) (Ranges.Range (lowest_tp e) (seq e)))
                            \<or> new_output e (qual_band I obs (highest_tp e) (Ranges.Range (lowest_tp e) (seq e)))))
             (map (\<lambda>s. pseq_fn_sat Temporal.Past s p) acts))"
-    by (rule sorted_wrt_filter_keep)
+    by (rule sorted_wrt_filter)
   thus ?thesis unfolding split_active_kept_sublist .
 qed
 
@@ -6359,7 +6359,7 @@ proof -
   have e: "map beta_tp (fst (split_on_opt_time_passive Temporal.Past xs [] new acc obs I)) = map beta_tp (filter ?P xs)"
     using split_passive_old_beta[of xs "[]" new acc obs I] by simp
   have "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (filter ?P xs)"
-    by (rule sorted_wrt_filter_keep[OF assms])
+    by (rule sorted_wrt_filter[OF assms])
   hence "sorted_wrt (<) (map beta_tp (filter ?P xs))" by (simp add: sorted_wrt_map)
   hence "sorted_wrt (<) (map beta_tp (fst (split_on_opt_time_passive Temporal.Past xs [] new acc obs I)))"
     using e by simp

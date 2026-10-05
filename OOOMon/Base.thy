@@ -372,7 +372,7 @@ proof -
   have lo: "w \<le> tps_min_uncovered t"
     using tps_min_uncovered_notin[of t, unfolded eq] by simp
   have hi: "tps_min_uncovered t \<le> w"
-    using tps_min_uncovered_covers[of t, unfolded eq] by (simp add: lessThan_subset_iff)
+    using tps_min_uncovered_covers[of t, unfolded eq] by simp
   show ?thesis using lo hi by simp
 qed
 
@@ -531,10 +531,6 @@ lemma active_split3:
    = sats"
   by (metis map_append map_snd_zip takeWhile_dropWhile_id)
 
-lemma insort_key_swap_distinct:
-  "f a \<noteq> f b \<Longrightarrow> insort_key f a (insort_key f b xs) = insort_key f b (insort_key f a xs)"
-  by (induct xs) auto
-
 lemma sort_key_snoc_distinct_strict:
   assumes "sorted_wrt (\<lambda>x y. f x < f y) xs"
       and "\<forall>x \<in> set xs. f x \<noteq> f y"
@@ -555,7 +551,7 @@ next
   have "sort_key f ((x # xs) @ [y]) = insort_key f x (sort_key f (xs @ [y]))" by simp
   also have "\<dots> = insort_key f x (insort_key f y xs)" using ih by simp
   also have "\<dots> = insort_key f y (insort_key f x xs)"
-    using insort_key_swap_distinct d_x by metis
+    using insort_key_left_comm d_x by metis
   also have "\<dots> = insort_key f y (x # xs)" using ix_id by simp
   finally show ?case .
 qed
@@ -807,9 +803,6 @@ proof (intro ballI)
   qed
 qed
 
-lemma sorted_wrt_filter_keep: "sorted_wrt P xs \<Longrightarrow> sorted_wrt P (filter Q xs)"
-  by (induction xs) auto
-
 hide_const (open) complete
 
 lemma length_fv_tra[simp]: "length (fv_tra \<alpha>) = card (fv (mfotl_of_tra \<alpha>))"
@@ -893,16 +886,6 @@ lemma map_upds_eqD:
 
 lemma length_perm_tuple[simp]: "length (perm_tuple A B X) = length B"
   unfolding perm_tuple_def by simp
-
-lemma Max_insert:
-  assumes "finite B"
-  shows "Max (insert A B) = A \<or> Max (insert A B) \<in> B"
-proof -
-  have "Max (insert A B) \<in> insert A B"
-    by (metis assms insertCI finite.insertI Max_in Collect_empty_eq Collect_mem_eq)
-  then show ?thesis
-    by blast
-qed
 
 lemma map_snd_takeWhile_zip_neg_id:
   "map snd (takeWhile (\<lambda>(b, s). \<not> b) (zip (map g xs) xs)) = takeWhile (\<lambda>x. \<not> g x) xs"
@@ -1502,7 +1485,7 @@ proof -
     have "lower \<pi>' k = Max (insert 0 (insert t ?S))"
       unfolding lower_def seq using True by simp
     also have "\<dots> = Max (insert t (insert 0 ?S))" by (simp add: insert_commute)
-    also have "\<dots> = max t (Max (insert 0 ?S))" using fin by (simp add: Max_insert)
+    also have "\<dots> = max t (Max (insert 0 ?S))" using fin by simp
     finally show ?thesis unfolding lower_def using True by (simp add: max.commute)
   next
     case False
@@ -1575,7 +1558,7 @@ proof -
     also have "\<dots> = Min (insert (enat t) (insert \<infinity> (enat ` ?T)))"
       by (simp add: insert_commute)
     also have "\<dots> = min (enat t) (Min (insert \<infinity> (enat ` ?T)))"
-      using fin by (simp add: Min_insert)
+      using fin by simp
     finally show ?thesis unfolding upper_def using True by (simp add: min.commute)
   next
     case False
