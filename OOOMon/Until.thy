@@ -4303,7 +4303,6 @@ lemma clean_up_sats_preserves_wf_Sats_Future:
 proof -
   have c1: "\<forall>s\<in>set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s"
    and c2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
-   and c3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)"
    and c4: "\<not> overlap (active sats) Temporal.Future"
    and c5: "\<forall>s\<in>set (active sats). sat_endpoints_ok Temporal.Future I obs s"
    and c6: "\<forall>s\<in>set (parked sats). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>"
@@ -4324,8 +4323,6 @@ proof -
     show "\<forall>s\<in>set (active sats'). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s" using c1 actL by auto
     show "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats')"
       using actL sorted_wrt_filter[OF c2] by simp
-    show "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats')"
-      using parkL sorted_wrt_filter[OF c3] by simp
     show "\<not> overlap (active sats') Temporal.Future"
       using actL overlap_filter_nov[OF c1 c2 c4 wf] by simp
     show "\<forall>s\<in>set (active sats'). sat_endpoints_ok Temporal.Future I obs s" using c5 actL by auto
@@ -5021,8 +5018,6 @@ proof -
     using wf by (simp add: wf_Sats_Future_def)
   have sorted_tp: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
     using wf by (simp add: wf_Sats_Future_def)
-  have sorted_p: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)"
-    using wf by (simp add: wf_Sats_Future_def)
   have nov: "\<not> overlap (active sats) Temporal.Future" using wf by (simp add: wf_Sats_Future_def)
   have park_beta\<beta>_base: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_Future_def)
   have park_beta\<beta>': "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ?\<beta>'" using park_beta\<beta>_base by blast
@@ -5065,16 +5060,7 @@ proof -
       using cs Inl by (simp add: insert_beta_in_sats_def insert_into_parked_def nd0 Let_def split: prod.split)
     have fresh': "\<forall>s\<in>set (parked sats). beta_tp s \<noteq> beta_tp seq_val"
       using nd0 by (auto simp: list_ex_iff)
-    have d_p: "distinct (map beta_tp (parked sats))"
-      using sorted_p sorted_wrt_map_mono strict_sorted_iff by blast
     let ?ys = "parked sats @ [seq_val]"
-    have d_y: "distinct (map beta_tp ?ys)" using d_p fresh' by auto
-    have d_z: "distinct (map beta_tp ?parked')"
-      by (metis (no_types, lifting) d_y length_map length_sort set_sort
-            card_distinct distinct_card set_map)
-    have s_z: "sorted (map beta_tp ?parked')" by (rule sorted_sort_key)
-    have c3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) ?parked'"
-      using sorted_distinct_imp_strict_by_key[OF s_z d_z] .
     have set_parked'_eq: "set ?parked' = insert seq_val (set (parked sats))" by simp
     have cs_Inl: "compute_sat Temporal.Future i I obs pseq = (Inl seq_val, ov)" using cs Inl by simp
     have no_out_i: "\<not> (\<exists>k. (v,k,i) \<in> SEQ_fut proj ooov\<alpha> ?\<beta>'
@@ -5152,7 +5138,7 @@ proof -
       using bpark set_parked'_eq beta_seq mi by auto
     show ?thesis
       unfolding result_eq wf_Sats_Future_def Sats.sel
-      using wf_act' sorted_tp c3 nov eok_act' c_run c8_inl c6 c9inl hact c11 by blast
+      using wf_act' sorted_tp nov eok_act' c_run c8_inl c6 c9inl hact c11 by blast
     qed
   next
     case (Inr lone)
@@ -5278,7 +5264,7 @@ proof -
         using hact set_act'_eq lone_ht mi by auto
       show ?thesis
         unfolding result_eq inner_eq wf_Sats_Future_def Sats.sel
-        using c1 c2 sorted_p c4 c_eok run_park'' park_beta\<beta>' c6 c9no cc10 bpark by blast
+        using c1 c2 c4 c_eok run_park'' park_beta\<beta>' c6 c9no cc10 bpark by blast
     next
       case False
       have conn_ex: "\<exists>s\<in>set (active sats). is_connected Temporal.Future lone s \<or> is_connected Temporal.Future s lone"
@@ -5555,7 +5541,7 @@ proof -
       qed
       show ?thesis
         unfolding result_eq inner_eq wf_Sats_Future_def Sats.sel
-        using c1 c2 sorted_p c4 c_eok run_park'' park_beta\<beta>' c6 c9mrg cc10 bpark by blast
+        using c1 c2 c4 c_eok run_park'' park_beta\<beta>' c6 c9mrg cc10 bpark by blast
     qed
   qed
 qed
@@ -6347,14 +6333,10 @@ qed
 lemma update_time_sats_parked_wf_fut_live:
   assumes wf:    "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats"
       and pmax:  "parked_seq_maximal_fut proj ooov\<alpha> v sats"
-  shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I))
-       \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I)). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>)
+  shows "(\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I)). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>)
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I)). (v, beta_tp s) \<in> ooov\<beta>)"
 proof -
-  have pC3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_Future_def)
   have pC8: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_Future_def)
-  have C3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I))"
-    by (rule sorted_parked_still_fut[OF pC3])
   have ready: "\<forall>s\<in>set (parked sats). sequence s \<le> beta_tp s \<and> (\<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>)"
   proof
     fix s assume sin: "s \<in> set (parked sats)"
@@ -6366,7 +6348,7 @@ proof -
     by (rule split_passive_old_run_fut) (simp_all add: ready)
   have C8: "\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future (parked sats) [] [] [] obs' I)). (v, beta_tp s) \<in> ooov\<beta>"
     by (rule split_passive_old_beta\<beta>_fut) (simp_all add: pC8)
-  show ?thesis using C3 C7 C8 by blast
+  show ?thesis using C7 C8 by blast
 qed
 
 lemma update_time_union_cover_fut_live:
@@ -6661,8 +6643,7 @@ proof -
     by (simp add: update_sats_time_def Let_def split: prod.split)
   have nae: "?new_active = foldl (\<lambda>A x. fst (insert_into_active_inner Temporal.Future A x False)) ?kept (?unparked @ ?updated)"
     by (rule apply_updates_list_fst)
-  have p3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) ?stillparked"
-    and p7: "\<forall>s\<in>set ?stillparked. \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>"
+  have p7: "\<forall>s\<in>set ?stillparked. \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>"
     and p8: "\<forall>s\<in>set ?stillparked. (v, beta_tp s) \<in> ooov\<beta>"
     using update_time_sats_parked_wf_fut_live[OF wf pseqmax] by blast+
   have kc1: "\<forall>s\<in>set ?kept. wf_Sat Temporal.Future proj I obs' ooov\<alpha> ooov\<beta> v s"
@@ -6887,7 +6868,7 @@ proof -
   have C11: "\<forall>s\<in>set ?stillparked. m \<le> beta_tp s" using frontier result_eq by simp
   show ?thesis unfolding result_eq
     by (simp only: wf_Sats_Future_def Sats.sel)
-       (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule C10 | rule C11))
+       (intro conjI; (rule a1 | rule a2 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule C10 | rule C11))
 qed
 
 lemma neguntil_full_below_fr_eq:
@@ -7248,17 +7229,11 @@ lemma update_alpha_sats_parked_wf_fut_live:
       and dist': "distinct pseq'"
       and sub:   "ooov\<alpha> \<subseteq> ooov\<alpha>'"
   defines parked'_def: "parked' \<equiv> map (\<lambda>sat. pseq_fn_seq Temporal.Future sat pseq') (parked sats)"
-  shows "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Future parked' [] [] [] obs I))
-       \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future parked' [] [] [] obs I)). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>')
+  shows "(\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future parked' [] [] [] obs I)). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>')
        \<and> (\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future parked' [] [] [] obs I)). (v, beta_tp s) \<in> ooov\<beta>)"
 proof -
-  have pC3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (parked sats)" using wf by (simp add: wf_Sats_Future_def)
   have pC7: "\<forall>s\<in>set (parked sats). \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_Future_def)
   have pC8: "\<forall>s\<in>set (parked sats). (v, beta_tp s) \<in> ooov\<beta>" using wf by (simp add: wf_Sats_Future_def)
-  have parked'_sorted: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) parked'"
-    using pC3 by (simp add: parked'_def sorted_wrt_map pseq_fn_seq_beta_tp)
-  have C3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) (fst (split_on_opt_time_passive Temporal.Future parked' [] [] [] obs I))"
-    by (rule sorted_parked_still_fut[OF parked'_sorted])
   have parked'_ready: "\<forall>s\<in>set parked'. sequence s \<le> beta_tp s \<and> (\<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>')"
   proof
     fix s assume "s \<in> set parked'"
@@ -7285,7 +7260,7 @@ proof -
   qed
   have C8: "\<forall>s\<in>set (fst (split_on_opt_time_passive Temporal.Future parked' [] [] [] obs I)). (v, beta_tp s) \<in> ooov\<beta>"
     by (rule split_passive_old_beta\<beta>_fut) (simp_all add: parked'_beta)
-  show ?thesis using C3 C7 C8 by blast
+  show ?thesis using C7 C8 by blast
 qed
 
 lemma update_alpha_sats_kept_wf_fut_live:
@@ -7465,8 +7440,7 @@ proof -
     by (simp add: update_alpha_sats_def update_sats_time_def active'_def parked'_def Let_def split: prod.split)
   have nae: "?new_active = foldl (\<lambda>A x. fst (insert_into_active_inner Temporal.Future A x False)) ?kept (?unparked @ ?updated)"
     by (rule apply_updates_list_fst)
-  have p3: "sorted_wrt (\<lambda>x y. beta_tp x < beta_tp y) ?stillparked"
-    and p7: "\<forall>s\<in>set ?stillparked. \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>'"
+  have p7: "\<forall>s\<in>set ?stillparked. \<forall>k\<in>{sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>'"
     and p8: "\<forall>s\<in>set ?stillparked. (v, beta_tp s) \<in> ooov\<beta>"
     using update_alpha_sats_parked_wf_fut_live[OF wf inv' dist' sub] unfolding parked'_def by blast+
   have kc1: "\<forall>s\<in>set ?kept. wf_Sat Temporal.Future proj I obs ooov\<alpha>' ooov\<beta> v s"
@@ -7705,7 +7679,7 @@ proof -
   qed
   show ?thesis unfolding result_eq
     by (simp only: wf_Sats_Future_def Sats.sel)
-       (intro conjI; (rule a1 | rule a2 | rule p3 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule a10 | rule p11))
+       (intro conjI; (rule a1 | rule a2 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule a10 | rule p11))
 qed
 
 corollary wf_Sats_Future_update_alpha_sats_insert:
@@ -8003,7 +7977,7 @@ proof -
         (if \<exists>q'. (v, q', j) \<in> SEQ_fut proj ooov\<alpha>' {(b, jj). (b, jj) \<in> ooov\<beta> \<and> m \<le> jj} \<and> tp_qualifies I obs q' j
          then \<exists>s\<in>set nact. j \<in> {lowest_tp s..highest_tp s}
          else \<exists>s\<in>set (parked (fst ?U)). beta_tp s = j)"
-    using wfres[unfolded wf_Sats_Future_def, THEN conjunct2, THEN conjunct2, THEN conjunct2,
+    using wfres[unfolded wf_Sats_Future_def, THEN conjunct2, THEN conjunct2,
                 THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct2, THEN conjunct1]
     unfolding nact_eq by blast
   have ressound: "(\<Union>s\<in>set nact. {lowest_out s..highest_out s}) \<subseteq> ?new"
