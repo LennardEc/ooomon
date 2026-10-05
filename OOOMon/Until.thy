@@ -363,7 +363,6 @@ lemma wf_Sat_pre_Future_unfold:
    seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and>
    highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_out s \<and>
    (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and>
-   (\<forall>i\<in>{lowest_tp s + 1 .. highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
    (\<forall>i\<in>{seq s ..< lowest_tp s}. (proj v, i) \<in> ooov\<alpha>)"
   by (auto simp: wf_Sat_pre_def)
 
@@ -1048,7 +1047,6 @@ proof -
        seq e \<le> highest_tp e \<and> lowest_out e \<le> lowest_tp e \<and>
        highest_out e \<le> highest_tp e \<and> seq e \<le> lowest_out e \<and>
        (v, lowest_tp e) \<in> B \<and> (v, highest_tp e) \<in> B \<and>
-       (\<forall>m\<in>{lowest_tp e+1..highest_tp e-1}. (proj v,m)\<in>ooov\<alpha> \<or> (v,m)\<in>B) \<and>
        (\<forall>m\<in>{seq e..<lowest_tp e}. (proj v,m)\<in>ooov\<alpha>)"
     using wfp by (simp add: wf_Sat_pre_Future_unfold)
   have cb: "\<And>x. x \<in> set xs \<Longrightarrow>
@@ -1126,65 +1124,6 @@ proof -
       then obtain e1 where e1in: "e1\<in>insert sat (set xs)" and e1H: "highest_tp e1 = ?H" by blast
       from eb[OF e1in] have "(v, highest_tp e1) \<in> B" by blast
       thus ?thesis using e1H by simp
-    qed
-    show "\<forall>k\<in>{?L+1..?H-1}. (proj v,k) \<in> ooov\<alpha> \<or> (v,k) \<in> B"
-    proof
-      fix k assume kin: "k \<in> {?L+1..?H-1}"
-      hence kL: "?L < k" and kH: "k < ?H" by auto
-      show "(proj v,k) \<in> ooov\<alpha> \<or> (v,k) \<in> B"
-      proof (cases "\<exists>e\<in>insert sat (set xs). lowest_tp e \<le> k \<and> k \<le> highest_tp e")
-        case True
-        then obtain e where ein: "e\<in>insert sat (set xs)" and ek1: "lowest_tp e \<le> k" and ek2: "k \<le> highest_tp e" by blast
-        have eint: "\<forall>m\<in>{lowest_tp e+1..highest_tp e-1}. (proj v,m)\<in>ooov\<alpha> \<or> (v,m)\<in>B"
-          and eB1: "(v, lowest_tp e)\<in>B" and eB2: "(v, highest_tp e)\<in>B" using eb[OF ein] by blast+
-        show ?thesis
-        proof (cases "k = lowest_tp e \<or> k = highest_tp e")
-          case True thus ?thesis using eB1 eB2 by auto
-        next
-          case False
-          with ek1 ek2 have "k \<in> {lowest_tp e+1..highest_tp e-1}" by auto
-          thus ?thesis using eint by blast
-        qed
-      next
-        case False
-        hence nogap: "\<forall>e\<in>insert sat (set xs). \<not>(lowest_tp e \<le> k \<and> k \<le> highest_tp e)" by blast
-        show ?thesis
-        proof (cases "k < lowest_tp sat")
-          case True
-          have "\<exists>e0\<in>insert sat (set xs). lowest_tp e0 = ?L" using fold_min_in[of lowest_tp xs "lowest_tp sat"] by auto
-          then obtain e0 where e0in: "e0\<in>insert sat (set xs)" and e0L: "lowest_tp e0 = ?L" by blast
-          have e0xs: "e0 \<in> set xs"
-          proof (cases "e0 = sat")
-            case True hence "lowest_tp sat = ?L" using e0L by simp
-            with kL \<open>k < lowest_tp sat\<close> have False by linarith
-            thus ?thesis ..
-          next case False thus ?thesis using e0in by simp qed
-          have e0_below: "highest_tp e0 < k" using nogap e0in e0L kL by force
-          have "seq sat \<le> highest_tp e0 + 1" using cb[OF e0xs] by blast
-          hence "seq sat \<le> k" using e0_below by linarith
-          hence "k \<in> {seq sat..<lowest_tp sat}" using \<open>k < lowest_tp sat\<close> by simp
-          with eb[OF insertI1] show ?thesis by blast
-        next
-          case False
-          have ki: "highest_tp sat < k"
-          proof - have a: "lowest_tp sat \<le> k" using False by simp
-            have "\<not>(lowest_tp sat \<le> k \<and> k \<le> highest_tp sat)" using nogap by blast
-            with a show ?thesis by auto qed
-          have "\<exists>e1\<in>insert sat (set xs). highest_tp e1 = ?H" using fold_max_in[of highest_tp xs "highest_tp sat"] by auto
-          then obtain e1 where e1in: "e1\<in>insert sat (set xs)" and e1H: "highest_tp e1 = ?H" by blast
-          have e1xs: "e1 \<in> set xs"
-          proof (cases "e1 = sat")
-            case True hence "highest_tp sat = ?H" using e1H by simp
-            with kH ki have False by linarith
-            thus ?thesis ..
-          next case False thus ?thesis using e1in by simp qed
-          have e1_above: "k < lowest_tp e1" using nogap e1in e1H kH by force
-          have "seq e1 \<le> highest_tp sat + 1" using cb[OF e1xs] by blast
-          hence "seq e1 \<le> k" using ki by linarith
-          hence "k \<in> {seq e1..<lowest_tp e1}" using e1_above by simp
-          with eb[OF e1in] show ?thesis by blast
-        qed
-      qed
     qed
     show "\<forall>k\<in>{?S..<?L}. (proj v,k) \<in> ooov\<alpha>"
     proof
@@ -1434,7 +1373,6 @@ proof -
       "?lt \<le> ?ht" "lowest_out sat \<le> highest_out sat"
       "seq sat \<le> ?ht" "lowest_out sat \<le> ?lt" "highest_out sat \<le> ?ht" "seq sat \<le> lowest_out sat"
       "(v, ?lt) \<in> ooov\<beta>" "(v, ?ht) \<in> ooov\<beta>"
-      "\<forall>k\<in>{?lt + 1 .. ?ht - 1}. (proj v, k) \<in> ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>"
       "\<forall>k\<in>{seq sat ..< ?lt}. (proj v, k) \<in> ooov\<alpha>"
     by (auto simp: wf_Sat_pre_Future_unfold)
   have outo: "{lowest_out sat .. highest_out sat} =
@@ -1442,7 +1380,7 @@ proof -
     using old by (simp add: wf_Sat_Future_def)
   have seqR: "R \<le> seq sat"
   proof -
-    have "\<forall>k. seq sat \<le> k \<and> k < ?lt \<longrightarrow> (proj v, k) \<in> ooov\<alpha>'" using P(10) sub by auto
+    have "\<forall>k. seq sat \<le> k \<and> k < ?lt \<longrightarrow> (proj v, k) \<in> ooov\<alpha>'" using P(9) sub by auto
     thus ?thesis unfolding R_def by (rule get_pseq_run_complete_fut[where proj=proj and v=v, OF inv' dist'])
   qed
   have Smin: "min (seq sat) R = R" by (rule min.absorb2[OF seqR])
@@ -1598,7 +1536,6 @@ proof -
     show "R \<le> a1'" by (rule a1'R)
     show "(v, ?lt) \<in> ooov\<beta>" by (rule P(7))
     show "(v, ?ht) \<in> ooov\<beta>" by (rule P(8))
-    show "\<forall>k\<in>{?lt + 1 .. ?ht - 1}. (proj v, k) \<in> ooov\<alpha>' \<or> (v, k) \<in> ooov\<beta>" using P(9) sub by auto
     show "\<forall>k\<in>{R ..< ?lt}. (proj v, k) \<in> ooov\<alpha>'" using extR by auto
   qed
   have "wf_Sat Temporal.Future proj I obs ooov\<alpha>' ooov\<beta> v ?res"
@@ -2426,7 +2363,6 @@ proof -
           "seq s \<le> highest_tp s" "lowest_out s \<le> lowest_tp s"
           "highest_out s \<le> highest_tp s" "seq s \<le> lowest_out s"
           "(v, lowest_tp s) \<in> ooov\<beta>" "(v, highest_tp s) \<in> ooov\<beta>"
-          "\<forall>i\<in>{lowest_tp s + 1 .. highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>"
           "{lowest_out s .. highest_out s} = {i. \<exists>j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s \<and> tp_qualifies I obs i j}"
           "region_subsumes_fut proj I obs ooov\<alpha> v s"
     using wf by (simp_all add: wf_Sat_Future_unfold)
@@ -3358,7 +3294,6 @@ proof -
   from preo have ltht: "?lt \<le> ?ht" and loho: "lowest_out sat \<le> highest_out sat"
     and seqht: "seq sat \<le> ?ht" and lolt: "lowest_out sat \<le> ?lt" and htho: "highest_out sat \<le> ?ht"
     and seqlo: "seq sat \<le> lowest_out sat" and blt\<beta>: "(v, ?lt) \<in> ooov\<beta>" and bht\<beta>: "(v, ?ht) \<in> ooov\<beta>"
-    and pmid: "\<forall>k\<in>{?lt + 1 .. ?ht - 1}. (proj v, k) \<in> ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>"
     and prun: "\<forall>k\<in>{seq sat ..< ?lt}. (proj v, k) \<in> ooov\<alpha>"
     by (auto simp: wf_Sat_pre_Future_unfold)
   have outo: "{lowest_out sat..highest_out sat} =
@@ -3536,7 +3471,6 @@ proof -
     show "seq sat \<le> a1'" by (rule seqa1')
     show "(v, ?lt) \<in> ooov\<beta>" by (rule blt\<beta>)
     show "(v, ?ht) \<in> ooov\<beta>" by (rule bht\<beta>)
-    show "\<forall>k\<in>{?lt + 1 .. ?ht - 1}. (proj v, k) \<in> ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>" by (rule pmid)
     show "\<forall>k\<in>{seq sat ..< ?lt}. (proj v, k) \<in> ooov\<alpha>" by (rule prun)
   qed
   have "wf_Sat Temporal.Future proj I obs' ooov\<alpha> ooov\<beta> v ?res"

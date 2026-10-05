@@ -1060,7 +1060,6 @@ proof -
       "?lt \<le> ?ht" "lowest_out sat \<le> highest_out sat"
       "?lt \<le> seq sat" "?lt \<le> lowest_out sat" "?ht \<le> highest_out sat" "highest_out sat \<le> seq sat"
       "(v, ?lt) \<in> ooov\<beta>" "(v, ?ht) \<in> ooov\<beta>"
-      "\<forall>k\<in>{?lt + 1 .. ?ht - 1}. (proj v, k) \<in> ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>"
       "\<forall>k\<in>{?ht + 1 .. seq sat}. (proj v, k) \<in> ooov\<alpha>"
     by (auto simp: wf_Sat_pre_Past_unfold)
   have outo: "\<And>q. q \<in> {lowest_out sat .. highest_out sat} \<Longrightarrow>
@@ -1068,7 +1067,7 @@ proof -
     using wf_Sat_range_reachable old by blast
   have seqR: "seq sat \<le> R"
   proof -
-    have "\<forall>k. ?ht < k \<and> k \<le> seq sat \<longrightarrow> (proj v, k) \<in> ooov\<alpha>'" using P(10) sub by auto
+    have "\<forall>k. ?ht < k \<and> k \<le> seq sat \<longrightarrow> (proj v, k) \<in> ooov\<alpha>'" using P(9) sub by auto
     thus ?thesis unfolding R_def by (rule get_pseq_run_complete_alive[where proj=proj and v=v, OF inv' dist' _ aht wfobs])
   qed
   have Smax: "max (seq sat) R = R" by (rule max.absorb2[OF seqR])
@@ -1166,7 +1165,7 @@ proof -
           hence k: "?ht < k" "k \<le> q" by auto
           show "(proj v,k) \<in> ooov\<alpha>'"
           proof (cases "k \<le> seq sat")
-            case True thus ?thesis using P(10) sub k(1) by auto
+            case True thus ?thesis using P(9) sub k(1) by auto
           next
             case False thus ?thesis using extR k ql(2) b2'R by simp
           qed
@@ -1231,7 +1230,6 @@ proof -
     show "b2' \<le> R" by (rule b2'R)
     show "(v, ?lt) \<in> ooov\<beta>" by (rule P(7))
     show "(v, ?ht) \<in> ooov\<beta>" by (rule P(8))
-    show "\<forall>k\<in>{?lt + 1 .. ?ht - 1}. (proj v, k) \<in> ooov\<alpha>' \<or> (v, k) \<in> ooov\<beta>" using P(9) sub by auto
     show "\<forall>k\<in>{?ht + 1 .. R}. (proj v, k) \<in> ooov\<alpha>'" using extR by auto
   qed
   have "wf_Sat Temporal.Past proj I obs ooov\<alpha>' ooov\<beta> v ?res"

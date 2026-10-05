@@ -100,7 +100,6 @@ definition "wf_Sat_pre mode proj ooov\<alpha> ooov\<beta> v s \<longleftrightarr
      then lowest_out s \<ge> lowest_tp s \<and> highest_out s \<ge> highest_tp s \<and> highest_out s \<le> seq s
      else lowest_out s \<le> lowest_tp s \<and> highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_out s) \<and>
     (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and>
-    (\<forall>i \<in> {lowest_tp s + 1..highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
     (if mode = Temporal.Past
       then \<forall>i \<in> {highest_tp s + 1..seq s}. (proj v, i) \<in> ooov\<alpha>
       else \<forall>i \<in> {seq s..<lowest_tp s}. (proj v, i) \<in> ooov\<alpha>)"
@@ -1226,7 +1225,6 @@ lemma wf_Sat_pre_Past_unfold:
    lowest_tp s \<le> seq s \<and> lowest_tp s \<le> lowest_out s \<and>
    highest_tp s \<le> highest_out s \<and> highest_out s \<le> seq s \<and>
    (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and>
-   (\<forall>i\<in>{lowest_tp s + 1 .. highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
    (\<forall>i\<in>{highest_tp s + 1 .. seq s}. (proj v, i) \<in> ooov\<alpha>)"
   by (auto simp: wf_Sat_pre_def)
 
@@ -1236,7 +1234,6 @@ lemma wf_Sat_Past_unfold:
    lowest_tp s \<le> seq s \<and> lowest_tp s \<le> lowest_out s \<and>
    highest_tp s \<le> highest_out s \<and> highest_out s \<le> seq s \<and>
    (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and>
-   (\<forall>i\<in>{lowest_tp s + 1 .. highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
    (\<forall>i\<in>{highest_tp s + 1 .. seq s}. (proj v, i) \<in> ooov\<alpha>) \<and>
    ({lowest_out s .. highest_out s} =
      {i. \<exists>j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
@@ -1250,7 +1247,6 @@ lemma wf_Sat_Future_unfold:
    seq s \<le> highest_tp s \<and> lowest_out s \<le> lowest_tp s \<and>
    highest_out s \<le> highest_tp s \<and> seq s \<le> lowest_out s \<and>
    (v, lowest_tp s) \<in> ooov\<beta> \<and> (v, highest_tp s) \<in> ooov\<beta> \<and>
-   (\<forall>i\<in>{lowest_tp s + 1 .. highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>) \<and>
    (\<forall>i\<in>{seq s ..< lowest_tp s}. (proj v, i) \<in> ooov\<alpha>) \<and>
    ({lowest_out s .. highest_out s} =
      {i. \<exists>j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s
@@ -4678,7 +4674,6 @@ proof -
        lowest_tp e \<le> seq e \<and> lowest_tp e \<le> lowest_out e \<and>
        highest_tp e \<le> highest_out e \<and> highest_out e \<le> seq e \<and>
        (v, lowest_tp e) \<in> B \<and> (v, highest_tp e) \<in> B \<and>
-       (\<forall>m\<in>{lowest_tp e+1..highest_tp e-1}. (proj v,m)\<in>ooov\<alpha> \<or> (v,m)\<in>B) \<and>
        (\<forall>m\<in>{highest_tp e+1..seq e}. (proj v,m)\<in>ooov\<alpha>)"
     using wfp by (simp add: wf_Sat_pre_Past_unfold)
   have cb: "\<And>x. x \<in> set xs \<Longrightarrow>
@@ -4755,77 +4750,6 @@ proof -
       then obtain e1 where e1in: "e1\<in>insert sat (set xs)" and e1H: "highest_tp e1 = ?H" by blast
       from eb[OF e1in] have "(v, highest_tp e1) \<in> B" by blast
       thus ?thesis using e1H by simp
-    qed
-    show "\<forall>k\<in>{?L+1..?H-1}. (proj v,k) \<in> ooov\<alpha> \<or> (v,k) \<in> B"
-    proof
-      fix k assume kin: "k \<in> {?L+1..?H-1}"
-      hence kL: "?L < k" and kH: "k < ?H" by auto
-      show "(proj v,k) \<in> ooov\<alpha> \<or> (v,k) \<in> B"
-      proof (cases "\<exists>e\<in>insert sat (set xs). lowest_tp e \<le> k \<and> k \<le> highest_tp e")
-        case True
-        then obtain e where ein: "e\<in>insert sat (set xs)" and ek1: "lowest_tp e \<le> k" and ek2: "k \<le> highest_tp e" by blast
-        have eint: "\<forall>m\<in>{lowest_tp e+1..highest_tp e-1}. (proj v,m)\<in>ooov\<alpha> \<or> (v,m)\<in>B"
-          and eB1: "(v, lowest_tp e)\<in>B" and eB2: "(v, highest_tp e)\<in>B" using eb[OF ein] by blast+
-        show ?thesis
-        proof (cases "k = lowest_tp e \<or> k = highest_tp e")
-          case True thus ?thesis using eB1 eB2 by auto
-        next
-          case False
-          with ek1 ek2 have "k \<in> {lowest_tp e+1..highest_tp e-1}" by auto
-          thus ?thesis using eint by blast
-        qed
-      next
-        case False
-        hence nogap: "\<forall>e\<in>insert sat (set xs). \<not>(lowest_tp e \<le> k \<and> k \<le> highest_tp e)" by blast
-        show ?thesis
-        proof (cases "k < lowest_tp sat")
-          case True
-          have "\<exists>e0\<in>insert sat (set xs). lowest_tp e0 = ?L"
-            using fold_min_in[of lowest_tp xs "lowest_tp sat"] by auto
-          then obtain e0 where e0in: "e0\<in>insert sat (set xs)" and e0L: "lowest_tp e0 = ?L" by blast
-          have e0xs: "e0 \<in> set xs"
-          proof (cases "e0 = sat")
-            case True
-            hence "lowest_tp sat = ?L" using e0L by simp
-            with kL \<open>k < lowest_tp sat\<close> have False by linarith
-            thus ?thesis ..
-          next
-            case False thus ?thesis using e0in by simp
-          qed
-          have e0_below: "highest_tp e0 < k" using nogap e0in e0L kL by force
-          have "lowest_tp sat \<le> seq e0 + 1" using cb[OF e0xs] by blast
-          hence e0_seq: "k \<le> seq e0" using \<open>k < lowest_tp sat\<close> by linarith
-          have "k \<in> {highest_tp e0+1..seq e0}" using e0_below e0_seq by simp
-          with eb[OF e0in] have "(proj v,k)\<in>ooov\<alpha>" by blast
-          thus ?thesis by simp
-        next
-          case False
-          have ki: "highest_tp sat < k"
-          proof -
-            have a: "lowest_tp sat \<le> k" using False by simp
-            have "\<not>(lowest_tp sat \<le> k \<and> k \<le> highest_tp sat)" using nogap by blast
-            with a show ?thesis by auto
-          qed
-          have "\<exists>e1\<in>insert sat (set xs). highest_tp e1 = ?H"
-            using fold_max_in[of highest_tp xs "highest_tp sat"] by auto
-          then obtain e1 where e1in: "e1\<in>insert sat (set xs)" and e1H: "highest_tp e1 = ?H" by blast
-          have e1xs: "e1 \<in> set xs"
-          proof (cases "e1 = sat")
-            case True
-            hence "highest_tp sat = ?H" using e1H by simp
-            with kH ki have False by linarith
-            thus ?thesis ..
-          next
-            case False thus ?thesis using e1in by simp
-          qed
-          have e1_above: "k < lowest_tp e1" using nogap e1in e1H kH by force
-          have "lowest_tp e1 \<le> seq sat + 1" using cb[OF e1xs] by blast
-          hence "k \<le> seq sat" using e1_above by linarith
-          hence "k \<in> {highest_tp sat+1..seq sat}" using ki by simp
-          with eb[OF insertI1] have "(proj v,k)\<in>ooov\<alpha>" by blast
-          thus ?thesis by simp
-        qed
-      qed
     qed
     show "\<forall>k\<in>{?H+1..?S}. (proj v,k) \<in> ooov\<alpha>"
     proof
@@ -5324,7 +5248,6 @@ proof -
           "lowest_tp s \<le> seq s" "lowest_tp s \<le> lowest_out s"
           "highest_tp s \<le> highest_out s" "highest_out s \<le> seq s"
           "(v, lowest_tp s) \<in> ooov\<beta>" "(v, highest_tp s) \<in> ooov\<beta>"
-          "\<forall>i\<in>{lowest_tp s + 1 .. highest_tp s - 1}. (proj v, i) \<in> ooov\<alpha> \<or> (v, i) \<in> ooov\<beta>"
           "{lowest_out s .. highest_out s} = {i. \<exists>j. (v, i, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> lowest_tp s \<le> j \<and> j \<le> highest_tp s \<and> tp_qualifies I obs j i}"
           "region_subsumes proj I obs ooov\<alpha> v s"
     using wf by (simp_all add: wf_Sat_Past_unfold)

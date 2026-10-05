@@ -7255,7 +7255,7 @@ text \<open>\<^bold>\<open>The redirect bundle.\<close>  Stated as one bundle: i
 
   \<^bold>\<open>What it is for, concretely.\<close>  In the prefix core
   \<open>update_sat_seq_extend_wf\<close>  (prefix development) the frontier hypothesis
-  \<open>le : wm\<^sub>\<alpha> \<le> i\<close> is consumed at exactly FOUR sites, and nowhere else in the whole
+  \<open>le : wm\<^sub>\<alpha> \<le> i\<close> is consumed at exactly THREE sites, and nowhere else in the whole
   chain below \<open>wf_Sats_update_sats_time_live_extend\<close>:
 
   \<^item> :541 \<open>anti_pseq_fn_sat_extend_run[OF old inv le]\<close>
@@ -7263,13 +7263,11 @@ text \<open>\<^bold>\<open>The redirect bundle.\<close>  Stated as one bundle: i
   \<^item> :543 \<open>anti_pseq_fn_sat_extend_maximal[OF old inv le]\<close>
     \<open>\<rightarrow>\<close> \<open>ranti_pseq_fn_sat_extend_maximal[OF wfs inv sub]\<close>;
   \<^item> :595 \<open>absent_below wm\<^sub>\<alpha> ooov\<alpha> \<subseteq> absent_below i ooov\<alpha>\<close>
-    \<open>\<rightarrow>\<close> \<open>absent_mono_D[OF sub]\<close>;
-  \<^item> :631 the interior-cover disjunct, again only the same inclusion
     \<open>\<rightarrow>\<close> \<open>absent_mono_D[OF sub]\<close>.
 
   So the frontier hypothesis IS the inclusion \<open>A \<subseteq> A'\<close> plus the two leaves, and all
-  four replacements are now available.  That is the evidence that the \<open>_extend\<close>
-  generalisation needs no new mathematics: it is a transcription with four known redirect points.\<close>
+  three replacements are now available.  That is the evidence that the \<open>_extend\<close>
+  generalisation needs no new mathematics: it is a transcription with three known redirect points.\<close>
 
 lemmas extend_redirects =
   ranti_pseq_fn_sat_extend_run ranti_pseq_fn_sat_extend_maximal
@@ -7424,14 +7422,8 @@ proof -
     have "ii \<in> {max a1 (lowest_tp s) .. min b2u ns}" by (rule bound[OF tlt tht ti run' iri])
     thus "max a1 (lowest_tp s) \<le> ii \<and> ii \<le> min b2u ns" by simp
   qed
-  have mixed: "\<forall>k\<in>{Suc (lowest_tp s)..highest_tp s - 1}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>"
-  proof
-    fix k assume k: "k \<in> {Suc (lowest_tp s)..highest_tp s - 1}"
-    have "(proj v, k) \<in> absent (set_of ta) ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>" using preo k by (auto simp: wf_Sat_pre_Past_unfold)
-    thus "(proj v, k) \<in> absent (set_of ta') ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>" using monoA by blast
-  qed
   have pre': "wf_Sat_pre Temporal.Past proj (absent (set_of ta') ooov\<alpha>) ooov\<beta> v (Sat (lowest_tp s) (highest_tp s) ns (max a1 (lowest_tp s)) (min b2u ns))"
-    using ltht lo'ho' ltns htns htho b2ho lolt blt\<beta> bht\<beta> mixed runi
+    using ltht lo'ho' ltns htns htho b2ho lolt blt\<beta> bht\<beta> runi
     by (auto simp: wf_Sat_pre_Past_unfold)
   have coreWf: "wf_Sat Temporal.Past proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v (fst (update_sat Temporal.Past (ranti_pseq_fn_sat s pseq ta') (qual_band I obs (lowest_tp s) (Ranges.Range (lowest_tp s) ns)) (qual_band I obs (highest_tp s) (Ranges.Range (lowest_tp s) ns))))"
     unfolding res_eq using pre' reach' rs' by (simp add: wf_Sat_def)
@@ -8970,19 +8962,13 @@ proof -
     have "q \<in> {max a1d ns .. min b2 (highest_tp s)}" by (rule bound[OF tlt tht qt runq irt])
     thus "max a1d ns \<le> q \<and> q \<le> min b2 (highest_tp s)" by simp
   qed
-  have mixed: "\<forall>k\<in>{Suc (lowest_tp s)..highest_tp s - 1}. (proj v, k) \<in> absent (set_of ta') ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>"
-  proof
-    fix k assume k: "k \<in> {Suc (lowest_tp s)..highest_tp s - 1}"
-    have "(proj v, k) \<in> absent (set_of ta) ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>" using preo k by (auto simp: wf_Sat_pre_Future_unfold)
-    thus "(proj v, k) \<in> absent (set_of ta') ooov\<alpha> \<or> (v, k) \<in> ooov\<beta>" using monoA by blast
-  qed
   have a1dns: "max a1d ns \<le> lowest_tp s"
   proof -
     have "a1d \<le> lowest_tp s" using a1d loa1 lolt by simp
     thus ?thesis using nslt by simp
   qed
   have pre': "wf_Sat_pre Temporal.Future proj (absent (set_of ta') ooov\<alpha>) ooov\<beta> v (Sat (lowest_tp s) (highest_tp s) ns (max a1d ns) (min b2 (highest_tp s)))"
-    using ltht lo'ho' nsht a1dns blt\<beta> bht\<beta> mixed runi
+    using ltht lo'ho' nsht a1dns blt\<beta> bht\<beta> runi
     by (auto simp: wf_Sat_pre_Future_unfold)
   have coreWf: "wf_Sat Temporal.Future proj I obs (absent (set_of ta') ooov\<alpha>) ooov\<beta> v (fst (update_sat Temporal.Future (ranti_pseq_fn_sat_fut mval s pseq ta') (qual_band_fut I obs (lowest_tp s) (Ranges.Range ns (highest_tp s))) (qual_band_fut I obs (highest_tp s) (Ranges.Range ns (highest_tp s)))))"
     unfolding res_eq using pre' reach' rs' by (simp add: wf_Sat_Future_def)
