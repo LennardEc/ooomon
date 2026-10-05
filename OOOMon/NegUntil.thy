@@ -2955,7 +2955,7 @@ proof -
   let ?m  = "wm_until_op I obs ?L - 1"
   let ?m' = "wm_until_op I obs ?L' - 1"
   have d2: "dn' (2 :: 2) = dn (2 :: 2)" unfolding dn'd by simp
-  have sub: "set_of (dn (1 :: 2)) \<subseteq> set_of (dn' (1 :: 2))" unfolding dn'd by simp
+  have sub: "set_of (dn (1 :: 2)) \<subseteq> set_of (dn' (1 :: 2))" unfolding dn'd by auto
   have h1: "hull_of (dn (1 :: 2)) \<le> hull_of (dn' (1 :: 2))" by (rule hull_of_mono[OF sub])
   have Lle: "?L \<le> ?L'" unfolding d2 by (rule min.mono[OF h1 order_refl])
   have leC: "?m \<le> ?m'" by (rule diff_le_mono[OF wm_until_op_mono[OF wfobs Lle]])
@@ -3181,7 +3181,7 @@ proof -
   let ?m  = "wm_until_op I obs ?L - 1"
   let ?m' = "wm_until_op I obs ?L' - 1"
   have d1: "dn' (1 :: 2) = dn (1 :: 2)" unfolding dn'd by simp
-  have sub2: "set_of (dn (2 :: 2)) \<subseteq> set_of (dn' (2 :: 2))" unfolding dn'd by simp
+  have sub2: "set_of (dn (2 :: 2)) \<subseteq> set_of (dn' (2 :: 2))" unfolding dn'd by auto
   have h2: "hull_of (dn (2 :: 2)) \<le> hull_of (dn' (2 :: 2))" by (rule hull_of_mono[OF sub2])
   have Lle: "?L \<le> ?L'" unfolding d1 by (rule min.mono[OF order_refl h2])
   have leC: "?m \<le> ?m'" by (rule diff_le_mono[OF wm_until_op_mono[OF wfobs Lle]])
@@ -4130,7 +4130,7 @@ next
                (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set is})
                (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set is})"
       by blast
-    have sub: "set_of (dn 1) \<subseteq> set_of (?dn2 1)" unfolding dn'eq by simp
+    have sub: "set_of (dn 1) \<subseteq> set_of (?dn2 1)" unfolding dn'eq by auto
     have BsubA: "RNEGUNTIL I obs attrs (set_of (dn 1)) ooov\<alpha> ooov\<beta>
                \<subseteq> RNEGUNTIL I obs attrs (set_of (?dn2 1)) ooov\<alpha> ooov\<beta>"
       by (rule RNEGUNTIL_mono_D[OF sub])
@@ -4431,7 +4431,7 @@ lemma wf_NegUntilD_sats:
 text \<open>\<^bold>\<open>The bridge, and it is the positive one with the constructor renamed.\<close>  The
   \<^const>\<open>NegUntil\<close> clause of \<^const>\<open>compl_set\<close> is character-identical to the
   \<^const>\<open>Until\<close> clause, so \<open>until_ok_compl_set\<close>'s proof text transfers
-  unchanged: \<open>tp_fails_ufail\<close> is an IFF, not a conservative test, and the two channel
+  unchanged: \<open>tp_fails_all_gaps\<close> is an IFF, not a conservative test, and the two channel
   couplings turn \<^const>\<open>covered\<close> into membership in the children's completed sets.  The IFF
   is what makes the completion conjunct of \<open>step_ok\<close> -- an EQUALITY -- provable at all; a
   merely sound failure test would make the announced set a strict subset.\<close>
@@ -4441,7 +4441,7 @@ lemma until_set_compl_set_NegUntil:
       and d1: "set_of (dn 1) = compl_set \<pi> \<alpha>"
       and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
   shows "until_set dn obs I = compl_set \<pi> (NegUntil \<alpha> I \<beta>)"
-  unfolding until_set_def until_ok_def covered_def tp_fails_ufail[OF refl] d1 d2 by auto
+  unfolding until_set_def until_ok_def covered_def tp_fails_all_gaps[OF refl] d1 d2 by auto
 
 
 section \<open>The \<open>step_ok\<close> obligation\<close>

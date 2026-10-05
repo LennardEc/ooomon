@@ -87,7 +87,7 @@ lemma neg_tfail_rextends:
   assumes e: "rextends \<pi>' \<pi>"
   shows "\<not> neg_tfail mode I (r\<tau> \<pi>') i j \<Longrightarrow> \<not> neg_tfail mode I (r\<tau> \<pi>) i j"
   using e by (cases mode)
-    (auto simp: tfail_rt tufail_rt dest: ifail_rextends ufail_rextends)
+    (auto simp: tfail_rt tufail_rt dest: all_gaps_rextends)
 
 lemma nkill_rextends:
   assumes e: "rextends \<pi>' \<pi>"

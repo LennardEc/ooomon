@@ -62,8 +62,8 @@ proof
               r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>)"
   proof (intro allI impI)
     fix j assume ji: "i \<le> j" and nf': "\<not> tufail I (r\<tau> \<pi>') i j"
-    have "\<not> ufail \<pi>' i j I" using nf' by (simp add: tufail_rt)
-    then have "\<not> ufail \<pi> i j I" using ufail_rextends[OF e] by blast
+    have "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" using nf' by (simp add: tufail_rt)
+    then have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using all_gaps_rextends[OF e] by blast
     then have nf: "\<not> tufail I (r\<tau> \<pi>) i j" by (simp add: tufail_rt)
     from W ji nf have tj: "r\<tau> \<pi> j \<noteq> None" and b: "(v, j) \<in> dn\<beta>"
       and a: "\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>" by auto

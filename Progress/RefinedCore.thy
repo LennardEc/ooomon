@@ -597,31 +597,31 @@ text \<open>@{const rreach_past} and @{const rreach} test only the RIGHT endpoin
   the earlier per-time-point development guards its obligations with the sharper test instead.
   The sharper test is transcribed here.  A candidate FAILS when no admissible pair of timestamps
   puts the elapsed time inside the interval, and a time-point fails against itself exactly when
-  the interval excludes zero.
+  the interval excludes zero.  As in OOOMon, the test is one predicate on the distance between an
+  earlier and a later time-point, read with the witness first for the past window and with the
+  time-point first for the future one.
 
   Failure survives bound narrowing, which is the direction monotonicity needs.  The admissible
   boxes only shrink as a trace grows, so a candidate already excluded stays excluded, and the
   window obligation only ever gets smaller.\<close>
 
-definition ifail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
-  "ifail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
+definition all_gaps :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> (nat \<Rightarrow> bool) \<Rightarrow> bool" where
+  "all_gaps \<pi> i j P \<longleftrightarrow> (i = j \<and> P 0) \<or>
     (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
+      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> P (t - t'))"
 
-definition ufail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
-  "ufail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
-    (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
+lemma all_gaps_weak_cong [cong]:
+  "\<pi> = \<pi>' \<Longrightarrow> i = i' \<Longrightarrow> j = j' \<Longrightarrow> all_gaps \<pi> i j P = all_gaps \<pi>' i' j' P"
+  by simp
 
-lemma ifail_self: "\<not> mem 0 I \<Longrightarrow> ifail \<pi> i i I"
-  unfolding ifail_def by blast
+lemma all_gaps_self: "P 0 \<Longrightarrow> all_gaps \<pi> i i P"
+  unfolding all_gaps_def by blast
 
 definition nreach_past :: "'a rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> nat \<Rightarrow> nat set" where
-  "nreach_past \<pi> I i = {j. j \<le> i \<and> \<not> ifail \<pi> i j I}"
+  "nreach_past \<pi> I i = {j. j \<le> i \<and> \<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)}"
 
 definition nreach :: "'a rtrace \<Rightarrow> Interval.\<I> \<Rightarrow> nat \<Rightarrow> nat set" where
-  "nreach \<pi> I i = {j. i \<le> j \<and> \<not> ufail \<pi> i j I}"
-
+  "nreach \<pi> I i = {j. i \<le> j \<and> \<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)}"
 text \<open>The sharper test never lists more than the coarse one.  A witness pair that meets the
   interval bounds the elapsed time above by the right endpoint, and that bound is exactly what
   the coarse test performs.\<close>
@@ -629,11 +629,11 @@ text \<open>The sharper test never lists more than the coarse one.  A witness pa
 lemma nreach_past_subset: "nreach_past \<pi> I i \<subseteq> rreach_past \<pi> I i"
 proof
   fix j assume "j \<in> nreach_past \<pi> I i"
-  hence ji: "j \<le> i" and nf: "\<not> ifail \<pi> i j I" unfolding nreach_past_def by auto
+  hence ji: "j \<le> i" and nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" unfolding nreach_past_def by auto
   from nf obtain t t' where
     a: "rlower \<pi> i \<le> t" and b: "enat t \<le> rupper \<pi> i" and
     c: "rlower \<pi> j \<le> t'" and d: "enat t' \<le> rupper \<pi> j" and e: "mem (t - t') I"
-    unfolding ifail_def by blast
+    unfolding all_gaps_def by blast
   have key: "enat t \<le> rupper \<pi> j + right I"
   proof (cases "t' \<le> t")
     case True
@@ -657,11 +657,11 @@ qed
 lemma nreach_subset: "nreach \<pi> I i \<subseteq> rreach \<pi> I i"
 proof
   fix j assume "j \<in> nreach \<pi> I i"
-  hence ij: "i \<le> j" and nf: "\<not> ufail \<pi> i j I" unfolding nreach_def by auto
+  hence ij: "i \<le> j" and nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" unfolding nreach_def by auto
   from nf obtain t t' where
     a: "rlower \<pi> i \<le> t" and b: "enat t \<le> rupper \<pi> i" and
     c: "rlower \<pi> j \<le> t'" and d: "enat t' \<le> rupper \<pi> j" and e: "mem (t' - t) I"
-    unfolding ufail_def by blast
+    unfolding all_gaps_def by blast
   have key: "enat t' \<le> rupper \<pi> i + right I"
   proof (cases "t \<le> t'")
     case True
@@ -716,70 +716,46 @@ proof -
              rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
     using adm_t m uj by (metis max.cobounded1 order_refl enat_ord_code(3))
   moreover have "\<not> (i = j \<and> \<not> mem 0 I)" using ij by simp
-  ultimately have "\<not> ufail \<pi> i j I" unfolding ufail_def by blast
+  ultimately have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" unfolding all_gaps_def by blast
   thus ?thesis unfolding nreach_def using ij by simp
+qed
+
+lemma all_gaps_rembed:
+  assumes emb: "rembed \<pi> \<sigma>" and g: "all_gaps \<pi> i j P"
+  shows "P (\<tau> \<sigma> i - \<tau> \<sigma> j)"
+proof (cases "i = j \<and> P 0")
+  case True thus ?thesis by simp
+next
+  case False
+  with g show ?thesis
+    using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] unfolding all_gaps_def by blast
 qed
 
 lemma nreach_past_witness:
   assumes emb: "rembed \<pi> \<sigma>" and ji: "j \<le> i" and mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
   shows "j \<in> nreach_past \<pi> I i"
-proof -
-  have "\<not> ifail \<pi> i j I"
-  proof (cases "i = j")
-    case True
-    hence "mem 0 I" using mem by simp
-    moreover have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
-      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
-    ultimately show ?thesis unfolding ifail_def by blast
-  next
-    case False
-    have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
-      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
-    thus ?thesis unfolding ifail_def using False by blast
-  qed
-  thus ?thesis unfolding nreach_past_def using ji by simp
-qed
+  using all_gaps_rembed[OF emb, of i j "\<lambda>d. \<not> mem d I"] mem ji unfolding nreach_past_def by blast
 
 lemma nreach_witness:
   assumes emb: "rembed \<pi> \<sigma>" and ij: "i \<le> j" and mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
   shows "j \<in> nreach \<pi> I i"
-proof -
-  have "\<not> ufail \<pi> i j I"
-  proof (cases "i = j")
-    case True
-    hence "mem 0 I" using mem by simp
-    moreover have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
-      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
-    ultimately show ?thesis unfolding ufail_def by blast
-  next
-    case False
-    have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
-      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] mem by blast
-    thus ?thesis unfolding ufail_def using False by blast
-  qed
-  thus ?thesis unfolding nreach_def using ij by simp
-qed
-
+  using all_gaps_rembed[OF emb, of j i "\<lambda>d. \<not> mem d I"] mem ij unfolding nreach_def by blast
 text \<open>And the obligation shrinks under growth, as the coarse one does.  The admissible boxes
   narrow, so every pair admissible for the extension was admissible before, and a candidate that
   already failed still fails.\<close>
 
-lemma ifail_rextends:
-  assumes e: "rextends \<pi>' \<pi>" and f: "ifail \<pi> i j I"
-  shows "ifail \<pi>' i j I"
-proof (cases "i = j \<and> \<not> mem 0 I")
-  case True thus ?thesis unfolding ifail_def by blast
+lemma all_gaps_rextends:
+  assumes e: "rextends \<pi>' \<pi>" and g: "all_gaps \<pi> i j P"
+  shows "all_gaps \<pi>' i j P"
+proof (cases "i = j \<and> P 0")
+  case True thus ?thesis unfolding all_gaps_def by blast
 next
   case False
-  with f have all: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
-    unfolding ifail_def by blast
+  with g have all: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> P (t - t')"
+    unfolding all_gaps_def by blast
   have "\<forall>t t'. rlower \<pi>' i \<le> t \<longrightarrow> enat t \<le> rupper \<pi>' i \<longrightarrow>
-      rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> \<not> mem (t - t') I"
+      rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> P (t - t')"
   proof (intro allI impI)
     fix t t'
     assume "rlower \<pi>' i \<le> t" and "enat t \<le> rupper \<pi>' i"
@@ -787,45 +763,20 @@ next
     hence "rlower \<pi> i \<le> t" and "enat t \<le> rupper \<pi> i"
       and "rlower \<pi> j \<le> t'" and "enat t' \<le> rupper \<pi> j"
       using rlower_rextends[OF e] rupper_rextends[OF e] by (meson order_trans)+
-    thus "\<not> mem (t - t') I" using all by blast
+    thus "P (t - t')" using all by blast
   qed
-  thus ?thesis unfolding ifail_def by blast
-qed
-
-lemma ufail_rextends:
-  assumes e: "rextends \<pi>' \<pi>" and f: "ufail \<pi> i j I"
-  shows "ufail \<pi>' i j I"
-proof (cases "i = j \<and> \<not> mem 0 I")
-  case True thus ?thesis unfolding ufail_def by blast
-next
-  case False
-  with f have all: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-      rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
-    unfolding ufail_def by blast
-  have "\<forall>t t'. rlower \<pi>' i \<le> t \<longrightarrow> enat t \<le> rupper \<pi>' i \<longrightarrow>
-      rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> \<not> mem (t' - t) I"
-  proof (intro allI impI)
-    fix t t'
-    assume "rlower \<pi>' i \<le> t" and "enat t \<le> rupper \<pi>' i"
-       and "rlower \<pi>' j \<le> t'" and "enat t' \<le> rupper \<pi>' j"
-    hence "rlower \<pi> i \<le> t" and "enat t \<le> rupper \<pi> i"
-      and "rlower \<pi> j \<le> t'" and "enat t' \<le> rupper \<pi> j"
-      using rlower_rextends[OF e] rupper_rextends[OF e] by (meson order_trans)+
-    thus "\<not> mem (t' - t) I" using all by blast
-  qed
-  thus ?thesis unfolding ufail_def by blast
+  thus ?thesis unfolding all_gaps_def by blast
 qed
 
 lemma nreach_past_rextends:
   assumes e: "rextends \<pi>' \<pi>"
   shows "nreach_past \<pi>' I i \<subseteq> nreach_past \<pi> I i"
-  unfolding nreach_past_def using ifail_rextends[OF e] by blast
+  unfolding nreach_past_def using all_gaps_rextends[OF e] by blast
 
 lemma nreach_rextends:
   assumes e: "rextends \<pi>' \<pi>"
   shows "nreach \<pi>' I i \<subseteq> nreach \<pi> I i"
-  unfolding nreach_def using ufail_rextends[OF e] by blast
-
+  unfolding nreach_def using all_gaps_rextends[OF e] by blast
 lemma rembed_rextends:
   assumes e: "rextends \<pi>' \<pi>"
     and resp: "\<And>x i. (x, i) \<in> rsettled \<pi> \<Longrightarrow> x \<in> r\<Gamma> \<pi>' i \<Longrightarrow> x \<in> r\<Gamma> \<pi> i"

@@ -1683,12 +1683,12 @@ lemma killed_past_gap:
   unfolding killed_past_def
 proof (intro ballI)
   fix j assume "j \<in> nreach_past gap_trace (point (Suc 0)) 3"
-  hence j3: "j \<le> 3" and nf: "\<not> ifail gap_trace 3 j (point (Suc 0))"
+  hence j3: "j \<le> 3" and nf: "\<not> all_gaps gap_trace 3 j (\<lambda>d. \<not> mem d (point (Suc 0)))"
     unfolding nreach_past_def by auto
   have "j \<noteq> 3"
   proof
     assume "j = 3"
-    moreover have "ifail gap_trace 3 3 (point (Suc 0))" by (rule ifail_self) simp
+    moreover have "all_gaps gap_trace 3 3 (\<lambda>d. \<not> mem d (point (Suc 0)))" by (rule all_gaps_self) simp
     ultimately show False using nf by simp
   qed
   hence k: "3 \<in> {j <.. 3}" using j3 by auto
@@ -1716,12 +1716,12 @@ proof -
     using rlower_gap_trace_2 rlower_le_rupper[of gap_trace 2]
     by (metis enat_ord_simps(1) order_trans)
   have mem1: "mem (3 - 2 :: nat) (point (Suc 0))" by (simp add: one_enat_def)
-  have "\<not> ifail gap_trace 3 2 (point (Suc 0))"
+  have "\<not> all_gaps gap_trace 3 2 (\<lambda>d. \<not> mem d (point (Suc 0)))"
   proof
-    assume "ifail gap_trace 3 2 (point (Suc 0))"
+    assume "all_gaps gap_trace 3 2 (\<lambda>d. \<not> mem d (point (Suc 0)))"
     moreover have "(3 :: nat) \<noteq> 2" by simp
     ultimately have "\<not> mem (3 - 2 :: nat) (point (Suc 0))"
-      unfolding ifail_def using l3 u3 l2 u2 by blast
+      unfolding all_gaps_def using l3 u3 l2 u2 by blast
     then show False using mem1 by simp
   qed
   then show ?thesis unfolding nreach_past_def by simp
@@ -1748,12 +1748,12 @@ lemma killed_past_gap_compound:
   unfolding killed_past_def
 proof (intro ballI)
   fix j assume "j \<in> nreach_past gap_trace (point (Suc 0)) 3"
-  hence j3: "j \<le> 3" and nf: "\<not> ifail gap_trace 3 j (point (Suc 0))"
+  hence j3: "j \<le> 3" and nf: "\<not> all_gaps gap_trace 3 j (\<lambda>d. \<not> mem d (point (Suc 0)))"
     unfolding nreach_past_def by auto
   have "j \<noteq> 3"
   proof
     assume "j = 3"
-    moreover have "ifail gap_trace 3 3 (point (Suc 0))" by (rule ifail_self) simp
+    moreover have "all_gaps gap_trace 3 3 (\<lambda>d. \<not> mem d (point (Suc 0)))" by (rule all_gaps_self) simp
     ultimately show False using nf by simp
   qed
   hence k: "3 \<in> {j <.. 3}" using j3 by auto

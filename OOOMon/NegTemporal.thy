@@ -4678,9 +4678,7 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ji: "j \<le> i"
-      and win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+      and win: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>"
       and chain: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>" by auto
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
@@ -4758,9 +4756,7 @@ proof -
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
     qed
-    have win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+    have win: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       using tp_qualifies_window[OF refl] q by blast
     have ooomon: "ooomon \<pi> w' i (NegSince \<alpha> I \<beta>)" using ji win mon\<beta> chainw by auto
     have dmN: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
@@ -4782,8 +4778,7 @@ lemma oooverdicts_NegSince_RNEGSINCE:
   unfolding oooverdicts_NegSince_qualifies[OF refl fv] RNEGSINCE_def a1 a2 ..
 
 text \<open>The \<^const>\<open>NegUntil\<close> twin.  Same proof with the window and the interval test read
-  at the swapped argument positions; \<open>tp_qualifies_window\<close> serves both because those two
-  swaps cancel, exactly as in \<open>oooverdicts_Until_qualifies\<close>.\<close>
+  with the time-point first, exactly as in \<open>oooverdicts_Until_qualifies\<close>.\<close>
 
 lemma oooverdicts_NegUntil_qualifies:
   assumes refl: "obs_reflects \<pi> obs"
@@ -4808,14 +4803,10 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ij: "i \<le> j"
-      and ut: "utest \<pi> i j I"
+      and win: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>"
       and chain: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>"
-      unfolding ooomon_NegUntil_utest by blast
-    have win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
-      using ut unfolding utest_def .
+      by auto
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
     have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
     have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w) (fv_tra \<alpha>)"
@@ -4848,31 +4839,7 @@ proof -
               \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
         using kc notin by blast
     qed
-    have q: "tp_qualifies I obs i j"
-    proof -
-      have "(j = i \<and> mem 0 I) \<or>
-            (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)"
-        using win
-      proof
-        assume "i = j \<and> mem 0 I"
-        thus ?thesis by simp
-      next
-        assume W: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-        have "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
-        proof (intro allI impI)
-          fix t t'
-          assume h1: "lower \<pi> j \<le> t" and h2: "enat t \<le> upper \<pi> j"
-            and h3: "lower \<pi> i \<le> t'" and h4: "enat t' \<le> upper \<pi> i"
-          show "mem (t - t') I" using W[rule_format, OF h3 h4 h1 h2] .
-        qed
-        thus ?thesis by blast
-      qed
-      thus ?thesis using tp_qualifies_window[OF refl] by blast
-    qed
-    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
+    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w) (fv_tra (NegUntil \<alpha> I \<beta>))"
       unfolding v_def fvN by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> (\<lambda>(v, i). (perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v, i)) `
@@ -4912,32 +4879,7 @@ proof -
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
     qed
-    have win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
-    proof -
-      from q tp_qualifies_window[OF refl]
-      have D: "(j = i \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)" by blast
-      show ?thesis
-      proof (rule disjE[OF D])
-        assume "j = i \<and> mem 0 I" thus ?thesis by auto
-      next
-        assume A: "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
-        have "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-        proof (intro allI impI)
-          fix t t'
-          assume h1: "lower \<pi> i \<le> t" and h2: "enat t \<le> upper \<pi> i"
-            and h3: "lower \<pi> j \<le> t'" and h4: "enat t' \<le> upper \<pi> j"
-          show "mem (t' - t) I" using A[rule_format, OF h3 h4 h1 h2] .
-        qed
-        thus ?thesis by blast
-      qed
-    qed
-    have ooomon: "ooomon \<pi> w' i (NegUntil \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
+    have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast    have ooomon: "ooomon \<pi> w' i (NegUntil \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
     have dmN: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w') (fv_tra (NegUntil \<alpha> I \<beta>))"

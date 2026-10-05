@@ -84,10 +84,7 @@ text \<open>The bridge, an IFF.  Transferred from \<open>tp_qualifies_window\<cl
 
 lemma tp_qualifies_window:
   assumes refl: "obs_reflects \<pi> obs"
-  shows "tp_qualifies I obs j i \<longleftrightarrow>
-         (i = j \<and> mem 0 I) \<or>
-         (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+  shows "tp_qualifies I obs j i \<longleftrightarrow> all_gaps \<pi> i j (\<lambda>d. mem d I)"
 proof -
   have ats: "\<And>k. approximate_ts k obs = (lower \<pi> k, upper \<pi> k)"
     using refl unfolding obs_reflects_def by simp
@@ -98,7 +95,7 @@ proof -
     unfolding tp_qualifies_def ats by simp
   have nei: "enat (lower \<pi> i) \<le> upper \<pi> i" by (rule lower_le_upper)
   have nej: "enat (lower \<pi> j) \<le> upper \<pi> j" by (rule lower_le_upper)
-  show ?thesis
+  show ?thesis unfolding all_gaps_def
   proof
     assume q: "tp_qualifies I obs j i"
     from q q_alt consider (diag) "i = j" "mem 0 I"
@@ -706,11 +703,7 @@ text \<open>With the bridge in hand the operator's test and the specification's 
 
 lemma wf_special_qualifies:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
-  shows "qualifies past I obs tp \<longleftrightarrow>
-         (thi past tp = tlo past tp \<and> mem 0 I) \<or>
-         (\<forall>t t'. lower \<pi> (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi> (thi past tp) \<longrightarrow>
-                 lower \<pi> (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (tlo past tp) \<longrightarrow>
-                 mem (t - t') I)"
+  shows "qualifies past I obs tp \<longleftrightarrow> all_gaps \<pi> (thi past tp) (tlo past tp) (\<lambda>d. mem d I)"
   unfolding qualifies_def by (rule tp_qualifies_window[OF wf_specialD_obs[OF wf]])
 
 lemma wf_specialD_pend:
@@ -1146,11 +1139,7 @@ text \<open>The specification's interval condition, named, in the mode-parametri
   entirely on the specification side.\<close>
 
 definition bnd :: "'a rtrace \<Rightarrow> \<I> \<Rightarrow> bool \<Rightarrow> tp \<Rightarrow> bool" where
-  "bnd \<pi> I past tp =
-     ((thi past tp = tlo past tp \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi> (thi past tp) \<longrightarrow>
-              lower \<pi> (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (tlo past tp) \<longrightarrow>
-              mem (t - t') I))"
+  "bnd \<pi> I past tp = all_gaps \<pi> (thi past tp) (tlo past tp) (\<lambda>d. mem d I)"
 
 lemma wf_special_qualifies_bnd:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -1257,18 +1246,7 @@ lemma special_ok_covers_both:
 lemma bnd_collapse_known:
   assumes a: "r\<tau> \<pi> (thi past tp) = Some s" and b: "r\<tau> \<pi> (tlo past tp) = Some u"
   shows "bnd \<pi> I past tp = mem (s - u) I"
-proof (cases "thi past tp = tlo past tp")
-  case True
-  hence "s = u" using a b by auto
-  thus ?thesis
-    unfolding bnd_def
-    using True bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF a b] by auto
-next
-  case False
-  thus ?thesis
-    unfolding bnd_def
-    using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF a b] by auto
-qed
+  unfolding bnd_def all_gaps_dated[OF a b] ..
 
 text \<open>So the interval test is unchanged by any event that records no timestamp.  Together with
   \<open>compl_set_pVal\<close> this makes BOTH deltas of a Prev/Next step reduce to the child's own
@@ -1277,7 +1255,7 @@ text \<open>So the interval test is unchanged by any event that records no times
 lemma bnd_cong:
   assumes tau: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" and len: "rlength \<pi> \<le> rlength \<pi>'"
   shows "bnd \<pi>' I past tp = bnd \<pi> I past tp"
-  unfolding bnd_def lower_tau_cong[OF tau] upper_tau_cong[OF tau len] by simp
+  unfolding bnd_def all_gaps_def lower_tau_cong[OF tau] upper_tau_cong[OF tau len] ..
 
 lemma bnd_pVal:
   "extends (pVal p i v) \<pi> \<pi>' \<Longrightarrow> bnd \<pi>' I past tp = bnd \<pi> I past tp"
@@ -2317,8 +2295,8 @@ qed
 
 text \<open>\<^bold>\<open>The interval test is MONOTONE along the trace.\<close>  Bounds only narrow as the
   trace grows, so a condition holding for every admissible pair keeps holding for the fewer that
-  remain.  This is the same narrowing argument as the forward half of \<open>ooomon_mono_rev\<close>,
-  extracted for the operator layer.
+  remain.  This is \<open>all_gaps_mono\<close> (Spec), the same narrowing argument as the forward
+  half of \<open>ooomon_mono_rev\<close>, read at the operator layer.
 
   It is what lets the pending list be re-characterised after an insertion WITHOUT
   \<open>approximation_obs_mono\<close> and its four side conditions: composed with
@@ -2328,30 +2306,7 @@ text \<open>\<^bold>\<open>The interval test is MONOTONE along the trace.\<close
 lemma bnd_mono:
   assumes ext: "extends ev \<pi> \<pi>'" and b: "bnd \<pi> I past tp"
   shows "bnd \<pi>' I past tp"
-proof (cases "thi past tp = tlo past tp \<and> mem 0 I")
-  case True thus ?thesis unfolding bnd_def by blast
-next
-  case ndiag: False
-  have "\<forall>t t'. lower \<pi>' (thi past tp) \<le> t \<longrightarrow> enat t \<le> upper \<pi>' (thi past tp) \<longrightarrow>
-              lower \<pi>' (tlo past tp) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' (tlo past tp) \<longrightarrow>
-              mem (t - t') I"
-proof (intro allI impI)
-  fix t t'
-  assume a: "lower \<pi>' (thi past tp) \<le> t" and c: "enat t \<le> upper \<pi>' (thi past tp)"
-    and d: "lower \<pi>' (tlo past tp) \<le> t'" and e: "enat t' \<le> upper \<pi>' (tlo past tp)"
-  have "lower \<pi> (thi past tp) \<le> t"
-    using a extends_lower_mono[OF ext] by (meson order_trans)
-  moreover have "enat t \<le> upper \<pi> (thi past tp)"
-    using c extends_upper_mono[OF ext] by (meson order_trans)
-  moreover have "lower \<pi> (tlo past tp) \<le> t'"
-    using d extends_lower_mono[OF ext] by (meson order_trans)
-  moreover have "enat t' \<le> upper \<pi> (tlo past tp)"
-    using e extends_upper_mono[OF ext] by (meson order_trans)
-  ultimately show "mem (t - t') I" using b ndiag unfolding bnd_def by blast
-qed
-  thus ?thesis unfolding bnd_def by blast
-qed
-
+  using all_gaps_mono[OF ext] b unfolding bnd_def .
 text \<open>Hence, under the invariant, an entry the operator was holding pending cannot have been
   decidable before the insertion if it is still undecidable after it.\<close>
 

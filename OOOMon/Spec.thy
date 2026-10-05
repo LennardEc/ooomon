@@ -18,101 +18,69 @@ theory Spec
   imports Base
 begin
 
-section \<open>The interval test, and its determined-to-fail form\<close>
+section \<open>The interval test on the timestamp bounds\<close>
 
-text \<open>The interval conjunct of \<^const>\<open>Since\<close>, read off the BOUNDS rather than off a
-  known timestamp, and its dual: the test is DETERMINED TO FAIL when no admissible pair of
-  timestamps can satisfy the interval.  The completion clause below is guarded on the negation of
-  the second, never on the first: failure survives bound-narrowing, so the obligation only ever
-  shrinks under extension, which is the direction monotonicity needs.\<close>
+text \<open>Every temporal clause asks the same question of the trace: does the distance between the
+  timestamps of an earlier time-point \<open>j\<close> and a later one \<open>i\<close> have some property \<open>P\<close>?  The
+  timestamps need not be known yet, so the question is read off the BOUNDS: it holds when EVERY
+  admissible pair of timestamps has a distance satisfying \<open>P\<close>.  On the diagonal the distance is
+  \<open>0\<close> outright, although the box quantifies the two timestamps independently.
 
-definition itest :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "itest \<pi> i j I \<longleftrightarrow> (i = j \<and> mem 0 I) \<or>
+  This one predicate serves both directions and both polarities.  The past operators measure from
+  the witness up to the time-point, the future ones from the time-point up to the witness, so they
+  differ only in which argument is the later one.  The interval test is \<open>P = (\<lambda>d. mem d I)\<close>; the
+  test is DETERMINED TO FAIL when \<open>P = (\<lambda>d. \<not> mem d I)\<close>.  The completion clauses below are
+  guarded on the negation of the second, never on the first: failure survives bound-narrowing
+  (\<open>all_gaps_mono\<close>), so the obligation only ever shrinks under extension, which is the
+  direction monotonicity needs.\<close>
+
+definition all_gaps :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> (nat \<Rightarrow> bool) \<Rightarrow> bool" where
+  "all_gaps \<pi> i j P \<longleftrightarrow> (i = j \<and> P 0) \<or>
     (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> P (t - t'))"
 
-definition ifail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "ifail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
-    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I)"
+text \<open>The simplifier must not rewrite inside the test: the interval test is
+  \<open>\<lambda>d. mem d I\<close> with \<open>mem\<close> an abbreviation, and normalising its body would make the test
+  in a hypothesis and the same test in a definition clause look different to the classical
+  reasoner.\<close>
 
-text \<open>The same pair for \<^const>\<open>Until\<close>, where the elapsed time is measured from the
-  time-point to the WITNESS rather than the other way round.  The argument order is deliberately
-  unchanged -- \<open>i\<close> is the anchor and \<open>j\<close> the candidate in BOTH families -- so that
-  only the subtraction distinguishes the future pair from the past one.\<close>
+lemma all_gaps_weak_cong [cong]:
+  "\<pi> = \<pi>' \<Longrightarrow> i = i' \<Longrightarrow> j = j' \<Longrightarrow> all_gaps \<pi> i j P = all_gaps \<pi>' i' j' P"
+  by simp
 
-definition utest :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "utest \<pi> i j I \<longleftrightarrow> (i = j \<and> mem 0 I) \<or>
-    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+text \<open>A test and its negation are exclusive, because the admissible box is never empty.\<close>
 
-definition ufail :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> \<I> \<Rightarrow> bool" where
-  "ufail \<pi> i j I \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
-    (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I)"
-
-text \<open>The two forms are exclusive, because the admissible box is never empty.\<close>
-
-lemma itest_ifail_False:
-  assumes t: "itest \<pi> i j I" and f: "ifail \<pi> i j I" shows False
+lemma all_gaps_neg_False:
+  assumes p: "all_gaps \<pi> i j P" and n: "all_gaps \<pi> i j (\<lambda>d. \<not> P d)" shows False
 proof -
-  from t show False unfolding itest_def
-  proof (elim disjE)
-    assume d: "i = j \<and> mem 0 I"
-    from f show False unfolding ifail_def
-    proof (elim disjE)
-      assume "i = j \<and> \<not> mem 0 I" thus False using d by blast
-    next
-      assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
-      have "\<not> mem (lower \<pi> i - lower \<pi> j) I" using a lower_le_upper by blast
-      thus False using d by auto
-    qed
+  have box: "Q (lower \<pi> i - lower \<pi> j)" if "all_gaps \<pi> i j Q" and "\<not> (i = j \<and> Q 0)" for Q
+    using that lower_le_upper unfolding all_gaps_def by blast
+  have diag: "Q 0" if "all_gaps \<pi> i i Q" for Q
+    using that lower_le_upper[of \<pi> i] unfolding all_gaps_def by fastforce
+  show False
+  proof (cases "i = j")
+    case True thus False using diag[of P] diag[of "\<lambda>d. \<not> P d"] p n by simp
   next
-    assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
-    have m: "mem (lower \<pi> i - lower \<pi> j) I" using a lower_le_upper by blast
-    from f show False unfolding ifail_def
-    proof (elim disjE)
-      assume "i = j \<and> \<not> mem 0 I" thus False using m by auto
-    next
-      assume "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
-      thus False using m lower_le_upper by blast
-    qed
+    case False thus False using box[OF p] box[OF n] by simp
   qed
 qed
 
-lemma utest_ufail_False:
-  assumes t: "utest \<pi> i j I" and f: "ufail \<pi> i j I" shows False
-proof -
-  from t show False unfolding utest_def
-  proof (elim disjE)
-    assume d: "i = j \<and> mem 0 I"
-    from f show False unfolding ufail_def
-    proof (elim disjE)
-      assume "i = j \<and> \<not> mem 0 I" thus False using d by blast
-    next
-      assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
-      have "\<not> mem (lower \<pi> j - lower \<pi> i) I" using a lower_le_upper by blast
-      thus False using d by auto
-    qed
-  next
-    assume a: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-    have m: "mem (lower \<pi> j - lower \<pi> i) I" using a lower_le_upper by blast
-    from f show False unfolding ufail_def
-    proof (elim disjE)
-      assume "i = j \<and> \<not> mem 0 I" thus False using m by auto
-    next
-      assume "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-          lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
-      thus False using m lower_le_upper by blast
-    qed
-  qed
-qed
+text \<open>Where both timestamps are recorded, the bounds pinch to them and the test is a plain
+  statement about the recorded distance.\<close>
 
+lemma all_gaps_dated:
+  assumes s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
+  shows "all_gaps \<pi> i j P \<longleftrightarrow> P (s - u)"
+proof (cases "i = j")
+  case True
+  hence "s = u" using s u by simp
+  thus ?thesis using True bounds_collapse[where P = "\<lambda>x y. P (x - y)", OF s u]
+    unfolding all_gaps_def by auto
+next
+  case False
+  thus ?thesis using bounds_collapse[where P = "\<lambda>x y. P (x - y)", OF s u]
+    unfolding all_gaps_def by simp
+qed
 section \<open>Which time-points a formula has decided\<close>
 
 primrec compl_set :: "(Formula.name \<times> 'a list) rtrace \<Rightarrow> tra \<Rightarrow> nat set" where
@@ -130,19 +98,19 @@ primrec compl_set :: "(Formula.name \<times> 'a list) rtrace \<Rightarrow> tra \
      {i \<in> compl_set \<pi> \<beta>. Suc i \<in> compl_set \<pi> \<beta>}"
 | "compl_set \<pi> (Since \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<le>i. \<not> ifail \<pi> i j I \<longrightarrow>
+         (\<forall>j\<le>i. \<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>))}"
 | "compl_set \<pi> (Until \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<ge>i. \<not> ufail \<pi> i j I \<longrightarrow>
+         (\<forall>j\<ge>i. \<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>))}"
 | "compl_set \<pi> (NegSince \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<le>i. \<not> ifail \<pi> i j I \<longrightarrow>
+         (\<forall>j\<le>i. \<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>))}"
 | "compl_set \<pi> (NegUntil \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<ge>i. \<not> ufail \<pi> i j I \<longrightarrow>
+         (\<forall>j\<ge>i. \<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>))}"
 
 text \<open>The \<^const>\<open>Since\<close> clause is WINDOW-QUANTIFIED, and it has two halves.  The second
@@ -151,8 +119,8 @@ text \<open>The \<^const>\<open>Since\<close> clause is WINDOW-QUANTIFIED, and i
   decided by \<open>\<alpha>\<close>.  A candidate that is DETERMINED TO FAIL the interval carries no
   obligation, which is what keeps the clause sparse rather than prefix-shaped: one recorded
   timestamp can retire an unbounded stretch of candidates at once.  The guard is stated on
-  \<^const>\<open>ifail\<close> and never on \<^const>\<open>itest\<close> because failure is preserved by
-  bound-narrowing, so the obligation only ever shrinks along an extension.
+  the failure test \<open>all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)\<close> and never on the interval test because
+  failure is preserved by bound-narrowing, so the obligation only ever shrinks along an extension.
 
   The first half is the ANCHOR, \<open>i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>\<close>.
   It is redundant whenever some candidate survives the guard, and it is load-bearing exactly on the
@@ -163,8 +131,8 @@ text \<open>The \<^const>\<open>Since\<close> clause is WINDOW-QUANTIFIED, and i
 
   The \<^const>\<open>Until\<close> clause is the future-facing twin, with three deltas and no others:
   the candidates run \<open>j \<ge> i\<close> rather than \<open>j \<le> i\<close>, the window between them is
-  \<open>{i ..< j}\<close> rather than \<open>{j <.. i}\<close>, and the guard is stated on
-  \<^const>\<open>ufail\<close>, whose subtraction runs from the time-point to the witness.  The anchor
+  \<open>{i ..< j}\<close> rather than \<open>{j <.. i}\<close>, and the guard measures from the
+  time-point up to the witness, so the two time-points swap places in it.  The anchor
   conjunct is character-identical and load-bearing for the same reason.
 
   Two things about it are worth stating because they are NOT visible in the clause.  First, the
@@ -236,11 +204,9 @@ lemma compl_set_bounds_cong:
       and up: "\<And>k. upper \<pi>' k = upper \<pi> k"
   shows "compl_set \<pi>' \<phi> = compl_set \<pi> \<phi>"
 proof -
-  have if_eq: "ifail \<pi>' i j I = ifail \<pi> i j I" for i j I
-    unfolding ifail_def lo up by simp
-  have uf_eq: "ufail \<pi>' i j I = ufail \<pi> i j I" for i j I
-    unfolding ufail_def lo up by simp
-  show ?thesis by (induct \<phi>) (simp_all add: d if_eq uf_eq)
+  have g_eq: "all_gaps \<pi>' i j P = all_gaps \<pi> i j P" for i j P
+    unfolding all_gaps_def lo up by simp
+  show ?thesis by (induct \<phi>) (simp_all add: d g_eq)
 qed
 
 section \<open>The semantics\<close>
@@ -274,67 +240,19 @@ primrec ooomon :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> 
      (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta> \<and> i \<in> compl_set \<pi> \<beta>)"
 | "ooomon \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon \<pi> (case_nat (Some z) v) i \<alpha>)"
 | "ooomon \<pi> v i (Prev I \<beta>) = (case i of 0 \<Rightarrow> False | Suc j \<Rightarrow>
-     (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)
-     \<and> ooomon \<pi> v j \<beta>)"
+     all_gaps \<pi> i j (\<lambda>d. mem d I) \<and> ooomon \<pi> v j \<beta>)"
 | "ooomon \<pi> v i (Next I \<beta>) =
-     ((\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-               lower \<pi> (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (Suc i) \<longrightarrow> mem (t' - t) I)
-      \<and> ooomon \<pi> v (Suc i) \<beta>)"
-| "ooomon \<pi> v i (Since \<alpha> I \<beta>) = (\<exists>j\<le>i.
-     ((i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I))
+     (all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I) \<and> ooomon \<pi> v (Suc i) \<beta>)"
+| "ooomon \<pi> v i (Since \<alpha> I \<beta>) = (\<exists>j\<le>i. all_gaps \<pi> i j (\<lambda>d. mem d I)
      \<and> ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. ooomon \<pi> v k \<alpha>))"
-| "ooomon \<pi> v i (Until \<alpha> I \<beta>) = (\<exists>j\<ge>i.
-     ((i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I))
+| "ooomon \<pi> v i (Until \<alpha> I \<beta>) = (\<exists>j\<ge>i. all_gaps \<pi> j i (\<lambda>d. mem d I)
      \<and> ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>))"
-| "ooomon \<pi> v i (NegSince \<alpha> I \<beta>) = (\<exists>j\<le>i.
-     ((i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I))
+| "ooomon \<pi> v i (NegSince \<alpha> I \<beta>) = (\<exists>j\<le>i. all_gaps \<pi> i j (\<lambda>d. mem d I)
      \<and> ooomon \<pi> v j \<beta>
      \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
-| "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>) = (\<exists>j\<ge>i.
-     ((i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I))
+| "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>) = (\<exists>j\<ge>i. all_gaps \<pi> j i (\<lambda>d. mem d I)
      \<and> ooomon \<pi> v j \<beta>
      \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
-
-text \<open>The \<^const>\<open>Since\<close> and \<^const>\<open>Until\<close> clauses repackaged on
-  \<^const>\<open>itest\<close> and \<^const>\<open>utest\<close>, which is the form the frozen and completeness
-  arguments assemble their conclusion through.  Deliberately NOT \<open>simp\<close> rules: the bounds
-  form is what the operator proofs match on.\<close>
-
-lemma ooomon_Since_itest:
-  "ooomon \<pi> v i (Since \<alpha> I \<beta>) =
-     (\<exists>j\<le>i. itest \<pi> i j I \<and> ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. ooomon \<pi> v k \<alpha>))"
-  by (simp add: itest_def)
-
-lemma ooomon_Until_utest:
-  "ooomon \<pi> v i (Until \<alpha> I \<beta>) =
-     (\<exists>j\<ge>i. utest \<pi> i j I \<and> ooomon \<pi> v j \<beta> \<and> (\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>))"
-  by (simp add: utest_def)
-
-text \<open>The same repackaging for the negated pair.  The window conjunct keeps its gate
-  \<open>k \<in> compl_set \<pi> \<alpha>\<close>, which is what the frozen and completeness arguments
-  consume at each window point; only the interval conjunct is rewritten.  Again deliberately NOT
-  \<open>simp\<close> rules.\<close>
-
-lemma ooomon_NegSince_itest:
-  "ooomon \<pi> v i (NegSince \<alpha> I \<beta>) =
-     (\<exists>j\<le>i. itest \<pi> i j I \<and> ooomon \<pi> v j \<beta> \<and>
-        (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
-  by (simp add: itest_def)
-
-lemma ooomon_NegUntil_utest:
-  "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>) =
-     (\<exists>j\<ge>i. utest \<pi> i j I \<and> ooomon \<pi> v j \<beta> \<and>
-        (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
-  by (simp add: utest_def)
 
 text \<open>\<^bold>\<open>This is what the range token was built for.\<close>  The prefix development gates the
   negative conjunct on a WATERMARK, \<open>k < wm \<pi> \<alpha>\<close> (Base.thy): absence of an
@@ -634,18 +552,20 @@ proof -
   show ?thesis unfolding upper_def by (rule Min_antimono[OF sub _ fin]) simp
 qed
 
-text \<open>A legal extension only NARROWS the admissible box, so a determined failure stays one.
-  Contrapositively the guard \<open>\<not> ifail\<close> only ever gets HARDER, which is the direction
-  monotonicity of the completed set needs.\<close>
+text \<open>A legal extension only NARROWS the admissible box, so a test that held for every admissible
+  pair still holds for the fewer that survive.  For the interval test this is what makes the
+  temporal clauses of \<^const>\<open>ooomon\<close> monotone; for the failure test it says that a determined
+  failure stays one, so the guard \<open>\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)\<close> only ever gets HARDER,
+  which is the direction monotonicity of the completed set needs.\<close>
 
-lemma ifail_mono:
-  assumes ext: "extends ev \<pi> \<pi>'" and f: "ifail \<pi> i j I"
-  shows "ifail \<pi>' i j I"
+lemma all_gaps_mono:
+  assumes ext: "extends ev \<pi> \<pi>'" and g: "all_gaps \<pi> i j P"
+  shows "all_gaps \<pi>' i j P"
 proof -
   { assume old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
+        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> P (t - t')"
     have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-        lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> \<not> mem (t - t') I"
+        lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> P (t - t')"
     proof (intro allI impI)
       fix t t'
       assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
@@ -654,129 +574,22 @@ proof -
       moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext] by (meson order_trans)
       moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
       moreover have "enat t' \<le> upper \<pi> j" using d extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "\<not> mem (t - t') I" using old by blast
+      ultimately show "P (t - t')" using old by blast
     qed }
-  thus ?thesis using f unfolding ifail_def by blast
+  thus ?thesis using g unfolding all_gaps_def by blast
 qed
 
-lemma ufail_mono:
-  assumes ext: "extends ev \<pi> \<pi>'" and f: "ufail \<pi> i j I"
-  shows "ufail \<pi>' i j I"
+text \<open>The converse fails in general, but not where both timestamps are already recorded: there
+  the bounds are pinched at BOTH traces (\<open>all_gaps_dated\<close>), so the two tests are the same single
+  instance and the implication runs backwards too.\<close>
+
+lemma all_gaps_frozen:
+  assumes ext: "extends ev \<pi> \<pi>'" and s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
+  shows "all_gaps \<pi>' i j P \<longleftrightarrow> all_gaps \<pi> i j P"
 proof -
-  { assume old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
-    have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-        lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> \<not> mem (t' - t) I"
-    proof (intro allI impI)
-      fix t t'
-      assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
-        and c: "lower \<pi>' j \<le> t'" and d: "enat t' \<le> upper \<pi>' j"
-      have "lower \<pi> i \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext] by (meson order_trans)
-      moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> j" using d extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "\<not> mem (t' - t) I" using old by blast
-    qed }
-  thus ?thesis using f unfolding ufail_def by blast
+  have "r\<tau> \<pi>' i = Some s" and "r\<tau> \<pi>' j = Some u" using extends_r\<tau>_mono[OF ext] s u by auto
+  thus ?thesis using all_gaps_dated[OF s u] all_gaps_dated by simp
 qed
-
-text \<open>Diagonal-aware helpers.  The windowed clauses carry the disjunction of the
-  diagonal case and the bounds quantifier; the three consumers are narrowing along an
-  extension, collapse at exact stamps, and collapse through an embedding.  Each
-  discharges the diagonal first and defers to the bounds argument otherwise.\<close>
-
-lemma diag_bnd_mono_past:
-  assumes ext: "extends ev \<pi> \<pi>'"
-    and b: "(i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
-  shows "(i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-              lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I)"
-proof (cases "i = j \<and> mem 0 I")
-  case True thus ?thesis by blast
-next
-  case False
-  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I" by blast
-  have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-      lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I"
-  proof (intro allI impI)
-    fix t t'
-    assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
-      and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
-    have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
-    moreover have "enat t \<le> upper \<pi> i" using a2 extends_upper_mono[OF ext] by (meson order_trans)
-    moreover have "lower \<pi> j \<le> t'" using a3 extends_lower_mono[OF ext] by (meson order_trans)
-    moreover have "enat t' \<le> upper \<pi> j" using a4 extends_upper_mono[OF ext] by (meson order_trans)
-    ultimately show "mem (t - t') I" using old by blast
-  qed
-  thus ?thesis by blast
-qed
-
-lemma diag_bnd_mono_fut:
-  assumes ext: "extends ev \<pi> \<pi>'"
-    and b: "(i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
-  shows "(i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-              lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I)"
-proof (cases "i = j \<and> mem 0 I")
-  case True thus ?thesis by blast
-next
-  case False
-  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I" by blast
-  have "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-      lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I"
-  proof (intro allI impI)
-    fix t t'
-    assume a1: "lower \<pi>' i \<le> t" and a2: "enat t \<le> upper \<pi>' i"
-      and a3: "lower \<pi>' j \<le> t'" and a4: "enat t' \<le> upper \<pi>' j"
-    have "lower \<pi> i \<le> t" using a1 extends_lower_mono[OF ext] by (meson order_trans)
-    moreover have "enat t \<le> upper \<pi> i" using a2 extends_upper_mono[OF ext] by (meson order_trans)
-    moreover have "lower \<pi> j \<le> t'" using a3 extends_lower_mono[OF ext] by (meson order_trans)
-    moreover have "enat t' \<le> upper \<pi> j" using a4 extends_upper_mono[OF ext] by (meson order_trans)
-    ultimately show "mem (t' - t) I" using old by blast
-  qed
-  thus ?thesis by blast
-qed
-
-lemma diag_test_exact_past:
-  assumes s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
-    and t: "itest \<pi> i j I"
-  shows "mem (s - u) I"
-proof (cases "i = j \<and> mem 0 I")
-  case True
-  hence "s = u" using s u by auto
-  thus ?thesis using True by auto
-next
-  case False
-  with t have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
-    unfolding itest_def by blast
-  thus ?thesis
-    using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] by simp
-qed
-
-lemma diag_test_exact_fut:
-  assumes s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
-    and t: "utest \<pi> i j I"
-  shows "mem (u - s) I"
-proof (cases "i = j \<and> mem 0 I")
-  case True
-  hence "s = u" using s u by auto
-  thus ?thesis using True by auto
-next
-  case False
-  with t have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-    unfolding utest_def by blast
-  thus ?thesis
-    using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] by simp
-qed
-
 text \<open>Immediately: a completion claim OR a timestamp moves a completed set, and nothing else
   does.  The timestamp case is genuinely new with the window clause: a recorded timestamp can
   collapse a candidate's admissible box into a determined failure and thereby discharge a window
@@ -820,9 +633,9 @@ next
     fix i assume i: "i \<in> compl_set \<pi> (Since \<alpha> I \<beta>)"
     have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i Since by auto
     have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "j \<le> i" and nf: "\<not> ifail \<pi>' i j I" for j
+      if ji: "j \<le> i" and nf: "\<not> all_gaps \<pi>' i j (\<lambda>d. \<not> mem d I)" for j
     proof -
-      have "\<not> ifail \<pi> i j I" using nf ifail_mono[OF assms] by blast
+      have "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
       hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>)"
         using i ji by auto
       thus ?thesis using Since by auto
@@ -841,9 +654,9 @@ next
     fix i assume i: "i \<in> compl_set \<pi> (Until \<alpha> I \<beta>)"
     have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i Until by auto
     have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "i \<le> j" and nf: "\<not> ufail \<pi>' i j I" for j
+      if ji: "i \<le> j" and nf: "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" for j
     proof -
-      have "\<not> ufail \<pi> i j I" using nf ufail_mono[OF assms] by blast
+      have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
       hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>)"
         using i ji by auto
       thus ?thesis using Until by auto
@@ -860,9 +673,9 @@ next
     fix i assume i: "i \<in> compl_set \<pi> (NegSince \<alpha> I \<beta>)"
     have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i NegSince by auto
     have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "j \<le> i" and nf: "\<not> ifail \<pi>' i j I" for j
+      if ji: "j \<le> i" and nf: "\<not> all_gaps \<pi>' i j (\<lambda>d. \<not> mem d I)" for j
     proof -
-      have "\<not> ifail \<pi> i j I" using nf ifail_mono[OF assms] by blast
+      have "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
       hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>)"
         using i ji by auto
       thus ?thesis using NegSince by auto
@@ -871,15 +684,15 @@ next
   qed
 next
   case (NegUntil \<alpha> I \<beta>)
-  text \<open>And the future-facing twin, on \<^const>\<open>ufail\<close>.\<close>
+  text \<open>And the future-facing twin, with the two time-points swapped in the guard.\<close>
   show ?case
   proof
     fix i assume i: "i \<in> compl_set \<pi> (NegUntil \<alpha> I \<beta>)"
     have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i NegUntil by auto
     have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "i \<le> j" and nf: "\<not> ufail \<pi>' i j I" for j
+      if ji: "i \<le> j" and nf: "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" for j
     proof -
-      have "\<not> ufail \<pi> i j I" using nf ufail_mono[OF assms] by blast
+      have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
       hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>)"
         using i ji by auto
       thus ?thesis using NegUntil by auto
@@ -903,15 +716,11 @@ lemma ooomon_Since_frozen:
       and m: "ooomon \<pi>' v i (Since \<alpha> I \<beta>)"
   shows "ooomon \<pi> v i (Since \<alpha> I \<beta>)"
 proof -
-  from m obtain j where ji: "j \<le> i" and it': "itest \<pi>' i j I"
+  from m obtain j where ji: "j \<le> i" and it': "all_gaps \<pi>' i j (\<lambda>d. mem d I)"
     and mb': "ooomon \<pi>' v j \<beta>" and ma': "\<forall>k \<in> {j <.. i}. ooomon \<pi>' v k \<alpha>"
-    unfolding ooomon_Since_itest by blast
-  have nf: "\<not> ifail \<pi> i j I"
-  proof
-    assume "ifail \<pi> i j I"
-    hence f': "ifail \<pi>' i j I" by (rule ifail_mono[OF ext])
-    show False by (rule itest_ifail_False[OF it' f'])
-  qed
+    by auto
+  have nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
   from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>" by auto
   have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
@@ -921,20 +730,14 @@ proof -
   obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
   obtain u where u: "r\<tau> \<pi> j = Some u"
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
-    using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (s - u) I" by (rule diag_test_exact_past[OF s' u' it'])
-  have it: "itest \<pi> i j I"
-    using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] mm
-    unfolding itest_def by simp
-  show ?thesis unfolding ooomon_Since_itest using ji it mb ma by blast
+  have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext s u] by simp
+  show ?thesis using ji it mb ma by auto
 qed
-
 text \<open>The same extraction at \<^const>\<open>Until\<close>.  Nothing in the argument cares that the
   witness now lies ABOVE the time-point: the window obligation still fires at it, the anchor still
   pins the time-point's own timestamp, and the bounds still collapse on both traces.  Only the
-  direction of the subtraction changes, and it changes inside
-  \<^const>\<open>utest\<close> rather than in the shape of the proof.\<close>
+  order of the two time-points in the tests changes, and it changes inside the arguments of
+  \<^const>\<open>all_gaps\<close> rather than in the shape of the proof.\<close>
 
 lemma ooomon_Until_frozen:
   assumes ext: "extends ev \<pi> \<pi>'"
@@ -944,15 +747,11 @@ lemma ooomon_Until_frozen:
       and m: "ooomon \<pi>' v i (Until \<alpha> I \<beta>)"
   shows "ooomon \<pi> v i (Until \<alpha> I \<beta>)"
 proof -
-  from m obtain j where ji: "i \<le> j" and it': "utest \<pi>' i j I"
+  from m obtain j where ji: "i \<le> j" and it': "all_gaps \<pi>' j i (\<lambda>d. mem d I)"
     and mb': "ooomon \<pi>' v j \<beta>" and ma': "\<forall>k \<in> {i ..< j}. ooomon \<pi>' v k \<alpha>"
-    unfolding ooomon_Until_utest by blast
-  have nf: "\<not> ufail \<pi> i j I"
-  proof
-    assume "ufail \<pi> i j I"
-    hence f': "ufail \<pi>' i j I" by (rule ufail_mono[OF ext])
-    show False by (rule utest_ufail_False[OF it' f'])
-  qed
+    by auto
+  have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
+    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
   from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>" by auto
   have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
@@ -962,13 +761,8 @@ proof -
   obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
   obtain u where u: "r\<tau> \<pi> j = Some u"
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
-    using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (u - s) I" by (rule diag_test_exact_fut[OF s' u' it'])
-  have it: "utest \<pi> i j I"
-    using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] mm
-    unfolding utest_def by simp
-  show ?thesis unfolding ooomon_Until_utest using ji it mb ma by blast
+  have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext u s] by simp
+  show ?thesis using ji it mb ma by auto
 qed
 
 text \<open>The same extraction for the negated pair, and its hypothesis signature is
@@ -993,16 +787,12 @@ lemma ooomon_NegSince_frozen:
       and m: "ooomon \<pi>' v i (NegSince \<alpha> I \<beta>)"
   shows "ooomon \<pi> v i (NegSince \<alpha> I \<beta>)"
 proof -
-  from m obtain j where ji: "j \<le> i" and it': "itest \<pi>' i j I"
+  from m obtain j where ji: "j \<le> i" and it': "all_gaps \<pi>' i j (\<lambda>d. mem d I)"
     and mb': "ooomon \<pi>' v j \<beta>"
     and ma': "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' \<alpha> \<and> \<not> ooomon \<pi>' v k \<alpha>"
-    unfolding ooomon_NegSince_itest by blast
-  have nf: "\<not> ifail \<pi> i j I"
-  proof
-    assume "ifail \<pi> i j I"
-    hence f': "ifail \<pi>' i j I" by (rule ifail_mono[OF ext])
-    show False by (rule itest_ifail_False[OF it' f'])
-  qed
+    by auto
+  have nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
   from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>" by auto
   have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
@@ -1019,13 +809,8 @@ proof -
   obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
   obtain u where u: "r\<tau> \<pi> j = Some u"
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
-    using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (s - u) I" by (rule diag_test_exact_past[OF s' u' it'])
-  have it: "itest \<pi> i j I"
-    using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] mm
-    unfolding itest_def by simp
-  show ?thesis unfolding ooomon_NegSince_itest using ji it mb ma by blast
+  have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext s u] by simp
+  show ?thesis using ji it mb ma by auto
 qed
 
 lemma ooomon_NegUntil_frozen:
@@ -1036,16 +821,12 @@ lemma ooomon_NegUntil_frozen:
       and m: "ooomon \<pi>' v i (NegUntil \<alpha> I \<beta>)"
   shows "ooomon \<pi> v i (NegUntil \<alpha> I \<beta>)"
 proof -
-  from m obtain j where ji: "i \<le> j" and it': "utest \<pi>' i j I"
+  from m obtain j where ji: "i \<le> j" and it': "all_gaps \<pi>' j i (\<lambda>d. mem d I)"
     and mb': "ooomon \<pi>' v j \<beta>"
     and ma': "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' \<alpha> \<and> \<not> ooomon \<pi>' v k \<alpha>"
-    unfolding ooomon_NegUntil_utest by blast
-  have nf: "\<not> ufail \<pi> i j I"
-  proof
-    assume "ufail \<pi> i j I"
-    hence f': "ufail \<pi>' i j I" by (rule ufail_mono[OF ext])
-    show False by (rule utest_ufail_False[OF it' f'])
-  qed
+    by auto
+  have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
+    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
   from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>" by auto
   have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
@@ -1062,13 +843,8 @@ proof -
   obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
   obtain u where u: "r\<tau> \<pi> j = Some u"
     using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' j = Some u"
-    using extends_r\<tau>_mono[OF ext] s u by auto
-  have mm: "mem (u - s) I" by (rule diag_test_exact_fut[OF s' u' it'])
-  have it: "utest \<pi> i j I"
-    using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] mm
-    unfolding utest_def by simp
-  show ?thesis unfolding ooomon_NegUntil_utest using ji it mb ma by blast
+  have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext u s] by simp
+  show ?thesis using ji it mb ma by auto
 qed
 
 section \<open>The specification is monotone, and reversible where the formula has decided\<close>
@@ -1146,37 +922,20 @@ next
   case (Prev I \<beta>)
   text \<open>FORWARD: the bounds only ever NARROW as the trace grows, so a condition that held for
     every timestamp still admissible at \<open>\<pi>\<close> holds a fortiori for the fewer still
-    admissible at \<open>\<pi>'\<close>.  This is the whole content of \<open>extends_lower_mono\<close> and
-    \<open>extends_upper_mono\<close>, and it is why the bounds form is monotone at all.
+    admissible at \<open>\<pi>'\<close> (\<open>all_gaps_mono\<close>).  This is why the bounds form is monotone at all.
 
     CONVERSE: narrowing is not reversible in general, so this half genuinely needs the completed
     set.  It says both time-points are known already at \<open>\<pi>\<close>, and there the bounds are
     pinched to a point at BOTH traces -- so the two conditions are the same single instance of the
-    test and the implication runs backwards too.\<close>
+    test and the implication runs backwards too (\<open>all_gaps_frozen\<close>).\<close>
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Prev I \<beta>)"
     then obtain j where ij: "i = Suc j" by (cases i) auto
-    from m[unfolded ij] have bnd: "\<forall>t t'. lower \<pi> (Suc j) \<le> t \<longrightarrow>
-        enat t \<le> upper \<pi> (Suc j) \<longrightarrow> lower \<pi> j \<le> t' \<longrightarrow>
-        enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+    from m[unfolded ij] have g: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> v j \<beta>" by auto
-    have narrow: "\<forall>t t'. lower \<pi>' (Suc j) \<le> t \<longrightarrow> enat t \<le> upper \<pi>' (Suc j) \<longrightarrow>
-        lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I"
-    proof (intro allI impI)
-      fix t t'
-      assume a: "lower \<pi>' (Suc j) \<le> t" and b: "enat t \<le> upper \<pi>' (Suc j)"
-        and c: "lower \<pi>' j \<le> t'" and d: "enat t' \<le> upper \<pi>' j"
-      have "lower \<pi> (Suc j) \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> (Suc j)"
-        using b extends_upper_mono[OF ext] by (meson order_trans)
-      moreover have "lower \<pi> j \<le> t'" using c extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> j"
-        using d extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "mem (t - t') I" using bnd by blast
-    qed
     have "ooomon \<pi>' v j \<beta>" using Prev mb by blast
-    thus "ooomon \<pi>' v i (Prev I \<beta>)" unfolding ij using narrow by auto
+    thus "ooomon \<pi>' v i (Prev I \<beta>)" unfolding ij using all_gaps_mono[OF ext g] by auto
   next
     assume ic: "i \<in> compl_set \<pi> (Prev I \<beta>)" and m: "ooomon \<pi>' v i (Prev I \<beta>)"
     then obtain j where ij: "i = Suc j" by (cases i) auto
@@ -1186,45 +945,21 @@ next
     obtain s where s: "r\<tau> \<pi> (Suc j) = Some s"
       using di[unfolded ij] dset_complete_has_ts by fastforce
     obtain u where u: "r\<tau> \<pi> j = Some u" using dj dset_complete_has_ts by fastforce
-    have s': "r\<tau> \<pi>' (Suc j) = Some s" and u': "r\<tau> \<pi>' j = Some u"
-      using extends_r\<tau>_mono[OF ext] s u by auto
-    from m[unfolded ij] have bnd': "\<forall>t t'. lower \<pi>' (Suc j) \<le> t \<longrightarrow>
-        enat t \<le> upper \<pi>' (Suc j) \<longrightarrow> lower \<pi>' j \<le> t' \<longrightarrow>
-        enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I"
+    from m[unfolded ij] have g': "all_gaps \<pi>' (Suc j) j (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi>' v j \<beta>" by auto
-    have mm: "mem (s - u) I"
-      using bnd' bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s' u'] by simp
-    have bnd: "\<forall>t t'. lower \<pi> (Suc j) \<le> t \<longrightarrow> enat t \<le> upper \<pi> (Suc j) \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s u] mm by simp
+    have g: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)" using g' all_gaps_frozen[OF ext s u] by simp
     have "ooomon \<pi> v j \<beta>" using Prev cb mb by blast
-    thus "ooomon \<pi> v i (Prev I \<beta>)" unfolding ij using bnd by auto
+    thus "ooomon \<pi> v i (Prev I \<beta>)" unfolding ij using g by auto
   qed
 next
   case (Next I \<beta>)
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Next I \<beta>)"
-    from m have bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (Suc i) \<longrightarrow> mem (t' - t) I"
+    from m have g: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> v (Suc i) \<beta>" by auto
-    have narrow: "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-        lower \<pi>' (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' (Suc i) \<longrightarrow> mem (t' - t) I"
-    proof (intro allI impI)
-      fix t t'
-      assume a: "lower \<pi>' i \<le> t" and b: "enat t \<le> upper \<pi>' i"
-        and c: "lower \<pi>' (Suc i) \<le> t'" and d: "enat t' \<le> upper \<pi>' (Suc i)"
-      have "lower \<pi> i \<le> t" using a extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t \<le> upper \<pi> i" using b extends_upper_mono[OF ext]
-        by (meson order_trans)
-      moreover have "lower \<pi> (Suc i) \<le> t'"
-        using c extends_lower_mono[OF ext] by (meson order_trans)
-      moreover have "enat t' \<le> upper \<pi> (Suc i)"
-        using d extends_upper_mono[OF ext] by (meson order_trans)
-      ultimately show "mem (t' - t) I" using bnd by blast
-    qed
     have "ooomon \<pi>' v (Suc i) \<beta>" using Next mb by blast
-    thus "ooomon \<pi>' v i (Next I \<beta>)" using narrow by auto
+    thus "ooomon \<pi>' v i (Next I \<beta>)" using all_gaps_mono[OF ext g] by auto
   next
     assume ic: "i \<in> compl_set \<pi> (Next I \<beta>)" and m: "ooomon \<pi>' v i (Next I \<beta>)"
     from ic have ci: "i \<in> compl_set \<pi> \<beta>" and cb: "Suc i \<in> compl_set \<pi> \<beta>" by auto
@@ -1232,21 +967,13 @@ next
       using ci cb compl_set_subset_dset by blast+
     obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
     obtain u where u: "r\<tau> \<pi> (Suc i) = Some u" using dj dset_complete_has_ts by fastforce
-    have s': "r\<tau> \<pi>' i = Some s" and u': "r\<tau> \<pi>' (Suc i) = Some u"
-      using extends_r\<tau>_mono[OF ext] s u by auto
-    from m have bnd': "\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-        lower \<pi>' (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' (Suc i) \<longrightarrow> mem (t' - t) I"
+    from m have g': "all_gaps \<pi>' (Suc i) i (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi>' v (Suc i) \<beta>" by auto
-    have mm: "mem (u - s) I"
-      using bnd' bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s' u'] by simp
-    have bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (Suc i) \<longrightarrow> mem (t' - t) I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s u] mm by simp
+    have g: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)" using g' all_gaps_frozen[OF ext u s] by simp
     have "ooomon \<pi> v (Suc i) \<beta>" using Next cb mb by blast
-    thus "ooomon \<pi> v i (Next I \<beta>)" using bnd by auto
+    thus "ooomon \<pi> v i (Next I \<beta>)" using g by auto
   qed
-next
-  case (Since a I b)
+next  case (Since a I b)
   text \<open>Every conjunct of \<^const>\<open>Since\<close> is POSITIVE, so unlike
     \<^const>\<open>AntiJoin\<close> nothing here needs a completion licence: the forward induction
     hypothesis carries \<open>b\<close> at the witness and \<open>a\<close> at each window point directly.
@@ -1262,15 +989,9 @@ next
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Since a I b)"
-    then obtain j where ji: "j \<le> i"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+    then obtain j where ji: "j \<le> i" and bnd: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> v j b" and ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> v k a" by auto
-    have narrow: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I)"
-      by (rule diag_bnd_mono_past[OF ext bnd])
+    have narrow: "all_gaps \<pi>' i j (\<lambda>d. mem d I)" by (rule all_gaps_mono[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using Since mb by blast
     have ma': "\<forall>k \<in> {j <.. i}. ooomon \<pi>' v k a"
     proof
@@ -1306,15 +1027,9 @@ next
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Until a I b)"
-    then obtain j where ij: "i \<le> j"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+    then obtain j where ij: "i \<le> j" and bnd: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> v j b" and ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> v k a" by auto
-    have narrow: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I)"
-      by (rule diag_bnd_mono_fut[OF ext bnd])
+    have narrow: "all_gaps \<pi>' j i (\<lambda>d. mem d I)" by (rule all_gaps_mono[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using Until mb by blast
     have ma': "\<forall>k \<in> {i ..< j}. ooomon \<pi>' v k a"
     proof
@@ -1347,16 +1062,10 @@ next
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (NegSince a I b)"
-    then obtain j where ji: "j \<le> i"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+    then obtain j where ji: "j \<le> i" and bnd: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> v j b"
       and ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" by auto
-    have narrow: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t - t') I)"
-      by (rule diag_bnd_mono_past[OF ext bnd])
+    have narrow: "all_gaps \<pi>' i j (\<lambda>d. mem d I)" by (rule all_gaps_mono[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using NegSince mb by blast
     have ma': "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' a \<and> \<not> ooomon \<pi>' v k a"
     proof
@@ -1389,16 +1098,10 @@ next
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (NegUntil a I b)"
-    then obtain j where ji: "i \<le> j"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+    then obtain j where ji: "i \<le> j" and bnd: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> v j b"
       and ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" by auto
-    have narrow: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi>' i \<le> t \<longrightarrow> enat t \<le> upper \<pi>' i \<longrightarrow>
-                 lower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi>' j \<longrightarrow> mem (t' - t) I)"
-      by (rule diag_bnd_mono_fut[OF ext bnd])
+    have narrow: "all_gaps \<pi>' j i (\<lambda>d. mem d I)" by (rule all_gaps_mono[OF ext bnd])
     have mb': "ooomon \<pi>' v j b" using NegUntil mb by blast
     have ma': "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' a \<and> \<not> ooomon \<pi>' v k a"
     proof
@@ -1634,77 +1337,21 @@ proof -
   show ?thesis unfolding upper_def using fin bound by (subst Min_ge_iff) auto
 qed
 
-text \<open>The diagonal-aware collapse THROUGH the embedding: the concrete timestamps
-  are an admissible pair, and on the diagonal the delay is 0 outright.\<close>
+text \<open>The test collapses THROUGH the embedding: the concrete timestamps are an admissible pair,
+  and on the diagonal the distance is 0 outright.  Where the trace records both timestamps the
+  bounds PINCH to them instead (\<open>all_gaps_dated\<close>), which is what makes the completeness half go
+  through: at a completed time-point the bounds test and the exact test agree.\<close>
 
-lemma diag_bnd_emb_past:
-  assumes emb: "rembed \<pi> \<sigma>"
-    and b: "(i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
-  shows "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-proof (cases "i = j \<and> mem 0 I")
-  case True thus ?thesis by auto
+lemma all_gaps_rembed:
+  assumes emb: "rembed \<pi> \<sigma>" and g: "all_gaps \<pi> i j P"
+  shows "P (\<tau> \<sigma> i - \<tau> \<sigma> j)"
+proof (cases "i = j \<and> P 0")
+  case True thus ?thesis by simp
 next
   case False
-  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I" by blast
-  show ?thesis using old rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+  with g show ?thesis
+    using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] unfolding all_gaps_def by blast
 qed
-
-lemma diag_bnd_emb_fut:
-  assumes emb: "rembed \<pi> \<sigma>"
-    and b: "(i = j \<and> mem 0 I) \<or>
-      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-              lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
-  shows "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-proof (cases "i = j \<and> mem 0 I")
-  case True thus ?thesis by auto
-next
-  case False
-  with b have old: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-      lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I" by blast
-  show ?thesis using old rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-qed
-
-lemma diag_fail_emb_past:
-  assumes emb: "rembed \<pi> \<sigma>" and f: "ifail \<pi> i j I"
-  shows "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-proof -
-  from f consider (diag) "i = j" "\<not> mem 0 I"
-    | (bnd) "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
-    unfolding ifail_def by blast
-  thus ?thesis
-  proof cases
-    case diag thus ?thesis by simp
-  next
-    case bnd thus ?thesis
-      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-  qed
-qed
-
-lemma diag_fail_emb_fut:
-  assumes emb: "rembed \<pi> \<sigma>" and f: "ufail \<pi> i j I"
-  shows "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-proof -
-  from f consider (diag) "i = j" "\<not> mem 0 I"
-    | (bnd) "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
-    unfolding ufail_def by blast
-  thus ?thesis
-  proof cases
-    case diag thus ?thesis by simp
-  next
-    case bnd thus ?thesis
-      using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-  qed
-qed
-
-text \<open>And where the trace records a timestamp the bounds PINCH to it, which is what will make the
-  completeness half go through: at a completed time-point the bounds test and the exact test agree.\<close>
-
-
 
 section \<open>Agreement between a partial environment and a valuation list\<close>
 
@@ -1924,7 +1571,7 @@ next
     \<open>\<tau> \<sigma>\<close>, which is licensed unconditionally by the sandwich
     \<open>lower \<le> \<tau> \<sigma> \<le> upper\<close>: no timestamp has to be known, which is exactly the
     early-decision the bounds form was introduced for.  COMPLETENESS goes the other way, and there
-    the completed set does guarantee both timestamps, so \<open>bounds_collapse\<close> pinches
+    the completed set does guarantee both timestamps, so \<open>all_gaps_dated\<close> pinches
     the bounds back to a point and the two forms of the test agree.\<close>
   show ?case
   proof (intro conjI allI impI)
@@ -1932,12 +1579,9 @@ next
       and ooomon: "ooomon \<pi> m i (Prev I a)"
     have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ij: "i = Suc j" by (cases i) auto
-    from ooomon[unfolded ij] have bnd: "\<forall>t t'. lower \<pi> (Suc j) \<le> t \<longrightarrow>
-        enat t \<le> upper \<pi> (Suc j) \<longrightarrow> lower \<pi> j \<le> t' \<longrightarrow>
-        enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I"
+    from ooomon[unfolded ij] have bnd: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)"
       and mona: "ooomon \<pi> m j a" by auto
-    have "mem (\<tau> \<sigma> (Suc j) - \<tau> \<sigma> j) I"
-      using bnd rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+    have "mem (\<tau> \<sigma> (Suc j) - \<tau> \<sigma> j) I" by (rule all_gaps_rembed[OF emb bnd])
     hence "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" unfolding ij .
     moreover have "ooosat \<sigma> v j a" using Prev mona aga by blast
     ultimately show "ooosat \<sigma> v i (Prev I a)" by (simp add: ooosat_def ij)
@@ -1955,9 +1599,7 @@ next
     have "\<tau> \<sigma> (Suc j) = t" and "\<tau> \<sigma> j = t'" using r\<tau>_rembed[OF _ emb] t t' by auto
     moreover have "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" using sat ij by (simp add: ooosat_def)
     ultimately have mm: "mem (t - t') I" unfolding ij by simp
-    have bnd: "\<forall>t0 t0'. lower \<pi> (Suc j) \<le> t0 \<longrightarrow> enat t0 \<le> upper \<pi> (Suc j) \<longrightarrow>
-        lower \<pi> j \<le> t0' \<longrightarrow> enat t0' \<le> upper \<pi> j \<longrightarrow> mem (t0 - t0') I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF t t'] mm by simp
+    have bnd: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)" using all_gaps_dated[OF t t'] mm by simp
     have "ooosat \<sigma> v j a" using sat ij by (simp add: ooosat_def)
     hence "ooomon \<pi> m j a" using Prev sa aga by blast
     thus "ooomon \<pi> m i (Prev I a)" unfolding ij using bnd by auto
@@ -1969,11 +1611,9 @@ next
     fix m v i assume ag: "env_agree (FV_tra (Next I a)) m v"
       and ooomon: "ooomon \<pi> m i (Next I a)"
     have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    from ooomon have bnd: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> (Suc i) \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> (Suc i) \<longrightarrow> mem (t' - t) I"
+    from ooomon have bnd: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)"
       and mona: "ooomon \<pi> m (Suc i) a" by auto
-    have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I"
-      using bnd rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+    have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I" by (rule all_gaps_rembed[OF emb bnd])
     moreover have "ooosat \<sigma> v (Suc i) a" using Next mona aga by blast
     ultimately show "ooosat \<sigma> v i (Next I a)" by (simp add: ooosat_def)
   next
@@ -1988,9 +1628,7 @@ next
     have "\<tau> \<sigma> i = t" and "\<tau> \<sigma> (Suc i) = t'" using r\<tau>_rembed[OF _ emb] t t' by auto
     moreover have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I" using sat by (simp add: ooosat_def)
     ultimately have mm: "mem (t' - t) I" by simp
-    have bnd: "\<forall>t0 t0'. lower \<pi> i \<le> t0 \<longrightarrow> enat t0 \<le> upper \<pi> i \<longrightarrow>
-        lower \<pi> (Suc i) \<le> t0' \<longrightarrow> enat t0' \<le> upper \<pi> (Suc i) \<longrightarrow> mem (t0' - t0) I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF t t'] mm by simp
+    have bnd: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)" using all_gaps_dated[OF t' t] mm by simp
     have "ooosat \<sigma> v (Suc i) a" using sat by (simp add: ooosat_def)
     hence "ooomon \<pi> m (Suc i) a" using Next sa aga by blast
     thus "ooomon \<pi> m i (Next I a)" using bnd by auto
@@ -2005,12 +1643,12 @@ next
     COMPLETENESS, and this is the case the window clause was introduced for.  The satisfaction
     hands over a witness \<open>j\<close> together with a CONCRETE interval fact at
     \<open>\<tau> \<sigma>\<close>.  The same sandwich, read the other way, says that witness cannot be a
-    determined failure: \<^const>\<open>ifail\<close> quantifies over every admissible pair and the
-    concrete pair is admissible.  So the window obligation at \<open>j\<close> is live and fires,
+    determined failure: the failure test quantifies over every admissible pair and the
+    concrete pair is admissible (\<open>all_gaps_rembed\<close>).  So the window obligation at \<open>j\<close> is live and fires,
     giving \<open>j \<in> compl_set \<pi> b\<close> and the whole stretch above it in
     \<open>compl_set \<pi> a\<close>, which is exactly the gate each induction hypothesis needs.  Both
     endpoints are then dated -- the witness by that obligation, \<open>i\<close> itself by the ANCHOR
-    -- so \<open>bounds_collapse\<close> pinches both boxes and the concrete interval fact becomes the
+    -- so \<open>all_gaps_dated\<close> pinches both boxes and the concrete interval fact becomes the
     bounds form the semantics is stated in.  This is the only place \<^const>\<open>rembed\<close> enters
     the completion argument, and it enters exactly once, to rule the witness in.\<close>
   show ?case
@@ -2020,11 +1658,9 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ji: "j \<le> i"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+      and bnd: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> m j b" and ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_bnd_emb_past[OF emb bnd])
+    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule all_gaps_rembed[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using Since mb agb by blast
     have sa: "\<forall>k \<in> {j <.. i}. ooosat \<sigma> v k a"
     proof
@@ -2049,12 +1685,8 @@ next
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {j <.. i}. ooosat \<sigma> v k a" by blast
     text \<open>The witness cannot be a determined failure: the concrete timestamps are an admissible
       pair, so a determined failure would refute the interval fact the witness comes with.\<close>
-    have nf: "\<not> ifail \<pi> i j I"
-    proof
-      assume "ifail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_fail_emb_past[OF emb])
-      thus False using mm by blast
-    qed
+    have nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+      using all_gaps_rembed[OF emb, of i j "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ji nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a" by auto
     have mb: "ooomon \<pi> m j b" using Since(2) agb jb sb by blast
@@ -2074,11 +1706,9 @@ next
       using jb compl_set_subset_dset dset_complete_has_ts by fastforce
     have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
     have mm': "mem (s0 - u) I" using mm by (simp add: ts tu)
-    have it: "itest \<pi> i j I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s0 u] mm'
-      unfolding itest_def by simp
+    have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_dated[OF s0 u] mm' by simp
     show "ooomon \<pi> m i (Since a I b)"
-      unfolding ooomon_Since_itest using ji it mb ma by blast
+      using ji it mb ma by auto
   qed
 next
   case (Until a I b)
@@ -2100,11 +1730,9 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ij: "i \<le> j"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+      and bnd: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> m j b" and ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_bnd_emb_fut[OF emb bnd])
+    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule all_gaps_rembed[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using Until mb agb by blast
     have sa: "\<forall>k \<in> {i ..< j}. ooosat \<sigma> v k a"
     proof
@@ -2131,12 +1759,8 @@ next
       pair, so a determined failure would refute the interval fact the witness comes with.  The
       sandwich bounds every time-point independently, so it does not care that the witness lies
       above \<open>i\<close> rather than below it.\<close>
-    have nf: "\<not> ufail \<pi> i j I"
-    proof
-      assume "ufail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_fail_emb_fut[OF emb])
-      thus False using mm by blast
-    qed
+    have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
+      using all_gaps_rembed[OF emb, of j i "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a" by auto
     have mb: "ooomon \<pi> m j b" using Until(2) agb jb sb by blast
@@ -2159,11 +1783,9 @@ next
       using jb compl_set_subset_dset dset_complete_has_ts by fastforce
     have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
     have mm': "mem (u - s0) I" using mm by (simp add: ts tu)
-    have it: "utest \<pi> i j I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s0 u] mm'
-      unfolding utest_def by simp
+    have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_dated[OF u s0] mm' by simp
     show "ooomon \<pi> m i (Until a I b)"
-      unfolding ooomon_Until_utest using ij it mb ma by blast
+      using ij it mb ma by auto
   qed
 next
   case (NegSince a I b)
@@ -2178,12 +1800,10 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ji: "j \<le> i"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+      and bnd: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> m j b"
       and ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_bnd_emb_past[OF emb bnd])
+    have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule all_gaps_rembed[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using NegSince mb agb by blast
     have sa: "\<forall>k \<in> {j <.. i}. \<not> ooosat \<sigma> v k a"
     proof
@@ -2212,12 +1832,8 @@ next
       by (simp add: ooosat_def)
     then obtain j where ji: "j \<le> i" and mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {j <.. i}. \<not> ooosat \<sigma> v k a" by blast
-    have nf: "\<not> ifail \<pi> i j I"
-    proof
-      assume "ifail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule diag_fail_emb_past[OF emb])
-      thus False using mm by blast
-    qed
+    have nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+      using all_gaps_rembed[OF emb, of i j "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ji nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a" by auto
     have mb: "ooomon \<pi> m j b" using NegSince(2) agb jb sb by blast
@@ -2240,11 +1856,9 @@ next
       using jb compl_set_subset_dset dset_complete_has_ts by fastforce
     have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
     have mm': "mem (s0 - u) I" using mm by (simp add: ts tu)
-    have it: "itest \<pi> i j I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (x - y) I", OF s0 u] mm'
-      unfolding itest_def by simp
+    have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_dated[OF s0 u] mm' by simp
     show "ooomon \<pi> m i (NegSince a I b)"
-      unfolding ooomon_NegSince_itest using ji it mb ma by blast
+      using ji it mb ma by auto
   qed
 next
   case (NegUntil a I b)
@@ -2259,12 +1873,10 @@ next
     have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
       using ag by (auto simp: env_agree_def)
     from ooomon obtain j where ji: "i \<le> j"
-      and bnd: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
+      and bnd: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mb: "ooomon \<pi> m j b"
       and ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" by auto
-    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_bnd_emb_fut[OF emb bnd])
+    have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule all_gaps_rembed[OF emb bnd])
     have sb: "ooosat \<sigma> v j b" using NegUntil mb agb by blast
     have sa: "\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a"
     proof
@@ -2291,12 +1903,8 @@ next
       by (simp add: ooosat_def)
     then obtain j where ij: "i \<le> j" and mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a" by blast
-    have nf: "\<not> ufail \<pi> i j I"
-    proof
-      assume "ufail \<pi> i j I"
-      hence "\<not> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule diag_fail_emb_fut[OF emb])
-      thus False using mm by blast
-    qed
+    have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
+      using all_gaps_rembed[OF emb, of j i "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a" by auto
     have mb: "ooomon \<pi> m j b" using NegUntil(2) agb jb sb by blast
@@ -2319,11 +1927,9 @@ next
       using jb compl_set_subset_dset dset_complete_has_ts by fastforce
     have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
     have mm': "mem (u - s0) I" using mm by (simp add: ts tu)
-    have it: "utest \<pi> i j I"
-      using bounds_collapse[where P = "\<lambda>x y. mem (y - x) I", OF s0 u] mm'
-      unfolding utest_def by simp
+    have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_dated[OF u s0] mm' by simp
     show "ooomon \<pi> m i (NegUntil a I b)"
-      unfolding ooomon_NegUntil_utest using ij it mb ma by blast
+      using ij it mb ma by auto
   qed
 qed
 

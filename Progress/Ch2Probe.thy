@@ -35,19 +35,19 @@ primrec compl_set ::
      {i \<in> compl_set \<pi> \<beta>. Suc i \<in> compl_set \<pi> \<beta>}"
 | "compl_set \<pi> (Since \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<le>i. \<not> ifail (rt_of_ctrace \<pi>) i j I \<longrightarrow>
+         (\<forall>j\<le>i. \<not> all_gaps (rt_of_ctrace \<pi>) i j (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>))}"
 | "compl_set \<pi> (Until \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<ge>i. \<not> ufail (rt_of_ctrace \<pi>) i j I \<longrightarrow>
+         (\<forall>j\<ge>i. \<not> all_gaps (rt_of_ctrace \<pi>) j i (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>))}"
 | "compl_set \<pi> (NegSince \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<le>i. \<not> ifail (rt_of_ctrace \<pi>) i j I \<longrightarrow>
+         (\<forall>j\<le>i. \<not> all_gaps (rt_of_ctrace \<pi>) i j (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>))}"
 | "compl_set \<pi> (NegUntil \<alpha> I \<beta>) =
      {i. i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta> \<and>
-         (\<forall>j\<ge>i. \<not> ufail (rt_of_ctrace \<pi>) i j I \<longrightarrow>
+         (\<forall>j\<ge>i. \<not> all_gaps (rt_of_ctrace \<pi>) j i (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>))}"
 
 text \<open>Nothing is ever declared complete at a time-point the trace has not completed.  Every
@@ -145,8 +145,9 @@ lemma compl_set_probe_next [simp]: "compl_set probe_trace (Next (point 0) probe_
 
 theorem probe_complete_at_0: "0 \<in> compl_set probe_trace probe_fml"
 proof -
-  have "\<And>j. j \<le> (0 :: nat) \<Longrightarrow> ifail (rt_of_ctrace probe_trace) 0 j (point (Suc 0))"
-    using ifail_self[of "point (Suc 0)"] by simp
+  have "\<And>j. j \<le> (0 :: nat) \<Longrightarrow>
+      all_gaps (rt_of_ctrace probe_trace) 0 j (\<lambda>d. \<not> mem d (point (Suc 0)))"
+    using all_gaps_self[of "\<lambda>d. \<not> mem d (point (Suc 0))"] by simp
   thus ?thesis by simp
 qed
 
@@ -157,7 +158,7 @@ proof -
 qed
 
 theorem probe_not_in_new_guard: "0 \<notin> nreach_past (rt_of_ctrace probe_trace) (point (Suc 0)) 0"
-  unfolding nreach_past_def using ifail_self[of "point (Suc 0)"] by simp
+  unfolding nreach_past_def using all_gaps_self[of "\<lambda>d. \<not> mem d (point (Suc 0))"] by simp
 
 text \<open>The old guard listed the candidate and the new one does not, and the right child is
   settled nowhere, so the original conditions were unsatisfiable exactly here.\<close>
@@ -190,7 +191,7 @@ next
       unfolding rreach_past_def by auto
     have m0: "mem 0 I" using L by (rule mem_0_left_0)
     have ti: "enat (rlower \<pi> i) \<le> rupper \<pi> i" by (rule rlower_le_rupper)
-    have "\<not> ifail \<pi> i j I"
+    have "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
     proof (cases "rupper \<pi> j")
       case infinity
       have "\<not> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
@@ -204,7 +205,7 @@ next
         ultimately show False using m0 by simp
       qed
       moreover have "\<not> (i = j \<and> \<not> mem 0 I)" using m0 by simp
-      ultimately show ?thesis unfolding ifail_def by blast
+      ultimately show ?thesis unfolding all_gaps_def by blast
     next
       case (enat u)
       have lj: "rlower \<pi> j \<le> u" using rlower_le_rupper[of \<pi> j] enat by simp
@@ -219,7 +220,7 @@ next
         thus ?thesis unfolding enat by simp
       qed
       have "mem (rlower \<pi> i - u) I" using L du by simp
-      thus ?thesis unfolding ifail_def using m0 ti lj enat by fastforce
+      thus ?thesis unfolding all_gaps_def using m0 ti lj enat by fastforce
     qed
     thus "j \<in> nreach_past \<pi> I i" unfolding nreach_past_def using ji by simp
   qed

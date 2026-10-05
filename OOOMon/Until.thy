@@ -10054,13 +10054,9 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ij: "i \<le> j"
-      and ut: "utest \<pi> i j I"
+      and win: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>" and chain: "\<forall>k \<in> {i ..< j}. ooomon \<pi> w k \<alpha>"
-      unfolding ooomon_Until_utest by blast
-    have win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
-      using ut unfolding utest_def .
+      by auto
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
     have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
     have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w) (fv_tra \<alpha>)"
@@ -10072,35 +10068,9 @@ proof -
       thus "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<in> oooverdicts \<pi> \<alpha>"
         unfolding permv oooverdicts_def using dm\<alpha> by blast
     qed
-    text \<open>The conversion is read at the swapped argument positions: the qualifying pair of a
-      Future window is \<open>(i, j)\<close> where the Past one is \<open>(j, i)\<close>, and the interval
-      test is the difference the other way round.  Those two swaps cancel, which is why the same
-      lemma serves both.\<close>
-    have q: "tp_qualifies I obs i j"
-    proof -
-      have "(j = i \<and> mem 0 I) \<or>
-            (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)"
-        using win
-      proof
-        assume "i = j \<and> mem 0 I"
-        thus ?thesis by simp
-      next
-        assume W: "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-        have "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
-        proof (intro allI impI)
-          fix t t'
-          assume h1: "lower \<pi> j \<le> t" and h2: "enat t \<le> upper \<pi> j"
-            and h3: "lower \<pi> i \<le> t'" and h4: "enat t' \<le> upper \<pi> i"
-          show "mem (t - t') I" using W[rule_format, OF h3 h4 h1 h2] .
-        qed
-        thus ?thesis by blast
-      qed
-      thus ?thesis using tp_qualifies_window[OF refl] by blast
-    qed
-    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
+    text \<open>The conversion is read with the time-point first: the qualifying pair of a Future
+      window is \<open>(i, j)\<close> where the Past one is \<open>(j, i)\<close>, and so is the test.\<close>
+    have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast    have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w) (fv_tra (Until \<alpha> I \<beta>))"
       unfolding v_def fvU by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> (\<lambda>(v, i). (perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v, i)) `
@@ -10141,32 +10111,7 @@ proof -
       qed
       show "ooomon \<pi> w' k \<alpha>" using monk ooomon_cong[OF agree] by blast
     qed
-    have win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I)"
-    proof -
-      from q tp_qualifies_window[OF refl]
-      have D: "(j = i \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I)" by blast
-      show ?thesis
-      proof (rule disjE[OF D])
-        assume "j = i \<and> mem 0 I" thus ?thesis by auto
-      next
-        assume A: "\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                 lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> mem (t - t') I"
-        have "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t' - t) I"
-        proof (intro allI impI)
-          fix t t'
-          assume h1: "lower \<pi> i \<le> t" and h2: "enat t \<le> upper \<pi> i"
-            and h3: "lower \<pi> j \<le> t'" and h4: "enat t' \<le> upper \<pi> j"
-          show "mem (t' - t) I" using A[rule_format, OF h3 h4 h1 h2] .
-        qed
-        thus ?thesis by blast
-      qed
-    qed
-    have ooomon: "ooomon \<pi> w' i (Until \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
+    have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast    have ooomon: "ooomon \<pi> w' i (Until \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
     have dmU: "FV_tra (Until \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
                = map (the \<circ> w') (fv_tra (Until \<alpha> I \<beta>))"
@@ -11230,43 +11175,15 @@ qed
 
 section \<open>The \<open>step_ok\<close> obligation\<close>
 
-text \<open>\<^bold>\<open>The bridge, at the swapped argument positions.\<close>  \<^const>\<open>tp_fails\<close>
-  and \<^const>\<open>ufail\<close> are the SAME formula read on two carriers, so the third clause of
-  \<^const>\<open>obs_reflects\<close> -- the one saying \<^const>\<open>approximate_ts\<close> IS the bound
-  pair -- turns one into the other by rewriting.  The Past reading of the same lemma is
-  \<open>tp_fails_window\<close> (Since); this is its mirror, and the only difference is which of the
-  two time-points is the anchor.  An IMPLICATION would not do, since the completion conjunct of
-  \<open>step_ok\<close> is an EQUALITY and a conservative failure test would make the announced set a
-  strict subset of the specified delta.\<close>
-
-lemma tp_fails_ufail:
-  assumes obsref: "obs_reflects \<pi> obs"
-  shows "tp_fails I obs i j \<longleftrightarrow> ufail \<pi> i j I"
-proof -
-  have ats: "\<And>k. approximate_ts k obs = (lower \<pi> k, upper \<pi> k)"
-    using obsref unfolding obs_reflects_def by simp
-  have lo: "\<And>k. fst (approximate_ts k obs) = lower \<pi> k" unfolding ats by simp
-  have hi: "\<And>k. snd (approximate_ts k obs) = upper \<pi> k" unfolding ats by simp
-  have L: "tp_fails I obs i j
-         = ((j = i \<and> \<not> mem 0 I) \<or>
-            (\<forall>t t'. lower \<pi> j \<le> t \<longrightarrow> enat t \<le> upper \<pi> j \<longrightarrow>
-                    lower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> i \<longrightarrow> \<not> mem (t - t') I))"
-    unfolding tp_fails_def lo hi by (rule refl)
-  have R: "ufail \<pi> i j I
-         = ((i = j \<and> \<not> mem 0 I) \<or>
-            (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                    lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t' - t) I))"
-    unfolding ufail_def by (rule refl)
-  show ?thesis unfolding L R by blast
-qed
+text \<open>The completed set is computed exactly: the failure guard of the operator is the one of the
+  specification, by \<open>tp_fails_all_gaps\<close> (TemporalCommon) read with the time-point first.\<close>
 
 lemma until_ok_compl_set:
   assumes refl: "obs_reflects \<pi> obs"
       and d1: "set_of (dn 1) = compl_set \<pi> \<alpha>"
       and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
   shows "until_set dn obs I = compl_set \<pi> (Until \<alpha> I \<beta>)"
-  unfolding until_set_def until_ok_def covered_def tp_fails_ufail[OF refl] d1 d2 by auto
-
+  unfolding until_set_def until_ok_def covered_def tp_fails_all_gaps[OF refl] d1 d2 by auto
 text \<open>Every tuple an \<^const>\<open>UNTIL\<close> cell carries comes from the BETA set, so the output
   permutation is only ever applied at beta arity, which is what makes it invertible and hence the
   image faithful.\<close>

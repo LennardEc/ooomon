@@ -7532,7 +7532,7 @@ text \<open>\<^bold>\<open>The operator-side transcription of the \<^const>\<ope
 
   \<open>tp_fails\<close> is the mirror of \<^const>\<open>tp_qualifies\<close>, and it is stated in
   the BOUNDS form rather than in a closed endpoint form on purpose: in that shape the bridge to
-  \<^const>\<open>ifail\<close> is a rewrite by \<^const>\<open>obs_reflects\<close>'s third clause, and
+  the failure test \<^const>\<open>all_gaps\<close> is a rewrite by \<^const>\<open>obs_reflects\<close>'s third clause, and
   monotonicity under a narrowing observation sequence is the monotonicity of a universal
   quantifier over a shrinking box.  Both would be endpoint arithmetic in the closed form.\<close>
 
@@ -7876,9 +7876,7 @@ proof -
       unfolding oooverdicts_def by blast
     have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ji: "j \<le> i"
-      and win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+      and win: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>" and chain: "\<forall>k \<in> {j <.. i}. ooomon \<pi> w k \<alpha>" by auto
     define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
     have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
@@ -7933,9 +7931,7 @@ proof -
       qed
       show "ooomon \<pi> w' k \<alpha>" using monk ooomon_cong[OF agree] by blast
     qed
-    have win: "(i = j \<and> mem 0 I) \<or>
-        (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
-                 lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)"
+    have win: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       using tp_qualifies_window[OF refl] q by blast
     have ooomon: "ooomon \<pi> w' i (Since \<alpha> I \<beta>)" using ji win mon\<beta> chainw by auto
     have dmS: "FV_tra (Since \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
@@ -8852,31 +8848,15 @@ qed
 
 section \<open>The \<open>step_ok\<close> obligation\<close>
 
-text \<open>\<^bold>\<open>The bridge.\<close>  \<^const>\<open>tp_fails\<close> and \<^const>\<open>ifail\<close>
-  are the SAME formula read on two carriers, so the third clause of
-  \<^const>\<open>obs_reflects\<close> -- the one saying \<^const>\<open>approximate_ts\<close> IS the bound
-  pair -- turns one into the other by rewriting.  This is what the bounds form of
-  \<^const>\<open>tp_fails\<close> was chosen for; a closed endpoint form would need the equivalence
-  proved by interval arithmetic in both directions, and an IMPLICATION would not do, since the
-  completion conjunct of \<open>step_ok\<close> is an EQUALITY and a conservative failure test would
-  make the announced set a strict subset of the specified delta.\<close>
-
-lemma tp_fails_window:
-  assumes refl: "obs_reflects \<pi> obs"
-  shows "tp_fails I obs j i \<longleftrightarrow> ifail \<pi> i j I"
-proof -
-  have ats: "\<And>k. approximate_ts k obs = (lower \<pi> k, upper \<pi> k)"
-    using refl unfolding obs_reflects_def by simp
-  show ?thesis unfolding tp_fails_def ifail_def ats by simp
-qed
+text \<open>The completed set is computed exactly: the failure guard of the operator is the one of the
+  specification, by \<open>tp_fails_all_gaps\<close> (TemporalCommon).\<close>
 
 lemma since_ok_compl_set:
   assumes refl: "obs_reflects \<pi> obs"
       and d1: "set_of (dn 1) = compl_set \<pi> \<alpha>"
       and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
   shows "since_set dn obs I = compl_set \<pi> (Since \<alpha> I \<beta>)"
-  unfolding since_set_def since_ok_def covered_def tp_fails_window[OF refl] d1 d2 by auto
-
+  unfolding since_set_def since_ok_def covered_def tp_fails_all_gaps[OF refl] d1 d2 by auto
 text \<open>Every tuple a \<^const>\<open>SINCE\<close> cell carries comes from the BETA set, so the output
   permutation is only ever applied at beta arity -- which is what makes it invertible
   (\<open>perm_tuple_cancel\<close>) and hence the image faithful.  Without that the verdict conjunct of

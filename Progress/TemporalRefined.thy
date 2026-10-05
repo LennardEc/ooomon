@@ -473,9 +473,10 @@ qed
 subsection \<open>The executable certainty test agrees with the semantic window\<close>
 
 text \<open>The two-sided failure tests in operator vocabulary: the timestamp-map twins of
-  @{const ifail} and @{const ufail}, and the observation-sequence twins through the
-  approximated boxes.  All agree with the trace forms under the couplings, so every fact
-  about @{const nreach_past} and @{const nreach} is available on either side of the wall.\<close>
+  the failure test @{const all_gaps}, and the observation-sequence twins through the
+  approximated boxes.  All agree with the trace form under the couplings, the future twins with
+  the two time-points swapped, so every fact about @{const nreach_past} and @{const nreach} is
+  available on either side of the wall.\<close>
 
 definition tfail :: "\<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
   "tfail I tm i j \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
@@ -487,11 +488,11 @@ definition tufail :: "\<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow
      (\<forall>\<tau> \<tau>'. tlower tm i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> tupper tm i \<longrightarrow>
              tlower tm j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> tupper tm j \<longrightarrow> \<not> mem (\<tau>' - \<tau>) I)"
 
-lemma tfail_rt: "tfail I (r\<tau> \<pi>) i j = ifail \<pi> i j I"
-  unfolding tfail_def ifail_def tlower_rt tupper_rt ..
+lemma tfail_rt: "tfail I (r\<tau> \<pi>) i j = all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+  unfolding tfail_def all_gaps_def tlower_rt tupper_rt ..
 
-lemma tufail_rt: "tufail I (r\<tau> \<pi>) i j = ufail \<pi> i j I"
-  unfolding tufail_def ufail_def tlower_rt tupper_rt ..
+lemma tufail_rt: "tufail I (r\<tau> \<pi>) i j = all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
+  unfolding tufail_def all_gaps_def tlower_rt tupper_rt by auto
 
 lemma nreach_past_tfail: "j \<in> nreach_past \<pi> I i \<longleftrightarrow> j \<le> i \<and> \<not> tfail I (r\<tau> \<pi>) i j"
   unfolding nreach_past_def tfail_rt by simp
@@ -513,22 +514,21 @@ definition oufail :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> 
 
 lemma ofail_rt:
   assumes refl: "robs_reflects \<pi> obs"
-  shows "ofail I obs i j = ifail \<pi> i j I"
+  shows "ofail I obs i j = all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
 proof -
   have ats: "\<And>k. approximate_ts k obs = (rlower \<pi> k, rupper \<pi> k)"
     using refl unfolding robs_reflects_def by blast
-  show ?thesis unfolding ofail_def ifail_def ats by simp
+  show ?thesis unfolding ofail_def all_gaps_def ats by simp
 qed
 
 lemma oufail_rt:
   assumes refl: "robs_reflects \<pi> obs"
-  shows "oufail I obs i j = ufail \<pi> i j I"
+  shows "oufail I obs i j = all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
 proof -
   have ats: "\<And>k. approximate_ts k obs = (rlower \<pi> k, rupper \<pi> k)"
     using refl unfolding robs_reflects_def by blast
-  show ?thesis unfolding oufail_def ufail_def ats by simp
+  show ?thesis unfolding oufail_def all_gaps_def ats by auto
 qed
-
 lemma tp_qualifies_window_rt:
   assumes refl: "robs_reflects \<pi> obs"
   shows "tp_qualifies I obs j i \<longleftrightarrow>
@@ -634,9 +634,9 @@ proof
     using q unfolding tp_qualifies_window_rt[OF refl] .
   have m: "mem (rlower \<pi> i - rlower \<pi> j) I"
     using qi rlower_le_rupper by blast
-  have fi: "ifail \<pi> i j I" using f by (simp add: ofail_rt[OF refl])
+  have fi: "all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" using f by (simp add: ofail_rt[OF refl])
   then show False
-    unfolding ifail_def
+    unfolding all_gaps_def
   proof (elim disjE conjE)
     assume "i = j" "\<not> mem 0 I"
     then show False using m by simp
@@ -657,8 +657,8 @@ proof
   have refl': "robs_reflects \<pi>' (insert_into_obsseq i0 t obs)"
     by (rule robs_reflects_TS[OF refl wfobs ext])
   have e: "rextends \<pi>' \<pi>" by (rule extend_rt_rextends[OF ext])
-  have fi: "ifail \<pi> k j I" using f by (simp add: ofail_rt[OF refl])
-  have fi': "ifail \<pi>' k j I" by (rule ifail_rextends[OF e fi])
+  have fi: "all_gaps \<pi> k j (\<lambda>d. \<not> mem d I)" using f by (simp add: ofail_rt[OF refl])
+  have fi': "all_gaps \<pi>' k j (\<lambda>d. \<not> mem d I)" by (rule all_gaps_rextends[OF e fi])
   have "\<not> ofail I (insert_into_obsseq i0 t obs) k j"
     by (rule tp_qualifies_not_ofail[OF refl' q'])
   then show False using fi' by (simp add: ofail_rt[OF refl'])
@@ -674,15 +674,15 @@ proof
     using q unfolding tp_qualifies_window_rt[OF refl] .
   have m: "mem (rlower \<pi> j - rlower \<pi> i) I"
     using qi rlower_le_rupper by blast
-  have fi: "ufail \<pi> i j I" using f by (simp add: oufail_rt[OF refl])
+  have fi: "all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using f by (simp add: oufail_rt[OF refl])
   then show False
-    unfolding ufail_def
+    unfolding all_gaps_def
   proof (elim disjE conjE)
-    assume "i = j" "\<not> mem 0 I"
+    assume "j = i" "\<not> mem 0 I"
     then show False using m by simp
   next
-    assume "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-        rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> \<not> mem (t' - t) I"
+    assume "\<forall>t t'. rlower \<pi> j \<le> t \<longrightarrow> enat t \<le> rupper \<pi> j \<longrightarrow>
+        rlower \<pi> i \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> i \<longrightarrow> \<not> mem (t - t') I"
     then show False using m rlower_le_rupper by blast
   qed
 qed
@@ -697,8 +697,8 @@ proof
   have refl': "robs_reflects \<pi>' (insert_into_obsseq i0 t obs)"
     by (rule robs_reflects_TS[OF refl wfobs ext])
   have e: "rextends \<pi>' \<pi>" by (rule extend_rt_rextends[OF ext])
-  have fi: "ufail \<pi> i j I" using f by (simp add: oufail_rt[OF refl])
-  have fi': "ufail \<pi>' i j I" by (rule ufail_rextends[OF e fi])
+  have fi: "all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using f by (simp add: oufail_rt[OF refl])
+  have fi': "all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" by (rule all_gaps_rextends[OF e fi])
   have "\<not> oufail I (insert_into_obsseq i0 t obs) i j"
     by (rule tp_qualifies_not_oufail[OF refl' q'])
   then show False using fi' by (simp add: oufail_rt[OF refl'])

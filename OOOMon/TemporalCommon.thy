@@ -45,6 +45,24 @@ definition tp_fails :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow
              fst (approximate_ts j obs) \<le> t' \<longrightarrow> enat t' \<le> snd (approximate_ts j obs) \<longrightarrow>
              \<not> mem (t - t') I)"
 
+text \<open>\<^bold>\<open>The bridge.\<close>  \<^const>\<open>tp_fails\<close> is the failure test \<^const>\<open>all_gaps\<close> read on
+  the observation sequence instead of the trace, so the third clause of \<^const>\<open>obs_reflects\<close>
+  -- the one saying \<^const>\<open>approximate_ts\<close> IS the bound pair -- turns one into the other by
+  rewriting.  This is what the bounds form of \<^const>\<open>tp_fails\<close> was chosen for; a closed endpoint
+  form would need the equivalence proved by interval arithmetic in both directions, and an
+  IMPLICATION would not do, since the completion conjunct of \<open>step_ok\<close> is an EQUALITY and a
+  conservative failure test would make the announced set a strict subset of the specified delta.
+  The past operators read it with the witness first, the future ones with the time-point first.\<close>
+
+lemma tp_fails_all_gaps:
+  assumes refl: "obs_reflects \<pi> obs"
+  shows "tp_fails I obs j i \<longleftrightarrow> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+proof -
+  have ats: "\<And>k. approximate_ts k obs = (lower \<pi> k, upper \<pi> k)"
+    using refl unfolding obs_reflects_def by simp
+  show ?thesis unfolding tp_fails_def all_gaps_def ats by auto
+qed
+
 section \<open>Announcing a set that is not tied to one claim's range\<close>
 
 text \<open>\<^const>\<open>joint_claim\<close> (Spec.thy) tests the delta against the range the CALLER passes,
@@ -133,7 +151,7 @@ lemma set_of_fun_upd_mono:
 section \<open>When the interval test is settled\<close>
 
 text \<open>The two tests are exclusive: the box is never empty, so a pair that is determined to HOLD
-  cannot also be determined to FAIL.  This is the operator twin of \<open>itest_ifail_False\<close>
+  cannot also be determined to FAIL.  This is the operator twin of \<open>all_gaps_neg_False\<close>
   (Spec), and it is what freezes a completed time-point against the verdicts of a FACT.\<close>
 
 lemma tp_qualifies_not_fails:

@@ -4,7 +4,7 @@
 
     Everything here is INSTANTIATION.  No lemma of the development is weakened, restated or
     given an extra hypothesis; nothing in OOOMon is touched.  The auxiliary facts about
-    lower/upper/ifail are reproved from the definitions rather than cited.
+    lower/upper/all_gaps are reproved from the definitions rather than cited.
 
     The one hypothesis nobody had ever discharged is
         extends_list evs rempty \<pi>
@@ -47,10 +47,10 @@ proof -
   thus ?thesis unfolding upper_def by (rule Min_le[OF finite_upper_set])
 qed
 
-lemma ifail_prefix_from_one_ts:
+lemma fail_prefix_from_one_ts:
   assumes t0: "r\<tau> \<pi> j0 = Some c" and jj: "j \<le> j0"
       and rI: "right I = enat b" and li: "s \<le> lower \<pi> i" and gt: "c + b < s"
-  shows "ifail \<pi> i j I"
+  shows "all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
 proof -
   have "\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
         lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> \<not> mem (t - t') I"
@@ -65,7 +65,7 @@ proof (intro allI impI)
   hence "\<not> t - t' \<le> right I" unfolding rI by simp
   thus "\<not> mem (t - t') I" by blast
 qed
-  thus ?thesis unfolding ifail_def by blast
+  thus ?thesis unfolding all_gaps_def by blast
 qed
 
 
@@ -334,7 +334,6 @@ proof -
   show ?thesis unfolding evsW_def by (rule extends_list_ConsI[OF ext1 c2])
 qed
 
-
 section \<open>The trace really is gapped\<close>
 
 lemma wtr_dset [simp]: "dset (wtr p) = {4, 5}" by (simp add: wtr_def)
@@ -370,28 +369,28 @@ lemma wtr_upper5: "upper (wtr p) 5 = enat 31" by (rule upper_eq_known[OF wtr_tau
 abbreviation JW :: \<I> where "JW \<equiv> interval 0 (enat 5)"
 
 lemma wtr_prefix_dead4:
-  assumes j: "j \<le> 3" shows "ifail (wtr p) 4 j JW"
+  assumes j: "j \<le> 3" shows "all_gaps (wtr p) 4 j (\<lambda>d. \<not> mem d JW)"
 proof -
   have r: "right JW = enat 5" by simp
   have l: "(30 :: nat) \<le> lower (wtr p) 4" unfolding wtr_lower4 by simp
-  show ?thesis by (rule ifail_prefix_from_one_ts[OF wtr_tau(4) j r l]) simp
+  show ?thesis by (rule fail_prefix_from_one_ts[OF wtr_tau(4) j r l]) simp
 qed
 
 lemma wtr_prefix_dead5:
-  assumes j: "j \<le> 3" shows "ifail (wtr p) 5 j JW"
+  assumes j: "j \<le> 3" shows "all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW)"
 proof -
   have r: "right JW = enat 5" by simp
   have l: "(31 :: nat) \<le> lower (wtr p) 5" unfolding wtr_lower5 by simp
-  show ?thesis by (rule ifail_prefix_from_one_ts[OF wtr_tau(4) j r l]) simp
+  show ?thesis by (rule fail_prefix_from_one_ts[OF wtr_tau(4) j r l]) simp
 qed
 
-lemma wtr_live44: "\<not> ifail (wtr p) 4 4 JW"
+lemma wtr_live44: "\<not> all_gaps (wtr p) 4 4 (\<lambda>d. \<not> mem d JW)"
 proof
-  assume "ifail (wtr p) 4 4 JW"
+  assume "all_gaps (wtr p) 4 4 (\<lambda>d. \<not> mem d JW)"
   then consider (d) "4 = (4::nat)" "\<not> mem 0 JW"
     | (b) "\<forall>t t'. lower (wtr p) 4 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 4 \<longrightarrow>
         lower (wtr p) 4 \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) 4 \<longrightarrow> \<not> mem (t - t') JW"
-    unfolding ifail_def by blast
+    unfolding all_gaps_def by blast
   thus False
   proof cases
     case d thus False by simp
@@ -401,13 +400,13 @@ proof
   qed
 qed
 
-lemma wtr_live54: "\<not> ifail (wtr p) 5 4 JW"
+lemma wtr_live54: "\<not> all_gaps (wtr p) 5 4 (\<lambda>d. \<not> mem d JW)"
 proof
-  assume "ifail (wtr p) 5 4 JW"
+  assume "all_gaps (wtr p) 5 4 (\<lambda>d. \<not> mem d JW)"
   then consider (d) "5 = (4::nat)" "\<not> mem 0 JW"
     | (b) "\<forall>t t'. lower (wtr p) 5 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 5 \<longrightarrow>
         lower (wtr p) 4 \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) 4 \<longrightarrow> \<not> mem (t - t') JW"
-    unfolding ifail_def by blast
+    unfolding all_gaps_def by blast
   thus False
   proof cases
     case d thus False by simp
@@ -417,13 +416,13 @@ proof
   qed
 qed
 
-lemma wtr_live55: "\<not> ifail (wtr p) 5 5 JW"
+lemma wtr_live55: "\<not> all_gaps (wtr p) 5 5 (\<lambda>d. \<not> mem d JW)"
 proof
-  assume "ifail (wtr p) 5 5 JW"
+  assume "all_gaps (wtr p) 5 5 (\<lambda>d. \<not> mem d JW)"
   then consider (d) "5 = (5::nat)" "\<not> mem 0 JW"
     | (b) "\<forall>t t'. lower (wtr p) 5 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 5 \<longrightarrow>
         lower (wtr p) 5 \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) 5 \<longrightarrow> \<not> mem (t - t') JW"
-    unfolding ifail_def by blast
+    unfolding all_gaps_def by blast
   thus False
   proof cases
     case d thus False by simp
@@ -434,30 +433,30 @@ proof
 qed
 
 lemma wtr_cand4:
-  assumes j: "j \<le> 4" and nf: "\<not> ifail (wtr p) 4 j JW"
+  assumes j: "j \<le> 4" and nf: "\<not> all_gaps (wtr p) 4 j (\<lambda>d. \<not> mem d JW)"
   shows "j = 4"
 proof (rule ccontr)
   assume "j \<noteq> 4"
   hence "j \<le> 3" using j by simp
-  hence "ifail (wtr p) 4 j JW" by (rule wtr_prefix_dead4)
+  hence "all_gaps (wtr p) 4 j (\<lambda>d. \<not> mem d JW)" by (rule wtr_prefix_dead4)
   thus False using nf by simp
 qed
 
 lemma wtr_cand5:
-  assumes j: "j \<le> 5" and nf: "\<not> ifail (wtr p) 5 j JW"
+  assumes j: "j \<le> 5" and nf: "\<not> all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW)"
   shows "j = 4 \<or> j = 5"
 proof (rule ccontr)
   assume "\<not> (j = 4 \<or> j = 5)"
   hence "j \<le> 3" using j by simp
-  hence "ifail (wtr p) 5 j JW" by (rule wtr_prefix_dead5)
+  hence "all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW)" by (rule wtr_prefix_dead5)
   thus False using nf by simp
 qed
 
-lemma wtr_itest54: "itest (wtr p) 5 4 JW"
-  unfolding itest_def wtr_lower5 wtr_upper5 wtr_lower4 wtr_upper4 by auto
+lemma wtr_test54: "all_gaps (wtr p) 5 4 (\<lambda>d. mem d JW)"
+  unfolding all_gaps_def wtr_lower5 wtr_upper5 wtr_lower4 wtr_upper4 by auto
 
-lemma wtr_itest44: "itest (wtr p) 4 4 JW"
-  unfolding itest_def wtr_lower4 wtr_upper4 by auto
+lemma wtr_test44: "all_gaps (wtr p) 4 4 (\<lambda>d. mem d JW)"
+  unfolding all_gaps_def wtr_lower4 wtr_upper4 by auto
 
 
 subsection \<open>A second interval, with the degenerate witness designed out\<close>
@@ -471,33 +470,33 @@ text \<open>\<open>JW1\<close> keeps the right bound of \<open>JW\<close> but ra
 abbreviation JW1 :: \<I> where "JW1 \<equiv> interval 1 (enat 5)"
 
 lemma wtr_prefix_dead5_JW1:
-  assumes j: "j \<le> 3" shows "ifail (wtr p) 5 j JW1"
+  assumes j: "j \<le> 3" shows "all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW1)"
 proof -
   have r: "right JW1 = enat 5" by simp
   have l: "(31 :: nat) \<le> lower (wtr p) 5" unfolding wtr_lower5 by simp
-  show ?thesis by (rule ifail_prefix_from_one_ts[OF wtr_tau(4) j r l]) simp
+  show ?thesis by (rule fail_prefix_from_one_ts[OF wtr_tau(4) j r l]) simp
 qed
 
 lemma wtr_cand5_JW1:
-  assumes j: "j \<le> 5" and nf: "\<not> ifail (wtr p) 5 j JW1"
+  assumes j: "j \<le> 5" and nf: "\<not> all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW1)"
   shows "j = 4 \<or> j = 5"
 proof (rule ccontr)
   assume "\<not> (j = 4 \<or> j = 5)"
   hence "j \<le> 3" using j by simp
-  hence "ifail (wtr p) 5 j JW1" by (rule wtr_prefix_dead5_JW1)
+  hence "all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW1)" by (rule wtr_prefix_dead5_JW1)
   thus False using nf by simp
 qed
 
-lemma wtr_itest54_JW1: "itest (wtr p) 5 4 JW1"
-  unfolding itest_def wtr_lower5 wtr_upper5 wtr_lower4 wtr_upper4 by auto
+lemma wtr_test54_JW1: "all_gaps (wtr p) 5 4 (\<lambda>d. mem d JW1)"
+  unfolding all_gaps_def wtr_lower5 wtr_upper5 wtr_lower4 wtr_upper4 by auto
 
-lemma wtr_no_itest44_JW1: "\<not> itest (wtr p) 4 4 JW1"
+lemma wtr_no_test44_JW1: "\<not> all_gaps (wtr p) 4 4 (\<lambda>d. mem d JW1)"
 proof
-  assume "itest (wtr p) 4 4 JW1"
+  assume "all_gaps (wtr p) 4 4 (\<lambda>d. mem d JW1)"
   then consider (d) "4 = (4::nat)" "mem 0 JW1"
     | (b) "\<forall>t t'. lower (wtr p) 4 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 4 \<longrightarrow>
         lower (wtr p) 4 \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) 4 \<longrightarrow> mem (t - t') JW1"
-    unfolding itest_def by blast
+    unfolding all_gaps_def by blast
   thus False
   proof cases
     case d thus False by simp
@@ -507,13 +506,13 @@ proof
   qed
 qed
 
-lemma wtr_no_itest55_JW1: "\<not> itest (wtr p) 5 5 JW1"
+lemma wtr_no_test55_JW1: "\<not> all_gaps (wtr p) 5 5 (\<lambda>d. mem d JW1)"
 proof
-  assume "itest (wtr p) 5 5 JW1"
+  assume "all_gaps (wtr p) 5 5 (\<lambda>d. mem d JW1)"
   then consider (d) "5 = (5::nat)" "mem 0 JW1"
     | (b) "\<forall>t t'. lower (wtr p) 5 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 5 \<longrightarrow>
         lower (wtr p) 5 \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) 5 \<longrightarrow> mem (t - t') JW1"
-    unfolding itest_def by blast
+    unfolding all_gaps_def by blast
   thus False
   proof cases
     case d thus False by simp
@@ -532,7 +531,7 @@ abbreviation SQ :: "Formula.name \<Rightarrow> tra" where
 lemma wtr_Since_complete4: "4 \<in> compl_set (wtr p) (SQ q)"
 proof -
   have "j \<in> dset (wtr p) \<and> (\<forall>k \<in> {j <.. 4}. k \<in> dset (wtr p))"
-    if j: "j \<le> 4" and nf: "\<not> ifail (wtr p) 4 j JW" for j
+    if j: "j \<le> 4" and nf: "\<not> all_gaps (wtr p) 4 j (\<lambda>d. \<not> mem d JW)" for j
     using wtr_cand4[OF j nf] by auto
   thus ?thesis by auto
 qed
@@ -540,7 +539,7 @@ qed
 lemma wtr_Since_complete5: "5 \<in> compl_set (wtr p) (SQ q)"
 proof -
   have "j \<in> dset (wtr p) \<and> (\<forall>k \<in> {j <.. 5}. k \<in> dset (wtr p))"
-    if j: "j \<le> 5" and nf: "\<not> ifail (wtr p) 5 j JW" for j
+    if j: "j \<le> 5" and nf: "\<not> all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW)" for j
     using wtr_cand5[OF j nf] by auto
   thus ?thesis by auto
 qed
@@ -670,7 +669,7 @@ theorem gate_phiA_4: "4 \<in> compl_set (wtr p) (phiA p q)"
 
 lemma compl_set_NegSince_I:
   assumes "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>"
-      and "\<And>j. j \<le> i \<Longrightarrow> \<not> ifail \<pi> i j I \<Longrightarrow>
+      and "\<And>j. j \<le> i \<Longrightarrow> \<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I) \<Longrightarrow>
              j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>)"
   shows "i \<in> compl_set \<pi> (NegSince \<alpha> I \<beta>)"
   using assms by simp
@@ -679,7 +678,7 @@ theorem gate_phiC_5: "5 \<in> compl_set (wtr p) (phiC p q)"
 proof (rule compl_set_NegSince_I)
   show "5 \<in> compl_set (wtr p) (SQ q) \<union> compl_set (wtr p) (Pred p [Formula.Var 0])" by simp
 next
-  fix j assume j: "j \<le> 5" and nf: "\<not> ifail (wtr p) 5 j JW1"
+  fix j assume j: "j \<le> 5" and nf: "\<not> all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW1)"
   have jj: "j = 4 \<or> j = 5" by (rule wtr_cand5_JW1[OF j nf])
   have a: "j \<in> compl_set (wtr p) (Pred p [Formula.Var 0])" using jj by simp
   have b: "\<forall>k \<in> {j <.. 5}. k \<in> compl_set (wtr p) (SQ q)"
@@ -722,7 +721,7 @@ proof -
   qed
   have m4: "ooomon (wtr p) v 4 (Pred p [Formula.Var 0])" using d by (simp add: wtr_gamma)
   have "(4 :: nat) \<le> 5" by simp
-  thus ?thesis unfolding ooomon_NegSince_itest using wtr_itest54_JW1 m4 w by blast
+  thus ?thesis using wtr_test54_JW1 m4 w by (subst ooomon.simps) blast
 qed
 
 text \<open>\<^bold>\<open>The verdict at 5 is NOT degenerate.\<close>  The only witness the semantics can
@@ -730,14 +729,14 @@ text \<open>\<^bold>\<open>The verdict at 5 is NOT degenerate.\<close>  The only
   genuinely passes through the per-window-point completion gate.  The timestamp difference of the
   witness is \<open>31 - 30 = 1\<close>, inside \<open>JW1\<close>; a degenerate \<open>j = i\<close> witness
   would need \<open>mem 0 JW1\<close>, which the left bound \<open>1\<close> refutes outright
-  (\<open>wtr_no_itest55_JW1\<close>).\<close>
+  (\<open>wtr_no_test55_JW1\<close>).\<close>
 
 theorem negsince_witness_must_be_4:
-  assumes j: "j \<le> 5" and it: "itest (wtr p) 5 j JW1"
+  assumes j: "j \<le> 5" and it: "all_gaps (wtr p) 5 j (\<lambda>d. mem d JW1)"
       and mb: "ooomon (wtr p) v j (Pred p [Formula.Var 0])"
   shows "j = 4"
 proof -
-  have "\<not> ifail (wtr p) 5 j JW1" using it itest_ifail_False by blast
+  have "\<not> all_gaps (wtr p) 5 j (\<lambda>d. \<not> mem d JW1)" using it all_gaps_neg_False by blast
   hence "j = 4 \<or> j = 5" by (rule wtr_cand5_JW1[OF j])
   moreover have "j \<noteq> 5" using mb wtr_not_p5 by blast
   ultimately show ?thesis by blast
@@ -864,11 +863,11 @@ text \<open>And the corresponding collapse on the negated side: with an undecide
 
 theorem negsince_collapses_if_alpha_undecided:
   assumes e: "compl_set \<pi> \<alpha> = {}" and m: "ooomon \<pi> v i (NegSince \<alpha> I \<beta>)"
-  shows "itest \<pi> i i I \<and> ooomon \<pi> v i \<beta>"
+  shows "all_gaps \<pi> i i (\<lambda>d. mem d I) \<and> ooomon \<pi> v i \<beta>"
 proof -
-  from m obtain j where ji: "j \<le> i" and it: "itest \<pi> i j I" and mb: "ooomon \<pi> v j \<beta>"
+  from m obtain j where ji: "j \<le> i" and it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" and mb: "ooomon \<pi> v j \<beta>"
     and w: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
-    unfolding ooomon_NegSince_itest by blast
+    by (subst (asm) ooomon.simps) blast
   have "{j <.. i} = {}" using w e by auto
   hence "j = i" using ji by (cases "j = i") auto
   thus ?thesis using it mb by simp
@@ -1046,13 +1045,13 @@ proof
   from a have "\<not> ooomon (wtr p) v 4 (Since (Pred p [Formula.Var 0]) JW (Pred p [Formula.Var 0]))"
     by simp
   moreover have "ooomon (wtr p) v 4 (Since (Pred p [Formula.Var 0]) JW (Pred p [Formula.Var 0]))"
-    unfolding ooomon_Since_itest using wtr_itest44 m4 by auto
+    using wtr_test44 m4 by (subst ooomon.simps) auto
   ultimately show False by blast
 qed
 
 theorem control_degenerate_witness_is_dead:
-  "\<not> itest (wtr p) 5 5 JW1 \<and> \<not> itest (wtr p) 4 4 JW1"
-  using wtr_no_itest55_JW1 wtr_no_itest44_JW1 by blast
+  "\<not> all_gaps (wtr p) 5 5 (\<lambda>d. mem d JW1) \<and> \<not> all_gaps (wtr p) 4 4 (\<lambda>d. mem d JW1)"
+  using wtr_no_test55_JW1 wtr_no_test44_JW1 by blast
 
 theorem control_claim_needs_a_timestamp:
   "\<not> valid (pCmp 4 6) (otrace B3 {})"
@@ -1323,10 +1322,10 @@ proof
     fix x assume "x \<in> oooverdicts (wtr p) (phiC p q)"
     then obtain v i where x: "x = (map (the o v) (fv_tra (phiC p q)), i)"
       and m: "ooomon (wtr p) v i (phiC p q)" unfolding oooverdicts_def by blast
-    from m obtain j where ji: "j \<le> i" and it: "itest (wtr p) i j JW1"
+    from m obtain j where ji: "j \<le> i" and it: "all_gaps (wtr p) i j (\<lambda>d. mem d JW1)"
       and mb: "ooomon (wtr p) v j (Pred p [Formula.Var 0])"
       and w: "\<forall>k \<in> {j <.. i}. k \<in> compl_set (wtr p) (SQ q) \<and> \<not> ooomon (wtr p) v k (SQ q)"
-      unfolding ooomon_NegSince_itest by blast
+      unfolding ooomon.simps(13) by blast
     have j4: "j = 4" and dv: "the (v 0) = EInt 7"
       using wtr_pred_p_forces[OF mb] by simp_all
     have wsub: "{4 <.. i} \<subseteq> {4, 5}"
@@ -1349,8 +1348,8 @@ proof
     have "i \<noteq> 4"
     proof
       assume "i = 4"
-      hence "itest (wtr p) 4 4 JW1" using it j4 by simp
-      thus False using wtr_no_itest44_JW1 by simp
+      hence "all_gaps (wtr p) 4 4 (\<lambda>d. mem d JW1)" using it j4 by simp
+      thus False using wtr_no_test44_JW1 by simp
     qed
     hence i5': "i = 5" using i4 i5 by simp
     show "x \<in> {([EInt 7], 5)}" unfolding x i5' using dv by simp

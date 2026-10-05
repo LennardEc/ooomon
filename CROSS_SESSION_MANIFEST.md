@@ -13,8 +13,14 @@ Audited 2026-09-14. Re-check when either side of a pair is edited.
 |---|---|---|
 | `ObservationSequence.thy` | whole file, 895 lines | whole file; identical after the 2026-09-14 removal of five dead declarations |
 | `tpset` block (typedef, `set_of`, `tps_insert`, `min_unc`, `tps_min_uncovered`) | `Base.thy:258-382` | `RefinedCore.thy:898-1012` |
-| `ifail` / `ufail` | `Spec.thy:34,49` | `RefinedCore.thy:554,559` (modulo `lower`/`upper` -> `rlower`/`rupper`) |
-| `compl_set` | `Spec.thy:118` | `Ch2Probe.thy:22` (modulo `dset`->`cdset`, guards read through `rt_of_ctrace`) |
+| `all_gaps` + `all_gaps_weak_cong` (replaced `ifail` / `ufail`, 2026-10-05) | `Spec.thy:37,47` | `RefinedCore.thy:608,613` (modulo `lower`/`upper` -> `rlower`/`rupper`) |
+| `compl_set` | `Spec.thy:86` | `Ch2Probe.thy:22` (modulo `dset`->`cdset`, guards read through `rt_of_ctrace`) |
+
+The failure guard formerly called `ifail π i j I` is `all_gaps π i j (λd. ¬ mem d I)`; the
+former `ufail π i j I` is the same test with the time-points swapped, `all_gaps π j i (λd. ¬ mem d I)`.
+The lemma kits around `all_gaps` differ, as the ones around `ifail`/`ufail` did: OOOMon has `all_gaps_mono` (along
+`extends`), `all_gaps_frozen`, `all_gaps_dated` and `all_gaps_neg_False`; Progress has
+`all_gaps_rextends` and `all_gaps_self`. Both sides have `all_gaps_rembed`.
 
 `associated_time_points` (`ObservationSequence.thy`) is **unused in Progress but live in OOOMon**
 (`Temporal.thy:69`). It is retained on both sides on purpose. Do not remove it as dead code.
@@ -46,7 +52,7 @@ Audited 2026-09-14. Re-check when either side of a pair is edited.
 
 Only the spec layer. `Progress/Ch2Probe.thy:78` proves
 `tp_coherent (rt_of_ctrace pi) (compl_set pi)`, which exercises `compl_set` and, through
-`nreach_past`/`nreach`, `ifail`/`ufail`. Drift in those would surface as a broken proof.
+`nreach_past`/`nreach`, `all_gaps`. Drift in those would surface as a broken proof.
 
 Nothing ties the observation-sequence layer: Progress re-declares `tp_qualifies`, `obs_cover`
 and `approximate_ts` with no theorem relating them to OOOMon's. That is the gap a checker

@@ -57,8 +57,8 @@ proof
               r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>)"
   proof (intro allI impI)
     fix j assume ji: "j \<le> i" and nf': "\<not> tfail I (r\<tau> \<pi>') i j"
-    have "\<not> ifail \<pi>' i j I" using nf' by (simp add: tfail_rt)
-    then have "\<not> ifail \<pi> i j I" using ifail_rextends[OF e] by blast
+    have "\<not> all_gaps \<pi>' i j (\<lambda>d. \<not> mem d I)" using nf' by (simp add: tfail_rt)
+    then have "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" using all_gaps_rextends[OF e] by blast
     then have nf: "\<not> tfail I (r\<tau> \<pi>) i j" by (simp add: tfail_rt)
     from W ji nf have tj: "r\<tau> \<pi> j \<noteq> None" and b: "(v, j) \<in> dn\<beta>"
       and a: "\<forall>k \<in> {j<..i}. (proj v, k) \<in> dn\<alpha>" by auto
