@@ -1419,7 +1419,7 @@ next
     case (pVal p j0 w)
     have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using rwf_Since.prems(1) unfolding pVal .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -1436,7 +1436,7 @@ next
     have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
       using ext' unfolding extends_def by simp
     have vnone: "r\<tau> \<pi> i = None" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' (insert_into_obsseq i t obs)"
       by (rule obs_reflects_TS[OF obsref wfobs tau vnone len])
     have cond: "(\<forall>u. obs ! (find_index_obs i compare_tp obs) \<noteq> Literal i u)
@@ -1474,7 +1474,7 @@ next
     case (pStl c)
     have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_Since.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -1668,7 +1668,7 @@ next
     case (pVal p j0 w)
     have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using rwf_Until.prems(1) unfolding pVal .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -1685,7 +1685,7 @@ next
     have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
       using ext' unfolding extends_def by simp
     have vnone: "r\<tau> \<pi> i = None" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' (insert_into_obsseq i t obs)"
       by (rule obs_reflects_TS[OF obsref wfobs tau vnone len])
     have cond: "(\<forall>u. obs ! (find_index_obs i compare_tp obs) \<noteq> Literal i u)
@@ -1721,7 +1721,7 @@ next
     case (pStl c)
     have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_Until.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -1930,7 +1930,7 @@ next
     case (pVal p j0 w)
     have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pVal .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -1947,7 +1947,7 @@ next
     have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
       using ext' unfolding extends_def by simp
     have vnone: "r\<tau> \<pi> i = None" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' (insert_into_obsseq i t obs)"
       by (rule obs_reflects_TS[OF obsref wfobs tau vnone len])
     have cond: "(\<forall>u. obs ! (find_index_obs i compare_tp obs) \<noteq> Literal i u)
@@ -1983,7 +1983,7 @@ next
     case (pStl c)
     have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -2176,7 +2176,7 @@ next
     case (pVal p j0 w)
     have ext': "extends (pVal p j0 w) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pVal .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
@@ -2193,7 +2193,7 @@ next
     have tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
       using ext' unfolding extends_def by simp
     have vnone: "r\<tau> \<pi> i = None" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' (insert_into_obsseq i t obs)"
       by (rule obs_reflects_TS[OF obsref wfobs tau vnone len])
     have cond: "(\<forall>u. obs ! (find_index_obs i compare_tp obs) \<noteq> Literal i u)
@@ -2229,7 +2229,7 @@ next
     case (pStl c)
     have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
-    have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
+    have len: "rlength \<pi> \<le> rlength \<pi>'" by (rule extends_rlength_mono[OF ext'])
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .

@@ -181,7 +181,8 @@ next
     have EX: "EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set (y # outs)}
             = EXTEND out_attrs attrs x t {(v, i). oVal i v \<in> set outs}" by (auto simp: oStl EXTEND_def)
     show ?thesis unfolding outM EX
-      using vo2 dj M2 val2 ann2 by (auto simp: o1 oStl)  qed
+      using vo2 dj M2 val2 ann2 by (auto simp: o1 oStl)
+  qed
 qed
 
 text \<open>Exists is not a relay: it deduplicates, so its correctness statement subtracts what the

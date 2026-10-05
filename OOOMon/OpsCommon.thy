@@ -778,7 +778,8 @@ next
       by simp
     have "valid_inputs (dn(k := tps_insert c (dn k))) attrs (xs @ ys)"
       by (rule Cons.hyps[OF rest tail])
-    thus ?thesis using dj Stl by simp  qed
+    thus ?thesis using dj Stl by simp
+  qed
 qed
 
 section \<open>A join against garbage-collected entries loses nothing\<close>

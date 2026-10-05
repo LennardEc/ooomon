@@ -256,21 +256,8 @@ next
       and M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
       using s1 Stl by (simp_all add: dn'_def m_def Let_def)
     from Cons.prems(1) Stl have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
-    have gc_at: "buf_at (clean_up_buffer2 bufs (\<lambda>_. m)) k' i' = (if m \<le> i' then buf_at bufs k' i' else [])"
-      for k' i'
-    proof (cases "m \<le> i'")
-      case True
-      have "clean_up_buffer2 bufs (\<lambda>_. m) k' i' = bufs k' i'"
-        using True by (cases "bufs k' i'") (simp_all add: clean_up_buffer2_def)
-      thus ?thesis using True by (simp add: buf_at_def)
-    next
-      case False
-      have n: "clean_up_buffer2 bufs (\<lambda>_. m) k' i' = None"
-        using False by (simp add: clean_up_buffer2_def)
-      show ?thesis unfolding buf_at_def n using False by simp
-    qed
     have gcb: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k' = {(v, i) \<in> buf_set bufs k'. m \<le> i}"
-      by (auto simp: buf_set_def gc_at split: if_splits)
+      by (rule buf_set_clean_up_buffer2)
     have o1v: "{(u, j). oVal j u \<in> set o1} = {}" unfolding o1 by (rule no_oVal_settle_set)
     have S1: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}" using Stl by auto
     have S2: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}" using Stl by auto
@@ -538,21 +525,8 @@ next
     have o1: "o1 = settle (newly_joint_dn k c dn)"
       and M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
       using s1 Stl by (simp_all add: dn'_def m_def Let_def)
-    have gc_at: "buf_at (clean_up_buffer2 bufs (\<lambda>_. m)) k' i'
-               = (if m \<le> i' then buf_at bufs k' i' else [])" for k' i'
-    proof (cases "m \<le> i'")
-      case True
-      have "clean_up_buffer2 bufs (\<lambda>_. m) k' i' = bufs k' i'"
-        using True by (cases "bufs k' i'") (simp_all add: clean_up_buffer2_def)
-      thus ?thesis using True by (simp add: buf_at_def)
-    next
-      case False
-      have n: "clean_up_buffer2 bufs (\<lambda>_. m) k' i' = None"
-        using False by (simp add: clean_up_buffer2_def)
-      show ?thesis unfolding buf_at_def n using False by simp
-    qed
     have gcb: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k' = {(v, i) \<in> buf_set bufs k'. m \<le> i}"
-      by (auto simp: buf_set_def gc_at split: if_splits)
+      by (rule buf_set_clean_up_buffer2)
     have blen1: "\<And>v' i'. (v', i') \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1
                     \<Longrightarrow> length v' = length (attrs 1)" using gcb lb1 by auto
     have blen2: "\<And>v' i'. (v', i') \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2

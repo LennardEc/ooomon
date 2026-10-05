@@ -105,7 +105,8 @@ next
     have FL: "FILTER neg t1 t2 attrs {(v, i). oVal i v \<in> set (x # outs)}
             = FILTER neg t1 t2 attrs {(v, i). oVal i v \<in> set outs}" by (auto simp: oStl FILTER_def)
     show ?thesis unfolding outM FL
-      using vo2 dj M2 val2 ann2 by (auto simp: o1 oStl)  qed
+      using vo2 dj M2 val2 ann2 by (auto simp: o1 oStl)
+  qed
 qed
 
 section \<open>Spec-level verdict law\<close>

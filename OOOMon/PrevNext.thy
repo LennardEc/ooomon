@@ -938,7 +938,8 @@ next
               = {i. special_ok past dnc i} \<union> newly_special past c dnc"
       by (rule special_ok_step)
     show ?thesis unfolding outM o1e
-      by (rule settle_legal[OF newly_special_finite newly_special_fresh ih[unfolded grow]])  qed
+      by (rule settle_legal[OF newly_special_finite newly_special_fresh ih[unfolded grow]])
+  qed
 qed
 
 section \<open>The verdicts a relayed batch emits\<close>
@@ -1553,7 +1554,8 @@ next
   next
     case (Stl k c)
     thus ?thesis using Cons.prems(1) by auto
-  qed  have M1e: "\<exists>dnc' obs' pend'. M1 = special_op past I dnc' obs' pend'"
+  qed
+  have M1e: "\<exists>dnc' obs' pend'. M1 = special_op past I dnc' obs' pend'"
     using s1 by (cases a) (auto simp: special_op_TS Let_def split: if_splits)
   then obtain dnc' obs' pend' where M1: "M1 = special_op past I dnc' obs' pend'" by blast
   have A2: "announced o2 = {}" by (rule Cons.hyps[OF C s2[unfolded M1]])

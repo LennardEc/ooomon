@@ -1035,7 +1035,8 @@ next
       by simp_all
     from Cons.prems(2) oStl
     have "valid_outputs (insert c D \<union> announced os) n os'" by simp
-    from Cons.hyps[OF rest this] show ?thesis using dj oStl by simp  qed
+    from Cons.hyps[OF rest this] show ?thesis using dj oStl by simp
+  qed
 qed
 
 text \<open>A chain of three sets telescopes only when it IS a chain.  The two \<open>by timeout\<close>
