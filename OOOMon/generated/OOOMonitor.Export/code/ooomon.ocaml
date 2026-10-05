@@ -2187,120 +2187,6 @@ let tps_empty : tpset = Abs_tpset [];;
 
 let rec nulla _A xa = null (list_of_dlist _A xa);;
 
-let rec back_index_all_alpha
-  back_index = map (fun (vala, _) -> vala) back_index;;
-
-let rec equal_Temporal x0 x1 = match x0, x1 with Future, Past -> false
-                         | Past, Future -> false
-                         | Past, Past -> true
-                         | Future, Future -> true;;
-
-let rec less_enat x0 q = match x0, q with Enat m, Enat n -> less_nat m n
-                    | Enat m, Infinity_enat -> true
-                    | Infinity_enat, q -> false;;
-
-let rec to_ts_range
-  = function Literal (uu, ts) -> (let (x, y) = (ts, ts) in (x, Enat y))
-    | Interval (uv, a, uw, b) -> (let (x, y) = (a, b) in (x, Enat y))
-    | InfInterval (ux, a) -> (a, Infinity_enat);;
-
-let rec inside_tp
-  tp interval =
-    (match interval with Literal (a, _) -> equal_nata a tp
-      | Interval (a, _, b, _) -> less_eq_nat a tp && less_eq_nat tp b
-      | InfInterval (a, _) -> less_eq_nat a tp);;
-
-let rec approximate_ts tp obs = to_ts_range (the (find (inside_tp tp) obs));;
-
-let rec highest_tp (Sat (x1, x2, x3, x4, x5)) = x2;;
-
-let rec beta_tp (Seq (x1, x2)) = x1;;
-
-let rec parked (Sats (x1, x2)) = x2;;
-
-let rec active (Sats (x1, x2)) = x1;;
-
-let rec clean_up_sats
-  mode f_tp i obs_seq beta sats =
-    (let cond_active =
-       (if equal_Temporal mode Future
-         then (fun sat -> not (less_nat (highest_tp sat) f_tp))
-         else (fun sat ->
-                (let tp = highest_tp sat in
-                 let (tp_ts, _) = approximate_ts tp obs_seq in
-                 let (f_ts, _) = approximate_ts f_tp obs_seq in
-                  not (less_nat tp f_tp &&
-                        less_enat (plus_enat (Enat tp_ts) (right i))
-                          (Enat f_ts)))))
-       in
-     let cond_passive =
-       (if equal_Temporal mode Future
-         then (fun sat -> not (less_nat (beta_tp sat) f_tp))
-         else (fun sat ->
-                (let tp = beta_tp sat in
-                 let (tp_ts, _) = approximate_ts tp obs_seq in
-                 let (f_ts, _) = approximate_ts f_tp obs_seq in
-                  not (less_nat tp f_tp &&
-                        less_enat (plus_enat (Enat tp_ts) (right i))
-                          (Enat f_ts)))))
-       in
-     let activea = filtera cond_active (active sats) in
-     let parkeda = filtera cond_passive (parked sats) in
-      (if null activea && null parkeda then None
-        else Some (beta, Sats (activea, parkeda))));;
-
-let rec clean_up_inner_mapping _A
-  mode f_tp i obs_seq beta_s mapping =
-    (let flat_mapping =
-       map (fun beta ->
-             (match mapping beta with None -> None
-               | Some a -> clean_up_sats mode f_tp i obs_seq beta a))
-         beta_s
-       in
-     let flat_mappinga = filtera (fun ia -> not (is_none ia)) flat_mapping in
-     let flat_mappingb = map the flat_mappinga in
-     let beta_sa = map (fun (beta, _) -> beta) flat_mappingb in
-      (beta_sa, map_of (equal_list _A) flat_mappingb));;
-
-let rec back_index_all_beta _A
-  alpha back_index =
-    (match find (fun (vala, _) -> equal_lista _A vala alpha) back_index
-      with None -> [] | Some (_, vals) -> vals);;
-
-let rec clean_up_pseq_fut
-  f_tp pseq =
-    filtera
-      (fun n ->
-        less_eq_nat f_tp n ||
-          list_all
-            (fun m -> (if less_nat m f_tp then less_eq_nat m n else true)) pseq)
-      pseq;;
-
-let rec clean_up_temporal_fut_reach _A
-  f_tp i obs_seq back_index mapping =
-    (let alpha_s = back_index_all_alpha back_index in
-     let mappinga =
-       map (fun alpha ->
-             (match mapping alpha with None -> None
-               | Some (inner, pseq) ->
-                 (let pseqa = clean_up_pseq_fut f_tp pseq in
-                  let (beta_s, innera) =
-                    clean_up_inner_mapping _A Future f_tp i obs_seq
-                      (back_index_all_beta _A alpha back_index) inner
-                    in
-                   (if null beta_s && null pseqa then None
-                     else Some ((alpha, beta_s), (innera, pseqa))))))
-         alpha_s
-       in
-     let mappingb = filtera (fun entry -> not (is_none entry)) mappinga in
-     let mappingc = map the mappingb in
-     let back_indexa = map fst mappingc in
-     let new_map =
-       map (fun (a, b) -> (let (alpha, _) = a in (fun aa -> (alpha, aa))) b)
-         mappingc
-       in
-      (back_indexa, map_of (equal_list _A) new_map));;
-
 let rec equal_ordera x0 x1 = match x0, x1 with Equal, Greater -> false
                        | Greater, Equal -> false
                        | Less, Greater -> false
@@ -2394,6 +2280,19 @@ let rec insert_into_obsseq
               in
              prefix @ elems @ suffix));;
 
+let rec back_index_all_alpha
+  back_index = map (fun (vala, _) -> vala) back_index;;
+
+let rec back_index_all_beta _A
+  alpha back_index =
+    (match find (fun (vala, _) -> equal_lista _A vala alpha) back_index
+      with None -> [] | Some (_, vals) -> vals);;
+
+let rec equal_Temporal x0 x1 = match x0, x1 with Future, Past -> false
+                         | Past, Future -> false
+                         | Past, Past -> true
+                         | Future, Future -> true;;
+
 let rec semilattice_set_apply (Abs_semilattice_set x) = x;;
 
 let rec is_empty _A
@@ -2474,6 +2373,8 @@ let rec get_anti_sequence
                                  below))
                              one_nat))));;
 
+let rec beta_tp (Seq (x1, x2)) = x1;;
+
 let rec anti_pseq_fn_seq_fut
   wmi sv pseq =
     Seq (beta_tp sv,
@@ -2484,6 +2385,8 @@ let rec anti_pseq_fn_seq_fut
 let rec highest_out (Sat (x1, x2, x3, x4, x5)) = x5;;
 
 let rec lowest_out (Sat (x1, x2, x3, x4, x5)) = x4;;
+
+let rec highest_tp (Sat (x1, x2, x3, x4, x5)) = x2;;
 
 let rec lowest_tp (Sat (x1, x2, x3, x4, x5)) = x1;;
 
@@ -2506,6 +2409,19 @@ let rec equal_Ranges
     | Emptya, Emptya -> true;;
 
 let rec sequence (Seq (x1, x2)) = x2;;
+
+let rec to_ts_range
+  = function Literal (uu, ts) -> (let (x, y) = (ts, ts) in (x, Enat y))
+    | Interval (uv, a, uw, b) -> (let (x, y) = (a, b) in (x, Enat y))
+    | InfInterval (ux, a) -> (a, Infinity_enat);;
+
+let rec inside_tp
+  tp interval =
+    (match interval with Literal (a, _) -> equal_nata a tp
+      | Interval (a, _, b, _) -> less_eq_nat a tp && less_eq_nat tp b
+      | InfInterval (a, _) -> less_eq_nat a tp);;
+
+let rec approximate_ts tp obs = to_ts_range (the (find (inside_tp tp) obs));;
 
 let rec obs_dead j x1 = match j, x1 with j, Literal (a, uu) -> less_nat a j
                    | j, Interval (uv, uw, b, ux) -> less_nat b j
@@ -2780,6 +2696,10 @@ let rec apply_updates_list
         (let (satsa, resa) = insert_into_active_inner mode sats x false in
           apply_updates_list mode satsa xs (res @ resa));;
 
+let rec parked (Sats (x1, x2)) = x2;;
+
+let rec active (Sats (x1, x2)) = x1;;
+
 let rec update_sats_time
   mode sats obs_seq i =
     (let old_reach =
@@ -2934,6 +2854,86 @@ let rec insert_neg_beta_fut _A
                      pseq))
            in
           (new_mapping, output)));;
+
+let rec less_enat x0 q = match x0, q with Enat m, Enat n -> less_nat m n
+                    | Enat m, Infinity_enat -> true
+                    | Infinity_enat, q -> false;;
+
+let rec clean_up_sats
+  mode f_tp i obs_seq beta sats =
+    (let cond_active =
+       (if equal_Temporal mode Future
+         then (fun sat -> not (less_nat (highest_tp sat) f_tp))
+         else (fun sat ->
+                (let tp = highest_tp sat in
+                 let (tp_ts, _) = approximate_ts tp obs_seq in
+                 let (f_ts, _) = approximate_ts f_tp obs_seq in
+                  not (less_nat tp f_tp &&
+                        less_enat (plus_enat (Enat tp_ts) (right i))
+                          (Enat f_ts)))))
+       in
+     let cond_passive =
+       (if equal_Temporal mode Future
+         then (fun sat -> not (less_nat (beta_tp sat) f_tp))
+         else (fun sat ->
+                (let tp = beta_tp sat in
+                 let (tp_ts, _) = approximate_ts tp obs_seq in
+                 let (f_ts, _) = approximate_ts f_tp obs_seq in
+                  not (less_nat tp f_tp &&
+                        less_enat (plus_enat (Enat tp_ts) (right i))
+                          (Enat f_ts)))))
+       in
+     let activea = filtera cond_active (active sats) in
+     let parkeda = filtera cond_passive (parked sats) in
+      (if null activea && null parkeda then None
+        else Some (beta, Sats (activea, parkeda))));;
+
+let rec clean_up_inner_mapping _A
+  mode f_tp i obs_seq beta_s mapping =
+    (let flat_mapping =
+       map (fun beta ->
+             (match mapping beta with None -> None
+               | Some a -> clean_up_sats mode f_tp i obs_seq beta a))
+         beta_s
+       in
+     let flat_mappinga = filtera (fun ia -> not (is_none ia)) flat_mapping in
+     let flat_mappingb = map the flat_mappinga in
+     let beta_sa = map (fun (beta, _) -> beta) flat_mappingb in
+      (beta_sa, map_of (equal_list _A) flat_mappingb));;
+
+let rec clean_up_temporal_gen _A
+  cl mode f_tp i obs_seq back_index mapping =
+    (let alpha_s = back_index_all_alpha back_index in
+     let mappinga =
+       map (fun alpha ->
+             (match mapping alpha with None -> None
+               | Some (inner, pseq) ->
+                 (let pseqa = cl pseq in
+                  let (beta_s, innera) =
+                    clean_up_inner_mapping _A mode f_tp i obs_seq
+                      (back_index_all_beta _A alpha back_index) inner
+                    in
+                   (if null beta_s && null pseqa then None
+                     else Some ((alpha, beta_s), (innera, pseqa))))))
+         alpha_s
+       in
+     let mappingb = filtera (fun entry -> not (is_none entry)) mappinga in
+     let mappingc = map the mappingb in
+     let back_indexa = map fst mappingc in
+     let new_map =
+       map (fun (a, b) -> (let (alpha, _) = a in (fun aa -> (alpha, aa))) b)
+         mappingc
+       in
+      (back_indexa, map_of (equal_list _A) new_map));;
+
+let rec clean_up_pseq_fut
+  f_tp pseq =
+    filtera
+      (fun n ->
+        less_eq_nat f_tp n ||
+          list_all
+            (fun m -> (if less_nat m f_tp then less_eq_nat m n else true)) pseq)
+      pseq;;
 
 let rec insert_neg_alpha _A
   alpha_key tp obs_seq i back_index mapping =
@@ -3121,8 +3121,9 @@ w))
                   else (sats, []))
                 in
               let (bi, satsb) =
-                clean_up_temporal_fut_reach _A (minus_nat w one_nat) i obs
-                  back_index satsa
+                clean_up_temporal_gen _A
+                  (clean_up_pseq_fut (minus_nat w one_nat)) Future
+                  (minus_nat w one_nat) i obs back_index satsa
                 in
                (maps (fun (wa, aa) ->
                        map (fun j ->
@@ -3235,31 +3236,6 @@ let rec clean_up_pseq
                 (Enat (fst (approximate_ts f_tp obs)))))
       pseq;;
 
-let rec clean_up_temporal _A
-  mode f_tp i obs_seq back_index mapping =
-    (let alpha_s = back_index_all_alpha back_index in
-     let mappinga =
-       map (fun alpha ->
-             (match mapping alpha with None -> None
-               | Some (inner, pseq) ->
-                 (let pseqa = clean_up_pseq f_tp i obs_seq pseq in
-                  let (beta_s, innera) =
-                    clean_up_inner_mapping _A mode f_tp i obs_seq
-                      (back_index_all_beta _A alpha back_index) inner
-                    in
-                   (if null beta_s && null pseqa then None
-                     else Some ((alpha, beta_s), (innera, pseqa))))))
-         alpha_s
-       in
-     let mappingb = filtera (fun entry -> not (is_none entry)) mappinga in
-     let mappingc = map the mappingb in
-     let back_indexa = map fst mappingc in
-     let new_map =
-       map (fun (a, b) -> (let (alpha, _) = a in (fun aa -> (alpha, aa))) b)
-         mappingc
-       in
-      (back_indexa, map_of (equal_list _A) new_map));;
-
 let rec since_walk
   ia i bi c rest cb j n =
     (if equal_nata n zero_nat then true
@@ -3363,8 +3339,9 @@ w))
                   else (sats, []))
                 in
               let (bi, satsb) =
-                clean_up_temporal _A Past (minus_nat m one_nat) i obs back_index
-                  satsa
+                clean_up_temporal_gen _A
+                  (clean_up_pseq (minus_nat m one_nat) i obs) Past
+                  (minus_nat m one_nat) i obs back_index satsa
                 in
                (maps (fun (w, aa) ->
                        map (fun j ->
@@ -3662,31 +3639,6 @@ let rec clean_up_pseq_fut_pos
        in
       filtera (fun n -> less_eq_nat f_tp (suc (plus_nat n c))) pseq);;
 
-let rec clean_up_temporal_fut_pos _A
-  f_tp i obs_seq back_index mapping =
-    (let alpha_s = back_index_all_alpha back_index in
-     let mappinga =
-       map (fun alpha ->
-             (match mapping alpha with None -> None
-               | Some (inner, pseq) ->
-                 (let pseqa = clean_up_pseq_fut_pos f_tp pseq in
-                  let (beta_s, innera) =
-                    clean_up_inner_mapping _A Future f_tp i obs_seq
-                      (back_index_all_beta _A alpha back_index) inner
-                    in
-                   (if null beta_s && null pseqa then None
-                     else Some ((alpha, beta_s), (innera, pseqa))))))
-         alpha_s
-       in
-     let mappingb = filtera (fun entry -> not (is_none entry)) mappinga in
-     let mappingc = map the mappingb in
-     let back_indexa = map fst mappingc in
-     let new_map =
-       map (fun (a, b) -> (let (alpha, _) = a in (fun aa -> (alpha, aa))) b)
-         mappingc
-       in
-      (back_indexa, map_of (equal_list _A) new_map));;
-
 let rec pseq_fn_seq
   mode seq_val pseq =
     (let fix = beta_tp seq_val in
@@ -3859,8 +3811,9 @@ w))
                              (Bit0 One)))))
                 in
               let (bi, satsa) =
-                clean_up_temporal_fut_pos _A (minus_nat m one_nat) i obs
-                  back_index sats
+                clean_up_temporal_gen _A
+                  (clean_up_pseq_fut_pos (minus_nat m one_nat)) Future
+                  (minus_nat m one_nat) i obs back_index sats
                 in
                (settle (newly_until dn obs dna obs i),
                  until_op _A dna proj i obs attrs bi satsa))));;
@@ -3972,8 +3925,9 @@ w))
                            (Bit0 One))))
                 in
               let (bi, satsa) =
-                clean_up_temporal _A Past (minus_nat m one_nat) i obs back_index
-                  sats
+                clean_up_temporal_gen _A
+                  (clean_up_pseq (minus_nat m one_nat) i obs) Past
+                  (minus_nat m one_nat) i obs back_index sats
                 in
                (settle (newly_since dn obs dna obs i),
                  since_op _A dna proj i obs attrs bi satsa))));;

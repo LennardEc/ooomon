@@ -2902,14 +2902,6 @@ let rec kill_scan_bound
       (max ord_nat (obs_stat_bound obs) (suc (foldr (max ord_nat) k zero_nata)))
       (suc i);;
 
-let rec oufail
-  ia obs i j =
-    equal_nata i j &&
-      not (less_eq_nat (left ia) zero_nata &&
-            less_eq_enat (Enat zero_nata) (right ia)) ||
-      box_ok (fst (approximate_ts i obs)) (snd (approximate_ts i obs))
-        (fst (approximate_ts j obs)) (snd (approximate_ts j obs)) ia;;
-
 let rec ofail
   ia obs i j =
     equal_nata i j &&
@@ -2933,13 +2925,13 @@ let rec nkill_pred
             (if less_nat d b
               then all_interval (equal_nat, interval_nat)
                      (fun j ->
-                       (if not (oufail ia obs i j)
+                       (if not (ofail ia obs j i)
                          then list_ex
                                 (fun ka -> less_eq_nat i ka && less_nat ka j) k
                          else true))
                      i d
               else true)) &&
-            (if not (oufail ia obs i b) then list_ex (less_eq_nat i) k
+            (if not (ofail ia obs b i) then list_ex (less_eq_nat i) k
               else true));;
 
 let rec a_claim_relo
@@ -3503,7 +3495,7 @@ let rec region_until_o
               (if less_nat d b
                 then all_interval (equal_nat, interval_nat)
                        (fun j ->
-                         (if not (oufail i obs ia j)
+                         (if not (ofail i obs j ia)
                            then obs_known obs j &&
                                   (region_mem rb j &&
                                     (let da = minus_nata j one_nata in
@@ -3512,7 +3504,7 @@ then all_interval (equal_nat, interval_nat) (region_mem ra) ia da else true)))
                            else true))
                        ia d
                 else true)) &&
-              oufail i obs ia b));;
+              ofail i obs b ia));;
 
 let rec a_gclaim_until_o
   a_alpha a_beta i obs ca cb =
