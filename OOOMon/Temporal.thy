@@ -627,8 +627,11 @@ definition clean_up_inner_mapping :: "Temporal \<Rightarrow> tp \<Rightarrow> In
       (\<beta>s', map_of flat_mapping'')
 )"
 
-definition clean_up_temporal :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
- "clean_up_temporal mode f_tp I obs_seq back_index mapping = (
+text \<open>The collector, parametrised by the cleaner \<open>cl\<close> applied to each pending \<open>pseq\<close>.  The three
+  collectors of the temporal operators differ only in that cleaner.\<close>
+
+definition clean_up_temporal_gen :: "(tp list \<Rightarrow> tp list) \<Rightarrow> Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
+ "clean_up_temporal_gen cl mode f_tp I obs_seq back_index mapping = (
    let
       \<alpha>s = back_index_all_\<alpha> back_index;
       mapping' = map (
@@ -636,7 +639,7 @@ definition clean_up_temporal :: "Temporal \<Rightarrow> tp \<Rightarrow> Interva
            None \<Rightarrow> None
          | Some (inner, pseq) \<Rightarrow>
             (let
-               pseq' = clean_up_pseq f_tp I obs_seq pseq;
+               pseq' = cl pseq;
                (\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs_seq (back_index_all_\<beta> \<alpha> back_index) inner
              in
                if \<beta>s' = [] \<and> pseq' = [] then
@@ -650,6 +653,9 @@ definition clean_up_temporal :: "Temporal \<Rightarrow> tp \<Rightarrow> Interva
       back_index' = map fst mapping''';
       new_map = map (\<lambda>((\<alpha>, _), x). (\<alpha>, x)) mapping'''
    in (back_index', map_of new_map))"
+
+abbreviation "clean_up_temporal mode f_tp I obs_seq \<equiv>
+  clean_up_temporal_gen (clean_up_pseq f_tp I obs_seq) mode f_tp I obs_seq"
 
 definition insert_neg_alpha :: "'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
  ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping" where

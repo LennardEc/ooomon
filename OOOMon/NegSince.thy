@@ -1999,7 +1999,7 @@ proof -
              (bsC, inC) = clean_up_inner_mapping Temporal.Past m' I obs (back_index_all_\<beta> \<alpha> back_index) inn
          in if bsC = [] \<and> psC = [] then None else Some ((\<alpha>, bsC), (inC, psC)))"
     have bi: "back_index' = map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-      using cu' by (simp add: clean_up_temporal_def Let_def)
+      using cu' by (simp add: clean_up_temporal_gen_def Let_def)
     have cond: "\<And>\<alpha>. \<alpha> \<in> set (back_index_all_\<alpha> back_index) \<Longrightarrow> ?per\<alpha> \<alpha> \<noteq> None
                      \<Longrightarrow> fst (fst (the (?per\<alpha> \<alpha>))) = \<alpha>"
       by (auto split: option.splits prod.splits if_splits simp: Let_def)

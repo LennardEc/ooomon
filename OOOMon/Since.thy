@@ -2436,49 +2436,6 @@ proof -
   qed
 qed
 
-lemma clean_up_temporal_mapping_lookup:
-  assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
-      and lk: "sats_seqs' \<alpha> = Some (inner', pseq')"
-  shows "\<exists>inner pseq \<beta>s'. mapping \<alpha> = Some (inner, pseq)
-         \<and> pseq' = clean_up_pseq f_tp I obs pseq
-         \<and> (\<beta>s', inner') = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner"
-proof -
-  let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = clean_up_pseq f_tp I obs ps;
-           (bsC, inC) = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> a back_index) inn
-       in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
-  have ss_eq: "sats_seqs' = map_of (map (\<lambda>((a,_),x). (a, x))
-        (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
-    using cu by (simp add: clean_up_temporal_def Let_def)
-  from lk ss_eq have "map_of (map (\<lambda>((a,_),x). (a, x))
-        (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))) \<alpha> = Some (inner', pseq')" by simp
-  from map_of_fst_strip[OF this] obtain \<beta>s' where
-    inmm: "((\<alpha>, \<beta>s'), (inner', pseq')) \<in> set (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-    ..
-  from some_in_clean[OF inmm] have "Some ((\<alpha>, \<beta>s'), (inner', pseq')) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))" .
-  then obtain \<alpha>0 where ev: "?per\<alpha> \<alpha>0 = Some ((\<alpha>, \<beta>s'), (inner', pseq'))" by auto
-  show ?thesis
-  proof (cases "mapping \<alpha>0")
-    case None with ev show ?thesis by simp
-  next
-    case (Some ip)
-    obtain inn ps where ip: "ip = (inn, ps)" by (cases ip)
-    obtain bsC inC where ci: "clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha>0 back_index) inn = (bsC, inC)"
-      by fastforce
-    from Some ip ci ev have
-      "(if bsC = [] \<and> clean_up_pseq f_tp I obs ps = [] then None else Some ((\<alpha>0, bsC), (inC, clean_up_pseq f_tp I obs ps)))
-       = Some ((\<alpha>, \<beta>s'), (inner', pseq'))" by (simp add: Let_def)
-    hence "Some ((\<alpha>0, bsC), (inC, clean_up_pseq f_tp I obs ps)) = Some ((\<alpha>, \<beta>s'), (inner', pseq'))"
-      by (auto split: if_splits)
-    hence eqs: "\<alpha>0 = \<alpha>" "bsC = \<beta>s'" "inC = inner'" "clean_up_pseq f_tp I obs ps = pseq'" by auto
-    from Some ip eqs(1) have mp: "mapping \<alpha> = Some (inn, ps)" by simp
-    have "pseq' = clean_up_pseq f_tp I obs ps" using eqs(4) by simp
-    moreover have "(\<beta>s', inner') = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inn"
-      using ci eqs(1,2,3) by simp
-    ultimately show ?thesis using mp by blast
-  qed
-qed
-
 lemma clean_up_temporal_preserves_wf_Sats_Past:
   assumes cu: "clean_up_temporal Temporal.Past fr_new I obs back_index mapping = (back_index', sats_seqs')"
       and wf: "\<And>\<alpha> inner pseq b sats. mapping \<alpha> = Some (inner, pseq) \<Longrightarrow> inner b = Some sats
@@ -2497,124 +2454,8 @@ proof -
     by (rule clean_up_inner_mapping_preserves[OF ci[symmetric] wfinner le wfobs lkb])
 qed
 
-
-lemma clean_up_temporal_back_index_dom:
-  assumes "clean_up_temporal Temporal.Past fr_new I obs back_index mapping = (back_index', sats_seqs')"
-  shows "fst ` set back_index' = dom sats_seqs'"
-proof -
-  let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = clean_up_pseq fr_new I obs ps;
-           (bsC, inC) = clean_up_inner_mapping Temporal.Past fr_new I obs (back_index_all_\<beta> a back_index) inn
-       in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
-  let ?m3 = "map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))"
-  have bi: "back_index' = map fst ?m3"
-    using assms by (simp add: clean_up_temporal_def Let_def)
-  have ss: "sats_seqs' = map_of (map (\<lambda>((a,_),x). (a, x)) ?m3)"
-    using assms by (simp add: clean_up_temporal_def Let_def)
-  show ?thesis unfolding bi ss by (rule back_index_dom_helper)
-qed
-
 lemma clean_up_pseq_distinct: "distinct pseq \<Longrightarrow> distinct (clean_up_pseq fr I obs pseq)"
   unfolding clean_up_pseq_def by (induct pseq) auto
-
-
-
-
-
-
-
-lemma clean_up_temporal_back_index_lookup:
-  assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
-      and mem: "(a, bs) \<in> set back_index'"
-  shows "\<exists>inner pseq inner'. mapping a = Some (inner, pseq)
-         \<and> (bs, inner') = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> a back_index) inner"
-proof -
-  let ?per\<alpha> = "\<lambda>\<alpha>. case mapping \<alpha> of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = clean_up_pseq f_tp I obs ps;
-           (bsC, inC) = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inn
-       in if bsC = [] \<and> psC = [] then None else Some ((\<alpha>, bsC), (inC, psC)))"
-  have bi_eq: "back_index' = map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-    using cu by (simp add: clean_up_temporal_def Let_def)
-  from mem have "(a, bs) \<in> set (map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
-    using bi_eq by simp
-  from fst_map_mem[OF this] obtain e where
-    e: "e \<in> set (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))" and fe: "(a, bs) = fst e" by blast
-  from some_in_clean[OF e] have "Some e \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))" .
-  then obtain \<alpha>0 where ev: "?per\<alpha> \<alpha>0 = Some e" by auto
-  show ?thesis
-  proof (cases "mapping \<alpha>0")
-    case None with ev show ?thesis by simp
-  next
-    case (Some ip)
-    obtain inn ps where ipe: "ip = (inn, ps)" by (cases ip)
-    obtain bsC inC where ci: "clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha>0 back_index) inn = (bsC, inC)"
-      by fastforce
-    from Some ipe ci ev have "(if bsC = [] \<and> clean_up_pseq f_tp I obs ps = [] then None else Some ((\<alpha>0, bsC), (inC, clean_up_pseq f_tp I obs ps))) = Some e"
-      by (simp add: Let_def)
-    hence "e = ((\<alpha>0, bsC), (inC, clean_up_pseq f_tp I obs ps))" by (auto split: if_splits)
-    with fe have "(a, bs) = (\<alpha>0, bsC)" by simp
-    hence ab: "a = \<alpha>0" "bs = bsC" by auto
-    from Some ipe ci ab show ?thesis by auto
-  qed
-qed
-
-lemma clean_up_temporal_dropped_pseq_empty:
-  assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
-      and lk: "sats_seqs' \<alpha> = None"
-      and in\<alpha>s: "\<alpha> \<in> set (back_index_all_\<alpha> back_index)"
-      and mp: "mapping \<alpha> = Some (inner, pseq)"
-  shows "clean_up_pseq f_tp I obs pseq = []"
-proof (rule ccontr)
-  assume ne: "clean_up_pseq f_tp I obs pseq \<noteq> []"
-  let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = clean_up_pseq f_tp I obs ps;
-           (bsC, inC) = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> a back_index) inn
-       in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
-  obtain bsC inC where ci: "clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner = (bsC, inC)"
-    by (cases "clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner") auto
-  have per\<alpha>: "?per\<alpha> \<alpha> = Some ((\<alpha>, bsC), (inC, clean_up_pseq f_tp I obs pseq))"
-    using mp ci ne by (simp add: Let_def)
-  have ss_eq: "sats_seqs' = map_of (map (\<lambda>((a,_),x). (a, x))
-        (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
-    using cu by (simp add: clean_up_temporal_def Let_def)
-  have inSome: "Some ((\<alpha>, bsC), (inC, clean_up_pseq f_tp I obs pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
-    using in\<alpha>s per\<alpha> by (metis (no_types, lifting) image_eqI set_map)
-  have inThe: "((\<alpha>, bsC), (inC, clean_up_pseq f_tp I obs pseq))
-        \<in> set (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-    using inSome by (rule the_filter_Some_mem)
-  hence "\<alpha> \<in> fst ` set (map (\<lambda>((a,_),x). (a, x))
-        (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
-    by (force simp: image_iff)
-  hence "\<alpha> \<in> dom sats_seqs'" using ss_eq by (simp add: dom_map_of_conv_image_fst)
-  thus False using lk by (simp add: domIff)
-qed
-
-
-
-lemma clean_up_temporal_key_survives:
-  assumes cu: "clean_up_temporal Temporal.Past f_tp I obs back_index mapping = (back_index', sats_seqs')"
-      and ain: "\<alpha> \<in> set (back_index_all_\<alpha> back_index)"
-      and mp:  "mapping \<alpha> = Some (inner, pseq)"
-      and ci:  "clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner = (\<beta>s', inner')"
-      and bsne:"\<beta>s' \<noteq> []"
-  shows "\<alpha> \<in> fst ` set back_index'"
-proof -
-  let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = clean_up_pseq f_tp I obs ps;
-           (bsC, inC) = clean_up_inner_mapping Temporal.Past f_tp I obs (back_index_all_\<beta> a back_index) inn
-       in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
-  let ?m3 = "map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))"
-  have bi: "back_index' = map fst ?m3" using cu by (simp add: clean_up_temporal_def Let_def)
-  have per: "?per\<alpha> \<alpha> = Some ((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq))"
-    using mp ci bsne by (simp add: case_prod_beta)
-  hence "Some ((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
-    using ain by force
-  hence inm3: "Some ((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))" by simp
-  have "((\<alpha>, \<beta>s'), (inner', clean_up_pseq f_tp I obs pseq)) \<in> set ?m3"
-    using inm3 by (rule the_Some_mem)
-  hence "(\<alpha>, \<beta>s') \<in> set (map fst ?m3)" by force
-  thus ?thesis using bi by force
-qed
 
 lemma clean_up_temporal_preserves_wf_temporal_gc_Past:
   assumes wf: "wf_temporal_gc Temporal.Past fr_old ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
@@ -2633,7 +2474,7 @@ proof -
              (bsC, inC) = clean_up_inner_mapping Temporal.Past fr_new I obs (back_index_all_\<beta> \<alpha> back_index) inn
          in if bsC = [] \<and> psC = [] then None else Some ((\<alpha>, bsC), (inC, psC)))"
     have bi: "back_index' = map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-      using cu' by (simp add: clean_up_temporal_def Let_def)
+      using cu' by (simp add: clean_up_temporal_gen_def Let_def)
     have cond: "\<And>\<alpha>. \<alpha> \<in> set (back_index_all_\<alpha> back_index) \<Longrightarrow> ?per\<alpha> \<alpha> \<noteq> None \<Longrightarrow> fst (fst (the (?per\<alpha> \<alpha>))) = \<alpha>"
       by (auto split: option.splits prod.splits if_splits simp: Let_def)
     have "back_index_all_\<alpha> back_index' = map (\<lambda>e. fst (fst e)) (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"

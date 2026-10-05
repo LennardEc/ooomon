@@ -2579,7 +2579,7 @@ proof -
   have cu': "clean_up_temporal_fut_reach m' I obs back_index sats_seqs
            = (back_index', sats_seqs')" using cu by simp
   have bdom: "fst ` set back_index' = dom sats_seqs'"
-    by (rule clean_up_temporal_back_index_dom_fut[OF cu'])
+    by (rule clean_up_temporal_back_index_dom[OF cu'])
   have dba: "distinct (back_index_all_\<alpha> back_index')"
   proof -
     let ?per\<alpha> = "\<lambda>\<alpha>. case sats_seqs \<alpha> of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
@@ -2589,7 +2589,7 @@ proof -
          in if bsC = [] \<and> psC = [] then None else Some ((\<alpha>, bsC), (inC, psC)))"
     have bi: "back_index' = map fst (map the (filter (\<lambda>i. i \<noteq> None)
                 (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-      using cu' by (simp add: clean_up_temporal_fut_reach_def Let_def)
+      using cu' by (simp add: clean_up_temporal_gen_def Let_def)
     have cond: "\<And>\<alpha>. \<alpha> \<in> set (back_index_all_\<alpha> back_index) \<Longrightarrow> ?per\<alpha> \<alpha> \<noteq> None
                      \<Longrightarrow> fst (fst (the (?per\<alpha> \<alpha>))) = \<alpha>"
       by (auto split: option.splits prod.splits if_splits simp: Let_def)
@@ -2612,7 +2612,7 @@ proof -
     show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
     proof safe
       fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
-      from clean_up_temporal_back_index_lookup_fut[OF cu' abm] obtain inner pseq inner' where
+      from clean_up_temporal_back_index_lookup[OF cu' abm] obtain inner pseq inner' where
         ci: "(bs, inner') = clean_up_inner_mapping Temporal.Future m' I obs
                (back_index_all_\<beta> a back_index) inner" by blast
       from clean_up_inner_mapping_betas_subset[OF ci[symmetric]] bm
@@ -2666,7 +2666,7 @@ proof -
           have setp: "set pseq = ?R m \<alpha>_key"
             using PKin[rule_format, of \<alpha>_key \<beta>_key] mp by (auto split: option.splits)
           have "clean_up_pseq_fut m' pseq = []"
-            by (rule clean_up_temporal_dropped_pseq_empty_fut[OF cu' lk in\<alpha>s mp])
+            by (rule clean_up_temporal_dropped_pseq_empty[OF cu' lk in\<alpha>s mp])
           moreover have "set (clean_up_pseq_fut m' pseq) = ?R m' \<alpha>_key"
             by (rule clean_up_pseq_fut_preserves_reach[OF setp le])
           ultimately show ?thesis by simp
@@ -2676,7 +2676,7 @@ proof -
         case (Some ip)
         obtain inner' pseq' where ipe: "ip = (inner', pseq')" by (cases ip)
         with Some have lk: "sats_seqs' \<alpha>_key = Some (inner', pseq')" by simp
-        from clean_up_temporal_mapping_lookup_fut[OF cu' lk] obtain inner pseq \<beta>s' where
+        from clean_up_temporal_mapping_lookup[OF cu' lk] obtain inner pseq \<beta>s' where
           mp: "sats_seqs \<alpha>_key = Some (inner, pseq)"
           and psq: "pseq' = clean_up_pseq_fut m' pseq"
           and ci: "(\<beta>s', inner') = clean_up_inner_mapping Temporal.Future m' I obs
@@ -2727,7 +2727,7 @@ proof -
         proof -
           from inbi obtain bs0 where mem0: "(\<alpha>_key, bs0) \<in> set back_index'"
             by (auto simp: image_iff)
-          from clean_up_temporal_back_index_lookup_fut[OF cu' mem0] obtain inner0 pseq0 inner'0
+          from clean_up_temporal_back_index_lookup[OF cu' mem0] obtain inner0 pseq0 inner'0
             where mp0: "sats_seqs \<alpha>_key = Some (inner0, pseq0)"
             and ci0: "(bs0, inner'0) = clean_up_inner_mapping Temporal.Future m' I obs
                         (back_index_all_\<beta> \<alpha>_key back_index) inner0" by blast
@@ -2808,11 +2808,11 @@ proof -
         using projbi by (simp add: set_back_index_all_\<alpha>)
       have bsne: "\<beta>s' \<noteq> []" using b\<beta>s' by auto
       have "proj b \<in> fst ` set back_index'"
-        by (rule clean_up_temporal_key_survives_fut[OF cu[symmetric] ain\<alpha> sqb ci bsne])
+        by (rule clean_up_temporal_key_survives[OF cu[symmetric] ain\<alpha> sqb ci bsne])
       hence "proj b \<in> dom sats_seqs'"
-        using clean_up_temporal_back_index_dom_fut[OF cu[symmetric]] by simp
+        using clean_up_temporal_back_index_dom[OF cu[symmetric]] by simp
       then obtain inner'' pseq'' where ss': "sats_seqs' (proj b) = Some (inner'', pseq'')" by auto
-      from clean_up_temporal_mapping_lookup_fut[OF cu[symmetric] ss'] obtain inner2 pseq2 \<beta>s2
+      from clean_up_temporal_mapping_lookup[OF cu[symmetric] ss'] obtain inner2 pseq2 \<beta>s2
         where mp2: "sats_seqs (proj b) = Some (inner2, pseq2)"
         and ci2: "(\<beta>s2, inner'') = clean_up_inner_mapping Temporal.Future m' I obs
                     (back_index_all_\<beta> (proj b) back_index) inner2" by blast
