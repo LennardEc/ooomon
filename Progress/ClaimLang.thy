@@ -2462,7 +2462,7 @@ definition region_since_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<
 
 definition region_until_o :: "\<I> \<Rightarrow> obs_seq \<Rightarrow> region \<Rightarrow> region \<Rightarrow> region" where
   "region_until_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
-     (\<lambda>i. obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+     (\<lambda>i. obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
             obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)))"
 
 section \<open>Reference emissions carry only verdicts\<close>
@@ -2839,7 +2839,7 @@ fun nkill_pred :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarro
   "nkill_pred Temporal.Past I obs K i =
      (\<forall>j. j \<le> i \<longrightarrow> \<not> ofail I obs i j \<longrightarrow> (\<exists>k \<in> {j<..i}. k \<in> set K))"
 | "nkill_pred Temporal.Future I obs K i =
-     (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K))"
+     (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K))"
 
 section \<open>Free variables of a policy\<close>
 
@@ -3107,8 +3107,8 @@ lemma obs_known_code [code]:
 
 subsection \<open>The approximate-timestamp window tests\<close>
 
-text \<open>@{const ofail} and @{const oufail} ask whether NO admissible pair of timestamps puts two
-  time-points inside the interval.  Each time-point contributes a box of admissible timestamps,
+text \<open>@{const ofail} asks whether NO admissible pair of timestamps puts two time-points
+  inside the interval.  Each time-point contributes a box of admissible timestamps,
   and the achievable differences of two boxes form one interval again, whose endpoints are plain
   arithmetic on the box bounds.  The quantifier over timestamps is therefore a disjointness test
   between two intervals.\<close>
@@ -3272,18 +3272,12 @@ lemma ofail_code [code]:
             (fst (approximate_ts i obs)) (snd (approximate_ts i obs)) I"
   unfolding ofail_def box_ok_correct by blast
 
-lemma oufail_code [code]:
-  "oufail I obs i j \<longleftrightarrow> (i = j \<and> \<not> mem 0 I) \<or>
-     box_ok (fst (approximate_ts i obs)) (snd (approximate_ts i obs))
-            (fst (approximate_ts j obs)) (snd (approximate_ts j obs)) I"
-  unfolding oufail_def box_ok_correct by blast
-
 subsection \<open>The unbounded future quantifiers\<close>
 
 text \<open>The future-directed window predicates quantify over ALL later time-points.  Two facts make
   that finite.  An observation sequence selects its ranges by a @{const find}, and past the last
   literal and the last finite interval every time-point selects the SAME entry, so the timestamp
-  box, and with it @{const oufail}, is stationary there.  And the body is decided beyond that
+  box, and with it @{const ofail}, is stationary there.  And the body is decided beyond that
   point too, because @{const obs_known} fails and a kill witness is either already present or
   never appears.  So each quantifier splits into a bounded scan and one test at the bound.\<close>
 
@@ -3337,11 +3331,11 @@ next
   qed
 qed
 
-lemma oufail_stationary:
+lemma ofail_stationary:
   assumes "obs_stat_bound obs \<le> j" and "obs_stat_bound obs \<le> j'"
-      and "i \<noteq> j" and "i \<noteq> j'"
-  shows "oufail I obs i j = oufail I obs i j'"
-  unfolding oufail_code
+      and "j \<noteq> i" and "j' \<noteq> i"
+  shows "ofail I obs j i = ofail I obs j' i"
+  unfolding ofail_code
   using approximate_ts_stationary[OF assms(1,2)] assms(3,4) by simp
 
 definition until_scan_bound :: "obs_seq \<Rightarrow> nat \<Rightarrow> nat" where
@@ -3351,16 +3345,16 @@ lemma region_until_o_code [code]:
   "region_until_o I obs Ra Rb = region_of_pred (obs_lit_bound obs)
      (\<lambda>i. obs_known obs i \<and>
         (let B = until_scan_bound obs i in
-         (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+         (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow>
              obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
-         \<and> oufail I obs i B))"
+         \<and> ofail I obs B i))"
 proof -
-  have key: "(\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+  have key: "(\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
                 obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra))
            \<longleftrightarrow> (let B = until_scan_bound obs i in
-                 (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                 (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow>
                     obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
-                 \<and> oufail I obs i B)" for i
+                 \<and> ofail I obs B i)" for i
   proof -
     define B where "B = until_scan_bound obs i"
     have Bi: "Suc i \<le> B" and Blit: "obs_lit_bound obs \<le> B"
@@ -3368,44 +3362,44 @@ proof -
       unfolding B_def until_scan_bound_def by auto
     show ?thesis
     proof
-      assume L: "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+      assume L: "\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
                    obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
-      have bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+      have bnd: "\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow>
                    obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
       proof (intro ballI impI)
-        fix j assume jm: "j \<in> {i..<B}" and nf: "\<not> oufail I obs i j"
+        fix j assume jm: "j \<in> {i..<B}" and nf: "\<not> ofail I obs j i"
         have ij: "i \<le> j" using jm by simp
         have H: "obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
           using L ij nf by blast
         thus "obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
           by (simp add: region_mem_correct)
       qed
-      have top: "oufail I obs i B"
+      have top: "ofail I obs B i"
       proof (rule ccontr)
-        assume nf: "\<not> oufail I obs i B"
+        assume nf: "\<not> ofail I obs B i"
         have "i \<le> B" using Bi by simp
         hence "obs_known obs B" using L nf by blast
         hence "B < obs_lit_bound obs" by (rule obs_known_lt_bound)
         thus False using Blit by simp
       qed
       show "let B = until_scan_bound obs i in
-              (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+              (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow>
                  obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
-              \<and> oufail I obs i B"
+              \<and> ofail I obs B i"
         using bnd top unfolding B_def[symmetric] by (simp add: Let_def)
     next
       assume "let B = until_scan_bound obs i in
-                (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow>
                    obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k))
-                \<and> oufail I obs i B"
-      hence bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow>
+                \<and> ofail I obs B i"
+      hence bnd: "\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow>
                     obs_known obs j \<and> region_mem Rb j \<and> (\<forall>k \<in> {i..<j}. region_mem Ra k)"
-        and top: "oufail I obs i B"
+        and top: "ofail I obs B i"
         unfolding B_def[symmetric] by (simp_all add: Let_def)
-      show "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+      show "\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
               obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
       proof (intro allI impI)
-        fix j assume ij: "i \<le> j" and nf: "\<not> oufail I obs i j"
+        fix j assume ij: "i \<le> j" and nf: "\<not> ofail I obs j i"
         show "obs_known obs j \<and> j \<in> rdenot Rb \<and> (\<forall>k \<in> {i..<j}. k \<in> rdenot Ra)"
         proof (cases "j < B")
           case True
@@ -3415,8 +3409,8 @@ proof -
           thus ?thesis by (simp add: region_mem_correct)
         next
           case False
-          have "oufail I obs i j = oufail I obs i B"
-            by (rule oufail_stationary) (use False Bstat Bi in auto)
+          have "ofail I obs j i = ofail I obs B i"
+            by (rule ofail_stationary) (use False Bstat Bi in auto)
           thus ?thesis using nf top by simp
         qed
       qed
@@ -3444,8 +3438,8 @@ qed
 lemma nkill_pred_Future_code [code]:
   "nkill_pred Temporal.Future I obs K i =
      (let B = kill_scan_bound obs K i in
-      (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
-      \<and> (\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)))"
+      (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
+      \<and> (\<not> ofail I obs B i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)))"
 proof -
   define B where "B = kill_scan_bound obs K i"
   have Bi: "Suc i \<le> B" and Bstat: "obs_stat_bound obs \<le> B"
@@ -3465,29 +3459,29 @@ proof -
   show ?thesis
   proof
     assume L: "nkill_pred Temporal.Future I obs K i"
-    hence L': "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K)" by simp
-    have bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j)"
+    hence L': "\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K)" by simp
+    have bnd: "\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j)"
     proof (intro ballI impI)
-      fix j assume jm: "j \<in> {i..<B}" and nf: "\<not> oufail I obs i j"
+      fix j assume jm: "j \<in> {i..<B}" and nf: "\<not> ofail I obs j i"
       have "\<exists>k \<in> {i..<j}. k \<in> set K" using L' jm nf by auto
       thus "\<exists>k \<in> set K. i \<le> k \<and> k < j" by auto
     qed
-    have top: "\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)"
+    have top: "\<not> ofail I obs B i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)"
       using L' Bi far[of B] by auto
     show "let B = kill_scan_bound obs K i in
-            (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
-            \<and> (\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k))"
+            (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
+            \<and> (\<not> ofail I obs B i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k))"
       using bnd top unfolding B_def[symmetric] by (simp add: Let_def)
   next
     assume "let B = kill_scan_bound obs K i in
-              (\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
-              \<and> (\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k))"
-    hence bnd: "\<forall>j \<in> {i..<B}. \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j)"
-      and top: "\<not> oufail I obs i B \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)"
+              (\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j))
+              \<and> (\<not> ofail I obs B i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k))"
+    hence bnd: "\<forall>j \<in> {i..<B}. \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k \<and> k < j)"
+      and top: "\<not> ofail I obs B i \<longrightarrow> (\<exists>k \<in> set K. i \<le> k)"
       unfolding B_def[symmetric] by (simp_all add: Let_def)
-    have "\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K)"
+    have "\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> {i..<j}. k \<in> set K)"
     proof (intro allI impI)
-      fix j assume ij: "i \<le> j" and nf: "\<not> oufail I obs i j"
+      fix j assume ij: "i \<le> j" and nf: "\<not> ofail I obs j i"
       show "\<exists>k \<in> {i..<j}. k \<in> set K"
       proof (cases "j < B")
         case True
@@ -3496,9 +3490,9 @@ proof -
         thus ?thesis by auto
       next
         case False
-        have "oufail I obs i j = oufail I obs i B"
-          by (rule oufail_stationary) (use False Bstat Bi in auto)
-        hence "\<not> oufail I obs i B" using nf by simp
+        have "ofail I obs j i = ofail I obs B i"
+          by (rule ofail_stationary) (use False Bstat Bi in auto)
+        hence "\<not> ofail I obs B i" using nf by simp
         thus ?thesis using top far[of j] False by auto
       qed
     qed

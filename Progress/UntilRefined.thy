@@ -33,7 +33,7 @@ definition until_settled ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
    \<Rightarrow> ('a list \<times> nat) set" where
   "until_settled proj I tm n dn\<alpha> dn\<beta> = {(v, i). length v = n \<and> tm i \<noteq> None \<and>
-     (\<forall>j. i \<le> j \<longrightarrow> \<not> tufail I tm i j \<longrightarrow>
+     (\<forall>j. i \<le> j \<longrightarrow> \<not> tfail I tm j i \<longrightarrow>
         tm j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>))}"
 
 definition until_emitted ::
@@ -54,17 +54,17 @@ proof
   fix p assume "p \<in> until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
   then obtain v i where p: "p = (v, i)" and lv: "length v = n"
     and ti: "r\<tau> \<pi> i \<noteq> None"
-    and W: "\<forall>j. i \<le> j \<longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<longrightarrow>
+    and W: "\<forall>j. i \<le> j \<longrightarrow> \<not> tfail I (r\<tau> \<pi>) j i \<longrightarrow>
               r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>)"
     unfolding until_settled_def by (cases p) auto
   have ti': "r\<tau> \<pi>' i \<noteq> None" using ti e by (auto dest: rextends_r\<tau>)
-  have W': "\<forall>j. i \<le> j \<longrightarrow> \<not> tufail I (r\<tau> \<pi>') i j \<longrightarrow>
+  have W': "\<forall>j. i \<le> j \<longrightarrow> \<not> tfail I (r\<tau> \<pi>') j i \<longrightarrow>
               r\<tau> \<pi>' j \<noteq> None \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>)"
   proof (intro allI impI)
-    fix j assume ji: "i \<le> j" and nf': "\<not> tufail I (r\<tau> \<pi>') i j"
-    have "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" using nf' by (simp add: tufail_rt)
+    fix j assume ji: "i \<le> j" and nf': "\<not> tfail I (r\<tau> \<pi>') j i"
+    have "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" using nf' by (simp add: tfail_rt)
     then have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using all_gaps_rextends[OF e] by blast
-    then have nf: "\<not> tufail I (r\<tau> \<pi>) i j" by (simp add: tufail_rt)
+    then have nf: "\<not> tfail I (r\<tau> \<pi>) j i" by (simp add: tfail_rt)
     from W ji nf have tj: "r\<tau> \<pi> j \<noteq> None" and b: "(v, j) \<in> dn\<beta>"
       and a: "\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>" by auto
     have "r\<tau> \<pi>' j \<noteq> None" using tj e by (auto dest: rextends_r\<tau>)
@@ -92,7 +92,7 @@ definition until_settled_o ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set
    \<Rightarrow> ('a list \<times> nat) set" where
   "until_settled_o proj I obs n dn\<alpha> dn\<beta> = {(v, i). length v = n \<and> obs_known obs i \<and>
-     (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+     (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
         obs_known obs j \<and> (v, j) \<in> dn\<beta> \<and> (\<forall>k \<in> {i..<j}. (proj v, k) \<in> dn\<alpha>))}"
 
 definition until_emitted_o ::
@@ -118,7 +118,7 @@ qed
 lemma until_settled_o_rt:
   "robs_reflects \<pi> obs \<Longrightarrow> until_settled_o proj I obs n dn\<alpha> dn\<beta> = until_settled proj I (r\<tau> \<pi>) n dn\<alpha> dn\<beta>"
   unfolding until_settled_o_def until_settled_def
-  by (simp add: obs_known_rt oufail_rt tufail_rt)
+  by (simp add: obs_known_rt ofail_rt tfail_rt)
 
 lemma until_emitted_o_rt:
   assumes refl: "robs_reflects \<pi> obs"
@@ -442,7 +442,7 @@ proof
   have "(v, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
     assume "(v, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
-    moreover have "\<not> oufail I obs i' j" by (rule tp_qualifies_not_oufail[OF refl q])
+    moreover have "\<not> ofail I obs j i'" by (rule tp_qualifies_not_ofail[OF refl q])
     ultimately have "(v, j) \<in> dn\<beta>" using ij unfolding until_settled_o_def by auto
     then show False using hv by simp
   qed
@@ -468,7 +468,7 @@ proof
   have "(w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
     assume "(w, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
-    moreover have "\<not> oufail I obs i' j" by (rule tp_qualifies_not_oufail[OF refl q])
+    moreover have "\<not> ofail I obs j i'" by (rule tp_qualifies_not_ofail[OF refl q])
     ultimately have "\<forall>m \<in> {i'..<j}. (proj w, m) \<in> dn\<alpha>"
       using ij unfolding until_settled_o_def by auto
     then have "(proj w, k) \<in> dn\<alpha>" using ik kj by auto
@@ -515,8 +515,8 @@ proof
   have "(w, i') \<notin> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
   proof
     assume su: "(w, i') \<in> until_settled_o proj I obs n dn\<alpha> dn\<beta>"
-    have nf: "\<not> oufail I obs i' j"
-      by (rule tp_qualifies_TS_not_oufail[OF refl wfobs ext q'])
+    have nf: "\<not> ofail I obs j i'"
+      by (rule tp_qualifies_TS_not_ofail[OF refl wfobs ext q'])
     have ki': "obs_known obs i'" and kj: "obs_known obs j"
       using su ij nf unfolding until_settled_o_def by auto
     have q: "tp_qualifies I obs i' j"

@@ -696,7 +696,7 @@ text \<open>Each of the six was the same argument at its own window: an emitted 
 
 fun neg_fail :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
   "neg_fail Temporal.Past   I obs i j = ofail I obs i j"
-| "neg_fail Temporal.Future I obs i j = oufail I obs i j"
+| "neg_fail Temporal.Future I obs i j = ofail I obs j i"
 
 text \<open>The order relation alone, WITHOUT the qualification.  The TS case only ever has the
   qualification at the inserted sequence, so the settled destructor must ask for this and not
@@ -713,7 +713,7 @@ lemma neg_not_fail:
   assumes refl: "robs_reflects \<pi> obs" and q: "neg_ok mode I obs j i"
   shows "\<not> neg_fail mode I obs i j"
   using q by (cases mode)
-     (auto dest: tp_qualifies_not_ofail[OF refl] tp_qualifies_not_oufail[OF refl])
+     (auto dest: tp_qualifies_not_ofail[OF refl])
 
 lemma neg_TS_not_fail:
   assumes refl: "robs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
@@ -727,7 +727,7 @@ proof (cases mode)
 next
   case Future
   from q' have "tp_qualifies I (insert_into_obsseq i0 t obs) i j" unfolding Future by simp
-  from tp_qualifies_TS_not_oufail[OF refl wfobs ext this] show ?thesis unfolding Future by simp
+  from tp_qualifies_TS_not_ofail[OF refl wfobs ext this] show ?thesis unfolding Future by simp
 qed
 
 text \<open>The destructor: one lemma for all six raw settled_o_def unfoldings.\<close>

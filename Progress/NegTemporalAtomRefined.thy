@@ -30,13 +30,13 @@ definition nkill_fut ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set
    \<Rightarrow> ('a list \<times> nat) set" where
   "nkill_fut proj I tm n A\<alpha> = {(v, i). length v = n \<and> tm i \<noteq> None \<and>
-     (\<forall>j. i \<le> j \<longrightarrow> \<not> tufail I tm i j \<longrightarrow> (\<exists>k \<in> {i..<j}. (proj v, k) \<in> A\<alpha>))}"
+     (\<forall>j. i \<le> j \<longrightarrow> \<not> tfail I tm j i \<longrightarrow> (\<exists>k \<in> {i..<j}. (proj v, k) \<in> A\<alpha>))}"
 
 definition nkill_fut_o ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> ('a list \<times> nat) set
    \<Rightarrow> ('a list \<times> nat) set" where
   "nkill_fut_o proj I obs n A\<alpha> = {(v, i). length v = n \<and> obs_known obs i \<and>
-     (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow> (\<exists>k \<in> {i..<j}. (proj v, k) \<in> A\<alpha>))}"
+     (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow> (\<exists>k \<in> {i..<j}. (proj v, k) \<in> A\<alpha>))}"
 
 subsection \<open>The kill sets, mode-parameterised\<close>
 
@@ -46,7 +46,7 @@ text \<open>The two kill sets above differ only in the direction of the stretch 
 
 fun neg_tfail :: "Temporal \<Rightarrow> \<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
   "neg_tfail Temporal.Past   I tm i j = tfail I tm i j"
-| "neg_tfail Temporal.Future I tm i j = tufail I tm i j"
+| "neg_tfail Temporal.Future I tm i j = tfail I tm j i"
 
 definition nkill ::
   "Temporal \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> (tp \<rightharpoonup> nat) \<Rightarrow> nat
@@ -77,7 +77,7 @@ lemma nkill_fut_o_mode: "nkill_o Temporal.Future proj I obs n A\<alpha> = nkill_
 lemma nkill_o_rt:
   "robs_reflects \<pi> obs \<Longrightarrow> nkill_o mode proj I obs n A\<alpha> = nkill mode proj I (r\<tau> \<pi>) n A\<alpha>"
   unfolding nkill_o_def nkill_def
-  by (cases mode) (simp_all add: obs_known_rt ofail_rt tfail_rt oufail_rt tufail_rt)
+  by (cases mode) (simp_all add: obs_known_rt ofail_rt tfail_rt)
 
 lemma nkill_o_mono:
   "A\<alpha> \<subseteq> A\<alpha>' \<Longrightarrow> nkill_o mode proj I obs n A\<alpha> \<subseteq> nkill_o mode proj I obs n A\<alpha>'"
@@ -87,7 +87,7 @@ lemma neg_tfail_rextends:
   assumes e: "rextends \<pi>' \<pi>"
   shows "\<not> neg_tfail mode I (r\<tau> \<pi>') i j \<Longrightarrow> \<not> neg_tfail mode I (r\<tau> \<pi>) i j"
   using e by (cases mode)
-    (auto simp: tfail_rt tufail_rt dest: all_gaps_rextends)
+    (auto simp: tfail_rt dest: all_gaps_rextends)
 
 lemma nkill_rextends:
   assumes e: "rextends \<pi>' \<pi>"
@@ -112,7 +112,7 @@ lemma nkill_past_o_rt:
 
 lemma nkill_fut_o_rt:
   "robs_reflects \<pi> obs \<Longrightarrow> nkill_fut_o proj I obs n A\<alpha> = nkill_fut proj I (r\<tau> \<pi>) n A\<alpha>"
-  unfolding nkill_fut_o_def nkill_fut_def by (simp add: obs_known_rt oufail_rt tufail_rt)
+  unfolding nkill_fut_o_def nkill_fut_def by (simp add: obs_known_rt ofail_rt tfail_rt)
 
 lemma nkill_past_mono:
   "A\<alpha> \<subseteq> A\<alpha>' \<Longrightarrow> nkill_past proj I tm n A\<alpha> \<subseteq> nkill_past proj I tm n A\<alpha>'"

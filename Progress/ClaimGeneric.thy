@@ -3397,7 +3397,7 @@ proof -
     have "i \<in> rdenot (region_until_o I obs (gtregion t (claim_relo a\<alpha> a\<beta> CA))
                        (gtregion t CB))"
       using swp unfolding gclaim_sweep_correct by simp
-    hence P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+    hence P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
             obs_known obs j \<and> (t, j) \<in> claimd CB
             \<and> (\<forall>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> claimd CA))"
       unfolding region_until_o_def region_of_pred_correct RA RB by auto
@@ -3408,7 +3408,7 @@ proof -
     assume "(t, i) \<in> until_settled_o (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>)
               (claimd CA) (claimd CB)"
     hence lt: "length t = length a\<beta>"
-      and P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+      and P: "obs_known obs i \<and> (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
             obs_known obs j \<and> (t, j) \<in> claimd CB
             \<and> (\<forall>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> claimd CA))"
       unfolding until_settled_o_def by auto
@@ -4646,12 +4646,12 @@ proof (intro set_eqI)
     case Future
     have R: "(t, i) \<in> nkill_o mode (perm_tuple a\<beta> a\<alpha>) I obs (length a\<beta>) (set val)
                \<longleftrightarrow> (length t = length a\<beta> \<and> obs_known obs i \<and>
-                    (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+                    (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
                        (\<exists>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> set val)))"
       unfolding Future nkill_fut_o_mode nkill_fut_o_def by auto
     have Pb: "nkill_pred mode I obs
                 (map snd (filter (\<lambda>p. fst p = perm_tuple a\<beta> a\<alpha> t) val)) i
-               \<longleftrightarrow> (\<forall>j. i \<le> j \<longrightarrow> \<not> oufail I obs i j \<longrightarrow>
+               \<longleftrightarrow> (\<forall>j. i \<le> j \<longrightarrow> \<not> ofail I obs j i \<longrightarrow>
                      (\<exists>k \<in> {i..<j}. (perm_tuple a\<beta> a\<alpha> t, k) \<in> set val))"
       unfolding Future by (simp add: in_K_list in_K_img)
     show ?thesis unfolding qe L R Pb by (auto dest: obs_known_lt_bound)

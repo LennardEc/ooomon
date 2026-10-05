@@ -1597,9 +1597,9 @@ proof (intro set_eqI iffI)
   have Wcand: "r\<tau> \<pi> j \<noteq> None \<and> (map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
         (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
            \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
-    if jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j" for j
+    if jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i" for j
   proof -
-    have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tufail)
+    have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tfail)
     from W[OF jc] have tj: "r\<tau> \<pi> j \<noteq> None" and mb: "(v, j) \<in> RSS \<pi> \<beta>"
       and ma: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> RSS \<pi> \<alpha>" by auto
     have b: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
@@ -1627,7 +1627,7 @@ next
         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
   have lw: "length w = card (FV_tra \<beta>)"
     and ti: "r\<tau> \<pi> i \<noteq> None"
-    and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<Longrightarrow>
+    and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tfail I (r\<tau> \<pi>) j i \<Longrightarrow>
         r\<tau> \<pi> j \<noteq> None \<and> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
         (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
     using mem unfolding until_settled_def by auto
@@ -1640,8 +1640,8 @@ next
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
   have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if jc: "j \<in> nreach \<pi> I i" for j
   proof -
-    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-      using jc by (auto simp: nreach_tufail)
+    have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+      using jc by (auto simp: nreach_tfail)
     from W[OF jle nf] have "(w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" by blast
     then obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
       and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
@@ -1653,8 +1653,8 @@ next
   qed
   have ch\<alpha>: "(v, k) \<in> RSS \<pi> \<alpha>" if jc: "j \<in> nreach \<pi> I i" and kk: "k \<in> {i..<j}" for j k
   proof -
-    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-      using jc by (auto simp: nreach_tufail)
+    have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+      using jc by (auto simp: nreach_tfail)
     from W[OF jle nf] have "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
       using kk by blast
     then obtain u where ueq: "map (the o u) (fv_tra \<alpha>) = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
@@ -1666,7 +1666,7 @@ next
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
   have tj: "r\<tau> \<pi> j \<noteq> None" if jc: "j \<in> nreach \<pi> I i" for j
-    using W jc by (auto simp: nreach_tufail)
+    using W jc by (auto simp: nreach_tfail)
   have memS: "(v, i) \<in> RSS \<pi> (Until \<alpha> I \<beta>)" using ti tj ch\<beta> ch\<alpha> by auto
   have pS: "perm_tuple (fv_tra \<beta>) (fv_tra (Until \<alpha> I \<beta>)) w
           = map (the o v) (fv_tra (Until \<alpha> I \<beta>))"
@@ -1967,9 +1967,9 @@ proof (intro set_eqI iffI)
   have Wcand: "r\<tau> \<pi> j \<noteq> None \<and> (map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
         (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) (map (the o v) (fv_tra \<beta>)), k)
            \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
-    if jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j" for j
+    if jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i" for j
   proof -
-    have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tufail)
+    have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tfail)
     from W[OF jc] have tj: "r\<tau> \<pi> j \<noteq> None" and mb: "(v, j) \<in> RSS \<pi> \<beta>"
       and ma: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> RSS \<pi> \<alpha>" by auto
     have b: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
@@ -1997,7 +1997,7 @@ next
         (rsettled_tuples (RSS \<pi>) \<alpha>) (rsettled_tuples (RSS \<pi>) \<beta>)" by auto
   have lw: "length w = card (FV_tra \<beta>)"
     and ti: "r\<tau> \<pi> i \<noteq> None"
-    and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<Longrightarrow>
+    and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tfail I (r\<tau> \<pi>) j i \<Longrightarrow>
         r\<tau> \<pi> j \<noteq> None \<and> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
         (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>)"
     using mem unfolding until_settled_def by auto
@@ -2010,8 +2010,8 @@ next
     unfolding w[symmetric] by (rule perm_tuple_restrict) (use fvs in simp)
   have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if jc: "j \<in> nreach \<pi> I i" for j
   proof -
-    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-      using jc by (auto simp: nreach_tufail)
+    have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+      using jc by (auto simp: nreach_tfail)
     from W[OF jle nf] have "(w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" by blast
     then obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
       and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
@@ -2023,8 +2023,8 @@ next
   qed
   have ch\<alpha>: "(v, k) \<in> RSS \<pi> \<alpha>" if jc: "j \<in> nreach \<pi> I i" and kk: "k \<in> {i..<j}" for j k
   proof -
-    have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-      using jc by (auto simp: nreach_tufail)
+    have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+      using jc by (auto simp: nreach_tfail)
     from W[OF jle nf] have "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w, k) \<in> rsettled_tuples (RSS \<pi>) \<alpha>"
       using kk by blast
     then obtain u where ueq: "map (the o u) (fv_tra \<alpha>) = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) w"
@@ -2036,7 +2036,7 @@ next
     show ?thesis using RSS_mono[OF ag memu] by blast
   qed
   have tj: "r\<tau> \<pi> j \<noteq> None" if jc: "j \<in> nreach \<pi> I i" for j
-    using W jc by (auto simp: nreach_tufail)
+    using W jc by (auto simp: nreach_tfail)
   have RSSeq: "RSS \<pi> (NegUntil \<alpha> I \<beta>) = {(v, i). r\<tau> \<pi> i \<noteq> None \<and>
      (\<forall>j \<in> nreach \<pi> I i. r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> RSS \<pi> \<beta> \<and>
         (\<forall>k \<in> {i ..< j}. (v, k) \<in> RSS \<pi> \<alpha>))}"
@@ -2275,9 +2275,9 @@ proof (intro set_eqI iffI)
     have Wcand: "r\<tau> \<pi> j \<noteq> None \<and> (map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
           (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) (map (the o v) (fv_tra \<beta>)), k)
              \<in> rsettled_tuples (RSS \<pi>) (Pred r ts))"
-      if jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j" for j
+      if jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i" for j
     proof -
-      have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tufail)
+      have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tfail)
       from win(2)[OF jc] have tj: "r\<tau> \<pi> j \<noteq> None" and mb: "(v, j) \<in> RSS \<pi> \<beta>"
         and ma: "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> RSS \<pi> (Pred r ts)" by auto
       have b: "(map (the o v) (fv_tra \<beta>), j) \<in> rsettled_tuples (RSS \<pi>) \<beta>"
@@ -2297,9 +2297,9 @@ proof (intro set_eqI iffI)
     have K: "\<exists>k \<in> {i..<j}.
         (perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) (map (the o v) (fv_tra \<beta>)), k)
           \<in> pred_verdicts r ts \<pi>"
-      if jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j" for j
+      if jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i" for j
     proof -
-      have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tufail)
+      have jc: "j \<in> nreach \<pi> I i" using jle nf by (simp add: nreach_tfail)
       from kill jc obtain k where k: "k \<in> {i..<j}" and pres: "(r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k"
         by blast
       have "(map (the o v) (fv_tra (Pred r ts)), k) \<in> pred_verdicts r ts \<pi>"
@@ -2345,15 +2345,15 @@ next
   proof cases
     case win
     have ti: "r\<tau> \<pi> i \<noteq> None"
-      and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<Longrightarrow>
+      and W: "\<And>j. i \<le> j \<Longrightarrow> \<not> tfail I (r\<tau> \<pi>) j i \<Longrightarrow>
           r\<tau> \<pi> j \<noteq> None \<and> (w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta> \<and>
           (\<forall>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) w, k)
              \<in> rsettled_tuples (RSS \<pi>) (Pred r ts))"
       using win unfolding until_settled_def by auto
     have ch\<beta>: "(v, j) \<in> RSS \<pi> \<beta>" if jc: "j \<in> nreach \<pi> I i" for j
     proof -
-      have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-        using jc by (auto simp: nreach_tufail)
+      have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+        using jc by (auto simp: nreach_tfail)
       from W[OF jle nf] have "(w, j) \<in> rsettled_tuples (RSS \<pi>) \<beta>" by blast
       then obtain u where ueq: "map (the o u) (fv_tra \<beta>) = w"
         and memu: "(u, j) \<in> RSS \<pi> \<beta>" and dmu: "FV_tra \<beta> \<subseteq> dom u"
@@ -2365,8 +2365,8 @@ next
     qed
     have ch\<alpha>: "(v, k) \<in> RSS \<pi> (Pred r ts)" if jc: "j \<in> nreach \<pi> I i" and kk: "k \<in> {i..<j}" for j k
     proof -
-      have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-        using jc by (auto simp: nreach_tufail)
+      have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+        using jc by (auto simp: nreach_tfail)
       from W[OF jle nf] have "(perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) w, k)
           \<in> rsettled_tuples (RSS \<pi>) (Pred r ts)"
         using kk by blast
@@ -2380,19 +2380,19 @@ next
       show ?thesis using RSS_mono[OF ag memu] by blast
     qed
     have tj: "r\<tau> \<pi> j \<noteq> None" if jc: "j \<in> nreach \<pi> I i" for j
-      using W jc by (auto simp: nreach_tufail)
+      using W jc by (auto simp: nreach_tfail)
     show ?thesis using ti tj ch\<beta> ch\<alpha> by auto
   next
     case kill
     have ti: "r\<tau> \<pi> i \<noteq> None"
-      and K: "\<And>j. i \<le> j \<Longrightarrow> \<not> tufail I (r\<tau> \<pi>) i j \<Longrightarrow>
+      and K: "\<And>j. i \<le> j \<Longrightarrow> \<not> tfail I (r\<tau> \<pi>) j i \<Longrightarrow>
         \<exists>k \<in> {i..<j}. (perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) w, k) \<in> pred_verdicts r ts \<pi>"
       using kill unfolding nkill_fut_def by auto
     have KP: "\<exists>k \<in> {i..<j}. (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> k"
       if jc: "j \<in> nreach \<pi> I i" for j
     proof -
-      have jle: "i \<le> j" and nf: "\<not> tufail I (r\<tau> \<pi>) i j"
-        using jc by (auto simp: nreach_tufail)
+      have jle: "i \<le> j" and nf: "\<not> tfail I (r\<tau> \<pi>) j i"
+        using jc by (auto simp: nreach_tfail)
       from K[OF jle nf] obtain k where k: "k \<in> {i..<j}"
         and pv: "(perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) w, k) \<in> pred_verdicts r ts \<pi>" by blast
       from pv obtain u where ueq: "perm_tuple (fv_tra \<beta>) (fv_tra (Pred r ts)) w
