@@ -574,6 +574,19 @@ proof -
   have "r\<tau> \<pi>' i = Some s" and "r\<tau> \<pi>' j = Some u" using extends_r\<tau>_mono[OF ext] s u by auto
   thus ?thesis using all_gaps_dated[OF s u] all_gaps_dated by simp
 qed
+
+text \<open>The two facts the converse half of \<open>ooomon_mono_rev\<close> needs at a window witness: an
+  interval test that holds at \<open>\<pi>'\<close> was no determined failure at \<open>\<pi>\<close>, so the window obligation
+  fires there; and once both time-points are completed, the test itself transfers back.\<close>
+
+lemma all_gaps_live_back:
+  "extends ev \<pi> \<pi>' \<Longrightarrow> all_gaps \<pi>' i j (\<lambda>d. mem d I) \<Longrightarrow> \<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
+  using all_gaps_neg_False all_gaps_mono by blast
+
+lemma all_gaps_frozen_dset:
+  "extends ev \<pi> \<pi>' \<Longrightarrow> i \<in> dset \<pi> \<Longrightarrow> j \<in> dset \<pi> \<Longrightarrow> all_gaps \<pi>' i j P \<longleftrightarrow> all_gaps \<pi> i j P"
+  using all_gaps_frozen dset_complete_has_ts by fastforce
+
 text \<open>Immediately: a completion claim OR a timestamp moves a completed set, and nothing else
   does.  The timestamp case is genuinely new with the window clause: a recorded timestamp can
   collapse a candidate's admissible box into a determined failure and thereby discharge a window
@@ -595,6 +608,13 @@ proof -
   qed
 qed
 
+text \<open>At the four window constructors the obligation SHRINKS along an extension, because the
+  guard it is stated on only gets harder: a candidate determined to fail at \<open>\<pi>\<close> is still
+  determined to fail at \<open>\<pi>'\<close> (\<open>all_gaps_mono\<close>).  So every obligation live at \<open>\<pi>'\<close> was already
+  live at \<open>\<pi>\<close> and has been discharged there.  The argument reads only the guard and the
+  children's completed sets, never the direction of the window or the polarity with which the
+  window conjunct enters \<^const>\<open>ooomon\<close>, so one proof covers all four.\<close>
+
 lemma compl_set_mono:
   assumes "extends ev \<pi> \<pi>'"
   shows "compl_set \<pi> \<phi> \<subseteq> compl_set \<pi>' \<phi>"
@@ -602,88 +622,7 @@ proof (induct \<phi>)
   case (Pred p ts) thus ?case using extends_dset_mono[OF assms] by simp
 next
   case (Equality t1 t2) thus ?case using extends_dset_mono[OF assms] by simp
-next
-  case (Prev I \<beta>) thus ?case by auto
-next
-  case (Next I \<beta>) thus ?case by auto
-next
-  case (Since \<alpha> I \<beta>)
-  text \<open>The window obligation SHRINKS along an extension, because the guard it is stated on
-    only gets harder: a candidate determined to fail at \<open>\<pi>\<close> is still determined to
-    fail at \<open>\<pi>'\<close>.  So every obligation live at \<open>\<pi>'\<close> was already live at
-    \<open>\<pi>\<close> and has been discharged there.\<close>
-  show ?case
-  proof
-    fix i assume i: "i \<in> compl_set \<pi> (Since \<alpha> I \<beta>)"
-    have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i Since by auto
-    have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "j \<le> i" and nf: "\<not> all_gaps \<pi>' i j (\<lambda>d. \<not> mem d I)" for j
-    proof -
-      have "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
-      hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>)"
-        using i ji by auto
-      thus ?thesis using Since by auto
-    qed
-    thus "i \<in> compl_set \<pi>' (Since \<alpha> I \<beta>)" using anch by auto
-  qed
-next
-  case (Until \<alpha> I \<beta>)
-  text \<open>The future-facing twin, and the guard behaves identically: a candidate determined to
-    fail at \<open>\<pi>\<close> is still determined to fail at \<open>\<pi>'\<close>, so every obligation
-    live at \<open>\<pi>'\<close> was already live and discharged at \<open>\<pi>\<close>.  That the
-    candidates now lie ABOVE \<open>i\<close> never enters: monotonicity reads only the guard, not the
-    direction of the window.\<close>
-  show ?case
-  proof
-    fix i assume i: "i \<in> compl_set \<pi> (Until \<alpha> I \<beta>)"
-    have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i Until by auto
-    have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "i \<le> j" and nf: "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" for j
-    proof -
-      have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
-      hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>)"
-        using i ji by auto
-      thus ?thesis using Until by auto
-    qed
-    thus "i \<in> compl_set \<pi>' (Until \<alpha> I \<beta>)" using anch by auto
-  qed
-next
-  case (NegSince \<alpha> I \<beta>)
-  text \<open>The clause is the \<^const>\<open>Since\<close> one with the constructor renamed, and so is
-    the argument: monotonicity reads only the GUARD and the children's completed sets, never the
-    polarity with which the window conjunct enters \<^const>\<open>ooomon\<close>.\<close>
-  show ?case
-  proof
-    fix i assume i: "i \<in> compl_set \<pi> (NegSince \<alpha> I \<beta>)"
-    have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i NegSince by auto
-    have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "j \<le> i" and nf: "\<not> all_gaps \<pi>' i j (\<lambda>d. \<not> mem d I)" for j
-    proof -
-      have "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
-      hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>)"
-        using i ji by auto
-      thus ?thesis using NegSince by auto
-    qed
-    thus "i \<in> compl_set \<pi>' (NegSince \<alpha> I \<beta>)" using anch by auto
-  qed
-next
-  case (NegUntil \<alpha> I \<beta>)
-  text \<open>And the future-facing twin, with the two time-points swapped in the guard.\<close>
-  show ?case
-  proof
-    fix i assume i: "i \<in> compl_set \<pi> (NegUntil \<alpha> I \<beta>)"
-    have anch: "i \<in> compl_set \<pi>' \<alpha> \<union> compl_set \<pi>' \<beta>" using i NegUntil by auto
-    have "j \<in> compl_set \<pi>' \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' \<alpha>)"
-      if ji: "i \<le> j" and nf: "\<not> all_gaps \<pi>' j i (\<lambda>d. \<not> mem d I)" for j
-    proof -
-      have "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)" using nf all_gaps_mono[OF assms] by blast
-      hence "j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>)"
-        using i ji by auto
-      thus ?thesis using NegUntil by auto
-    qed
-    thus "i \<in> compl_set \<pi>' (NegUntil \<alpha> I \<beta>)" using anch by auto
-  qed
-qed auto
+qed (use all_gaps_mono[OF assms] in \<open>auto 4 4\<close>)
 
 text \<open>The converse half of \<open>ooomon_mono_rev\<close> at \<^const>\<open>Since\<close>, extracted so that the
   induction below reads as one line.  Both endpoints of the witnessing pair are pinned at
@@ -703,20 +642,13 @@ proof -
   from m obtain j where ji: "j \<le> i" and it': "all_gaps \<pi>' i j (\<lambda>d. mem d I)"
     and mb': "ooomon \<pi>' v j \<beta>" and ma': "\<forall>k \<in> {j <.. i}. ooomon \<pi>' v k \<alpha>"
     by auto
-  have nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
-    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
-  from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
+  from ic ji all_gaps_live_back[OF ext it'] have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>" by auto
-  have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
-  have ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> v k \<alpha>" using ka ma' cva by blast
-  have "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>" using ic by simp
-  hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-  obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
-  obtain u where u: "r\<tau> \<pi> j = Some u"
-    using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext s u] by simp
-  show ?thesis using ji it mb ma by auto
+  have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+  hence it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using it' all_gaps_frozen_dset[OF ext] by blast
+  show ?thesis using ji it cvb[OF jb mb'] ka ma' cva by auto
 qed
+
 text \<open>The same extraction at \<^const>\<open>Until\<close>.  Nothing in the argument cares that the
   witness now lies ABOVE the time-point: the window obligation still fires at it, the anchor still
   pins the time-point's own timestamp, and the bounds still collapse on both traces.  Only the
@@ -734,19 +666,11 @@ proof -
   from m obtain j where ji: "i \<le> j" and it': "all_gaps \<pi>' j i (\<lambda>d. mem d I)"
     and mb': "ooomon \<pi>' v j \<beta>" and ma': "\<forall>k \<in> {i ..< j}. ooomon \<pi>' v k \<alpha>"
     by auto
-  have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
-    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
-  from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
+  from ic ji all_gaps_live_back[OF ext it'] have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>" by auto
-  have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
-  have ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> v k \<alpha>" using ka ma' cva by blast
-  have "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>" using ic by simp
-  hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-  obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
-  obtain u where u: "r\<tau> \<pi> j = Some u"
-    using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext u s] by simp
-  show ?thesis using ji it mb ma by auto
+  have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+  hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using it' all_gaps_frozen_dset[OF ext] by blast
+  show ?thesis using ji it cvb[OF jb mb'] ka ma' cva by auto
 qed
 
 text \<open>The same extraction for the negated pair, and its hypothesis signature is
@@ -775,26 +699,11 @@ proof -
     and mb': "ooomon \<pi>' v j \<beta>"
     and ma': "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi>' \<alpha> \<and> \<not> ooomon \<pi>' v k \<alpha>"
     by auto
-  have nf: "\<not> all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)"
-    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
-  from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
+  from ic ji all_gaps_live_back[OF ext it'] have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha>" by auto
-  have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
-  have ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
-  proof
-    fix k assume kw: "k \<in> {j <.. i}"
-    have g: "k \<in> compl_set \<pi> \<alpha>" using ka kw by blast
-    have n': "\<not> ooomon \<pi>' v k \<alpha>" using ma' kw by blast
-    have n: "\<not> ooomon \<pi> v k \<alpha>" using mva n' by blast
-    show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>" using g n by blast
-  qed
-  have "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>" using ic by simp
-  hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-  obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
-  obtain u where u: "r\<tau> \<pi> j = Some u"
-    using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext s u] by simp
-  show ?thesis using ji it mb ma by auto
+  have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+  hence it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using it' all_gaps_frozen_dset[OF ext] by blast
+  show ?thesis using ji it cvb[OF jb mb'] ka ma' by (auto dest: mva)
 qed
 
 lemma ooomon_NegUntil_frozen:
@@ -809,26 +718,11 @@ proof -
     and mb': "ooomon \<pi>' v j \<beta>"
     and ma': "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi>' \<alpha> \<and> \<not> ooomon \<pi>' v k \<alpha>"
     by auto
-  have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
-    using all_gaps_neg_False[OF it'] all_gaps_mono[OF ext] by blast
-  from ic ji nf have jb: "j \<in> compl_set \<pi> \<beta>"
+  from ic ji all_gaps_live_back[OF ext it'] have jb: "j \<in> compl_set \<pi> \<beta>"
     and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>" by auto
-  have mb: "ooomon \<pi> v j \<beta>" by (rule cvb[OF jb mb'])
-  have ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>"
-  proof
-    fix k assume kw: "k \<in> {i ..< j}"
-    have g: "k \<in> compl_set \<pi> \<alpha>" using ka kw by blast
-    have n': "\<not> ooomon \<pi>' v k \<alpha>" using ma' kw by blast
-    have n: "\<not> ooomon \<pi> v k \<alpha>" using mva n' by blast
-    show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>" using g n by blast
-  qed
-  have "i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>" using ic by simp
-  hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-  obtain s where s: "r\<tau> \<pi> i = Some s" using di dset_complete_has_ts by fastforce
-  obtain u where u: "r\<tau> \<pi> j = Some u"
-    using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-  have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using it' all_gaps_frozen[OF ext u s] by simp
-  show ?thesis using ji it mb ma by auto
+  have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+  hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using it' all_gaps_frozen_dset[OF ext] by blast
+  show ?thesis using ji it cvb[OF jb mb'] ka ma' by (auto dest: mva)
 qed
 
 section \<open>The specification is monotone, and reversible where the formula has decided\<close>
@@ -957,7 +851,8 @@ next
     have "ooomon \<pi> v (Suc i) \<beta>" using Next cb mb by blast
     thus "ooomon \<pi> v i (Next I \<beta>)" using g by auto
   qed
-next  case (Since a I b)
+next
+  case (Since a I b)
   text \<open>Every conjunct of \<^const>\<open>Since\<close> is POSITIVE, so unlike
     \<^const>\<open>AntiJoin\<close> nothing here needs a completion licence: the forward induction
     hypothesis carries \<open>b\<close> at the witness and \<open>a\<close> at each window point directly.
@@ -1336,6 +1231,17 @@ next
     using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] unfolding all_gaps_def by blast
 qed
 
+text \<open>At two completed time-points both boxes pinch, and the test is the concrete one.\<close>
+
+lemma all_gaps_rembed_dset:
+  assumes emb: "rembed \<pi> \<sigma>" and di: "i \<in> dset \<pi>" and dj: "j \<in> dset \<pi>"
+  shows "all_gaps \<pi> i j P \<longleftrightarrow> P (\<tau> \<sigma> i - \<tau> \<sigma> j)"
+proof -
+  obtain s u where s: "r\<tau> \<pi> i = Some s" and u: "r\<tau> \<pi> j = Some u"
+    using di dj dset_complete_has_ts by fastforce
+  show ?thesis using all_gaps_dated[OF s u] r\<tau>_rembed[OF s emb] r\<tau>_rembed[OF u emb] by simp
+qed
+
 section \<open>Agreement between a partial environment and a valuation list\<close>
 
 text \<open>\<^const>\<open>ooomon\<close> works with a partial map, \<^const>\<open>ooosat\<close> with a list; the two meet on the
@@ -1576,13 +1482,9 @@ next
     have ci: "i \<in> compl_set \<pi> a" and sa: "j \<in> compl_set \<pi> a" using s ij by auto
     have di: "i \<in> dset \<pi>" and dj: "j \<in> dset \<pi>"
       using ci sa compl_set_subset_dset by blast+
-    obtain t where t: "r\<tau> \<pi> (Suc j) = Some t"
-      using di[unfolded ij] dset_complete_has_ts by fastforce
-    obtain t' where t': "r\<tau> \<pi> j = Some t'" using dj dset_complete_has_ts by fastforce
-    have "\<tau> \<sigma> (Suc j) = t" and "\<tau> \<sigma> j = t'" using r\<tau>_rembed[OF _ emb] t t' by auto
-    moreover have "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" using sat ij by (simp add: ooosat_def)
-    ultimately have mm: "mem (t - t') I" unfolding ij by simp
-    have bnd: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)" using all_gaps_dated[OF t t'] mm by simp
+    have "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" using sat ij by (simp add: ooosat_def)
+    hence bnd: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)"
+      using all_gaps_rembed_dset[OF emb di[unfolded ij] dj] unfolding ij by simp
     have "ooosat \<sigma> v j a" using sat ij by (simp add: ooosat_def)
     hence "ooomon \<pi> m j a" using Prev sa aga by blast
     thus "ooomon \<pi> m i (Prev I a)" unfolding ij using bnd by auto
@@ -1606,12 +1508,8 @@ next
     have ci: "i \<in> compl_set \<pi> a" and sa: "Suc i \<in> compl_set \<pi> a" using s by auto
     have di: "i \<in> dset \<pi>" and dj: "Suc i \<in> dset \<pi>"
       using ci sa compl_set_subset_dset by blast+
-    obtain t where t: "r\<tau> \<pi> i = Some t" using di dset_complete_has_ts by fastforce
-    obtain t' where t': "r\<tau> \<pi> (Suc i) = Some t'" using dj dset_complete_has_ts by fastforce
-    have "\<tau> \<sigma> i = t" and "\<tau> \<sigma> (Suc i) = t'" using r\<tau>_rembed[OF _ emb] t t' by auto
-    moreover have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I" using sat by (simp add: ooosat_def)
-    ultimately have mm: "mem (t' - t) I" by simp
-    have bnd: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)" using all_gaps_dated[OF t' t] mm by simp
+    have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I" using sat by (simp add: ooosat_def)
+    hence bnd: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb dj di] by simp
     have "ooosat \<sigma> v (Suc i) a" using sat by (simp add: ooosat_def)
     hence "ooomon \<pi> m (Suc i) a" using Next sa aga by blast
     thus "ooomon \<pi> m i (Next I a)" using bnd by auto
@@ -1682,14 +1580,8 @@ next
     qed
     text \<open>Both endpoints are dated: the witness by the window clause, the time-point itself by
       the ANCHOR.  So both boxes pinch and the concrete interval fact becomes the bounds form.\<close>
-    have "i \<in> compl_set \<pi> a \<union> compl_set \<pi> b" using ic by simp
-    hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-    obtain s0 where s0: "r\<tau> \<pi> i = Some s0" using di dset_complete_has_ts by fastforce
-    obtain u where u: "r\<tau> \<pi> j = Some u"
-      using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-    have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
-    have mm': "mem (s0 - u) I" using mm by (simp add: ts tu)
-    have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_dated[OF s0 u] mm' by simp
+    have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+    hence it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
     show "ooomon \<pi> m i (Since a I b)"
       using ji it mb ma by auto
   qed
@@ -1759,14 +1651,8 @@ next
       for that -- the window obligation fires there just the same, and what it hands over is
       exactly the fact that makes the witness dated.  So both boxes pinch and the concrete interval
       fact becomes the bounds form.\<close>
-    have "i \<in> compl_set \<pi> a \<union> compl_set \<pi> b" using ic by simp
-    hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-    obtain s0 where s0: "r\<tau> \<pi> i = Some s0" using di dset_complete_has_ts by fastforce
-    obtain u where u: "r\<tau> \<pi> j = Some u"
-      using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-    have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
-    have mm': "mem (u - s0) I" using mm by (simp add: ts tu)
-    have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_dated[OF u s0] mm' by simp
+    have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+    hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
     show "ooomon \<pi> m i (Until a I b)"
       using ij it mb ma by auto
   qed
@@ -1832,14 +1718,8 @@ next
       qed
       show "k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" using g n by blast
     qed
-    have "i \<in> compl_set \<pi> a \<union> compl_set \<pi> b" using ic by simp
-    hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-    obtain s0 where s0: "r\<tau> \<pi> i = Some s0" using di dset_complete_has_ts by fastforce
-    obtain u where u: "r\<tau> \<pi> j = Some u"
-      using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-    have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
-    have mm': "mem (s0 - u) I" using mm by (simp add: ts tu)
-    have it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_dated[OF s0 u] mm' by simp
+    have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+    hence it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
     show "ooomon \<pi> m i (NegSince a I b)"
       using ji it mb ma by auto
   qed
@@ -1903,14 +1783,8 @@ next
       qed
       show "k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" using g n by blast
     qed
-    have "i \<in> compl_set \<pi> a \<union> compl_set \<pi> b" using ic by simp
-    hence di: "i \<in> dset \<pi>" using compl_set_subset_dset by blast
-    obtain s0 where s0: "r\<tau> \<pi> i = Some s0" using di dset_complete_has_ts by fastforce
-    obtain u where u: "r\<tau> \<pi> j = Some u"
-      using jb compl_set_subset_dset dset_complete_has_ts by fastforce
-    have ts: "\<tau> \<sigma> i = s0" and tu: "\<tau> \<sigma> j = u" using r\<tau>_rembed[OF _ emb] s0 u by auto
-    have mm': "mem (u - s0) I" using mm by (simp add: ts tu)
-    have it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_dated[OF u s0] mm' by simp
+    have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
+    hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
     show "ooomon \<pi> m i (NegUntil a I b)"
       using ij it mb ma by auto
   qed
