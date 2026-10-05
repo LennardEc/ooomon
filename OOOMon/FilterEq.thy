@@ -30,17 +30,17 @@ primcorec filtereq_op ::
               (eval_trm (Map.empty(attrs [\<mapsto>] v)) t1 = eval_trm (Map.empty(attrs [\<mapsto>] v)) t2)
            then [oVal i v] else []), filtereq_op attrs neg t1 t2)
      | TS i t \<Rightarrow> ([], filtereq_op attrs neg t1 t2)
-     | Cmp k lo hi \<Rightarrow> ([oCmp lo hi], filtereq_op attrs neg t1 t2))"
+     | Stl k c \<Rightarrow> ([oStl c], filtereq_op attrs neg t1 t2))"
 
-lemma filtereq_op_Cmp:
-  "step (filtereq_op attrs neg t1 t2) (Cmp k lo hi) = ([oCmp lo hi], filtereq_op attrs neg t1 t2)"
+lemma filtereq_op_Stl:
+  "step (filtereq_op attrs neg t1 t2) (Stl k c) = ([oStl c], filtereq_op attrs neg t1 t2)"
   by simp
 
 section \<open>Completion: the child's delta is the composite's delta\<close>
 
 lemma filtereq_op_completion:
-  assumes "{lo ..< hi} = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
-  shows "completion_ok \<pi> \<pi>' (fst (step (filtereq_op attrs neg t1 t2) (Cmp k lo hi)))
+  assumes "{c} = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
+  shows "completion_ok \<pi> \<pi>' (fst (step (filtereq_op attrs neg t1 t2) (Stl k c)))
            (FilterEq \<alpha> neg t1 t2)"
   unfolding completion_ok_def using assms by simp
 
@@ -93,20 +93,19 @@ next
     show ?thesis unfolding outM FL
       using vo2 lw fr M2 val2 ann2 by (auto simp: o1 oVal)
   next
-    case (oCmp lo hi)
-    from Cons.prems(1) oCmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> D = {}"
-      and vo: "valid_outputs (D \<union> {lo ..< hi}) (length attrs) outs" by simp_all
-    have o1: "o1 = [oCmp lo hi]" using s1 oCmp by simp
+    case (oStl c)
+    from Cons.prems(1) oStl have dj: "{c} \<inter> D = {}"
+      and vo: "valid_outputs (D \<union> {c}) (length attrs) outs" by simp_all
+    have o1: "o1 = [oStl c]" using s1 oStl by simp
     from Cons.hyps[OF vo s2[unfolded M1]] obtain
-        vo2: "valid_outputs (D \<union> {lo ..< hi}) (length attrs) o2"
+        vo2: "valid_outputs (D \<union> {c}) (length attrs) o2"
       and M2: "M2 = filtereq_op attrs neg t1 t2"
       and val2: "{(v, i). oVal i v \<in> set o2} = FILTER neg t1 t2 attrs {(v, i). oVal i v \<in> set outs}"
       and ann2: "announced o2 = announced outs" by blast
     have FL: "FILTER neg t1 t2 attrs {(v, i). oVal i v \<in> set (x # outs)}
-            = FILTER neg t1 t2 attrs {(v, i). oVal i v \<in> set outs}" by (auto simp: oCmp FILTER_def)
+            = FILTER neg t1 t2 attrs {(v, i). oVal i v \<in> set outs}" by (auto simp: oStl FILTER_def)
     show ?thesis unfolding outM FL
-      using vo2 le dj M2 val2 ann2 by (auto simp: o1 oCmp)
-  qed
+      using vo2 dj M2 val2 ann2 by (auto simp: o1 oStl)  qed
 qed
 
 section \<open>Spec-level verdict law\<close>

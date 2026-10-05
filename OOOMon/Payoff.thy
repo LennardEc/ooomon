@@ -8,7 +8,7 @@
 
     The one hypothesis nobody had ever discharged is
         extends_list evs rempty \<pi>
-    and it is discharged here, for a six-token sequence that delivers timestamps OUT OF ORDER
+    and it is discharged here, for a seven-token sequence that delivers timestamps OUT OF ORDER
     and leaves two interior time-points undated and two dated ones undecided.
 *)
 
@@ -225,17 +225,16 @@ proof -
   from v l d g s show ?thesis unfolding extends_def by simp
 qed
 
-lemma extends_pCmp_otrace:
+lemma extends_pStl_otrace:
   assumes ok: "ok_otrace xs D" and ok': "ok_otrace xs D'"
-      and dd: "D' = D \<union> {lo ..< hi}"
-      and lohi: "lo \<le> hi"
-      and fresh: "{lo ..< hi} \<inter> D = {}"
-      and dated: "\<forall>i \<in> {lo ..< hi}. i < length xs \<and> snd (xs ! i) \<noteq> None"
-  shows "extends (pCmp lo hi) (otrace xs D) (otrace xs D')"
+      and dd: "D' = insert c D"
+      and fresh: "c \<notin> D"
+      and dated: "c < length xs \<and> snd (xs ! c) \<noteq> None"
+  shows "extends (pStl c) (otrace xs D) (otrace xs D')"
 proof -
-  have v: "valid (pCmp lo hi) (otrace xs D)" using ok lohi fresh dated by simp
+  have v: "valid (pStl c) (otrace xs D)" using ok fresh dated by simp
   have l: "rlength (otrace xs D) \<le> rlength (otrace xs D')" using ok ok' by simp
-  have d: "dset (otrace xs D') = dset (otrace xs D) \<union> {lo ..< hi}"
+  have d: "dset (otrace xs D') = insert c (dset (otrace xs D))"
     using ok ok' dd by simp
   have g: "\<forall>j. r\<Gamma> (otrace xs D') j = r\<Gamma> (otrace xs D) j" using ok ok' by simp
   have s: "\<forall>j. r\<tau> (otrace xs D') j = r\<tau> (otrace xs D) j" using ok ok' by simp
@@ -275,16 +274,15 @@ text \<open>The token sequence.  The timestamp of time-point \<open>5\<close> ar
   \<open>3\<close> and \<open>4\<close>, so this is not a prefix stream.\<close>
 
 definition evsW :: "Formula.name \<Rightarrow> event_data pinput list" where
-  "evsW p = [pTS 0 0, pTS 5 31, pTS 3 20, pTS 4 30, pVal p 4 [EInt 7], pCmp 4 6]"
+  "evsW p = [pTS 0 0, pTS 5 31, pTS 3 20, pTS 4 30, pVal p 4 [EInt 7], pStl 4, pStl 5]"
 
 lemma ok_B1 [simp]: "ok_otrace B1 {}" by (simp add: ok_otrace_def B1_def)
 lemma ok_B2 [simp]: "ok_otrace B2 {}" by (simp add: ok_otrace_def B2_def)
 lemma ok_B3 [simp]: "ok_otrace B3 {}" by (simp add: ok_otrace_def B3_def)
 lemma ok_B4 [simp]: "ok_otrace B4 {}" by (simp add: ok_otrace_def B4_def)
 lemma ok_B5 [simp]: "ok_otrace (B5 p) {}" by (simp add: ok_otrace_def B5_def)
+lemma ok_B5c [simp]: "ok_otrace (B5 p) {4}" by (simp add: ok_otrace_def B5_def)
 lemma ok_B5d [simp]: "ok_otrace (B5 p) {4, 5}" by (simp add: ok_otrace_def B5_def)
-
-lemma range46: "{(4::nat) ..< 6} = {4, 5}" by auto
 
 
 subsection \<open>Step by step\<close>
@@ -304,9 +302,12 @@ lemma ext4: "extends (pTS 4 30) (otrace B3 {}) (otrace B4 {})"
 lemma ext5: "extends (pVal p 4 [EInt 7]) (otrace B4 {}) (otrace (B5 p) {})"
   by (rule extends_pVal_otrace[where n = 6]) (simp_all add: ball6 B4_def B5_def ok_otrace_def)
 
-lemma ext6: "extends (pCmp 4 6) (otrace (B5 p) {}) (wtr p)"
+lemma ext6: "extends (pStl 4) (otrace (B5 p) {}) (otrace (B5 p) {4})"
+  by (rule extends_pStl_otrace) (simp_all add: B5_def ok_otrace_def)
+
+lemma ext7: "extends (pStl 5) (otrace (B5 p) {4}) (wtr p)"
   unfolding wtr_def
-  by (rule extends_pCmp_otrace) (simp_all add: range46 B5_def ok_otrace_def)
+  by (rule extends_pStl_otrace) (simp_all add: B5_def ok_otrace_def insert_commute)
 
 
 subsection \<open>THE HYPOTHESIS NOBODY HAD DISCHARGED\<close>
@@ -320,15 +321,18 @@ lemma extends_list_ConsI:
 
 theorem reachable: "extends_list (evsW p) rempty (wtr p)"
 proof -
-  have c6: "extends_list [pCmp 4 6] (otrace (B5 p) {}) (wtr p)"
-    by (rule extends_list_ConsI[OF ext6 extends_list_NilI])
-  have c5: "extends_list [pVal p 4 [EInt 7], pCmp 4 6] (otrace B4 {}) (wtr p)"
+  have c7: "extends_list [pStl 5] (otrace (B5 p) {4}) (wtr p)"
+    by (rule extends_list_ConsI[OF ext7 extends_list_NilI])
+  have c6: "extends_list [pStl 4, pStl 5] (otrace (B5 p) {}) (wtr p)"
+    by (rule extends_list_ConsI[OF ext6 c7])
+  have c5: "extends_list [pVal p 4 [EInt 7], pStl 4, pStl 5] (otrace B4 {}) (wtr p)"
     by (rule extends_list_ConsI[OF ext5 c6])
-  have c4: "extends_list [pTS 4 30, pVal p 4 [EInt 7], pCmp 4 6] (otrace B3 {}) (wtr p)"
+  have c4: "extends_list [pTS 4 30, pVal p 4 [EInt 7], pStl 4, pStl 5] (otrace B3 {}) (wtr p)"
     by (rule extends_list_ConsI[OF ext4 c5])
-  have c3: "extends_list [pTS 3 20, pTS 4 30, pVal p 4 [EInt 7], pCmp 4 6] (otrace B2 {}) (wtr p)"
+  have c3: "extends_list [pTS 3 20, pTS 4 30, pVal p 4 [EInt 7], pStl 4, pStl 5]
+              (otrace B2 {}) (wtr p)"
     by (rule extends_list_ConsI[OF ext3 c4])
-  have c2: "extends_list [pTS 5 31, pTS 3 20, pTS 4 30, pVal p 4 [EInt 7], pCmp 4 6]
+  have c2: "extends_list [pTS 5 31, pTS 3 20, pTS 4 30, pVal p 4 [EInt 7], pStl 4, pStl 5]
               (otrace B1 {}) (wtr p)"
     by (rule extends_list_ConsI[OF ext2 c3])
   show ?thesis unfolding evsW_def by (rule extends_list_ConsI[OF ext1 c2])
@@ -1054,8 +1058,8 @@ theorem control_degenerate_witness_is_dead:
   using wtr_no_test55_JW1 wtr_no_test44_JW1 by blast
 
 theorem control_claim_needs_a_timestamp:
-  "\<not> valid (pCmp 4 6) (otrace B3 {})"
-  by (simp add: B3_def range46 ok_otrace_def)
+  "\<not> valid (pStl 4) (otrace B3 {})"
+  by (simp add: B3_def ok_otrace_def)
 
 
 section \<open>The token sequence is load-bearing, unconditionally\<close>
@@ -1077,28 +1081,27 @@ lemma extends_dset_TS: "extends (pTS i t) \<pi> \<pi>' \<Longrightarrow> dset \<
 lemma extends_dset_Val: "extends (pVal r i w) \<pi> \<pi>' \<Longrightarrow> dset \<pi>' = dset \<pi>"
   unfolding extends_def by simp
 
-text \<open>\<^const>\<open>evsW\<close> with the claim moved ahead of the timestamp it depends on: illegal for
+text \<open>\<^const>\<open>evsW\<close> with the claims moved ahead of the timestamp they depend on: illegal for
   EVERY target trace, because a claim may only touch dated time-points.\<close>
 
 definition evsOrderSwap :: "Formula.name \<Rightarrow> event_data pinput list" where
-  "evsOrderSwap p = [pTS 0 0, pTS 5 31, pTS 3 20, pCmp 4 6, pTS 4 30, pVal p 4 [EInt 7]]"
+  "evsOrderSwap p =
+     [pTS 0 0, pTS 5 31, pTS 3 20, pStl 4, pStl 5, pTS 4 30, pVal p 4 [EInt 7]]"
 
 theorem claim_before_timestamp_is_illegal:
   "\<not> extends_list (evsOrderSwap p) rempty \<pi>"
 proof
   assume "extends_list (evsOrderSwap p) rempty \<pi>"
-  then obtain \<pi>\<^sub>1 \<pi>\<^sub>2 \<pi>\<^sub>3 \<pi>\<^sub>4 \<pi>\<^sub>5 where
+  then obtain \<pi>\<^sub>1 \<pi>\<^sub>2 \<pi>\<^sub>3 \<pi>\<^sub>4 :: "(Formula.name \<times> event_data list) rtrace" where
         e1: "extends (pTS 0 0) rempty \<pi>\<^sub>1"
     and e2: "extends (pTS 5 31) \<pi>\<^sub>1 \<pi>\<^sub>2"
     and e3: "extends (pTS 3 20) \<pi>\<^sub>2 \<pi>\<^sub>3"
-    and e4: "extends (pCmp 4 6) \<pi>\<^sub>3 \<pi>\<^sub>4"
-    and e5: "extends (pTS 4 30) \<pi>\<^sub>4 \<pi>\<^sub>5"
-    and e6: "extends (pVal p 4 [EInt 7]) \<pi>\<^sub>5 \<pi>"
+    and e4: "extends (pStl 4) \<pi>\<^sub>3 \<pi>\<^sub>4"
     unfolding evsOrderSwap_def by auto
   have "r\<tau> \<pi>\<^sub>1 4 = None" using extends_r\<tau>_TS[OF e1, of 4] by simp
   hence "r\<tau> \<pi>\<^sub>2 4 = None" using extends_r\<tau>_TS[OF e2, of 4] by simp
   hence z: "r\<tau> \<pi>\<^sub>3 4 = None" using extends_r\<tau>_TS[OF e3, of 4] by simp
-  have "valid (pCmp 4 6) \<pi>\<^sub>3" by (rule extends_valid_of[OF e4])
+  have "valid (pStl 4) \<pi>\<^sub>3" by (rule extends_valid_of[OF e4])
   hence "r\<tau> \<pi>\<^sub>3 4 \<noteq> None" by simp
   thus False using z by simp
 qed
@@ -1455,107 +1458,18 @@ declare tps_insert.rep_eq [code abstract]
 declare set_of.rep_eq [code]
 declare tps_min_uncovered.rep_eq [code]
 
-text \<open>Scalability refinements (2026-08-13): five [code]-equation replacements
+text \<open>Scalability refinements (2026-08-13): [code]-equation replacements
   from the audit in SCALABILITY_AUDIT.md.  Each is proved against the UNCHANGED
   definition; no operator proof is touched.  (F4) membership on the sorted carrier
-  instead of an RBT rebuild; (F9) range insertion as one sorted merge; (F5a) the
-  overlap of two ranges in four comparisons; helpers for (F2) dead-anchor
-  short-circuiting and (F5b) endpoint-seeking band scans.\<close>
+  instead of an RBT rebuild; (F5a) the overlap of two ranges in four comparisons; helpers for
+  (F2) dead-anchor short-circuiting and (F5b) endpoint-seeking band scans.  (The former F9,
+  range insertion as one sorted merge, went with the range claims.)\<close>
 
 declare covered_def [code del]
 
 lemma covered_code [code]:
   "covered t i \<longleftrightarrow> List.member (Rep_tpset t) i"
   by (simp add: covered_def set_of.rep_eq member_def)
-
-fun smerge :: "nat list \<Rightarrow> nat list \<Rightarrow> nat list" where
-  "smerge [] ys = ys"
-| "smerge xs [] = xs"
-| "smerge (x # xs) (y # ys) =
-     (if x < y then x # smerge xs (y # ys)
-      else if y < x then y # smerge (x # xs) ys
-      else x # smerge xs ys)"
-
-lemma set_smerge [simp]: "set (smerge xs ys) = set xs \<union> set ys"
-  by (induction xs ys rule: smerge.induct) auto
-
-lemma sorted_distinct_smerge:
-  "sorted xs \<Longrightarrow> distinct xs \<Longrightarrow> sorted ys \<Longrightarrow> distinct ys \<Longrightarrow>
-   sorted (smerge xs ys) \<and> distinct (smerge xs ys)"
-proof (induction xs ys rule: smerge.induct)
-  case (1 ys) thus ?case by simp
-next
-  case (2 xs) thus ?case by simp
-next
-  case (3 x xs y ys)
-  have sx: "sorted (x # xs)" and dx: "distinct (x # xs)"
-    and sy: "sorted (y # ys)" and dy: "distinct (y # ys)"
-    using "3.prems" by auto
-  have sxs: "sorted xs" and dxs: "distinct xs" and hx: "\<forall>z \<in> set xs. x \<le> z"
-    using sx dx by auto
-  have sys: "sorted ys" and dys: "distinct ys" and hy: "\<forall>z \<in> set ys. y \<le> z"
-    using sy dy by auto
-  have nx: "x \<notin> set xs" and ny: "y \<notin> set ys" using dx dy by auto
-  consider (lt) "x < y" | (gt) "\<not> x < y" "y < x" | (eq) "\<not> x < y" "\<not> y < x" by arith
-  thus ?case
-  proof cases
-    case lt
-    have IH: "sorted (smerge xs (y # ys)) \<and> distinct (smerge xs (y # ys))"
-      using "3.IH"(1)[OF lt sxs dxs sy dy] .
-    have bnd: "\<forall>z \<in> set (smerge xs (y # ys)). x \<le> z"
-      using hx hy lt by auto
-    have nb: "x \<notin> set (smerge xs (y # ys))"
-      using nx lt hy by auto
-    show ?thesis using lt IH bnd nb by auto
-  next
-    case gt
-    have IH: "sorted (smerge (x # xs) ys) \<and> distinct (smerge (x # xs) ys)"
-      using "3.IH"(2)[OF gt(1) gt(2) sx dx sys dys] .
-    have bnd: "\<forall>z \<in> set (smerge (x # xs) ys). y \<le> z"
-      using hx hy gt(2) by auto
-    have nb: "y \<notin> set (smerge (x # xs) ys)"
-      using ny gt(2) hx by auto
-    show ?thesis using gt IH bnd nb by auto
-  next
-    case eq
-    have xy: "x = y" using eq by arith
-    have IH: "sorted (smerge xs ys) \<and> distinct (smerge xs ys)"
-      using "3.IH"(3)[OF eq(1) eq(2) sxs dxs sys dys] .
-    have bnd: "\<forall>z \<in> set (smerge xs ys). x \<le> z"
-      using hx hy xy by auto
-    have nb: "x \<notin> set (smerge xs ys)"
-      using nx ny xy by auto
-    show ?thesis using eq IH bnd nb by auto
-  qed
-qed
-
-declare tps_insert_range_def [code del]
-
-lemma tps_insert_range_code [code abstract]:
-  "Rep_tpset (tps_insert_range lo hi t) = smerge (Rep_tpset t) [lo ..< hi]"
-proof -
-  have invres: "sorted (Rep_tpset (tps_insert_range lo hi t))
-      \<and> distinct (Rep_tpset (tps_insert_range lo hi t))"
-    using Rep_tpset[of "tps_insert_range lo hi t"] by auto
-  have invt: "sorted (Rep_tpset t) \<and> distinct (Rep_tpset t)"
-    using Rep_tpset[of t] by auto
-  have sm: "sorted (smerge (Rep_tpset t) [lo ..< hi])
-      \<and> distinct (smerge (Rep_tpset t) [lo ..< hi])"
-    using sorted_distinct_smerge invt by auto
-  have sets: "set (Rep_tpset (tps_insert_range lo hi t))
-      = set (smerge (Rep_tpset t) [lo ..< hi])"
-  proof -
-    have "set (Rep_tpset (tps_insert_range lo hi t)) = set_of (tps_insert_range lo hi t)"
-      by (simp add: set_of.rep_eq)
-    also have "\<dots> = set_of t \<union> {lo ..< hi}" by simp
-    also have "\<dots> = set (Rep_tpset t) \<union> set [lo ..< hi]"
-      by (simp add: set_of.rep_eq)
-    finally show ?thesis by simp
-  qed
-  show ?thesis
-    by (rule sorted_distinct_set_unique)
-       (use invres sm sets in auto)
-qed
 
 declare overlapping_def [code del]
 
@@ -2173,12 +2087,11 @@ proof -
 qed
 
 lemma newly_special_code [code]:
-  "newly_special past lo hi t =
-     Set.filter (\<lambda>i. special_ok past (tps_insert_range lo hi t) i \<and> \<not> special_ok past t i)
-       (set [lo - 1 ..< Suc hi])"
-  using newly_special_bound[of past lo hi t]
-  unfolding newly_special_def by auto
-
+  "newly_special past c t =
+     Set.filter (\<lambda>i. special_ok past (tps_insert c t) i \<and> \<not> special_ok past t i)
+       (set [c - 1 ..< Suc (Suc c)])"
+  using newly_special_bound[of past c t]
+  unfolding newly_special_def by (auto simp: atLeastLessThanSuc_atLeastAtMost)
 lemma clean_up_pseq_fut_pos_code [code]:
   "clean_up_pseq_fut_pos f_tp pseq =
      filter (\<lambda>n. f_tp \<le> n \<or> (\<forall>k \<in> set [Suc n ..< f_tp]. k \<in> set pseq)) pseq"

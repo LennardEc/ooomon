@@ -27,11 +27,12 @@ Policies are fragment-direct s-expressions over the well-formed fragment
 
 `*` is an unbounded right bound; terms are `x<N>`, integers, floats, `"strings"`.
 
-Native token format (mirrors the formal `pinput` one to one):
+Native token format (mirrors the formal `pinput`; a claim line is the only
+convenience, it expands into one `pStl` token per time-point):
 
     t TP TS        time-stamp
     v TP NAME A..  event
-    c LO HI        completion claim [LO,HI)
+    c LO HI        completion claim [LO,HI), i.e. pStl LO, ..., pStl (HI-1)
 
 TimelyMon format (`-format timelymon`): the tool's own CSV lines
 `name, tp=N[, ts=N][, k=v ...]`, `watermark N` lines and `elapsed TP @ TS`
@@ -57,9 +58,9 @@ unix seconds as time-points overflow the stack.
 `-columns` validates the policy (`wf_tra`), prints only the `# columns` header
 (the output variable order, for pairing scripts), and exits.
 
-Output: `@tp (v,...)` verdicts and completion claims, printed as `!complete tp`
-for a single closed time-point and `!complete [lo,hi]` (INCLUSIVE bounds) for a
-range; with `-canon`
+Output: `@tp (v,...)` verdicts and completion claims, printed as `!complete tp`,
+one line per settled time-point (the core settles single time-points; an input
+claim `c lo hi` is expanded into its points); with `-canon`
 verdicts only, as `tp|v1|v2` lines for set comparison.
 
 ## End of input as trace end (`-trace-end`)

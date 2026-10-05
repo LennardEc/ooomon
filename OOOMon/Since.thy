@@ -14,7 +14,7 @@
     1. THE CHANNEL CARRIER IS A COMPLETED SET, NOT A WATERMARK.  `f :: 2 => tp` becomes
        `dn :: 2 => tpset`, and the collector's frontier becomes the PREFIX FLOOR of those sets,
        `min (hull_of (dn' 1)) (hull_of (dn' 2))`, which is what Union already does for its
-       dedup buffer.  The trigger moves from Adv to Cmp, since Cmp is what advances `dn`.
+       dedup buffer.  The trigger moves from Adv to Stl, since Stl is what advances `dn`.
 
        Since quantifies over a WINDOW of time-points, so unlike AntiJoin it cannot exploit the set
        pointwise: a verdict at i rests on every time-point in {j<..i}, and the cheapest sound thing
@@ -7739,19 +7739,19 @@ primcorec since_op ::
             (sats', out) = insert_time Temporal.Past i obs' I back_index sats
         in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                 (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-              @ range_claim (newly_since dn obs dn obs' I),
+              @ settle (newly_since dn obs dn obs' I),
             since_op dn proj I obs' attrs back_index sats'))
-   | Cmp k lo hi \<Rightarrow>
-       (let dn' = dn(k := tps_insert_range lo hi (dn k));
+   | Stl k c \<Rightarrow>
+       (let dn' = dn(k := tps_insert c (dn k));
             m = min (hull_of (dn' 1)) (hull_of (dn' 2));
             (bi', sats') = clean_up_temporal Temporal.Past (m - 1) I obs back_index sats
-        in (range_claim (newly_since dn obs dn' obs I),
+        in (settle (newly_since dn obs dn' obs I),
             since_op dn' proj I obs attrs bi' sats')))"
 
 section \<open>Step equations\<close>
 
 text \<open>Named so that later proofs never unfold the \<open>primcorec\<close> body.  \<^bold>\<open>Two
-  branches emit a completion claim, and exactly two.\<close>  A \<^const>\<open>Cmp\<close> grows one
+  branches emit a completion claim, and exactly two.\<close>  A \<^const>\<open>Stl\<close> grows one
   channel's completed set and so DISCHARGES window obligations; a \<^const>\<open>TS\<close> narrows the
   admissible boxes and so RETIRES live candidates.  A \<^const>\<open>Val\<close> touches neither
   \<open>dn\<close> nor \<open>obs\<close> -- it is threaded through both recursive calls unchanged -- so
@@ -7764,10 +7764,10 @@ text \<open>Named so that later proofs never unfold the \<open>primcorec\<close>
   \<^const>\<open>tp_fails\<close>), and \<^const>\<open>valid_outputs\<close> threads the announced set
   through the batch, so a claim in front of its own verdict would be illegal.\<close>
 
-lemma since_op_Cmp:
-  "step (since_op dn proj I obs attrs back_index sats) (Cmp k lo hi) =
-     (range_claim (newly_since dn obs (dn(k := tps_insert_range lo hi (dn k))) obs I),
-      let dn' = dn(k := tps_insert_range lo hi (dn k));
+lemma since_op_Stl:
+  "step (since_op dn proj I obs attrs back_index sats) (Stl k c) =
+     (settle (newly_since dn obs (dn(k := tps_insert c (dn k))) obs I),
+      let dn' = dn(k := tps_insert c (dn k));
           m = min (hull_of (dn' 1)) (hull_of (dn' 2));
           (bi', sats') = clean_up_temporal Temporal.Past (m - 1) I obs back_index sats
       in since_op dn' proj I obs attrs bi' sats')"
@@ -7779,7 +7779,7 @@ lemma since_op_TS:
           (sats', out) = insert_time Temporal.Past i obs' I back_index sats
       in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
               (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-            @ range_claim (newly_since dn obs dn obs' I),
+            @ settle (newly_since dn obs dn obs' I),
           since_op dn proj I obs' attrs back_index sats'))"
   by (simp add: Let_def split_beta)
 
@@ -8101,7 +8101,7 @@ lemma since_op_step_TS:
   shows "\<exists>sats_seqs' vals. M = since_op dn proj I (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
      wf_temporal_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I (insert_into_obsseq tp ts obs) attrs back_index sats_seqs' \<and>
      sats_maximal proj ooov\<alpha> sats_seqs' \<and>
-     out = vals @ range_claim (newly_since dn obs dn (insert_into_obsseq tp ts obs) I) \<and>
+     out = vals @ settle (newly_since dn obs dn (insert_into_obsseq tp ts obs) I) \<and>
      set vals = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
        (SINCE I (insert_into_obsseq tp ts obs) attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>) \<and>
      (\<forall>p < min wm_\<alpha> wm_\<beta>. \<exists>t. find (inside_tp p) (insert_into_obsseq tp ts obs) = Some (Literal p t))"
@@ -8123,11 +8123,11 @@ proof -
     by (cases "insert_time Temporal.Past tp obs' I back_index sats_seqs") auto
   have stu: "step (since_op dn proj I obs attrs back_index sats_seqs) (TS tp ts)
              = (List.maps (\<lambda>(v, is). map (\<lambda>i. oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp
-                  @ range_claim (newly_since dn obs dn obs' I),
+                  @ settle (newly_since dn obs dn obs' I),
                 since_op dn proj I obs' attrs back_index ss')"
     using it by (simp add: Let_def case_prod_beta obs'_def)
   have outeq: "out = List.maps (\<lambda>(v, is). map (\<lambda>i. oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp
-                       @ range_claim (newly_since dn obs dn obs' I)"
+                       @ settle (newly_since dn obs dn obs' I)"
     and Meq: "M = since_op dn proj I obs' attrs back_index ss'"
     using st stu by auto
   have e: "ss' = fst (insert_time Temporal.Past tp obs' I back_index sats_seqs)" using it by simp
@@ -8162,7 +8162,7 @@ proof -
   have pack: "\<exists>sats_seqs' vals. M = since_op dn proj I obs' attrs back_index sats_seqs' \<and>
      wf_temporal_gc Temporal.Past (min wm_\<alpha> wm_\<beta> - 1) ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs back_index sats_seqs' \<and>
      sats_maximal proj ooov\<alpha> sats_seqs' \<and>
-     out = vals @ range_claim (newly_since dn obs dn obs' I) \<and>
+     out = vals @ settle (newly_since dn obs dn obs' I) \<and>
      set vals = (\<lambda>(v, i). oVal i (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
        (SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>) \<and>
      (\<forall>p < min wm_\<alpha> wm_\<beta>. \<exists>t. find (inside_tp p) obs' = Some (Literal p t))"
@@ -8172,25 +8172,25 @@ proof -
   show ?thesis using pack unfolding obs'_def .
 qed
 
-lemma since_op_step_Cmp:
+lemma since_op_step_Stl:
   assumes wf:   "wf_temporal_gc Temporal.Past fr ooov\<alpha> ooov\<beta> \<alpha> \<beta>
                     proj I obs attrs back_index sats_seqs"
       and sm:   "sats_maximal proj ooov\<alpha> sats_seqs"
       and frle: "fr \<le> min (hull_of (dn 1)) (hull_of (dn 2)) - 1"
-      and dnd:  "dn' = dn(k := tps_insert_range lo hi (dn k))"
-      and st:   "step (since_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi) = (out, M)"
+      and dnd:  "dn' = dn(k := tps_insert c (dn k))"
+      and st:   "step (since_op dn proj I obs attrs back_index sats_seqs) (Stl k c) = (out, M)"
       and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss'. M = since_op dn' proj I obs attrs bi' ss' \<and>
      wf_temporal_gc Temporal.Past (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1)
        ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi' ss' \<and>
-     sats_maximal proj ooov\<alpha> ss' \<and> out = range_claim (newly_since dn obs dn' obs I)"
+     sats_maximal proj ooov\<alpha> ss' \<and> out = settle (newly_since dn obs dn' obs I)"
 proof -
   obtain bi' ss' where cu: "clean_up_temporal Temporal.Past (min (hull_of (dn' 1)) (hull_of (dn' 2)) - 1) I obs back_index sats_seqs = (bi', ss')"
     by fastforce
-  have stu: "step (since_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi)
-           = (range_claim (newly_since dn obs dn' obs I), since_op dn' proj I obs attrs bi' ss')"
-    using cu unfolding dnd by (simp add: since_op_Cmp Let_def case_prod_beta)
-  have outeq: "out = range_claim (newly_since dn obs dn' obs I)"
+  have stu: "step (since_op dn proj I obs attrs back_index sats_seqs) (Stl k c)
+           = (settle (newly_since dn obs dn' obs I), since_op dn' proj I obs attrs bi' ss')"
+    using cu unfolding dnd by (simp add: since_op_Stl Let_def case_prod_beta)
+  have outeq: "out = settle (newly_since dn obs dn' obs I)"
     and Meq: "M = since_op dn' proj I obs attrs bi' ss'"
     using st stu by auto
   text \<open>The floor can only move UP, because the claim only adds time-points to one channel's
@@ -8234,7 +8234,7 @@ text \<open>The range twin of \<open>since_op_steps\<close> (Since.thy).  Three 
     contract stated directly: the ANNOUNCED set of the batch is exactly the delta of
     \<^const>\<open>since_set\<close> across it, and the batch is a legal token stream against the
     completed set it starts from.  The emission SHAPE that used to stand in for both dies with the
-    completion channel, since the operator now really does emit \<^const>\<open>oCmp\<close>.
+    completion channel, since the operator now really does emit \<^const>\<open>oStl\<close>.
 
   \<^bold>\<open>The one new hypothesis is \<^const>\<open>pinned_ins\<close>\<close>, and it is a
   strengthening, not a convenience: without it a completed time-point could be undated, its window
@@ -8444,7 +8444,7 @@ next
       using allv_v oj by blast
     thus ?thesis by simp
   qed
-  have novs: "oCmp lo' hi' \<notin> set out_v" for lo' hi'
+  have novs: "oStl c' \<notin> set out_v" for c'
     using allv_v by force
   have valsc: "\<And>j u. oVal j u \<in> set out_v \<Longrightarrow>
       j \<notin> since_set dn obs I \<and> length u = length (sane_union (attrs 1) (attrs 2))"
@@ -8535,7 +8535,7 @@ next
     and wf': "wf_temporal_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
         ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs back_index ss_t"
     and sm_t: "sats_maximal proj ooov\<alpha> ss_t"
-    and outdec: "out_t = vals_t @ range_claim (newly_since dn obs dn obs' I)"
+    and outdec: "out_t = vals_t @ settle (newly_since dn obs dn obs' I)"
     and outt: "set vals_t = (\<lambda>(v, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) `
         (SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
     and complTS: "\<forall>p < min (hull_of (dn 1)) (hull_of (dn 2)). \<exists>u. find (inside_tp p) obs' = Some (Literal p u)"
@@ -8584,7 +8584,7 @@ next
                "{(w, m). Val 2 m w \<in> set (TS tp t # is)} = {(w, m). Val 2 m w \<in> set is}" by auto
   have obsafter: "obs_after obs (TS tp t # is) = obs_after obs' is" by (simp add: obs'_def)
   have oval_t: "{(w, m). oVal m w \<in> set out_t} = {(w, m). oVal m w \<in> set vals_t}"
-    unfolding outdec using no_oVal_range_claim by auto
+    unfolding outdec using no_oVal_settle by auto
   have valout_t: "{(w, m). oVal m w \<in> set out_t}
       = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
         (SINCE I obs' attrs ooov\<alpha> ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>)"
@@ -8630,7 +8630,7 @@ next
   have monoS: "since_set dn obs I \<subseteq> since_set dn obs' I" by (rule since_set_mono_obs[OF narrow])
   have annt: "announced out_t = newly_since dn obs dn obs' I"
     unfolding outdec announced_append announced_oVal_shape[OF allv_t]
-      announced_range_claim[OF newly_since_finite] by simp
+      announced_settle[OF newly_since_finite] by simp
   have step1: "announced out_t \<union> since_set dn obs I = since_set dn obs' I"
     unfolding annt by (rule newly_since_union[OF monoS])
   have fresht: "j \<notin> since_set dn obs I" if oj: "oVal j u \<in> set vals_t" for j u
@@ -8651,7 +8651,7 @@ next
       using allv_t oj by blast
     thus ?thesis by simp
   qed
-  have novt: "oCmp lo' hi' \<notin> set vals_t" for lo' hi' using allv_t by force
+  have novt: "oStl c' \<notin> set vals_t" for c' using allv_t by force
   have valsct: "\<And>j u. oVal j u \<in> set vals_t \<Longrightarrow>
       j \<notin> since_set dn obs I \<and> length u = length (sane_union (attrs 1) (attrs 2))"
     using fresht lent by blast
@@ -8677,10 +8677,10 @@ next
                   (length (sane_union (attrs 1) (attrs 2))) o_r"
         unfolding eqU by (rule leg_r)
       have r2: "valid_outputs (since_set dn obs I) (length (sane_union (attrs 1) (attrs 2)))
-                  (range_claim (newly_since dn obs dn obs' I) @ o_r)"
-        by (rule range_claim_legal[OF newly_since_finite newly_since_fresh r1])
+                  (settle (newly_since dn obs dn obs' I) @ o_r)"
+        by (rule settle_legal[OF newly_since_finite newly_since_fresh r1])
       have "valid_outputs (since_set dn obs I) (length (sane_union (attrs 1) (attrs 2)))
-              (vals_t @ (range_claim (newly_since dn obs dn obs' I) @ o_r))"
+              (vals_t @ (settle (newly_since dn obs dn obs' I) @ o_r))"
         by (rule valid_outputs_Val_block[OF r2 valsct novt])
       thus ?thesis unfolding outM(1) outdec by simp
     qed
@@ -8728,23 +8728,23 @@ next
     qed
   qed
 next
-  case (4 dn attrs k lo hi "is")
-  let ?dn2 = "dn(k := tps_insert_range lo hi (dn k))"
+  case (4 dn attrs k c "is")
+  let ?dn2 = "dn(k := tps_insert c (dn k))"
   have wfs4: "wf_temporal_gc Temporal.Past (min (hull_of (dn 1)) (hull_of (dn 2)) - 1)
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
     using "4.prems"(1) by simp
   have sm4: "sats_maximal proj ooov\<alpha> sats_seqs" using "4.prems"(1) by simp
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
-  from "4.prems"(3) have rnglit: "\<forall>p \<in> {lo ..< hi}. \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
+  from "4.prems"(3) have rnglit: "\<forall>p \<in> {c}. \<exists>u. find (inside_tp p) obs = Some (Literal p u)"
     and vts': "valid_ts obs is" by simp_all
-  obtain out_c M_c where sc: "step (since_op dn proj I obs attrs back_index sats_seqs) (Cmp k lo hi) = (out_c, M_c)"
+  obtain out_c M_c where sc: "step (since_op dn proj I obs attrs back_index sats_seqs) (Stl k c) = (out_c, M_c)"
     by fastforce
-  from since_op_step_Cmp[OF wfs4 sm4 order_refl refl sc "4.prems"(8)]
+  from since_op_step_Stl[OF wfs4 sm4 order_refl refl sc "4.prems"(8)]
   obtain bi_c ss_c where Mc: "M_c = since_op ?dn2 proj I obs attrs bi_c ss_c"
     and wfc: "wf_temporal_gc Temporal.Past (min (hull_of (?dn2 1)) (hull_of (?dn2 2)) - 1)
         ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi_c ss_c"
     and smc: "sats_maximal proj ooov\<alpha> ss_c"
-    and outc: "out_c = range_claim (newly_since dn obs ?dn2 obs I)" by blast
+    and outc: "out_c = settle (newly_since dn obs ?dn2 obs I)" by blast
   obtain o_r M_r where sr: "steps (since_op ?dn2 proj I obs attrs bi_c ss_c) is = (o_r, M_r)" by fastforce
   have outM: "out = out_c @ o_r" "M = M_r"
     using "4.prems"(4) sc Mc sr unfolding steps_Cons by (auto simp: split_beta)
@@ -8756,7 +8756,7 @@ next
   proof
     fix p assume pm: "p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2)"
     show "\<exists>u. find (inside_tp p) obs = Some (Literal p u)"
-    proof (cases "p \<in> {lo ..< hi}")
+    proof (cases "p \<in> {c}")
       case True
       thus ?thesis using rnglit by blast
     next
@@ -8779,10 +8779,10 @@ next
       = since_set (final_dn ?dn2 is) (obs_after obs is) I" by blast
   from IH have leg_r: "valid_outputs (since_set ?dn2 obs I)
       (length (sane_union (attrs 1) (attrs 2))) o_r" by blast
-  have dnfin: "final_dn dn (Cmp k lo hi # is) = final_dn ?dn2 is" by simp
-  have valset: "{(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)} = {(w, m). Val 1 m w \<in> set is}"
-               "{(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)} = {(w, m). Val 2 m w \<in> set is}" by auto
-  have obsafter: "obs_after obs (Cmp k lo hi # is) = obs_after obs is" by simp
+  have dnfin: "final_dn dn (Stl k c # is) = final_dn ?dn2 is" by simp
+  have valset: "{(w, m). Val 1 m w \<in> set (Stl k c # is)} = {(w, m). Val 1 m w \<in> set is}"
+               "{(w, m). Val 2 m w \<in> set (Stl k c # is)} = {(w, m). Val 2 m w \<in> set is}" by auto
+  have obsafter: "obs_after obs (Stl k c # is) = obs_after obs is" by simp
   text \<open>\<^bold>\<open>The claim branch emits a claim and no verdict.\<close>  A \<^const>\<open>Since\<close>
     verdict has no completion gate in its \<open>ooomon\<close> clause, so a child's claim never creates
     one; what it does is DISCHARGE window obligations, which is a pure growth of the completed set
@@ -8790,11 +8790,11 @@ next
   have monoS: "since_set dn obs I \<subseteq> since_set ?dn2 obs I"
     by (rule since_set_mono_dn[OF set_of_fun_upd_mono set_of_fun_upd_mono])
   have annc: "announced out_c = newly_since dn obs ?dn2 obs I"
-    unfolding outc by (rule announced_range_claim[OF newly_since_finite])
+    unfolding outc by (rule announced_settle[OF newly_since_finite])
   have step1: "announced out_c \<union> since_set dn obs I = since_set ?dn2 obs I"
     unfolding annc by (rule newly_since_union[OF monoS])
   have newconj: "announced out \<union> since_set dn obs I
-      = since_set (final_dn dn (Cmp k lo hi # is)) (obs_after obs (Cmp k lo hi # is)) I"
+      = since_set (final_dn dn (Stl k c # is)) (obs_after obs (Stl k c # is)) I"
   proof -
     have "announced out \<union> since_set dn obs I
         = announced o_r \<union> (announced out_c \<union> since_set dn obs I)"
@@ -8811,36 +8811,36 @@ next
                 (length (sane_union (attrs 1) (attrs 2))) o_r"
       unfolding eqU by (rule leg_r)
     show ?thesis unfolding outM(1) outc
-      by (rule range_claim_legal[OF newly_since_finite newly_since_fresh r1])
+      by (rule settle_legal[OF newly_since_finite newly_since_fresh r1])
   qed
   show ?case
   proof (intro conjI)
     show "announced out \<union> since_set dn obs I
-        = since_set (final_dn dn (Cmp k lo hi # is)) (obs_after obs (Cmp k lo hi # is)) I"
+        = since_set (final_dn dn (Stl k c # is)) (obs_after obs (Stl k c # is)) I"
       by (rule newconj)
     show "valid_outputs (since_set dn obs I) (length (sane_union (attrs 1) (attrs 2))) out"
       by (rule legconj)
     show "\<exists>back_index' sats_seqs'.
-       M = since_op (final_dn dn (Cmp k lo hi # is)) proj I (obs_after obs (Cmp k lo hi # is)) attrs back_index' sats_seqs' \<and>
-       wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn (Cmp k lo hi # is) 1)) (hull_of (final_dn dn (Cmp k lo hi # is) 2)) - 1)
-         (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)})
-         (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)})
+       M = since_op (final_dn dn (Stl k c # is)) proj I (obs_after obs (Stl k c # is)) attrs back_index' sats_seqs' \<and>
+       wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn (Stl k c # is) 1)) (hull_of (final_dn dn (Stl k c # is) 2)) - 1)
+         (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Stl k c # is)})
+         (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Stl k c # is)})
          \<alpha> \<beta> proj I
-         (obs_after obs (Cmp k lo hi # is)) attrs back_index' sats_seqs' \<and>
+         (obs_after obs (Stl k c # is)) attrs back_index' sats_seqs' \<and>
        {(w, m). oVal m w \<in> set out}
          = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
-           (SINCE I (obs_after obs (Cmp k lo hi # is)) attrs
-              (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)})
-              (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)})
+           (SINCE I (obs_after obs (Stl k c # is)) attrs
+              (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Stl k c # is)})
+              (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Stl k c # is)})
             - SINCE I obs attrs ooov\<alpha> ooov\<beta>) \<and>
        SINCE I obs attrs ooov\<alpha> ooov\<beta>
-         \<subseteq> SINCE I (obs_after obs (Cmp k lo hi # is)) attrs
-              (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)})
-              (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)}) \<and>
-       sats_maximal proj (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)}) sats_seqs'"
+         \<subseteq> SINCE I (obs_after obs (Stl k c # is)) attrs
+              (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Stl k c # is)})
+              (ooov\<beta> \<union> {(w, m). Val 2 m w \<in> set (Stl k c # is)}) \<and>
+       sats_maximal proj (ooov\<alpha> \<union> {(w, m). Val 1 m w \<in> set (Stl k c # is)}) sats_seqs'"
     proof -
       have ovaleq: "{(w, m). oVal m w \<in> set out} = {(w, m). oVal m w \<in> set o_r}"
-        unfolding outM(1) outc using no_oVal_range_claim by auto
+        unfolding outM(1) outc using no_oVal_settle by auto
       show ?thesis using IH unfolding ovaleq dnfin valset obsafter outM(2) by blast
     qed
   qed

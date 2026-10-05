@@ -376,10 +376,10 @@ proof -
   show ?thesis using lo hi by simp
 qed
 
-section \<open>The completion algebra\<close>
+section \<open>The settling algebra\<close>
 
-definition valid_Cmp :: "nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> bool" where
-  "valid_Cmp A D D' \<longleftrightarrow> D \<subseteq> D' \<and> A = D' - D"
+definition valid_Stl :: "nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> bool" where
+  "valid_Stl A D D' \<longleftrightarrow> D \<subseteq> D' \<and> A = D' - D"
 
 codatatype ('i, 'o) op = Op (step: "'i \<Rightarrow> 'o list \<times> ('i, 'o) op")
 
@@ -1055,49 +1055,25 @@ proof -
   finally show ?thesis .
 qed
 
-(*  One progress token carrying a RANGE of completed time-points.
+(*  One progress token settling ONE time-point.
 
     The deleted prefix development had two tokens: an ADV, moving a frontier (a bulk claim
-    about [f k, i)), and a point completion.  They were redundant: both are claims that a
-    set of time-points is complete, differing only in shape.  Here there is ONE token,
-    Cmp k lo hi, meaning "[lo, hi) is complete on channel k", and both old tokens are its
-    special cases:
-
-      the old Adv k i   is   Cmp k (hull dn k) i   -- extend the prefix up to i
-      the old point i   is   Cmp k i (Suc i)       -- complete the single point i
+    about [f k, i)), and a point completion.  Both are claims that time-points are settled,
+    differing only in how many at once.  Here there is ONE token, Stl k i, meaning "time-point
+    i is settled on channel k".  A bulk claim is a sequence of such tokens; batching them into
+    ranges is an optimisation of the wire and out of scope for this development.
 
     Nothing in the token says whether a claim extends a prefix or lands above a gap.  The
-    receiver decides that, by choosing which VIEW of its completed set it reads:
+    receiver decides that, by choosing which VIEW of its settled set it reads:
 
       covered dn k i  -- membership, for licensing a negative conclusion
-      hull dn k       -- least uncovered time-point, for garbage collection
+      hull dn k       -- least unsettled time-point, for garbage collection
 
     This material (formerly theory Tokens) is additive over the Base content above: it
     introduces a parallel wire, so no existing development is touched.
 *)
 
-section \<open>Inserting a range into the completed set\<close>
-
-lemma set_of_fold_tps_insert: "set_of (fold tps_insert xs t) = set_of t \<union> set xs"
-  by (induct xs arbitrary: t) auto
-
-definition tps_insert_range :: "nat \<Rightarrow> nat \<Rightarrow> tpset \<Rightarrow> tpset" where
-  "tps_insert_range lo hi t = fold tps_insert [lo ..< hi] t"
-
-lemma set_of_tps_insert_range [simp]:
-  "set_of (tps_insert_range lo hi t) = set_of t \<union> {lo ..< hi}"
-  unfolding tps_insert_range_def by (simp add: set_of_fold_tps_insert)
-
-lemma tps_insert_range_mono: "set_of t \<subseteq> set_of (tps_insert_range lo hi t)"
-  by simp
-
-text \<open>The single-point and prefix-extension special cases.\<close>
-
-lemma set_of_tps_insert_range_point:
-  "set_of (tps_insert_range i (Suc i) t) = insert i (set_of t)"
-  by simp
-
-section \<open>The two views of a completed set\<close>
+section \<open>The two views of a settled set\<close>
 
 definition covered :: "tpset \<Rightarrow> nat \<Rightarrow> bool" where
   "covered t i \<longleftrightarrow> i \<in> set_of t"
@@ -1124,55 +1100,56 @@ proof -
   thus ?thesis by simp
 qed
 
+lemma tps_insert_mono: "set_of t \<subseteq> set_of (tps_insert i t)"
+  by auto
+
 section \<open>The wire\<close>
 
 datatype ('k, 'a) input =
     Val (inp: 'k) (tp_of: tp) "'a list"
   | is_TS: TS (tp_of: tp) ts
-  | Cmp (inp: 'k) (ilo: tp) (ihi: tp)
+  | Stl (inp: 'k) tp
 
 text \<open>\<open>output\<close> is an outer-syntax keyword, so the type name has to be quoted HERE, at
   the declaration.  Every later use sits inside inner syntax and needs no quoting.\<close>
 
 datatype 'a "output" =
     oVal (otp_of: tp) "'a list"
-  | oCmp (olo: tp) (ohi: tp)
+  | oStl tp
 
 fun oi :: "'k \<Rightarrow> 'a output \<Rightarrow> ('k, 'a) input" where
   "oi k (oVal i v) = Val k i v"
-| "oi k (oCmp lo hi) = Cmp k lo hi"
+| "oi k (oStl i) = Stl k i"
 
 section \<open>Legality of a token stream\<close>
 
 text \<open>Two obligations, and both matter.  A fact may only arrive at a time-point that is not
-  yet complete: this is what makes completion irrevocable, and without it a completed
-  time-point could be re-opened and no per-time-point conclusion would be stable.  A
-  completion claim must be fresh: it announces exactly what it adds, which is the exactness
-  half of the old valid_Adv algebra restated on sets.\<close>
+  yet settled: this is what makes settling irrevocable, and without it a settled time-point
+  could be re-opened and no per-time-point conclusion would be stable.  A settling claim must be
+  fresh: it announces exactly what it adds, which is the exactness half of the old valid_Adv
+  algebra restated on sets.\<close>
 
 fun valid_inputs :: "('k \<Rightarrow> tpset) \<Rightarrow> ('k \<Rightarrow> 'b list) \<Rightarrow> ('k, 'a) input list \<Rightarrow> bool" where
   "valid_inputs dn attrs [] = True"
 | "valid_inputs dn attrs (Val k i v # is) =
      (\<not> covered (dn k) i \<and> length v = length (attrs k) \<and> valid_inputs dn attrs is)"
 | "valid_inputs dn attrs (TS tp t # is) = valid_inputs dn attrs is"
-| "valid_inputs dn attrs (Cmp k lo hi # is) =
-     (lo \<le> hi \<and> {lo ..< hi} \<inter> set_of (dn k) = {} \<and>
-      valid_inputs (dn(k := tps_insert_range lo hi (dn k))) attrs is)"
+| "valid_inputs dn attrs (Stl k i # is) =
+     (i \<notin> set_of (dn k) \<and> valid_inputs (dn(k := tps_insert i (dn k))) attrs is)"
 
-text \<open>A completion claim on the output side is legal exactly when it is fresh with respect to
+text \<open>A settling claim on the output side is legal exactly when it is fresh with respect to
   what has already been announced, so the announced set grows and the claims are its deltas.\<close>
 
 text \<open>Both halves of the output contract mirror the input contract exactly.  A verdict may only
-  be reported at a time-point this stream has NOT yet declared complete: that is what makes a
-  completion irrevocable on the output side, and it is what lets a downstream buffered operator
+  be reported at a time-point this stream has NOT yet declared settled: that is what makes
+  settling irrevocable on the output side, and it is what lets a downstream buffered operator
   collect state below its floor.  Without it a stream could re-open a time-point it had closed,
   and a consumer that had already discarded its bookkeeping there would re-emit.\<close>
 
 fun valid_outputs :: "nat set \<Rightarrow> nat \<Rightarrow> 'a output list \<Rightarrow> bool" where
   "valid_outputs D n [] = True"
 | "valid_outputs D n (oVal i v # os) = (i \<notin> D \<and> length v = n \<and> valid_outputs D n os)"
-| "valid_outputs D n (oCmp lo hi # os) =
-     (lo \<le> hi \<and> {lo ..< hi} \<inter> D = {} \<and> valid_outputs (D \<union> {lo ..< hi}) n os)"
+| "valid_outputs D n (oStl i # os) = (i \<notin> D \<and> valid_outputs (insert i D) n os)"
 
 text \<open>The freshness half, in the form a consumer uses it: a verdict token never lands inside the
   set already announced, so a consumer may treat everything below its floor as settled.\<close>
@@ -1196,9 +1173,9 @@ next
       ultimately show ?thesis using Cons.hyps by blast
     qed
   next
-    case (oCmp lo hi)
-    from Cons.prems(2) oCmp have inos: "oVal i v \<in> set os" by auto
-    from Cons.prems(1) oCmp have "valid_outputs (D \<union> {lo ..< hi}) n os" by simp
+    case (oStl c)
+    from Cons.prems(2) oStl have inos: "oVal i v \<in> set os" by auto
+    from Cons.prems(1) oStl have "valid_outputs (insert c D) n os" by simp
     from Cons.hyps[OF this inos] show ?thesis by blast
   qed
 qed
@@ -1208,7 +1185,7 @@ text \<open>The announced set of an output batch, and the fact that it is exactl
 fun announced :: "'a output list \<Rightarrow> nat set" where
   "announced [] = {}"
 | "announced (oVal i v # os) = announced os"
-| "announced (oCmp lo hi # os) = {lo ..< hi} \<union> announced os"
+| "announced (oStl i # os) = insert i (announced os)"
 
 lemma announced_append [simp]: "announced (xs @ ys) = announced xs \<union> announced ys"
 proof (induct xs)
@@ -1227,43 +1204,22 @@ next
     case (oVal i v)
     with Cons show ?thesis by simp
   next
-    case (oCmp lo hi)
-    with Cons.prems have d1: "{lo ..< hi} \<inter> D = {}"
-      and d2: "valid_outputs (D \<union> {lo ..< hi}) n os" by simp_all
-    from Cons.hyps[OF d2] have "announced os \<inter> (D \<union> {lo ..< hi}) = {}" .
+    case (oStl c)
+    with Cons.prems have d1: "c \<notin> D" and d2: "valid_outputs (insert c D) n os" by simp_all
+    from Cons.hyps[OF d2] have "announced os \<inter> insert c D = {}" .
     hence "announced os \<inter> D = {}" by blast
-    with d1 oCmp show ?thesis by auto
+    with d1 oStl show ?thesis by auto
   qed
 qed
 
-lemma announced_valid_Cmp:
-  "valid_outputs D n os \<Longrightarrow> valid_Cmp (announced os) D (D \<union> announced os)"
-  using announced_fresh by (auto simp: valid_Cmp_def)
+lemma announced_valid_Stl:
+  "valid_outputs D n os \<Longrightarrow> valid_Stl (announced os) D (D \<union> announced os)"
+  using announced_fresh by (auto simp: valid_Stl_def)
 
 lemma valid_outputs_mono: "valid_outputs D n os \<Longrightarrow> D \<subseteq> D \<union> announced os"
   by blast
 
-section \<open>Relating a range claim to the old two tokens\<close>
-
-text \<open>Both old tokens are instances, which is the sense in which one token suffices.\<close>
-
-lemma range_is_point: "set_of (tps_insert_range i (Suc i) t) = insert i (set_of t)"
-  by simp
-
-lemma range_is_prefix_bump:
-  assumes "set_of t = {..< n}" and "n \<le> i"
-  shows "set_of (tps_insert_range n i t) = {..< i}"
-  using assms by force
-
-lemma hull_after_prefix_bump:
-  assumes "set_of t = {..< n}" and "n \<le> i"
-  shows "hull_of (tps_insert_range n i t) = i"
-proof -
-  have "set_of (tps_insert_range n i t) = {..< i}" by (rule range_is_prefix_bump[OF assms])
-  thus ?thesis unfolding hull_of_def by (rule tps_min_uncovered_eq)
-qed
-
-(*  The trace and the reference semantics for the range wire.
+(*  The trace and the reference semantics for the settling wire.
 
     Written fresh rather than migrated.  The prefix development stores progress twice: a
     contiguous "complete" list plus, since the gapped extension, a set of completions above
@@ -1271,7 +1227,7 @@ qed
     set, and the prefix is recovered as a view (rhull) when a consumer wants it.
 
     Consequences that fall out rather than being arranged:
-      - one token suffices (Cmp), because there is one thing to claim about;
+      - one token suffices (Stl), because there is one thing to claim about;
       - "nothing changes at a completed time-point" is provable directly from the input
         contract, which is what every per-time-point conclusion rests on;
       - the AntiJoin guard is a membership test, so a verdict is available as soon as its
@@ -1695,21 +1651,18 @@ qed
 
 section \<open>Extending the trace with one token\<close>
 
-text \<open>Three events.  A fact may only arrive at a time-point that is not yet complete; a
-  timestamp only where there is none; a completion claim only for time-points that have a
-  timestamp and are not already complete.  The last two conjuncts of the Val case and the
-  freshness of the Cmp case are what make completion irrevocable.\<close>
+text \<open>Three events.  A fact may only arrive at a time-point that is not yet settled; a
+  timestamp only where there is none; a settling claim only for a time-point that has a
+  timestamp and is not already settled.  The last two conjuncts of the Val case and the
+  freshness of the Stl case are what make settling irrevocable.\<close>
 
 datatype 'a pinput =
     pVal Formula.name (ptp_of: tp) "'a list"
   | is_pTS: pTS (ptp_of: tp) ts
-  | pCmp (plo: tp) (phi: tp)
+  | pStl tp
 
 fun valid :: "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) rtrace \<Rightarrow> bool" where
   "valid (pVal p i v) \<pi> = (i \<notin> dset \<pi> \<and> (p, v) \<notin> r\<Gamma> \<pi> i)"
 | "valid (pTS i t) \<pi> = (i \<notin> dset \<pi> \<and> r\<tau> \<pi> i = None)"
-| "valid (pCmp lo hi) \<pi> =
-     (lo \<le> hi \<and> {lo ..< hi} \<inter> dset \<pi> = {} \<and>
-      (\<forall>i \<in> {lo ..< hi}. r\<tau> \<pi> i \<noteq> None))"
-
+| "valid (pStl i) \<pi> = (i \<notin> dset \<pi> \<and> r\<tau> \<pi> i \<noteq> None)"
 end

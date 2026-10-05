@@ -6,6 +6,10 @@ module M = Ooomon.OOOMon
 let nat n = M.nat_of_integer (Z.of_int n)
 let int_of_nat n = Z.to_int (M.integer_of_nat n)
 
+(* The core settles one time-point per token; a range [lo, hi) in the input
+   is the sequence of its points. *)
+let stl_range lo hi = List.init (max 0 (hi - lo)) (fun k -> M.PStl (nat (lo + k)))
+
 exception Parse of string
 
 (* Sum over the policy's intervals of the right bound, or of the left bound
@@ -202,7 +206,7 @@ let parse_line lineno line : M.event_data M.pinput list =
   | [] -> []
   | c :: _ when String.length c > 0 && c.[0] = '#' -> []
   | ["t"; tp; ts] -> [M.PTS (nat (int_of_string tp), nat (int_of_string ts))]
-  | ["c"; lo; hi] -> [M.PCmp (nat (int_of_string lo), nat (int_of_string hi))]
+  | ["c"; lo; hi] -> stl_range (int_of_string lo) (int_of_string hi)
   | "v" :: tp :: name :: args ->
       (if Hashtbl.length signature_tbl > 0 then
          match Hashtbl.find_opt signature_tbl name with
@@ -332,14 +336,14 @@ let tm_parse_line lineno line : M.event_data M.pinput list =
             exit 1
       in
       if tp > !tm_max_tp then tm_max_tp := tp;
-      pts @ [M.PCmp (nat tp, nat (tp + 1))]
+      pts @ [M.PStl (nat tp)]
   | None ->
   match tm_is_watermark line with
     | Some w ->
         if w > !tm_last_wm then begin
           let lo = !tm_last_wm in
           tm_last_wm := w;
-          [M.PCmp (nat lo, nat w)]
+          stl_range lo w
         end else []
     | None ->
         let body = tm_strip_prefix line in
@@ -422,13 +426,8 @@ let print_output = function
       else
         Printf.printf "@%d (%s)\n" (int_of_nat tp)
           (String.concat "," (List.map string_of_data args))
-  | M.OCmp (lo, hi) ->
-      if !show_claims && not !canon then begin
-        let lo = int_of_nat lo and hi = int_of_nat hi in
-        if hi = lo + 1 then Printf.printf "!complete %d\n" lo
-        else if hi > lo then Printf.printf "!complete [%d,%d]\n" lo (hi - 1)
-        (* an empty claim [lo,lo) carries no information; print nothing *)
-      end
+  | M.OStl c ->
+      if !show_claims && not !canon then Printf.printf "!complete %d\n" (int_of_nat c)
 
 (* ------------------------------------------------------------------ *)
 (* source guard                                                        *)
@@ -537,11 +536,9 @@ let rec emit out =
     | M.OVal (tp, _) ->
         if int_of_nat tp < !named_hi then print_output out
         else held := out :: !held
-    | M.OCmp (lo, hi) ->
-        let lo' = int_of_nat lo and hi' = int_of_nat hi in
-        let cut = max lo' (min hi' !named_hi) in
-        if cut > lo' then print_output (M.OCmp (lo, nat cut));
-        if hi' > cut then held := M.OCmp (nat cut, hi) :: !held
+    | M.OStl c ->
+        if int_of_nat c < !named_hi then print_output out
+        else held := out :: !held
 
 and name_below n =
   if n > !named_hi then begin
@@ -557,16 +554,14 @@ let note_token = function
       let ts = M.integer_of_nat ts in
       if Z.gt ts !max_ts then max_ts := ts;
       name_below (int_of_nat tp + 1)
-  | M.PCmp (lo, hi) ->
-      if int_of_nat hi > int_of_nat lo then name_below (int_of_nat hi)
+  | M.PStl c -> name_below (int_of_nat c + 1)
 
 let close_trace op =
   let s = !named_hi in
   if s > 0 then begin
     let ts = Z.add (Z.add !max_ts !interval_reach) Z.one in
     let toks =
-      (if !cmp_below < s then [M.PCmp (nat !cmp_below, nat s)] else [])
-      @ [M.PTS (nat s, M.nat_of_integer ts); M.PCmp (nat s, nat (s + 1))]
+      stl_range !cmp_below s @ [M.PTS (nat s, M.nat_of_integer ts); M.PStl (nat s)]
     in
     ignore
       (List.fold_left
@@ -606,7 +601,7 @@ let run phi ic =
                   op
               | _ ->
                   (match tok with
-                   | M.PCmp (lo, hi) -> note_completion (int_of_nat lo) (int_of_nat hi)
+                   | M.PStl c -> note_completion (int_of_nat c) (int_of_nat c + 1)
                    | _ -> ());
                   if !trace_end then note_token tok;
                   let outs, op' = M.step op tok in
@@ -624,9 +619,13 @@ let run phi ic =
           if !tm_format then begin
             let hi = !tm_max_tp + 1 in
             if hi > !tm_last_wm then begin
+              let toks = stl_range !tm_last_wm hi in
               note_completion !tm_last_wm hi;
-              let outs, op' = M.step op (M.PCmp (nat !tm_last_wm, nat hi)) in
-              List.iter emit outs;
+              let op' =
+                List.fold_left
+                  (fun op tok -> let outs, op' = M.step op tok in List.iter emit outs; op')
+                  op toks
+              in
               flush stdout;
               op'
             end else op

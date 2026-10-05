@@ -2913,7 +2913,7 @@ qed
 section \<open>The claim step: the branch that emits, Future mode\<close>
 
 text \<open>\<^bold>\<open>The floor threaded here is the OPERATOR's own, and that is the whole difference
-  from the Past twin.\<close>  \<open>neg_since_op_step_Cmp_max\<close> carries
+  from the Past twin.\<close>  \<open>neg_since_op_step_Stl_max\<close> carries
   \<open>min (hull_of (dn 1)) (hull_of (dn 2)) - 1\<close>, a function of the completed sets alone; this
   operator carries \<open>wm_until_op I obs (min \<dots>) - 1\<close>, which additionally reads the
   observation sequence.  On a claim \<open>obs\<close> does not move, so the floor moves only through the
@@ -2930,13 +2930,13 @@ text \<open>\<^bold>\<open>The floor threaded here is the OPERATOR's own, and th
   the Future claim lemma takes strictly fewer hypotheses than the Past one, and the batch is
   correspondingly shorter.\<close>
 
-lemma neg_until_op_step_Cmp_max:
+lemma neg_until_op_step_Stl_max:
   assumes wf:   "rwf_negi_gc Temporal.Future
                    (wm_until_op I obs (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2)))) - 1)
                    dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
       and sm:   "sats_maximal_fut proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) sats_seqs"
-      and dn'd: "dn' = dn(1 := tps_insert_range lo hi (dn (1 :: 2)))"
-      and st:   "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Cmp 1 lo hi)
+      and dn'd: "dn' = dn(1 := tps_insert c (dn (1 :: 2)))"
+      and st:   "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Stl 1 c)
                    = (out, M)"
       and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss' vals. M = neg_until_op dn' proj I obs attrs bi' ss' \<and>
@@ -2944,7 +2944,7 @@ lemma neg_until_op_step_Cmp_max:
        (wm_until_op I obs (min (hull_of (dn' (1 :: 2))) (hull_of (dn' (2 :: 2)))) - 1)
        dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi' ss' \<and>
      sats_maximal_fut proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss' \<and>
-     out = vals @ range_claim (newly_until dn obs dn' obs I) \<and>
+     out = vals @ settle (newly_until dn obs dn' obs I) \<and>
      set vals = (\<lambda>(w, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) `
        (RNEGUNTIL I obs attrs (set_of (dn' (1 :: 2))) ooov\<alpha> ooov\<beta>
         - RNEGUNTIL I obs attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>) \<and>
@@ -2979,18 +2979,18 @@ proof -
   obtain bi'' ss'' where
     it2: "clean_up_temporal_fut_reach ?m' I obs back_index ss0 = (bi'', ss'')"
     by (cases "clean_up_temporal_fut_reach ?m' I obs back_index ss0") auto
-  have stval: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Cmp 1 lo hi)
+  have stval: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Stl 1 c)
       = (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
              (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) outp
-           @ range_claim (newly_until dn obs dn' obs I),
+           @ settle (newly_until dn obs dn' obs I),
          neg_until_op dn' proj I obs attrs bi'' ss'')"
     text \<open>Normalise FORWARD, as the Past twin does: \<open>dn'd\<close> sends both the goal and the
       \<open>using\<close> facts to the raw update, where they meet.\<close>
-    using it1 it2 by (simp add: neg_until_op_Cmp Let_def case_prod_beta dn'd)
+    using it1 it2 by (simp add: neg_until_op_Stl Let_def case_prod_beta dn'd)
   have Meq: "M = neg_until_op dn' proj I obs attrs bi'' ss''" using st stval by simp
   have outeq: "out = List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                  (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) outp
-                 @ range_claim (newly_until dn obs dn' obs I)"
+                 @ settle (newly_until dn obs dn' obs I)"
     using st stval by simp
   have ss0e: "ss0 = fst (rneg_compute_results_fut ?m obs I (dn' (1 :: 2)) back_index sats_seqs)"
     using it1 by simp
@@ -3078,7 +3078,7 @@ lemma neg_until_op_step_TS_max:
        (wm_until_op I obs (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2)))) - 1)
        dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs bi' ss' \<and>
      sats_maximal_fut proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) ss' \<and>
-     out = vals @ range_claim (newly_until dn obs dn obs' I) \<and>
+     out = vals @ settle (newly_until dn obs dn obs' I) \<and>
      set vals = (\<lambda>(w, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) `
        (RNEGUNTIL I obs' attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>
         - RNEGUNTIL I obs attrs (set_of (dn (1 :: 2))) ooov\<alpha> ooov\<beta>) \<and>
@@ -3103,13 +3103,13 @@ proof -
   have stval: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (TS tp tsv)
       = (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
              (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) outp
-           @ range_claim (newly_until dn obs dn obs' I),
+           @ settle (newly_until dn obs dn obs' I),
          neg_until_op dn proj I obs' attrs back_index ss0)"
     using it1 by (simp add: neg_until_op_TS Let_def case_prod_beta obs'd)
   have Meq: "M = neg_until_op dn proj I obs' attrs back_index ss0" using st stval by simp
   have outeq: "out = List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                  (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) outp
-                 @ range_claim (newly_until dn obs dn obs' I)"
+                 @ settle (newly_until dn obs dn obs' I)"
     using st stval by simp
   have ss0e: "ss0 = fst (rneg_compute_results_fut ?m obs' I (dn (1 :: 2)) back_index sats_seqs)"
     using it1 by simp
@@ -3160,13 +3160,13 @@ text \<open>A claim on the beta channel touches neither the alpha completed set 
   is a higher-order pattern and a congruence lemma over it reports multiple unifiers.  Unfolding the
   definition and then \<open>d1\<close> makes the two bodies literally identical.\<close>
 
-lemma neg_until_op_step_Cmp_beta:
+lemma neg_until_op_step_Stl_beta:
   assumes wf:   "rwf_negi_gc Temporal.Future
                    (wm_until_op I obs (min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2)))) - 1)
                    dn ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
       and sm:   "sats_maximal_fut proj (absent (set_of (dn (1 :: 2))) ooov\<alpha>) sats_seqs"
-      and dn'd: "dn' = dn(2 := tps_insert_range lo hi (dn (2 :: 2)))"
-      and st:   "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Cmp 2 lo hi)
+      and dn'd: "dn' = dn(2 := tps_insert c (dn (2 :: 2)))"
+      and st:   "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Stl 2 c)
                    = (out, M)"
       and wfobs: "wf_obs_seq obs"
   shows "\<exists>bi' ss'. M = neg_until_op dn' proj I obs attrs bi' ss' \<and>
@@ -3174,7 +3174,7 @@ lemma neg_until_op_step_Cmp_beta:
        (wm_until_op I obs (min (hull_of (dn' (1 :: 2))) (hull_of (dn' (2 :: 2)))) - 1)
        dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi' ss' \<and>
      sats_maximal_fut proj (absent (set_of (dn' (1 :: 2))) ooov\<alpha>) ss' \<and>
-     out = range_claim (newly_until dn obs dn' obs I)"
+     out = settle (newly_until dn obs dn' obs I)"
 proof -
   let ?L  = "min (hull_of (dn (1 :: 2))) (hull_of (dn (2 :: 2)))"
   let ?L' = "min (hull_of (dn' (1 :: 2))) (hull_of (dn' (2 :: 2)))"
@@ -3188,12 +3188,12 @@ proof -
   obtain bi'' ss'' where
     it2: "clean_up_temporal_fut_reach ?m' I obs back_index sats_seqs = (bi'', ss'')"
     by (cases "clean_up_temporal_fut_reach ?m' I obs back_index sats_seqs") auto
-  have stval: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Cmp 2 lo hi)
-      = (range_claim (newly_until dn obs dn' obs I),
+  have stval: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Stl 2 c)
+      = (settle (newly_until dn obs dn' obs I),
          neg_until_op dn' proj I obs attrs bi'' ss'')"
-    using it2 by (simp add: neg_until_op_Cmp Let_def case_prod_beta dn'd)
+    using it2 by (simp add: neg_until_op_Stl Let_def case_prod_beta dn'd)
   have Meq: "M = neg_until_op dn' proj I obs attrs bi'' ss''" using st stval by simp
-  have outeq: "out = range_claim (newly_until dn obs dn' obs I)" using st stval by simp
+  have outeq: "out = settle (newly_until dn obs dn' obs I)" using st stval by simp
   have wfd': "rwf_negi_gc Temporal.Future ?m dn' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs
                 back_index sats_seqs"
     unfolding rwf_negi_gc_unfold d1 using wf[unfolded rwf_negi_gc_unfold] .
@@ -3231,8 +3231,8 @@ qed
       alpha verdict  -> neg_until_op_step_Val_max  (delta EMPTY, RNEGUNTIL_alpha_fresh_delta)
       beta verdict   -> neg_until_op_step_Val_max  (delta via insert_neg_beta_fut_out_gc)
       timestamp      -> neg_until_op_step_TS_max
-      alpha claim    -> neg_until_op_step_Cmp_max
-      beta claim     -> neg_until_op_step_Cmp_beta
+      alpha claim    -> neg_until_op_step_Stl_max
+      beta claim     -> neg_until_op_step_Stl_beta
 *)
 
 section \<open>The batch theorem and the step obligations\<close>
@@ -3245,7 +3245,7 @@ text \<open>\<^bold>\<open>The derived view is \<^const>\<open>until_ok\<close> 
   CHILDREN and does not depend on the polarity with which the window conjunct enters the semantics.
   So the operator-side transcription is identical too, and this operator announces through
   \<^const>\<open>until_ok\<close>, \<^const>\<open>until_set\<close>, \<^const>\<open>newly_until\<close> and
-  \<^const>\<open>range_claim\<close> (Until.thy, Since.thy) verbatim.  Defining a \<open>neg_until_ok\<close>
+  \<^const>\<open>settle\<close> (Until.thy, Since.thy) verbatim.  Defining a \<open>neg_until_ok\<close>
   twin would duplicate a dozen lemmas to say the same thing.  Nothing is stored: the view is computed
   from \<open>dn\<close> and \<open>obs\<close>, both of which this operator already carries, so
   \<open>wf_NegUntil\<close> (below) and \<open>rwf_negi_gc\<close> need no new conjunct.
@@ -3262,7 +3262,7 @@ text \<open>\<^bold>\<open>The derived view is \<^const>\<open>until_ok\<close> 
 
   \<^bold>\<open>And an unbounded right endpoint needs no case split.\<close>  With
   \<open>right I = \<infinity>\<close> the specified set is empty, \<^const>\<open>until_set\<close>
-  collapses with it through the bridge below, and \<^const>\<open>range_claim\<close> degenerates to the
+  collapses with it through the bridge below, and \<^const>\<open>settle\<close> degenerates to the
   empty list on an empty delta by itself -- so the uniform transcription is already silent there and
   the operator never has to know why.  Nothing is landed for it.
 
@@ -3274,7 +3274,7 @@ text \<open>\<^bold>\<open>The derived view is \<^const>\<open>until_ok\<close> 
   (\<open>RNEGUNTIL_alpha_fresh_eq\<close>).
 
   \<^bold>\<open>The fourth has no ancestor, and this is the one place the negation costs a lemma.\<close>
-  The positive operator emits no verdict on a \<^const>\<open>Cmp\<close>, so it never has to freeze a
+  The positive operator emits no verdict on a \<^const>\<open>Stl\<close>, so it never has to freeze a
   completed time-point against a CLAIM; this one does, because an alpha claim widens the absence set
   and releases negated verdicts.  \<open>until_ok_frozen_alpha\<close> (Until.thy) is the wrong shape for
   it: that one freezes against the insertion of ONE tuple at an uncovered time-point, whereas here the
@@ -3320,11 +3320,11 @@ section \<open>The batch theorem\<close>
 
 text \<open>\<^bold>\<open>The emission-SHAPE conjunct is gone and the OUTPUT CONTRACT is in its
   place.\<close>  It used to stand in for both cheap \<open>step_ok\<close> conjuncts, and it is false now
-  that three branches append an \<^const>\<open>oCmp\<close>.  What replaces it is what
+  that three branches append an \<^const>\<open>oStl\<close>.  What replaces it is what
   \<open>until_op_steps\<close> (Until.thy) carries: the ANNOUNCED set of the batch is exactly the delta
   of \<^const>\<open>until_set\<close> across it, and the batch is a legal token stream against the completed
   set it starts from.  The verdict conjuncts are untouched, because a claim carries no
-  \<^const>\<open>oVal\<close> (\<open>no_oVal_range_claim\<close>).
+  \<^const>\<open>oVal\<close> (\<open>no_oVal_settle\<close>).
 
   \<^bold>\<open>The one new hypothesis is \<^const>\<open>pinned_ins\<close>\<close>, taken for the same
   reason and discharged the same way as on the positive track: a completed time-point is dated, which
@@ -3332,7 +3332,7 @@ text \<open>\<^bold>\<open>The emission-SHAPE conjunct is gone and the OUTPUT CO
   could release a verdict INSIDE the set already announced.  It is derived at the unique call site by
   \<open>pinned_ins_no_TS\<close>, never assumed.
 
-  \<^bold>\<open>Both \<^const>\<open>Cmp\<close> subcases now owe the contract, and the alpha one is the tight
+  \<^bold>\<open>Both \<^const>\<open>Stl\<close> subcases now owe the contract, and the alpha one is the tight
   case.\<close>  A single alpha claim can settle a window point (releasing the negated verdict at
   \<open>i\<close>) and complete \<open>i\<close> in the SAME step, so the verdicts must precede the
   claim; the beta subcase, formerly trivially silent, now emits a claim with an empty verdict
@@ -3606,7 +3606,7 @@ next
       using allv_v oj by blast
     thus ?thesis by simp
   qed
-  have novs: "oCmp lo' hi' \<notin> set out_v" for lo' hi' using allv_v by force
+  have novs: "oStl c' \<notin> set out_v" for c' using allv_v by force
   have valsc: "\<And>j u. oVal j u \<in> set out_v \<Longrightarrow>
       j \<notin> until_set dn obs I \<and> length u = length (sane_union (attrs 1) (attrs 2))"
     using freshv lenv by blast
@@ -3776,7 +3776,7 @@ next
     and wf'o: "rwf_negi_gc Temporal.Future (wm_until_op I obs ?L - 1) dn
         ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs' attrs bi_t ss_t"
     and sm_t: "sats_maximal_fut proj (absent (set_of (dn 1)) ooov\<alpha>) ss_t"
-    and outdec: "out_t = vals_t @ range_claim (newly_until dn obs dn obs' I)"
+    and outdec: "out_t = vals_t @ settle (newly_until dn obs dn obs' I)"
     and outt: "set vals_t = (\<lambda>(w, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) `
         (RNEGUNTIL I obs' attrs (set_of (dn 1)) ooov\<alpha> ooov\<beta>
          - RNEGUNTIL I obs attrs (set_of (dn 1)) ooov\<alpha> ooov\<beta>)"
@@ -3871,7 +3871,7 @@ next
   have dnfin: "final_dn dn (TS tp t # is) = final_dn dn is" by simp
   have obsafter: "obs_after obs (TS tp t # is) = obs_after obs' is" by (simp add: obs'_def)
   have oval_t: "{(w, m). oVal m w \<in> set out_t} = {(w, m). oVal m w \<in> set vals_t}"
-    unfolding outdec using no_oVal_range_claim by auto
+    unfolding outdec using no_oVal_settle by auto
   have valout_t: "{(w, m). oVal m w \<in> set out_t}
       = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
         (RNEGUNTIL I obs' attrs (set_of (dn 1)) ooov\<alpha> ooov\<beta>
@@ -3927,7 +3927,7 @@ next
   have monoS: "until_set dn obs I \<subseteq> until_set dn obs' I" by (rule until_set_mono_obs[OF narrow])
   have annt: "announced out_t = newly_until dn obs dn obs' I"
     unfolding outdec announced_append announced_oVal_shape[OF allv_t]
-      announced_range_claim[OF newly_until_finite] by simp
+      announced_settle[OF newly_until_finite] by simp
   have step1: "announced out_t \<union> until_set dn obs I = until_set dn obs' I"
     unfolding annt by (rule newly_until_union[OF monoS])
   have fresht: "j \<notin> until_set dn obs I" if oj: "oVal j u \<in> set vals_t" for j u
@@ -3951,7 +3951,7 @@ next
       using allv_t oj by blast
     thus ?thesis by simp
   qed
-  have novt: "oCmp lo' hi' \<notin> set vals_t" for lo' hi' using allv_t by force
+  have novt: "oStl c' \<notin> set vals_t" for c' using allv_t by force
   have valsct: "\<And>j u. oVal j u \<in> set vals_t \<Longrightarrow>
       j \<notin> until_set dn obs I \<and> length u = length (sane_union (attrs 1) (attrs 2))"
     using fresht lent by blast
@@ -3975,10 +3975,10 @@ next
                   (length (sane_union (attrs 1) (attrs 2))) o_r"
         unfolding eqU by (rule leg_r)
       have r2: "valid_outputs (until_set dn obs I) (length (sane_union (attrs 1) (attrs 2)))
-                  (range_claim (newly_until dn obs dn obs' I) @ o_r)"
-        by (rule range_claim_legal[OF newly_until_finite newly_until_fresh r1])
+                  (settle (newly_until dn obs dn obs' I) @ o_r)"
+        by (rule settle_legal[OF newly_until_finite newly_until_fresh r1])
       have "valid_outputs (until_set dn obs I) (length (sane_union (attrs 1) (attrs 2)))
-              (vals_t @ (range_claim (newly_until dn obs dn obs' I) @ o_r))"
+              (vals_t @ (settle (newly_until dn obs dn obs' I) @ o_r))"
         by (rule valid_outputs_Val_block[OF r2 valsct novt])
       thus ?thesis unfolding outM(1) outdec by simp
     qed
@@ -4024,8 +4024,8 @@ next
     qed
   qed
 next
-  case (4 dn attrs k lo hi "is")
-  let ?dn2 = "dn(k := tps_insert_range lo hi (dn k))"
+  case (4 dn attrs k c "is")
+  let ?dn2 = "dn(k := tps_insert c (dn k))"
   have wf4: "rwf_negi_gc Temporal.Future
       (wm_until_op I obs (min (hull_of (dn 1)) (hull_of (dn 2))) - 1) dn
       ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs" using "4.prems"(1) by simp
@@ -4033,7 +4033,7 @@ next
     using "4.prems"(1) by simp
   have wfobs4: "wf_obs_seq obs" by (rule "4.prems"(8))
   from "4.prems"(2) have vis: "valid_inputs ?dn2 attrs is" by simp
-  from "4.prems"(3) have rnglit: "\<forall>p \<in> {lo ..< hi}.
+  from "4.prems"(3) have rnglit: "\<forall>p \<in> {c}.
       \<exists>u. find (inside_tp p) obs = Some (Literal p u)" and vts': "valid_ts obs is"
     by simp_all
   text \<open>The claim's own range is literal-covered by \<^const>\<open>valid_ts\<close>, and everything the
@@ -4044,7 +4044,7 @@ next
   proof
     fix p assume pm: "p \<in> set_of (?dn2 1) \<union> set_of (?dn2 2)"
     show "\<exists>u. find (inside_tp p) obs = Some (Literal p u)"
-    proof (cases "p \<in> {lo ..< hi}")
+    proof (cases "p \<in> {c}")
       case True
       thus ?thesis using rnglit by blast
     next
@@ -4062,11 +4062,11 @@ next
     hence "p \<in> set_of (?dn2 1)" unfolding covered_def .
     thus "\<exists>u. find (inside_tp p) obs = Some (Literal p u)" using complS' by blast
   qed
-  have dnfin: "final_dn dn (Cmp k lo hi # is) = final_dn ?dn2 is" by simp
-  have valset: "{(w, m). Val 1 m w \<in> set (Cmp k lo hi # is)} = {(w, m). Val 1 m w \<in> set is}"
-               "{(w, m). Val 2 m w \<in> set (Cmp k lo hi # is)} = {(w, m). Val 2 m w \<in> set is}"
+  have dnfin: "final_dn dn (Stl k c # is) = final_dn ?dn2 is" by simp
+  have valset: "{(w, m). Val 1 m w \<in> set (Stl k c # is)} = {(w, m). Val 1 m w \<in> set is}"
+               "{(w, m). Val 2 m w \<in> set (Stl k c # is)} = {(w, m). Val 2 m w \<in> set is}"
     by auto
-  have obsafter: "obs_after obs (Cmp k lo hi # is) = obs_after obs is" by simp
+  have obsafter: "obs_after obs (Stl k c # is) = obs_after obs is" by simp
   have pint: "pinned_ins ?dn2 obs is" using "4.prems"(6) by simp
   text \<open>The claim grows one channel's completed set and leaves the other alone, so the completed
     set of the whole operator only grows.  Both subcases need it, and it is the SAME fact in both:
@@ -4077,7 +4077,7 @@ next
   have eqU: "until_set dn obs I \<union> newly_until dn obs ?dn2 obs I = until_set ?dn2 obs I"
     using newly_until_union[OF monoS] by blast
   obtain out_c M_c where sc: "step (neg_until_op dn proj I obs attrs back_index sats_seqs)
-      (Cmp k lo hi) = (out_c, M_c)" by fastforce
+      (Stl k c) = (out_c, M_c)" by fastforce
   text \<open>\<^bold>\<open>The channel split.\<close>  A claim on the ALPHA channel widens the absence set and
     is the operator's only emitting completion; a claim on the beta channel only collects.  The two
     subcases use two different step lemmas, and only the first has a non-empty verdict delta to
@@ -4085,16 +4085,16 @@ next
   show ?case
   proof (cases "k = 1")
     case True
-    have dn'eq: "?dn2 = dn(1 := tps_insert_range lo hi (dn 1))" using True by simp
-    have sc1: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Cmp 1 lo hi)
+    have dn'eq: "?dn2 = dn(1 := tps_insert c (dn 1))" using True by simp
+    have sc1: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Stl 1 c)
              = (out_c, M_c)" using sc True by simp
-    from neg_until_op_step_Cmp_max[OF wf4 sm4 dn'eq sc1 wfobs4]
+    from neg_until_op_step_Stl_max[OF wf4 sm4 dn'eq sc1 wfobs4]
     obtain bi_c ss_c vals_c where Mc: "M_c = neg_until_op ?dn2 proj I obs attrs bi_c ss_c"
       and wfc: "rwf_negi_gc Temporal.Future
           (wm_until_op I obs (min (hull_of (?dn2 1)) (hull_of (?dn2 2))) - 1) ?dn2
           ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi_c ss_c"
       and smc: "sats_maximal_fut proj (absent (set_of (?dn2 1)) ooov\<alpha>) ss_c"
-      and outdec: "out_c = vals_c @ range_claim (newly_until dn obs ?dn2 obs I)"
+      and outdec: "out_c = vals_c @ settle (newly_until dn obs ?dn2 obs I)"
       and outc: "set vals_c
           = (\<lambda>(w, j). oVal j (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) `
             (RNEGUNTIL I obs attrs (set_of (?dn2 1)) ooov\<alpha> ooov\<beta>
@@ -4135,7 +4135,7 @@ next
                \<subseteq> RNEGUNTIL I obs attrs (set_of (?dn2 1)) ooov\<alpha> ooov\<beta>"
       by (rule RNEGUNTIL_mono_D[OF sub])
     have oval_c: "{(w, m). oVal m w \<in> set out_c} = {(w, m). oVal m w \<in> set vals_c}"
-      unfolding outdec using no_oVal_range_claim by auto
+      unfolding outdec using no_oVal_settle by auto
     have valout_c: "{(w, m). oVal m w \<in> set out_c}
         = (\<lambda>(w, m). (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w, m)) `
           (RNEGUNTIL I obs attrs (set_of (?dn2 1)) ooov\<alpha> ooov\<beta>
@@ -4212,13 +4212,13 @@ next
         using allv_c oj by blast
       thus ?thesis by simp
     qed
-    have novc: "oCmp lo' hi' \<notin> set vals_c" for lo' hi' using allv_c by force
+    have novc: "oStl c' \<notin> set vals_c" for c' using allv_c by force
     have valscc: "\<And>j u. oVal j u \<in> set vals_c \<Longrightarrow>
         j \<notin> until_set dn obs I \<and> length u = length (sane_union (attrs 1) (attrs 2))"
       using freshc lenc by blast
     have annc: "announced out_c = newly_until dn obs ?dn2 obs I"
       unfolding outdec announced_append announced_oVal_shape[OF allv_c]
-        announced_range_claim[OF newly_until_finite] by simp
+        announced_settle[OF newly_until_finite] by simp
     have step1: "announced out_c \<union> until_set dn obs I = until_set ?dn2 obs I"
       unfolding annc by (rule newly_until_union[OF monoS])
     show ?thesis
@@ -4240,10 +4240,10 @@ next
                     (length (sane_union (attrs 1) (attrs 2))) o_r"
           unfolding eqU by (rule leg_r)
         have r2: "valid_outputs (until_set dn obs I) (length (sane_union (attrs 1) (attrs 2)))
-                    (range_claim (newly_until dn obs ?dn2 obs I) @ o_r)"
-          by (rule range_claim_legal[OF newly_until_finite newly_until_fresh r1])
+                    (settle (newly_until dn obs ?dn2 obs I) @ o_r)"
+          by (rule settle_legal[OF newly_until_finite newly_until_fresh r1])
         have "valid_outputs (until_set dn obs I) (length (sane_union (attrs 1) (attrs 2)))
-                (vals_c @ (range_claim (newly_until dn obs ?dn2 obs I) @ o_r))"
+                (vals_c @ (settle (newly_until dn obs ?dn2 obs I) @ o_r))"
           by (rule valid_outputs_Val_block[OF r2 valscc novc])
         thus ?thesis unfolding outM(1) outdec by simp
       qed
@@ -4297,16 +4297,16 @@ next
   next
     case False
     hence k2: "k = 2" by (rule not1_2_eq_2)
-    have dn'eq: "?dn2 = dn(2 := tps_insert_range lo hi (dn 2))" using k2 by simp
-    have sc2: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Cmp 2 lo hi)
+    have dn'eq: "?dn2 = dn(2 := tps_insert c (dn 2))" using k2 by simp
+    have sc2: "step (neg_until_op dn proj I obs attrs back_index sats_seqs) (Stl 2 c)
              = (out_c, M_c)" using sc k2 by simp
-    from neg_until_op_step_Cmp_beta[OF wf4 sm4 dn'eq sc2 wfobs4]
+    from neg_until_op_step_Stl_beta[OF wf4 sm4 dn'eq sc2 wfobs4]
     obtain bi_c ss_c where Mc: "M_c = neg_until_op ?dn2 proj I obs attrs bi_c ss_c"
       and wfc: "rwf_negi_gc Temporal.Future
           (wm_until_op I obs (min (hull_of (?dn2 1)) (hull_of (?dn2 2))) - 1) ?dn2
           ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs bi_c ss_c"
       and smc: "sats_maximal_fut proj (absent (set_of (?dn2 1)) ooov\<alpha>) ss_c"
-      and outc: "out_c = range_claim (newly_until dn obs ?dn2 obs I)" by blast
+      and outc: "out_c = settle (newly_until dn obs ?dn2 obs I)" by blast
     obtain o_r M_r where sr: "steps (neg_until_op ?dn2 proj I obs attrs bi_c ss_c) is = (o_r, M_r)"
       by fastforce
     have outM: "out = out_c @ o_r" "M = M_r"
@@ -4329,9 +4329,9 @@ next
              = RNEGUNTIL I obs attrs (set_of (dn 1)) ooov\<alpha> ooov\<beta>"
       unfolding same ..
     have ovaleq: "{(w, m). oVal m w \<in> set out} = {(w, m). oVal m w \<in> set o_r}"
-      unfolding outM(1) outc using no_oVal_range_claim by auto
+      unfolding outM(1) outc using no_oVal_settle by auto
     have annc: "announced out_c = newly_until dn obs ?dn2 obs I"
-      unfolding outc by (rule announced_range_claim[OF newly_until_finite])
+      unfolding outc by (rule announced_settle[OF newly_until_finite])
     have step1: "announced out_c \<union> until_set dn obs I = until_set ?dn2 obs I"
       unfolding annc by (rule newly_until_union[OF monoS])
     show ?thesis
@@ -4353,7 +4353,7 @@ next
                     (length (sane_union (attrs 1) (attrs 2))) o_r"
           unfolding eqU by (rule leg_r)
         show ?thesis unfolding outM(1) outc
-          by (rule range_claim_legal[OF newly_until_finite newly_until_fresh r1])
+          by (rule settle_legal[OF newly_until_finite newly_until_fresh r1])
       qed
       show "\<exists>back_index' sats_seqs'.
          M = neg_until_op (final_dn ?dn2 is) proj I (obs_after obs is) attrs back_index' sats_seqs' \<and>

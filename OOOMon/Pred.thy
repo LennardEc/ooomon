@@ -10,19 +10,19 @@ text \<open>The predicate leaf.  Its completed set IS the trace's, so it must re
 section \<open>The leaf, forced by the obligations\<close>
 
 text \<open>For a predicate the completed set IS the trace's completed set (Spec.compl_set),
-  so the completion obligation reads: announce exactly what the trace just completed.  There
+  so the completion obligation reads: announce exactly what the trace just settled.  There
   is no freedom here.  A Val changes no completions and adds the matching tuples at its own
-  time-point; a TS changes neither; a Cmp must relay its range verbatim.  In particular the
-  leaf may NOT swallow a completion, which is what a conservative handler would do.\<close>
+  time-point; a TS changes neither; a Stl must be relayed verbatim.  In particular the
+  leaf may NOT swallow a settling claim, which is what a conservative handler would do.\<close>
 
 primcorec pred_op :: "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> event_data poperator" where
   "pred_op p ts = Op (\<lambda>ev. case ev of
        pVal q i v \<Rightarrow> (if p = q then map (oVal i) (match ts v) else [], pred_op p ts)
      | pTS i t \<Rightarrow> ([], pred_op p ts)
-     | pCmp lo hi \<Rightarrow> ([oCmp lo hi], pred_op p ts))"
+     | pStl c \<Rightarrow> ([oStl c], pred_op p ts))"
 
-lemma pred_op_Cmp:
-  "step (pred_op p ts) (pCmp lo hi) = ([oCmp lo hi], pred_op p ts)"
+lemma pred_op_Stl:
+  "step (pred_op p ts) (pStl c) = ([oStl c], pred_op p ts)"
   by simp
 
 lemma pred_op_TS: "step (pred_op p ts) (pTS i t) = ([], pred_op p ts)"
@@ -30,15 +30,11 @@ lemma pred_op_TS: "step (pred_op p ts) (pTS i t) = ([], pred_op p ts)"
 
 text \<open>The completion half of the leaf's obligation, which is the interesting one.\<close>
 
-lemma announced_pred_op_Cmp: "announced [oCmp lo hi] = {lo ..< hi}"
-  by simp
-
-lemma pred_op_Cmp_delta:
-  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
-  shows "announced [oCmp lo hi] = compl_set \<pi>' (Pred p ts) - compl_set \<pi> (Pred p ts)"
+lemma pred_op_Stl_delta:
+  assumes "extends (pStl c) \<pi> \<pi>'"
+  shows "announced [oStl c] = compl_set \<pi>' (Pred p ts) - compl_set \<pi> (Pred p ts)"
 proof -
-  from assms have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
-    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}"
+  from assms have d: "dset \<pi>' = insert c (dset \<pi>)" and fresh: "c \<notin> dset \<pi>"
     unfolding extends_def by auto
   show ?thesis using d fresh by auto
 qed
@@ -46,14 +42,13 @@ qed
 section \<open>Completion\<close>
 
 lemma pred_op_completion:
-  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
-  shows "completion_ok \<pi> \<pi>' (fst (step (pred_op p ts) (pCmp lo hi))) (Pred p ts)"
+  assumes "extends (pStl c) \<pi> \<pi>'"
+  shows "completion_ok \<pi> \<pi>' (fst (step (pred_op p ts) (pStl c))) (Pred p ts)"
 proof -
-  from assms have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
-    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" unfolding extends_def by auto
+  from assms have d: "dset \<pi>' = insert c (dset \<pi>)" and fresh: "c \<notin> dset \<pi>"
+    unfolding extends_def by auto
   show ?thesis unfolding completion_ok_def using d fresh by auto
 qed
-
 lemma pred_op_completion_Val:
   assumes "extends (pVal q i v) \<pi> \<pi>'"
   shows "completion_ok \<pi> \<pi>' (fst (step (pred_op p ts) (pVal q i v))) (Pred p ts)"
@@ -77,9 +72,9 @@ lemma oooverdicts_Pred_cong:
   shows "oooverdicts \<pi>' (Pred p ts) = oooverdicts \<pi> (Pred p ts)"
   unfolding oooverdicts_def using assms by simp
 
-lemma pred_op_verdicts_Cmp:
-  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
-  shows "{(w, j). oVal j w \<in> set (fst (step (pred_op p ts) (pCmp lo hi)))}
+lemma pred_op_verdicts_Stl:
+  assumes "extends (pStl c) \<pi> \<pi>'"
+  shows "{(w, j). oVal j w \<in> set (fst (step (pred_op p ts) (pStl c)))}
        = oooverdicts \<pi>' (Pred p ts) - oooverdicts \<pi> (Pred p ts)"
 proof -
   from assms have "\<forall>j. r\<Gamma> \<pi>' j = r\<Gamma> \<pi> j" unfolding extends_def by simp
@@ -191,13 +186,12 @@ qed
 
 section \<open>Legality, and step_ok in full\<close>
 
-lemma pred_op_legal_Cmp:
-  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
+lemma pred_op_legal_Stl:
+  assumes "extends (pStl c) \<pi> \<pi>'"
   shows "valid_outputs (compl_set \<pi> (Pred p ts)) (length (fv_tra (Pred p ts)))
-           (fst (step (pred_op p ts) (pCmp lo hi)))"
+           (fst (step (pred_op p ts) (pStl c)))"
 proof -
-  from assms have "lo \<le> hi" and "{lo ..< hi} \<inter> dset \<pi> = {}"
-    unfolding extends_def by auto
+  from assms have "c \<notin> dset \<pi>" unfolding extends_def by auto
   thus ?thesis by simp
 qed
 
@@ -247,11 +241,11 @@ next
           pred_op_completion_TS[OF ext[unfolded pTS], unfolded completion_ok_def]
           pred_op_legal_TS by blast
 next
-  case (pCmp lo hi)
-  show ?thesis unfolding step_ok_def pCmp
-    using pred_op_verdicts_Cmp[OF ext[unfolded pCmp]]
-          pred_op_completion[OF ext[unfolded pCmp], unfolded completion_ok_def]
-          pred_op_legal_Cmp[OF ext[unfolded pCmp]] by blast
+  case (pStl c)
+  show ?thesis unfolding step_ok_def pStl
+    using pred_op_verdicts_Stl[OF ext[unfolded pStl]]
+          pred_op_completion[OF ext[unfolded pStl], unfolded completion_ok_def]
+          pred_op_legal_Stl[OF ext[unfolded pStl]] by blast
 qed
 
 end

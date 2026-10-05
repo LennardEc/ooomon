@@ -49,10 +49,10 @@ primcorec equality_op :: "Formula.trm \<Rightarrow> Formula.trm \<Rightarrow> na
   "equality_op t1 t2 n = Op (\<lambda>ev. case ev of
        pVal q i v \<Rightarrow> (eq_batch t1 t2 n (Suc i), equality_op t1 t2 (max n (Suc i)))
      | pTS i t \<Rightarrow> (eq_batch t1 t2 n (Suc i), equality_op t1 t2 (max n (Suc i)))
-     | pCmp lo hi \<Rightarrow> ([oCmp lo hi], equality_op t1 t2 n))"
+     | pStl c \<Rightarrow> ([oStl c], equality_op t1 t2 n))"
 
-lemma equality_op_Cmp:
-  "step (equality_op t1 t2 n) (pCmp lo hi) = ([oCmp lo hi], equality_op t1 t2 n)"
+lemma equality_op_Stl:
+  "step (equality_op t1 t2 n) (pStl c) = ([oStl c], equality_op t1 t2 n)"
   by simp
 
 lemma set_eq_batch:
@@ -75,11 +75,11 @@ lemma valid_outputs_map_oVal:
 section \<open>Completion\<close>
 
 lemma equality_op_completion:
-  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
-  shows "completion_ok \<pi> \<pi>' (fst (step (equality_op t1 t2 n) (pCmp lo hi))) (Equality t1 t2)"
+  assumes "extends (pStl c) \<pi> \<pi>'"
+  shows "completion_ok \<pi> \<pi>' (fst (step (equality_op t1 t2 n) (pStl c))) (Equality t1 t2)"
 proof -
-  from assms have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
-    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" unfolding extends_def by auto
+  from assms have d: "dset \<pi>' = dset \<pi> \<union> {c}"
+    and fresh: "{c} \<inter> dset \<pi> = {}" unfolding extends_def by auto
   show ?thesis unfolding completion_ok_def using d fresh by auto
 qed
 
@@ -218,14 +218,13 @@ next
   show ?thesis unfolding pTS
     using equality_op_step_ok_tp[OF wf inv kd ds] by simp
 next
-  case (pCmp lo hi)
+  case (pStl c)
   have kk: "\<forall>j. known \<pi>' j = known \<pi> j"
-    using known_pCmp[OF ext[unfolded pCmp]] by blast
-  from ext have d: "dset \<pi>' = dset \<pi> \<union> {lo ..< hi}"
-    and fresh: "{lo ..< hi} \<inter> dset \<pi> = {}" and le: "lo \<le> hi"
-    unfolding pCmp extends_def by auto
-  show ?thesis unfolding pCmp step_ok_def
-    using oooverdicts_Equality_cong[OF kk] d fresh le by auto
+    using known_pStl[OF ext[unfolded pStl]] by blast
+  from ext have d: "dset \<pi>' = dset \<pi> \<union> {c}" and fresh: "{c} \<inter> dset \<pi> = {}"
+    unfolding pStl extends_def by auto
+  show ?thesis unfolding pStl step_ok_def
+    using oooverdicts_Equality_cong[OF kk] d fresh by auto
 qed
 
 end

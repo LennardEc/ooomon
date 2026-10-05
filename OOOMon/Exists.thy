@@ -137,15 +137,15 @@ primcorec exists_op ::
               else ([oVal i v'],
                     exists_op attrs dnc (bufs(i \<mapsto> insert v' (case bufs i of Some s \<Rightarrow> s | None \<Rightarrow> {}))))))
      | TS i t \<Rightarrow> ([], exists_op attrs dnc bufs)
-     | Cmp k lo hi \<Rightarrow>
-         (let dnc' = tps_insert_range lo hi dnc
-          in ([oCmp lo hi], exists_op attrs dnc' (clean_up_buffer bufs (hull_of dnc')))))"
+     | Stl k c \<Rightarrow>
+         (let dnc' = tps_insert c dnc
+          in ([oStl c], exists_op attrs dnc' (clean_up_buffer bufs (hull_of dnc')))))"
 
-lemma exists_op_Cmp:
-  "step (exists_op attrs dnc bufs) (Cmp k lo hi)
-   = ([oCmp lo hi],
-      exists_op attrs (tps_insert_range lo hi dnc)
-        (clean_up_buffer bufs (hull_of (tps_insert_range lo hi dnc))))"
+lemma exists_op_Stl:
+  "step (exists_op attrs dnc bufs) (Stl k c)
+   = ([oStl c],
+      exists_op attrs (tps_insert c dnc)
+        (clean_up_buffer bufs (hull_of (tps_insert c dnc))))"
   by (simp add: Let_def)
 
 lemma exists_op_announces_Val:
@@ -155,8 +155,8 @@ lemma exists_op_announces_Val:
 section \<open>Completion: the child's delta, relayed\<close>
 
 lemma exists_op_completion:
-  assumes "{lo ..< hi} = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
-  shows "completion_ok \<pi> \<pi>' (fst (step (exists_op attrs dnc bufs) (Cmp k lo hi))) (Exists \<alpha>)"
+  assumes "{c} = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
+  shows "completion_ok \<pi> \<pi>' (fst (step (exists_op attrs dnc bufs) (Stl k c))) (Exists \<alpha>)"
   unfolding completion_ok_def using assms by (simp add: Let_def)
 
 section \<open>The dedup step\<close>
@@ -273,13 +273,13 @@ next
       using o1set val2 rem by auto
     show ?thesis using Mform outM vd ann by simp
   next
-    case (oCmp lo hi)
-    define dnc' where "dnc' = tps_insert_range lo hi dnc"
+    case (oStl c)
+    define dnc' where "dnc' = tps_insert c dnc"
     define m where "m = hull_of dnc'"
-    from Cons.prems(1) oCmp have vo: "valid_outputs (D \<union> {lo ..< hi}) n outs" by simp
-    from Cons.prems(2) have fr': "set_of dnc' = D \<union> {lo ..< hi}" by (simp add: dnc'_def)
-    have o1: "o1 = [oCmp lo hi]" and M1: "M1 = exists_op attrs dnc' (clean_up_buffer bufs m)"
-      using s1 oCmp by (simp_all add: dnc'_def m_def Let_def)
+    from Cons.prems(1) oStl have vo: "valid_outputs (D \<union> {c}) n outs" by simp
+    from Cons.prems(2) have fr': "set_of dnc' = D \<union> {c}" by (simp add: dnc'_def)
+    have o1: "o1 = [oStl c]" and M1: "M1 = exists_op attrs dnc' (clean_up_buffer bufs m)"
+      using s1 oStl by (simp_all add: dnc'_def m_def Let_def)
     from Cons.hyps[OF vo fr' s2[unfolded M1]] obtain
         Mform: "\<exists>dnc'' bufs'. M2 = exists_op attrs dnc'' bufs'"
       and val2: "{(v, i). oVal i v \<in> set o2}
@@ -295,8 +295,8 @@ next
       using valid_outputs_Val_fresh[OF vo] fr' not_covered_ge_hull unfolding m_def covered_def
       by (auto simp: emitted_clean_up_buffer EXISTS_def map_prod_def)
     have EX: "EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}
-            = EXISTS attrs {(v, i). oVal i v \<in> set outs}" by (simp add: oCmp)
-    show ?thesis using Mform outM val2 ann2 unfolding gc by (simp add: o1 oCmp EX)
+            = EXISTS attrs {(v, i). oVal i v \<in> set outs}" by (simp add: oStl)
+    show ?thesis using Mform outM val2 ann2 unfolding gc by (simp add: o1 oStl EX)
   qed
 qed
 
@@ -425,16 +425,16 @@ next
     have "valid_outputs D (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2" .
     thus ?thesis unfolding outM using o1 fr by auto
   next
-    case (oCmp lo hi)
-    from Cons.prems(1) oCmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> D = {}"
-      and vo: "valid_outputs (D \<union> {lo ..< hi}) n outs" by simp_all
-    have o1: "o1 = [oCmp lo hi]" using s1 oCmp by (simp add: Let_def)
-    have M1: "M1 = exists_op attrs (tps_insert_range lo hi dnc)
-                     (clean_up_buffer bufs (hull_of (tps_insert_range lo hi dnc)))"
-      using s1 oCmp by (simp add: Let_def)
+    case (oStl c)
+    from Cons.prems(1) oStl have dj: "{c} \<inter> D = {}"
+      and vo: "valid_outputs (D \<union> {c}) n outs" by simp_all
+    have o1: "o1 = [oStl c]" using s1 oStl by (simp add: Let_def)
+    have M1: "M1 = exists_op attrs (tps_insert c dnc)
+                     (clean_up_buffer bufs (hull_of (tps_insert c dnc)))"
+      using s1 oStl by (simp add: Let_def)
     from Cons.hyps[OF vo s2[unfolded M1]]
-    have "valid_outputs (D \<union> {lo ..< hi}) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2" .
-    thus ?thesis unfolding outM using le dj by (simp add: o1)
+    have "valid_outputs (D \<union> {c}) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2" .
+    thus ?thesis unfolding outM using dj by (simp add: o1)
   qed
 qed
 
@@ -591,13 +591,13 @@ next
         unfolding ihb remnext EXsplit by blast
     qed
   next
-    case (oCmp lo hi)
-    from Cons.prems(1) oCmp have vo: "valid_outputs (D \<union> {lo ..< hi}) n outs" by simp
-    define dnc1 where "dnc1 = tps_insert_range lo hi dnc"
-    have dnc1set: "set_of dnc1 = D \<union> {lo ..< hi}"
+    case (oStl c)
+    from Cons.prems(1) oStl have vo: "valid_outputs (D \<union> {c}) n outs" by simp
+    define dnc1 where "dnc1 = tps_insert c dnc"
+    have dnc1set: "set_of dnc1 = D \<union> {c}"
       unfolding dnc1_def using Cons.prems(2) by simp
     have M1eq: "M1 = exists_op attrs dnc1 (clean_up_buffer bufs (hull_of dnc1))"
-      using s1 oCmp by (simp add: dnc1_def Let_def)
+      using s1 oStl by (simp add: dnc1_def Let_def)
     have cutgc: "emitted (clean_up_buffer bufs (hull_of dnc1))
                \<subseteq> {(u, i). hull_of dnc1 \<le> i}"
       by (auto simp: emitted_clean_up_buffer)
@@ -613,12 +613,12 @@ next
     have hullmono: "hull_of dnc1 \<le> hull_of dnc'"
       using ihd by (intro hull_of_mono) blast
     have EXsame: "EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}
-                = EXISTS attrs {(v, i). oVal i v \<in> set outs}" by (simp add: oCmp)
+                = EXISTS attrs {(v, i). oVal i v \<in> set outs}" by (simp add: oStl)
     show ?thesis
     proof (intro exI conjI)
       show "M = exists_op attrs dnc' bufs'" unfolding Meq by (rule ih)
       show "set_of dnc' = set_of dnc \<union> announced (y # outs)"
-        using ihd oCmp unfolding dnc1_def by auto
+        using ihd oStl unfolding dnc1_def by auto
       show "emitted bufs'
           = {(u, i) \<in> emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}.
                hull_of dnc' \<le> i}"

@@ -243,7 +243,7 @@ lemma steps_ii_since:
                (sats', out) = insert_time Temporal.Past i obs' I back_index sats
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-                 @ range_claim (newly_since dn obs dn obs' I),
+                 @ settle (newly_since dn obs dn obs' I),
                since_op dn proj I obs' attrs back_index sats'))
       | _ \<Rightarrow> ([], since_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons since_op_TS Let_def case_prod_beta)
@@ -263,7 +263,7 @@ lemma steps_ii_until:
                (sats', out) = insert_time Temporal.Future i obs' I back_index sats
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-                 @ range_claim (newly_until dn obs dn obs' I),
+                 @ settle (newly_until dn obs dn obs' I),
                until_op dn proj I obs' attrs back_index sats'))
       | _ \<Rightarrow> ([], until_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons until_op_TS Let_def case_prod_beta)
@@ -286,7 +286,7 @@ lemma steps_ii_negsince:
                (sats', out) = rneg_compute_results obs' I (dn 1) back_index sats
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-                 @ range_claim (newly_since dn obs dn obs' I),
+                 @ settle (newly_since dn obs dn obs' I),
                neg_since_op dn proj I obs' attrs back_index sats'))
       | _ \<Rightarrow> ([], neg_since_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons neg_since_op_TS Let_def case_prod_beta)
@@ -309,7 +309,7 @@ lemma steps_ii_neguntil:
                  obs' I (dn 1) back_index sats
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-                 @ range_claim (newly_until dn obs dn obs' I),
+                 @ settle (newly_until dn obs dn obs' I),
                neg_until_op dn proj I obs' attrs back_index sats'))
       | _ \<Rightarrow> ([], neg_until_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons neg_until_op_TS Let_def case_prod_beta)
@@ -326,7 +326,7 @@ text \<open>\<^const>\<open>Since\<close> is the first BINARY operator whose \<^
 lemma ii_no_Val: "Val k i v \<notin> set (ii ev)"
   by (cases ev) auto
 
-lemma ii_no_Cmp: "Cmp k lo hi \<notin> set (ii ev)"
+lemma ii_no_Stl: "Stl k c \<notin> set (ii ev)"
   by (cases ev) auto
 
 lemma valid_inputs_ii: "valid_inputs dn attrs (ii ev)"
@@ -337,7 +337,7 @@ lemma final_dn_ii: "final_dn dn (ii ev) = dn"
 
 text \<open>The relayed segment, dually: \<^const>\<open>oi\<close> writes a verdict or a claim and never a
   timestamp, and a claim it writes covers exactly what the child announced.  The second is the
-  \<^const>\<open>Cmp\<close> counterpart of \<open>Val_in_map_roi\<close>, which the range track had only in
+  \<^const>\<open>Stl\<close> counterpart of \<open>Val_in_map_roi\<close>, which the range track had only in
   the verdict direction.\<close>
 
 text \<open>Stated on the SINGLE relayed token rather than on the batch: \<open>auto\<close> pushes a
@@ -347,16 +347,14 @@ text \<open>Stated on the SINGLE relayed token rather than on the batch: \<open>
 lemma not_is_TS_oi: "\<not> is_TS (oi k y)"
   by (cases y) auto
 
-lemma Cmp_in_map_roi_announced:
-  assumes "Cmp k lo hi \<in> set (map (oi k') os)"
-  shows "{lo ..< hi} \<subseteq> announced os"
+lemma Stl_in_map_roi_announced:
+  assumes "Stl k c \<in> set (map (oi k') os)"
+  shows "{c} \<subseteq> announced os"
 proof -
-  from assms obtain y where y: "y \<in> set os" and r: "oi k' y = Cmp k lo hi" by auto
-  obtain lo' hi' where yc: "y = oCmp lo' hi'" using r by (cases y) auto
-  have "oCmp lo hi \<in> set os" using y r unfolding yc by auto
-  thus ?thesis by (rule announced_oCmp_sub)
+  from assms obtain y where y: "y \<in> set os" and r: "oi k' y = Stl k c" by auto
+  have yc: "y = oStl c" using r by (cases y) auto
+  show ?thesis using announced_oStl y unfolding yc by simp
 qed
-
 text \<open>The leaves are stateless: whatever the input, the operator that comes back is the same one.
   This is what makes their preservation obligation trivial.\<close>
 
@@ -365,7 +363,7 @@ lemma pred_op_state: "snd (step (pred_op p ts) ev) = pred_op p ts"
 
 lemma equality_op_state:
   "snd (step (equality_op t1 t2 n) ev) =
-   equality_op t1 t2 (case ev of pCmp lo hi \<Rightarrow> n | pVal q i v \<Rightarrow> max n (Suc i)
+   equality_op t1 t2 (case ev of pStl c \<Rightarrow> n | pVal q i v \<Rightarrow> max n (Suc i)
                                 | pTS i t \<Rightarrow> max n (Suc i))"
   by (cases ev) simp_all
 
@@ -467,7 +465,7 @@ next
   have Meq: "M = equality_op t1 t2 n" by (rule rwf_Equality.hyps(1))
   have inv: "\<forall>j. known \<pi> j = (j < n)" by (rule rwf_Equality.hyps(2))
   have wf: "wf_tra (Equality t1 t2)" by (rule rwf_Equality.hyps(3))
-  define n' where "n' = (case ev of pCmp lo hi \<Rightarrow> n | pVal q i v \<Rightarrow> max n (Suc i)
+  define n' where "n' = (case ev of pStl c \<Rightarrow> n | pVal q i v \<Rightarrow> max n (Suc i)
                                    | pTS i t \<Rightarrow> max n (Suc i))"
   have M'0: "M' = snd (step (equality_op t1 t2 n) ev)"
     using rwf_Equality.prems(2) unfolding Meq by (metis snd_conv)
@@ -487,9 +485,9 @@ next
       by (simp add: known_pTS[OF rwf_Equality.prems(1)[unfolded pTS]] inv
                     less_max_iff_disj less_Suc_eq_le)
   next
-    case (pCmp lo hi)
-    show ?thesis unfolding n'_def pCmp
-      by (simp add: known_pCmp[OF rwf_Equality.prems(1)[unfolded pCmp]] inv)
+    case (pStl c)
+    show ?thesis unfolding n'_def pStl
+      by (simp add: known_pStl[OF rwf_Equality.prems(1)[unfolded pStl]] inv)
   qed
   show ?case
   proof (intro conjI)
@@ -1086,8 +1084,8 @@ next
       using os unfolding inse .
     text \<open>A fact moves no completed set, so the child announced nothing and every claim token it
       relayed covers an empty range.\<close>
-    have deg: "\<forall>k' lo hi. Cmp k' lo hi \<in> set (map (oi (0::1)) outs) \<longrightarrow> hi \<le> lo"
-    proof (rule oi_Cmp_degen)
+    have deg: "\<forall>k' c. Stl k' c \<notin> set (map (oi (0::1)) outs)"
+    proof (rule oi_no_Stl)
       show "announced outs = {}" using cc compl_set_pVal[OF ext'] by simp
     qed
     from wf_special_step_Val[OF wf ext' ntsi deg leg osv child]
@@ -1130,12 +1128,12 @@ next
         by (rule special_op_TS_step_ok_Prev[OF wf ext' vnone ntsi ost child cc mono legTS refl])
     qed
   next
-    case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_Prev.prems(1) unfolding pCmp .
-    have inse: "ins = map (oi (0::1)) outs" unfolding ins_def pCmp by simp
+    case (pStl c)
+    have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_Prev.prems(1) unfolding pStl .
+    have inse: "ins = map (oi (0::1)) outs" unfolding ins_def pStl by simp
     have osc: "steps (special_op True I dnc obs pend) (map (oi (0::1)) outs) = (o', op')"
       using os unfolding inse .
-    from wf_special_step_Cmp[OF wf ext' ntsi osc child cc mono leg]
+    from wf_special_step_Stl[OF wf ext' ntsi osc child cc mono leg]
     obtain pend' where
       opeq: "op' = special_op True I (final_dnc dnc (map (oi (0::1)) outs)) obs pend'"
       and wfn: "wf_special \<pi>' True I \<beta> (final_dnc dnc (map (oi (0::1)) outs)) obs pend'"
@@ -1146,7 +1144,7 @@ next
         unfolding M'eq opeq by (rule wf_state.rwf_Prev[OF refl wf\<beta> wfn])
       show "step_ok \<pi> \<pi>' out (Prev I \<beta>)"
         unfolding outeq
-        by (rule special_op_Cmp_step_ok_Prev[OF wf ext' ntsi osc child cc mono leg refl])
+        by (rule special_op_Stl_step_ok_Prev[OF wf ext' ntsi osc child cc mono leg refl])
     qed
   qed
 next
@@ -1207,8 +1205,8 @@ next
       using os unfolding inse .
     text \<open>A fact moves no completed set, so the child announced nothing and every claim token it
       relayed covers an empty range.\<close>
-    have deg: "\<forall>k' lo hi. Cmp k' lo hi \<in> set (map (oi (0::1)) outs) \<longrightarrow> hi \<le> lo"
-    proof (rule oi_Cmp_degen)
+    have deg: "\<forall>k' c. Stl k' c \<notin> set (map (oi (0::1)) outs)"
+    proof (rule oi_no_Stl)
       show "announced outs = {}" using cc compl_set_pVal[OF ext'] by simp
     qed
     from wf_special_step_Val[OF wf ext' ntsi deg leg osv child]
@@ -1251,12 +1249,12 @@ next
         by (rule special_op_TS_step_ok_Next[OF wf ext' vnone ntsi ost child cc mono legTS refl])
     qed
   next
-    case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_Next.prems(1) unfolding pCmp .
-    have inse: "ins = map (oi (0::1)) outs" unfolding ins_def pCmp by simp
+    case (pStl c)
+    have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_Next.prems(1) unfolding pStl .
+    have inse: "ins = map (oi (0::1)) outs" unfolding ins_def pStl by simp
     have osc: "steps (special_op False I dnc obs pend) (map (oi (0::1)) outs) = (o', op')"
       using os unfolding inse .
-    from wf_special_step_Cmp[OF wf ext' ntsi osc child cc mono leg]
+    from wf_special_step_Stl[OF wf ext' ntsi osc child cc mono leg]
     obtain pend' where
       opeq: "op' = special_op False I (final_dnc dnc (map (oi (0::1)) outs)) obs pend'"
       and wfn: "wf_special \<pi>' False I \<beta> (final_dnc dnc (map (oi (0::1)) outs)) obs pend'"
@@ -1267,7 +1265,7 @@ next
         unfolding M'eq opeq by (rule wf_state.rwf_Next[OF refl wf\<beta> wfn])
       show "step_ok \<pi> \<pi>' out (Next I \<beta>)"
         unfolding outeq
-        by (rule special_op_Cmp_step_ok_Next[OF wf ext' ntsi osc child cc mono leg refl])
+        by (rule special_op_Stl_step_ok_Next[OF wf ext' ntsi osc child cc mono leg refl])
     qed
   qed
 next
@@ -1386,23 +1384,23 @@ next
   qed
   have nts: "\<forall>y \<in> set rel. \<not> is_TS y"
     unfolding rel_def by (auto simp: not_is_TS_oi)
-  have relCmp: "{lo ..< hi} \<subseteq> dset \<pi>'" if m: "Cmp k lo hi \<in> set rel" for k lo hi
+  have relStl: "{c} \<subseteq> dset \<pi>'" if m: "Stl k c \<in> set rel" for k c
   proof -
     have ann1: "announced outs\<^sub>\<alpha> \<subseteq> dset \<pi>'"
       using cc1 compl_set_subset_dset[of \<pi>' \<alpha>] by blast
     have ann2: "announced outs\<^sub>\<beta> \<subseteq> dset \<pi>'"
       using cc2 compl_set_subset_dset[of \<pi>' \<beta>] by blast
     from m[unfolded rel_def]
-    have "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
-        \<or> Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
+    have "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
+        \<or> Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
     thus ?thesis
     proof
-      assume "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<beta>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<beta>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann2 by blast
     next
-      assume "Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann1 by blast
     qed
   qed
@@ -1428,9 +1426,9 @@ next
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pTS i t)
@@ -1464,28 +1462,28 @@ next
       thus False using notd by simp
     qed
     have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have vt: "valid_ts obs ins"
       unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
-      by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse using wf_temporal_shape_pinned[OF wf_sinceD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
-    case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_Since.prems(1) unfolding pCmp .
+    case (pStl c)
+    have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_Since.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
-    have inse: "ins = rel" unfolding ins_def pCmp by simp
+    have inse: "ins = rel" unfolding ins_def pStl by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
@@ -1637,23 +1635,23 @@ next
   qed
   have nts: "\<forall>y \<in> set rel. \<not> is_TS y"
     unfolding rel_def by (auto simp: not_is_TS_oi)
-  have relCmp: "{lo ..< hi} \<subseteq> dset \<pi>'" if m: "Cmp k lo hi \<in> set rel" for k lo hi
+  have relStl: "{c} \<subseteq> dset \<pi>'" if m: "Stl k c \<in> set rel" for k c
   proof -
     have ann1: "announced outs\<^sub>\<alpha> \<subseteq> dset \<pi>'"
       using cc1 compl_set_subset_dset[of \<pi>' \<alpha>] by blast
     have ann2: "announced outs\<^sub>\<beta> \<subseteq> dset \<pi>'"
       using cc2 compl_set_subset_dset[of \<pi>' \<beta>] by blast
     from m[unfolded rel_def]
-    have "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
-        \<or> Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
+    have "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
+        \<or> Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
     thus ?thesis
     proof
-      assume "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<beta>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<beta>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann2 by blast
     next
-      assume "Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann1 by blast
     qed
   qed
@@ -1677,9 +1675,9 @@ next
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pTS i t)
@@ -1711,28 +1709,28 @@ next
       thus False using notd by simp
     qed
     have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have vt: "valid_ts obs ins"
       unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
-      by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse using wf_temporal_shape_pinned[OF wf_untilD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
-    case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_Until.prems(1) unfolding pCmp .
+    case (pStl c)
+    have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_Until.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
-    have inse: "ins = rel" unfolding ins_def pCmp by simp
+    have inse: "ins = rel" unfolding ins_def pStl by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
@@ -1906,23 +1904,23 @@ next
     hence k2: "k = 2" by (rule not1_2_eq_2)
     show ?thesis unfolding k2 d2 using compl_set_subset_dset[of \<pi> \<beta>] dsub by blast
   qed
-  have relCmp: "{lo ..< hi} \<subseteq> dset \<pi>'" if m: "Cmp k lo hi \<in> set rel" for k lo hi
+  have relStl: "{c} \<subseteq> dset \<pi>'" if m: "Stl k c \<in> set rel" for k c
   proof -
     have ann1: "announced outs\<^sub>\<alpha> \<subseteq> dset \<pi>'"
       using cc1 compl_set_subset_dset[of \<pi>' \<alpha>] by blast
     have ann2: "announced outs\<^sub>\<beta> \<subseteq> dset \<pi>'"
       using cc2 compl_set_subset_dset[of \<pi>' \<beta>] by blast
     from m[unfolded rel_def]
-    have "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
-        \<or> Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
+    have "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
+        \<or> Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
     thus ?thesis
     proof
-      assume "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<beta>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<beta>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann2 by blast
     next
-      assume "Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann1 by blast
     qed
   qed
@@ -1939,9 +1937,9 @@ next
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pTS i t)
@@ -1973,28 +1971,28 @@ next
       thus False using notd by simp
     qed
     have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have vt: "valid_ts obs ins"
       unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
-      by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse using wf_temporal_shape_pinned[OF wf_NegSinceD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
-    case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pCmp .
+    case (pStl c)
+    have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_NegSince.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
-    have inse: "ins = rel" unfolding ins_def pCmp by simp
+    have inse: "ins = rel" unfolding ins_def pStl by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
@@ -2152,23 +2150,23 @@ next
     hence k2: "k = 2" by (rule not1_2_eq_2)
     show ?thesis unfolding k2 d2 using compl_set_subset_dset[of \<pi> \<beta>] dsub by blast
   qed
-  have relCmp: "{lo ..< hi} \<subseteq> dset \<pi>'" if m: "Cmp k lo hi \<in> set rel" for k lo hi
+  have relStl: "{c} \<subseteq> dset \<pi>'" if m: "Stl k c \<in> set rel" for k c
   proof -
     have ann1: "announced outs\<^sub>\<alpha> \<subseteq> dset \<pi>'"
       using cc1 compl_set_subset_dset[of \<pi>' \<alpha>] by blast
     have ann2: "announced outs\<^sub>\<beta> \<subseteq> dset \<pi>'"
       using cc2 compl_set_subset_dset[of \<pi>' \<beta>] by blast
     from m[unfolded rel_def]
-    have "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
-        \<or> Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
+    have "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)
+        \<or> Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)" by auto
     thus ?thesis
     proof
-      assume "Cmp k lo hi \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<beta>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (2::2)) outs\<^sub>\<beta>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<beta>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann2 by blast
     next
-      assume "Cmp k lo hi \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
-      hence "{lo ..< hi} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Cmp_in_map_roi_announced)
+      assume "Stl k c \<in> set (map (oi (1::2)) outs\<^sub>\<alpha>)"
+      hence "{c} \<subseteq> announced outs\<^sub>\<alpha>" by (rule Stl_in_map_roi_announced)
       thus ?thesis using ann1 by blast
     qed
   qed
@@ -2185,9 +2183,9 @@ next
     have inse: "ins = rel" unfolding ins_def pVal by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
     case (pTS i t)
@@ -2219,28 +2217,28 @@ next
       thus False using notd by simp
     qed
     have vtrel: "valid_ts (insert_into_obsseq i t obs) rel"
-      by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have vt: "valid_ts obs ins"
       unfolding inse using cond vtrel by simp
     have pinrel: "pinned_ins dn (insert_into_obsseq i t obs) rel"
-      by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     have pin: "pinned_ins dn obs ins"
       unfolding inse using wf_temporal_shape_pinned[OF wf_NegUntilD_shape[OF wf]] pinrel by simp
     show ?thesis unfolding oaf using refl2 vt pin by blast
   next
-    case (pCmp lo hi)
-    have ext': "extends (pCmp lo hi) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pCmp .
+    case (pStl c)
+    have ext': "extends (pStl c) \<pi> \<pi>'" using rwf_NegUntil.prems(1) unfolding pStl .
     have tauc: "\<And>j. r\<tau> \<pi>' j = r\<tau> \<pi> j" using ext' unfolding extends_def by simp
     have len: "rlength \<pi> \<le> rlength \<pi>'" using ext' unfolding extends_def by simp
     have refl2: "obs_reflects \<pi>' obs"
       using obsref
       unfolding obs_reflects_def tauc lower_tau_cong[OF tauc] upper_tau_cong[OF tauc len] .
-    have inse: "ins = rel" unfolding ins_def pCmp by simp
+    have inse: "ins = rel" unfolding ins_def pStl by simp
     have oaf: "obs_after obs ins = obs" unfolding inse by (rule obs_after_no_TS[OF nts])
     have vt: "valid_ts obs ins"
-      unfolding inse by (rule valid_ts_no_TS[OF refl2 relCmp nts])
+      unfolding inse by (rule valid_ts_no_TS[OF refl2 relStl nts])
     have pin: "pinned_ins dn obs ins"
-      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relCmp nts])
+      unfolding inse by (rule pinned_ins_no_TS[OF refl2 dnsub relStl nts])
     show ?thesis unfolding oaf using refl2 vt pin by blast
   qed
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast

@@ -72,10 +72,10 @@ next
   qed
 qed (auto 19 0 split: nat.splits)
 
-section \<open>A joint-completion claim announces no verdicts\<close>
+section \<open>A settling claim announces no verdicts\<close>
 
-lemma no_oVal_joint_claim: "{(u, j). oVal j u \<in> set (joint_claim J lo hi)} = {}"
-    by (auto simp: joint_claim_def split: if_splits)
+lemma no_oVal_settle_set: "{(u, j). oVal j u \<in> set (settle J)} = {}"
+  by simp
 
 section \<open>State\<close>
 
@@ -94,9 +94,6 @@ definition buf_add :: "2 \<Rightarrow> tp \<Rightarrow> 'a list \<Rightarrow> 'a
 
 definition buf_clear :: "2 \<Rightarrow> tp \<Rightarrow> 'a bufs \<Rightarrow> 'a bufs" where
   "buf_clear k i bufs = bufs(k := (bufs k)(i := None))"
-
-definition buf_clear_range :: "2 \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> 'a bufs \<Rightarrow> 'a bufs" where
-  "buf_clear_range k lo hi bufs = fold (\<lambda>i b. buf_clear k i b) [lo ..< hi] bufs"
 
 section \<open>Buffered-tuple sets and the dedup history\<close>
 
@@ -545,13 +542,13 @@ next
     moreover from Cons.prems(1) TS have "valid_inputs dn attrs is" by simp
     ultimately show ?thesis using Cons.hyps by blast
   next
-    case (Cmp k'' lo hi)
-    define dn' where "dn' = dn(k'' := tps_insert_range lo hi (dn k''))"
-    from Cons.prems(2) Cmp have inis: "Val k i v \<in> set is" by auto
-    from Cons.prems(1) Cmp have "valid_inputs dn' attrs is" by (simp add: dn'_def)
+    case (Stl k'' c)
+    define dn' where "dn' = dn(k'' := tps_insert c (dn k''))"
+    from Cons.prems(2) Stl have inis: "Val k i v \<in> set is" by auto
+    from Cons.prems(1) Stl have "valid_inputs dn' attrs is" by (simp add: dn'_def)
     from Cons.hyps[OF this inis] have nc: "\<not> covered (dn' k) i" .
     have "set_of (dn k) \<subseteq> set_of (dn' k)"
-      unfolding dn'_def using tps_insert_range_mono by (cases "k = k''") auto
+      unfolding dn'_def using tps_insert_mono by (cases "k = k''") auto
     with nc show ?thesis unfolding covered_def by blast
   qed
 qed
@@ -565,7 +562,7 @@ text \<open>A binary operator's completion behaviour over a whole batch is a TEL
 primrec final_dn :: "(2 \<Rightarrow> tpset) \<Rightarrow> (2, 'a) input list \<Rightarrow> (2 \<Rightarrow> tpset)" where
   "final_dn dn [] = dn"
 | "final_dn dn (x # xs) =
-     (case x of Cmp k lo hi \<Rightarrow> final_dn (dn(k := tps_insert_range lo hi (dn k))) xs
+     (case x of Stl k c \<Rightarrow> final_dn (dn(k := tps_insert c (dn k))) xs
       | _ \<Rightarrow> final_dn dn xs)"
 
 lemma final_dn_mono: "set_of (dn k) \<subseteq> set_of (final_dn dn is k)"
@@ -579,12 +576,12 @@ next
   next
     case (TS i t) thus ?thesis using Cons.hyps by simp
   next
-    case (Cmp k' lo hi)
-    have "set_of (dn k) \<subseteq> set_of ((dn(k' := tps_insert_range lo hi (dn k'))) k)"
-      using tps_insert_range_mono by (cases "k = k'") auto
-    also have "\<dots> \<subseteq> set_of (final_dn (dn(k' := tps_insert_range lo hi (dn k'))) is k)"
+    case (Stl k' c)
+    have "set_of (dn k) \<subseteq> set_of ((dn(k' := tps_insert c (dn k'))) k)"
+      using tps_insert_mono by (cases "k = k'") auto
+    also have "\<dots> \<subseteq> set_of (final_dn (dn(k' := tps_insert c (dn k'))) is k)"
       by (rule Cons.hyps)
-    finally show ?thesis using Cmp by simp
+    finally show ?thesis using Stl by simp
   qed
 qed
 
@@ -594,10 +591,10 @@ text \<open>The intersection delta a batch of claims produces, in the additive f
   from \<^const>\<open>valid_inputs\<close> where a proof needs it.\<close>
 
 lemma newly_joint_dn_step:
-  "newly_joint_dn k lo hi dn
+  "newly_joint_dn k c dn
      \<union> (set_of (dn 1) \<inter> set_of (dn 2))
-   = set_of ((dn(k := tps_insert_range lo hi (dn k))) 1)
-       \<inter> set_of ((dn(k := tps_insert_range lo hi (dn k))) 2)"
+   = set_of ((dn(k := tps_insert c (dn k))) 1)
+       \<inter> set_of ((dn(k := tps_insert c (dn k))) 2)"
 proof -
   have k12: "k = 1 \<or> k = 2" using exhaust_2' by blast
   show ?thesis
@@ -613,57 +610,37 @@ proof -
   qed
 qed
 
-section \<open>A joint-completion claim batch is legal\<close>
+section \<open>A settling claim batch is legal\<close>
 
-text \<open>The point-split form has to be legal token by token: each \<^const>\<open>oCmp\<close> must be fresh
-  against everything announced before it.  Splitting a gapped set into singletons in SORTED order
-  is what makes that true, since a sorted distinct list never repeats a point.  This is the
-  obligation that rules out the cheaper "announce the convex hull" implementation.\<close>
-
+text \<open>The batch has to be legal token by token: each \<^const>\<open>oStl\<close> must be fresh against
+  everything announced before it.  Listing the set in SORTED order is what makes that true, since
+  a sorted distinct list never repeats a point.\<close>
 
 lemma valid_outputs_points:
   "distinct xs \<Longrightarrow> set xs \<inter> D = {} \<Longrightarrow> valid_outputs (D \<union> set xs) n os \<Longrightarrow>
-   valid_outputs D n (map (\<lambda>i. oCmp i (Suc i)) xs @ os)"
+   valid_outputs D n (map oStl xs @ os)"
 proof (induct xs arbitrary: D)
   case Nil thus ?case by simp
 next
   case (Cons x xs)
   from Cons.prems(1) have xnot: "x \<notin> set xs" and dxs: "distinct xs" by simp_all
   from Cons.prems(2) have xD: "x \<notin> D" and xsD: "set xs \<inter> D = {}" by auto
-  have ins: "insert x (D \<union> set xs) = (D \<union> {x}) \<union> set xs" by auto
-  have "set xs \<inter> (D \<union> {x}) = {}" using xsD xnot by auto
-  moreover have "valid_outputs ((D \<union> {x}) \<union> set xs) n os"
-    using Cons.prems(3) by (simp add: ins[symmetric])
-  ultimately have "valid_outputs (D \<union> {x}) n (map (\<lambda>i. oCmp i (Suc i)) xs @ os)"
+  have "set xs \<inter> insert x D = {}" using xsD xnot by auto
+  moreover have "valid_outputs (insert x D \<union> set xs) n os" using Cons.prems(3) by simp
+  ultimately have "valid_outputs (insert x D) n (map oStl xs @ os)"
     using Cons.hyps[OF dxs] by blast
-  moreover have "{x ..< Suc x} \<inter> D = {}" using xD by simp
-  ultimately show ?case by simp
+  thus ?case using xD by simp
 qed
 
-lemma joint_claim_legal:
-  assumes fin: "finite joint" and fresh: "joint \<inter> D = {}" and le: "lo \<le> hi"
-      and rest: "valid_outputs (D \<union> joint) n os"
-  shows "valid_outputs D n (joint_claim joint lo hi @ os)"
-proof (cases "joint = {}")
-  case True thus ?thesis using rest by (simp add: joint_claim_def)
-next
-  case ne: False
-  show ?thesis
-  proof (cases "joint = {lo ..< hi}")
-    case True
-    have eq: "joint_claim joint lo hi = [oCmp lo hi]" using ne True by (simp add: joint_claim_def)
-    show ?thesis unfolding eq using le fresh rest True by simp
-  next
-    case False
-    have eq: "joint_claim joint lo hi = map (\<lambda>i. oCmp i (Suc i)) (sorted_list_of_set joint)"
-      using ne False by (simp add: joint_claim_def)
-    have d: "distinct (sorted_list_of_set joint)" by simp
-    have s: "set (sorted_list_of_set joint) = joint" using fin by simp
-    show ?thesis unfolding eq
-      using valid_outputs_points[OF d] fresh rest s by simp
-  qed
+lemma settle_legal:
+  assumes fin: "finite J" and fresh: "J \<inter> D = {}"
+      and rest: "valid_outputs (D \<union> J) n os"
+  shows "valid_outputs D n (settle J @ os)"
+proof -
+  have d: "distinct (sorted_list_of_set J)" by simp
+  have s: "set (sorted_list_of_set J) = J" using fin by simp
+  show ?thesis unfolding settle_def using valid_outputs_points[OF d] fresh rest s by simp
 qed
-
 text \<open>A block of verdict tokens in front of a legal tail is legal, provided each has the right
   width and sits outside the announced set.  Verdicts do not change that set, so the tail's
   obligation is untouched.  Used by every operator that emits several verdicts for one input.\<close>
@@ -671,7 +648,7 @@ text \<open>A block of verdict tokens in front of a legal tail is legal, provide
 lemma valid_outputs_Val_block:
   assumes tail: "valid_outputs D n os"
       and vals: "\<And>j u. oVal j u \<in> set vs \<Longrightarrow> j \<notin> D \<and> length u = n"
-      and novs: "\<And>lo hi. oCmp lo hi \<notin> set vs"
+      and novs: "\<And>c. oStl c \<notin> set vs"
   shows "valid_outputs D n (vs @ os)"
   using vals novs
 proof (induct vs)
@@ -686,7 +663,7 @@ next
       using Cons.hyps Cons.prems by auto
     ultimately show ?thesis using oVal by simp
   next
-    case (oCmp lo hi)
+    case (oStl c)
     with Cons.prems(2) show ?thesis by auto
   qed
 qed
@@ -706,11 +683,11 @@ next
   proof (cases a)
     case (oVal i v) thus ?thesis using Cons.hyps by simp
   next
-    case (oCmp lo hi)
-    have "set_of (final_dn (dn(k := tps_insert_range lo hi (dn k))) (map (oi k) os) k)
-        = set_of ((dn(k := tps_insert_range lo hi (dn k))) k) \<union> announced os"
+    case (oStl c)
+    have "set_of (final_dn (dn(k := tps_insert c (dn k))) (map (oi k) os) k)
+        = set_of ((dn(k := tps_insert c (dn k))) k) \<union> announced os"
       by (rule Cons.hyps)
-    thus ?thesis using oCmp by auto
+    thus ?thesis using oStl by auto
   qed
 qed
 
@@ -724,11 +701,11 @@ next
   proof (cases a)
     case (oVal i v) thus ?thesis using Cons by simp
   next
-    case (oCmp lo hi)
-    have "set_of (final_dn (dn(k := tps_insert_range lo hi (dn k))) (map (oi k) os) k')
-        = set_of ((dn(k := tps_insert_range lo hi (dn k))) k')"
+    case (oStl c)
+    have "set_of (final_dn (dn(k := tps_insert c (dn k))) (map (oi k) os) k')
+        = set_of ((dn(k := tps_insert c (dn k))) k')"
       by (rule Cons.hyps[OF Cons.prems])
-    thus ?thesis using oCmp Cons.prems by simp
+    thus ?thesis using oStl Cons.prems by simp
   qed
 qed
 
@@ -761,14 +738,14 @@ next
       and "valid_outputs (set_of (dn k)) (length (attrs k)) os" by simp_all
     thus ?thesis using Cons.hyps oVal by (simp add: covered_def)
   next
-    case (oCmp lo hi)
-    from Cons.prems oCmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> set_of (dn k) = {}"
-      and rest: "valid_outputs (set_of (dn k) \<union> {lo ..< hi}) (length (attrs k)) os" by simp_all
-    have upd: "valid_outputs (set_of ((dn(k := tps_insert_range lo hi (dn k))) k))
+    case (oStl c)
+    from Cons.prems oStl have dj: "c \<notin> set_of (dn k)"
+      and rest: "valid_outputs (insert c (set_of (dn k))) (length (attrs k)) os" by simp_all
+    have upd: "valid_outputs (set_of ((dn(k := tps_insert c (dn k))) k))
             (length (attrs k)) os" using rest by simp
-    have "valid_inputs (dn(k := tps_insert_range lo hi (dn k))) attrs (map (oi k) os)"
-      by (rule Cons.hyps[where dn = "dn(k := tps_insert_range lo hi (dn k))", OF upd])
-    thus ?thesis using le dj oCmp by simp
+    have "valid_inputs (dn(k := tps_insert c (dn k))) attrs (map (oi k) os)"
+      by (rule Cons.hyps[where dn = "dn(k := tps_insert c (dn k))", OF upd])
+    thus ?thesis using dj oStl by simp
   qed
 qed
 
@@ -789,20 +766,19 @@ next
   next
     case (TS i t) with Cons show ?thesis by simp
   next
-    case (Cmp k lo hi)
-    from Cons.prems(1) Cmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> set_of (dn k) = {}"
-      and rest: "valid_inputs (dn(k := tps_insert_range lo hi (dn k))) attrs xs" by simp_all
+    case (Stl k c)
+    from Cons.prems(1) Stl have dj: "c \<notin> set_of (dn k)"
+      and rest: "valid_inputs (dn(k := tps_insert c (dn k))) attrs xs" by simp_all
     text \<open>State the conclusion with the update written as \<^const>\<open>fun_upd\<close>: simp
       eta-expands it to a lambda on the way in and will not fold it back, so an implicit
       \<open>?thesis\<close> here fails on a purely syntactic difference.  The tail fact is NAMED rather
       than left as \<open>this\<close>, because an intervening prose block clears \<open>this\<close>.\<close>
-    from Cons.prems(2) Cmp
-    have tail: "valid_inputs (final_dn (dn(k := tps_insert_range lo hi (dn k))) xs) attrs ys"
+    from Cons.prems(2) Stl
+    have tail: "valid_inputs (final_dn (dn(k := tps_insert c (dn k))) xs) attrs ys"
       by simp
-    have "valid_inputs (dn(k := tps_insert_range lo hi (dn k))) attrs (xs @ ys)"
+    have "valid_inputs (dn(k := tps_insert c (dn k))) attrs (xs @ ys)"
       by (rule Cons.hyps[OF rest tail])
-    thus ?thesis using le dj Cmp by simp
-  qed
+    thus ?thesis using dj Stl by simp  qed
 qed
 
 section \<open>A join against garbage-collected entries loses nothing\<close>

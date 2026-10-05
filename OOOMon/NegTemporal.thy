@@ -6073,7 +6073,7 @@ text \<open>\<^bold>\<open>One mode-parametric invariant, two operator machines\
   \<^item> the channel carrier is \<open>dn :: 2 \<Rightarrow> tpset\<close>, and the anti-run ceiling is the
     ALPHA channel's completed set \<open>dn 1\<close> rather than the scalar \<open>f 1 - 1\<close>;
   \<^item> the trigger for garbage collection moves from the deleted prefix wire's \<open>Adv\<close> to
-    \<^const>\<open>Cmp\<close>, with the frontier the prefix floor \<^const>\<open>hull_of\<close> of the
+    \<^const>\<open>Stl\<close>, with the frontier the prefix floor \<^const>\<open>hull_of\<close> of the
     completed sets -- collection is MANDATORY, a claim must still collect;
   \<^item> the completion channel: BOTH operators now announce, each through the SAME derived view its
     positive counterpart uses (\<^const>\<open>since_ok\<close>, Since.thy, and
@@ -6086,7 +6086,7 @@ text \<open>\<^bold>\<open>One mode-parametric invariant, two operator machines\
   but it is not new relative to the prefix ancestor: \<open>neg_since_op\<close>'s \<open>Adv\<close> branch
   already calls \<^const>\<open>neg_compute_results\<close> when the advancing channel is the alpha one.
   Settling window points is what makes a negated verdict derivable, so the
-  alpha-\<^const>\<open>Cmp\<close> branch is that same call with the WIDENED COMPLETED SET
+  alpha-\<^const>\<open>Stl\<close> branch is that same call with the WIDENED COMPLETED SET
   \<open>dn' 1\<close> in place of the advanced watermark.  \<^const>\<open>NegSince\<close> and
   \<^const>\<open>NegUntil\<close> are therefore the only operators in the development whose
   \<^const>\<open>oooverdicts\<close> grows on a claim.\<close>
@@ -6111,10 +6111,10 @@ primcorec neg_since_op ::
             (sats', out) = rneg_compute_results obs' I (dn 1) back_index sats
         in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                 (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-              @ range_claim (newly_since dn obs dn obs' I),
+              @ settle (newly_since dn obs dn obs' I),
             neg_since_op dn proj I obs' attrs back_index sats'))
-   | Cmp k lo hi \<Rightarrow>
-       (let dn' = dn(k := tps_insert_range lo hi (dn k));
+   | Stl k c \<Rightarrow>
+       (let dn' = dn(k := tps_insert c (dn k));
             m = min (hull_of (dn' 1)) (hull_of (dn' 2));
             (sats', out) = (if k = 1
                             then rneg_compute_results obs I (dn' 1) back_index sats
@@ -6122,7 +6122,7 @@ primcorec neg_since_op ::
             (bi', sats'') = clean_up_temporal Temporal.Past (m - 1) I obs back_index sats'
         in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                 (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-              @ range_claim (newly_since dn obs dn' obs I),
+              @ settle (newly_since dn obs dn' obs I),
             neg_since_op dn' proj I obs attrs bi' sats'')))"
 
 primcorec neg_until_op ::
@@ -6147,10 +6147,10 @@ primcorec neg_until_op ::
               obs' I (dn 1) back_index sats
         in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                 (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-              @ range_claim (newly_until dn obs dn obs' I),
+              @ settle (newly_until dn obs dn obs' I),
             neg_until_op dn proj I obs' attrs back_index sats'))
-   | Cmp k lo hi \<Rightarrow>
-       (let dn' = dn(k := tps_insert_range lo hi (dn k));
+   | Stl k c \<Rightarrow>
+       (let dn' = dn(k := tps_insert c (dn k));
             w = wm_until_op I obs (min (hull_of (dn' 1)) (hull_of (dn' 2)));
             (sats', out) = (if k = 1
                             then rneg_compute_results_fut
@@ -6160,7 +6160,7 @@ primcorec neg_until_op ::
             (bi', sats'') = clean_up_temporal_fut_reach (w - 1) I obs back_index sats'
         in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                 (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-              @ range_claim (newly_until dn obs dn' obs I),
+              @ settle (newly_until dn obs dn' obs I),
             neg_until_op dn' proj I obs attrs bi' sats'')))"
 
 
@@ -6172,7 +6172,7 @@ text \<open>Named so that no later proof unfolds a \<open>primcorec\<close> body
 
   \<^bold>\<open>The output order on both emitting branches of BOTH operators is load-bearing, and more
   so than on the positive track.\<close>  \<open>since_op\<close>'s and \<open>until_op\<close>'s
-  \<^const>\<open>Cmp\<close> branch emits a claim ALONE; here the alpha-claim branch emits verdicts AND
+  \<^const>\<open>Stl\<close> branch emits a claim ALONE; here the alpha-claim branch emits verdicts AND
   a claim, and a single alpha claim can simultaneously settle a window point (releasing the negated
   verdict at \<open>i\<close>) and complete \<open>i\<close> itself.  \<^const>\<open>valid_outputs\<close>
   threads the announced set through the batch and checks a verdict against the PRE-claim set, so
@@ -6201,13 +6201,13 @@ lemma neg_since_op_TS:
           (sats', out) = rneg_compute_results obs' I (dn 1) back_index sats
       in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
               (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-            @ range_claim (newly_since dn obs dn obs' I),
+            @ settle (newly_since dn obs dn obs' I),
           neg_since_op dn proj I obs' attrs back_index sats'))"
   by (simp add: Let_def split_beta)
 
-lemma neg_since_op_Cmp:
-  "step (neg_since_op dn proj I obs attrs back_index sats) (Cmp k lo hi) =
-     (let dn' = dn(k := tps_insert_range lo hi (dn k));
+lemma neg_since_op_Stl:
+  "step (neg_since_op dn proj I obs attrs back_index sats) (Stl k c) =
+     (let dn' = dn(k := tps_insert c (dn k));
           m = min (hull_of (dn' 1)) (hull_of (dn' 2));
           (sats', out) = (if k = 1
                           then rneg_compute_results obs I (dn' 1) back_index sats
@@ -6215,7 +6215,7 @@ lemma neg_since_op_Cmp:
           (bi', sats'') = clean_up_temporal Temporal.Past (m - 1) I obs back_index sats'
       in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
               (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-            @ range_claim (newly_since dn obs dn' obs I),
+            @ settle (newly_since dn obs dn' obs I),
           neg_since_op dn' proj I obs attrs bi' sats''))"
   by (simp add: Let_def split_beta)
 
@@ -6243,13 +6243,13 @@ lemma neg_until_op_TS:
             obs' I (dn 1) back_index sats
       in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
               (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-            @ range_claim (newly_until dn obs dn obs' I),
+            @ settle (newly_until dn obs dn obs' I),
           neg_until_op dn proj I obs' attrs back_index sats'))"
   by (simp add: Let_def split_beta)
 
-lemma neg_until_op_Cmp:
-  "step (neg_until_op dn proj I obs attrs back_index sats) (Cmp k lo hi) =
-     (let dn' = dn(k := tps_insert_range lo hi (dn k));
+lemma neg_until_op_Stl:
+  "step (neg_until_op dn proj I obs attrs back_index sats) (Stl k c) =
+     (let dn' = dn(k := tps_insert c (dn k));
           w = wm_until_op I obs (min (hull_of (dn' 1)) (hull_of (dn' 2)));
           (sats', out) = (if k = 1
                           then rneg_compute_results_fut
@@ -6259,7 +6259,7 @@ lemma neg_until_op_Cmp:
           (bi', sats'') = clean_up_temporal_fut_reach (w - 1) I obs back_index sats'
       in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
               (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
-            @ range_claim (newly_until dn obs dn' obs I),
+            @ settle (newly_until dn obs dn' obs I),
           neg_until_op dn' proj I obs attrs bi' sats''))"
   by (simp add: Let_def split_beta)
 
@@ -6267,8 +6267,8 @@ lemma neg_until_op_Cmp:
 section \<open>What became of the old "no branch ever announces" block\<close>
 
 text \<open>\<^bold>\<open>Nothing survives of it, and that is the point of the stage.\<close>  Both
-  operators now emit \<^const>\<open>oCmp\<close> on their \<^const>\<open>TS\<close> and their
-  \<^const>\<open>Cmp\<close> branch, so both emission-shape lemmas and everything derived from them
+  operators now emit \<^const>\<open>oStl\<close> on their \<^const>\<open>TS\<close> and their
+  \<^const>\<open>Stl\<close> branch, so both emission-shape lemmas and everything derived from them
   (\<open>_no_claim\<close>, \<open>_step_legal\<close>, \<open>_steps_shape\<close>,
   \<open>_steps_silent\<close>, \<open>_steps_legal\<close>, \<open>_steps_completion_ok\<close>) became
   FALSE with the window-quantified \<^const>\<open>compl_set\<close> clauses and were DELETED rather than
@@ -6290,7 +6290,7 @@ text \<open>\<^bold>\<open>The triage, applied.\<close>  Three of the four event
   collected at all.
 
   \<^bold>\<open>What this does NOT cover, stated precisely because it is the residual.\<close>  The
-  alpha-\<^const>\<open>Cmp\<close> branch WIDENS the completed set, and there the bridge fails: widening
+  alpha-\<^const>\<open>Stl\<close> branch WIDENS the completed set, and there the bridge fails: widening
   \<open>set_of ta \<subseteq> set_of ta'\<close> can FILL AN INTERIOR HOLE, and then
   \<open>synth ta ooov\<alpha>\<close> and \<open>synth ta' ooov\<alpha>\<close> are incomparable, so the two
   absent sets are not related by a frontier bump.  The prefix \<open>_extend\<close> family
@@ -6646,7 +6646,7 @@ next
   case (TS i t)
   thus ?thesis by (auto simp: Let_def split_beta)
 next
-  case (Cmp k lo hi)
+  case (Stl k c)
   thus ?thesis by (cases "k = 1") (auto simp: Let_def split_beta)
 qed
 
@@ -6660,7 +6660,7 @@ next
   case (TS i t)
   thus ?thesis by (auto simp: Let_def split_beta)
 next
-  case (Cmp k lo hi)
+  case (Stl k c)
   thus ?thesis by (cases "k = 1") (auto simp: Let_def split_beta)
 qed
 

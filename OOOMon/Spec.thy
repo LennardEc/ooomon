@@ -272,7 +272,7 @@ text \<open>\<^bold>\<open>This is what the range token was built for.\<close>  
 
   \<^bold>\<open>The operator consequence is new.\<close>  An alpha CLAIM settles window points, so it is
   exactly the event that makes NegSince verdicts newly derivable: the negated operator must EMIT
-  verdicts from its alpha-channel \<^const>\<open>Cmp\<close> branch.  Every operator built so far only
+  verdicts from its alpha-channel \<^const>\<open>Stl\<close> branch.  Every operator built so far only
   announces or collects on a claim; this is the first whose \<open>oooverdicts\<close> genuinely
   grows there.\<close>
 
@@ -288,13 +288,13 @@ lemma oooverdicts_length: "(w, j) \<in> oooverdicts \<pi> \<beta> \<Longrightarr
     bodies are forced rather than guessed.  Three obligations per step:
 
       verdicts    the Val outputs are exactly the new verdicts of the formula
-      completion  the Cmp outputs are exactly the newly decided time-points of the formula
+      completion  the Stl outputs are exactly the newly decided time-points of the formula
       legality    the output batch is a legal token stream
 
     The middle one is new: in the prefix development an operator emitted a watermark, a
     scalar that could only move forward, and "exactly" was the Max algebra.  Here it must
     announce a SET, and announcing exactly the delta is what makes the claims composable.
-    That single requirement is what dictates every Cmp handler below.
+    That single requirement is what dictates every Stl handler below.
 *)
 
 section \<open>Operator types\<close>
@@ -319,7 +319,7 @@ definition extends ::
                       (\<forall>j. r\<Gamma> \<pi>' j = (if j = i then insert (p, v) (r\<Gamma> \<pi> j) else r\<Gamma> \<pi> j))
     | pTS i t \<Rightarrow> dset \<pi>' = dset \<pi> \<and> (\<forall>j. r\<Gamma> \<pi>' j = r\<Gamma> \<pi> j) \<and>
                    (\<forall>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j))
-    | pCmp lo hi \<Rightarrow> dset \<pi>' = dset \<pi> \<union> {lo ..< hi} \<and>
+    | pStl i \<Rightarrow> dset \<pi>' = insert i (dset \<pi>) \<and>
                       (\<forall>j. r\<Gamma> \<pi>' j = r\<Gamma> \<pi> j) \<and> (\<forall>j. r\<tau> \<pi>' j = r\<tau> \<pi> j))"
 
 lemma extends_dset_mono: "extends ev \<pi> \<pi>' \<Longrightarrow> dset \<pi> \<subseteq> dset \<pi>'"
@@ -394,13 +394,13 @@ proof -
   qed
 qed
 
-lemma known_pCmp:
-  assumes "extends (pCmp lo hi) \<pi> \<pi>'"
+lemma known_pStl:
+  assumes "extends (pStl c) \<pi> \<pi>'"
   shows "known \<pi>' j \<longleftrightarrow> known \<pi> j"
   using assms unfolding known_def extends_def by auto
 
 lemma known_extends: "extends ev \<pi> \<pi>' \<Longrightarrow> known \<pi> j \<Longrightarrow> known \<pi>' j"
-  by (cases ev) (auto simp: known_pVal known_pTS known_pCmp)
+  by (cases ev) (auto simp: known_pVal known_pTS known_pStl)
 
 
 section \<open>The obligations of one step\<close>
@@ -413,60 +413,44 @@ definition step_ok ::
      announced out = compl_set \<pi>' \<phi> - compl_set \<pi> \<phi> \<and>
      valid_outputs (compl_set \<pi> \<phi>) (length (fv_tra \<phi>)) out"
 
-text \<open>Immediately: the announced claims of a correct step are a legal valid_Cmp batch against
+text \<open>Immediately: the announced claims of a correct step are a legal valid_Stl batch against
   the formula's own completed set, so operators compose.\<close>
 
 
 
 section \<open>Announcing a set of newly decided time-points\<close>
 
-text \<open>An operator must announce EXACTLY the set its formula just decided.  When that set is
-  an interval one token carries it, which is the common case and the one the old Adv token
-  covered.  When it is gapped the claim is split into points rather than widened to the
-  convex hull: widening would claim time-points nobody has decided, and a downstream AntiJoin
-  would then license a negative verdict on false authority.  This is the precise cost of the
-  range token, and it is paid only when progress really is gapped.\<close>
+text \<open>An operator must announce EXACTLY the set its formula just decided, one token per
+  time-point.  Announcing more would claim time-points nobody has decided, and a downstream
+  AntiJoin would then license a negative verdict on false authority.\<close>
 
-definition joint_claim :: "nat set \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> 'a output list" where
-  "joint_claim joint lo hi =
-     (if joint = {} then []
-      else if joint = {lo ..< hi} then [oCmp lo hi]
-      else map (\<lambda>i. oCmp i (Suc i)) (sorted_list_of_set joint))"
+definition settle :: "nat set \<Rightarrow> 'a output list" where
+  "settle J = map oStl (sorted_list_of_set J)"
 
-lemma announced_map_points: "announced (map (\<lambda>i. oCmp i (Suc i)) xs) = set xs"
+lemma announced_map_oStl: "announced (map oStl xs) = set xs"
   by (induct xs) auto
 
-lemma announced_joint_claim:
-  assumes "finite joint"
-  shows "announced (joint_claim joint lo hi) = joint"
-proof (cases "joint = {}")
-  case True thus ?thesis by (simp add: joint_claim_def)
-next
-  case ne: False
-  show ?thesis
-  proof (cases "joint = {lo ..< hi}")
-    case True thus ?thesis using ne by (simp add: joint_claim_def)
-  next
-    case False
-    have eq: "joint_claim joint lo hi = map (\<lambda>i. oCmp i (Suc i)) (sorted_list_of_set joint)"
-      using ne False by (simp add: joint_claim_def)
-    show ?thesis unfolding eq announced_map_points using assms by simp
-  qed
-qed
+lemma announced_settle: "finite J \<Longrightarrow> announced (settle J) = J"
+  unfolding settle_def announced_map_oStl by simp
 
-text \<open>The time-points a binary operator newly decides when channel \<open>k\<close> claims
-  \<open>[lo, hi)\<close>: those in the claim that the OTHER channel has already decided.  Nothing
-  outside the claim can become jointly decided, since nothing else changed.\<close>
+lemma no_oVal_settle [simp]: "oVal i v \<notin> set (settle J)"
+  unfolding settle_def by auto
+
+lemma settle_empty [simp]: "settle {} = []"
+  unfolding settle_def by simp
+
+text \<open>The time-points a binary operator newly decides when channel \<open>k\<close> settles \<open>c\<close>: \<open>c\<close>
+  itself if the OTHER channel has already decided it.  Nothing else can become jointly decided,
+  since nothing else changed.\<close>
 
 definition other :: "2 \<Rightarrow> 2" where
   "other k = (if k = 1 then 2 else 1)"
 
-definition newly_joint_dn :: "2 \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow> nat set" where
-  "newly_joint_dn k lo hi dn = {i \<in> {lo ..< hi}. covered (dn (other k)) i}"
+definition newly_joint_dn :: "2 \<Rightarrow> tp \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow> nat set" where
+  "newly_joint_dn k c dn = {i \<in> {c}. covered (dn (other k)) i}"
 
-lemma newly_joint_dn_finite: "finite (newly_joint_dn k lo hi dn)"
+lemma newly_joint_dn_finite: "finite (newly_joint_dn k c dn)"
   unfolding newly_joint_dn_def by simp
-
 
 section \<open>Monotonicity of the specification along a legal extension\<close>
 
@@ -593,7 +577,7 @@ qed
 text \<open>Immediately: a completion claim OR a timestamp moves a completed set, and nothing else
   does.  The timestamp case is genuinely new with the window clause: a recorded timestamp can
   collapse a candidate's admissible box into a determined failure and thereby discharge a window
-  obligation, so the earlier claim that only a \<^const>\<open>pCmp\<close> matters is FALSE for all four
+  obligation, so the earlier claim that only a \<^const>\<open>pStl\<close> matters is FALSE for all four
   of \<^const>\<open>Since\<close>, \<^const>\<open>Until\<close>, \<^const>\<open>NegSince\<close> and
   \<^const>\<open>NegUntil\<close>.  A FACT still moves nothing, since it touches neither
   \<^const>\<open>dset\<close> nor the bounds.\<close>
@@ -1151,13 +1135,12 @@ next
     case (oVal i v)
     with Cons show ?thesis by auto
   next
-    case (oCmp lo hi)
-    from Cons.prems(1) oCmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> D = {}"
-      and rest: "valid_outputs (D \<union> {lo ..< hi}) n os" by simp_all
-    from Cons.prems(2) oCmp
-    have "valid_outputs ((D \<union> {lo ..< hi}) \<union> announced os) n os'" by (simp add: Un_assoc)
-    from Cons.hyps[OF rest this] show ?thesis using le dj oCmp by simp
-  qed
+    case (oStl c)
+    from Cons.prems(1) oStl have dj: "c \<notin> D" and rest: "valid_outputs (insert c D) n os"
+      by simp_all
+    from Cons.prems(2) oStl
+    have "valid_outputs (insert c D \<union> announced os) n os'" by simp
+    from Cons.hyps[OF rest this] show ?thesis using dj oStl by simp  qed
 qed
 
 text \<open>A chain of three sets telescopes only when it IS a chain.  The two \<open>by timeout\<close>

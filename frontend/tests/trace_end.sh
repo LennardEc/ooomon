@@ -17,9 +17,9 @@ printf 't 0 0\nv 0 p 1\nt 1 3\nv 1 p 2\nc 0 2\n' > "$tmp/nev.log"
 "$bin" -formula "$tmp/nev.pol" -log "$tmp/nev.log" > "$tmp/out"
 expect '# columns: x0'
 "$bin" -formula "$tmp/nev.pol" -log "$tmp/nev.log" -trace-end > "$tmp/out"
-expect '# columns: x0' '@0 (1)' '@1 (2)' '!complete [0,1]'
+expect '# columns: x0' '@0 (1)' '!complete 0' '@1 (2)' '!complete 1'
 "$bin" -formula "$tmp/nev.pol" -trace-end < "$tmp/nev.log" > "$tmp/out"
-expect '# columns: x0' '@0 (1)' '@1 (2)' '!complete [0,1]'
+expect '# columns: x0' '@0 (1)' '!complete 0' '@1 (2)' '!complete 1'
 
 # the same trace as point claims and as a watermark (timelymon format)
 printf 'p(x:int)\n' > "$tmp/p.sig"
@@ -50,7 +50,7 @@ for iv in '[0,5]' '[0,*]'; do
   "$bin" -formula "$tmp/nx.pol" -log "$tmp/nx.log" -no-claims > "$tmp/out"
   expect '# columns: x0' '@1 (1)'
   "$bin" -formula "$tmp/nx.pol" -log "$tmp/nx.log" -trace-end > "$tmp/out"
-  expect '# columns: x0' '@1 (1)' '!complete 0' '!complete 1' '@2 (2)' '!complete 2'
+  expect '# columns: x0' '!complete 0' '@1 (1)' '!complete 1' '@2 (2)' '!complete 2'
 done
 
 # PREV [0,*] decides tp 2 = last + 1 once tp 1 completes: without the flag
@@ -86,7 +86,7 @@ expect '# columns: x0'
 echo '(ANTIJOIN (PRED p x0) (UNTIL (EQ 0 0) [0,3] (PRED r x0)))' > "$tmp/ahead.pol"
 printf '%s\n' 'p, tp=0, ts=0, x=1' 'p, tp=1, ts=2, x=2' '>WATERMARK 4<' > "$tmp/ahead.csv"
 "$bin" -formula "$tmp/ahead.pol" -log "$tmp/ahead.csv" -format timelymon -trace-end > "$tmp/out"
-expect '# columns: x0' '@0 (1)' '@1 (2)' '!complete [0,1]'
+expect '# columns: x0' '@0 (1)' '!complete 0' '@1 (2)' '!complete 1'
 
 # empty input: no time-point, nothing appended, nothing printed
 : > "$tmp/empty"

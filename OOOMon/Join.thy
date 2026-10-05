@@ -21,28 +21,28 @@ primcorec join_op ::
                           else join_with_buffer_lhs (attrs 1) (buf_at bufs 1 i) (attrs 2) v)
           in (map (oVal i) join_res, join_op dn attrs (buf_add k i v bufs)))
      | TS i t \<Rightarrow> ([], join_op dn attrs bufs)
-     | Cmp k lo hi \<Rightarrow>
-         (let dn' = dn(k := tps_insert_range lo hi (dn k));
+     | Stl k c \<Rightarrow>
+         (let dn' = dn(k := tps_insert c (dn k));
               m = min (hull_of (dn' 1)) (hull_of (dn' 2))
-          in (joint_claim (newly_joint_dn k lo hi dn) lo hi,
+          in (settle (newly_joint_dn k c dn),
               join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m)))))"
 
-lemma announced_join_op_Cmp:
-  "announced (fst (step (join_op dn attrs bufs) (Cmp k lo hi))) = newly_joint_dn k lo hi dn"
-  by (simp add: announced_joint_claim newly_joint_dn_finite Let_def)
+lemma announced_join_op_Stl:
+  "announced (fst (step (join_op dn attrs bufs) (Stl k c))) = newly_joint_dn k c dn"
+  by (simp add: announced_settle newly_joint_dn_finite Let_def)
 
 section \<open>Completion: the intersection delta\<close>
 
 lemma join_op_completion:
   assumes dn\<alpha>: "set_of (dn 1) = compl_set \<pi> \<alpha>"
-      and grow: "compl_set \<pi>' \<beta> = compl_set \<pi> \<beta> \<union> {lo ..< hi}"
+      and grow: "compl_set \<pi>' \<beta> = compl_set \<pi> \<beta> \<union> {c}"
       and same: "compl_set \<pi>' \<alpha> = compl_set \<pi> \<alpha>"
-      and fresh: "{lo ..< hi} \<inter> compl_set \<pi> \<beta> = {}"
-  shows "completion_ok \<pi> \<pi>' (fst (step (join_op dn attrs bufs) (Cmp 2 lo hi))) (Join \<alpha> \<beta>)"
+      and fresh: "{c} \<inter> compl_set \<pi> \<beta> = {}"
+  shows "completion_ok \<pi> \<pi>' (fst (step (join_op dn attrs bufs) (Stl 2 c))) (Join \<alpha> \<beta>)"
 proof -
-  have a: "announced (fst (step (join_op dn attrs bufs) (Cmp 2 lo hi))) = newly_joint_dn 2 lo hi dn"
-    by (rule announced_join_op_Cmp)
-  have b: "newly_joint_dn 2 lo hi dn =
+  have a: "announced (fst (step (join_op dn attrs bufs) (Stl 2 c))) = newly_joint_dn 2 c dn"
+    by (rule announced_join_op_Stl)
+  have b: "newly_joint_dn 2 c dn =
            (compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>) - (compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>)"
     unfolding newly_joint_dn_def other_def covered_def using dn\<alpha> grow same fresh by auto
   show ?thesis unfolding completion_ok_def a b by simp
@@ -249,13 +249,13 @@ next
     from Cons.hyps[OF vo d1 d2 lb1 lb2 s2[unfolded M1]] show ?thesis
       unfolding outM using o1 S1 S2 by simp
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
     define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
-    have o1: "o1 = joint_claim (newly_joint_dn k lo hi dn) lo hi"
+    have o1: "o1 = settle (newly_joint_dn k c dn)"
       and M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Cmp by (simp_all add: dn'_def m_def Let_def)
-    from Cons.prems(1) Cmp have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
+      using s1 Stl by (simp_all add: dn'_def m_def Let_def)
+    from Cons.prems(1) Stl have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
     have gc_at: "buf_at (clean_up_buffer2 bufs (\<lambda>_. m)) k' i' = (if m \<le> i' then buf_at bufs k' i' else [])"
       for k' i'
     proof (cases "m \<le> i'")
@@ -271,9 +271,9 @@ next
     qed
     have gcb: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k' = {(v, i) \<in> buf_set bufs k'. m \<le> i}"
       by (auto simp: buf_set_def gc_at split: if_splits)
-    have o1v: "{(u, j). oVal j u \<in> set o1} = {}" unfolding o1 by (rule no_oVal_joint_claim)
-    have S1: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}" using Cmp by auto
-    have S2: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}" using Cmp by auto
+    have o1v: "{(u, j). oVal j u \<in> set o1} = {}" unfolding o1 by (rule no_oVal_settle_set)
+    have S1: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}" using Stl by auto
+    have S2: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}" using Stl by auto
     have lb1': "\<And>v i. (v, i) \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1 \<Longrightarrow> length v = length (attrs 1)"
       using gcb lb1 by auto
     have lb2': "\<And>v i. (v, i) \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2 \<Longrightarrow> length v = length (attrs 2)"
@@ -397,7 +397,7 @@ qed
 
 section \<open>Completion over a whole batch: the announcements telescope\<close>
 
-text \<open>Identical in shape to Union's: the \<^const>\<open>Cmp\<close> handler is the same in every binary
+text \<open>Identical in shape to Union's: the \<^const>\<open>Stl\<close> handler is the same in every binary
   operator, because \<^const>\<open>compl_set\<close> is the intersection at Union, Join and AntiJoin alike.
   Only the verdict side distinguishes them.\<close>
 
@@ -423,27 +423,27 @@ next
     have o1: "announced o1 = {}" and M1: "M1 = join_op dn attrs bufs" using s1 TS by simp_all
     from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 TS by simp
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
     define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
-    have o1e: "o1 = joint_claim (newly_joint_dn k lo hi dn) lo hi"
-      using s1 Cmp by (simp add: Let_def)
-    have o1: "announced o1 = newly_joint_dn k lo hi dn"
-      unfolding o1e by (rule announced_joint_claim[OF newly_joint_dn_finite])
+    have o1e: "o1 = settle (newly_joint_dn k c dn)"
+      using s1 Stl by (simp add: Let_def)
+    have o1: "announced o1 = newly_joint_dn k c dn"
+      unfolding o1e by (rule announced_settle[OF newly_joint_dn_finite])
     have M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Cmp by (simp add: dn'_def m_def Let_def)
+      using s1 Stl by (simp add: dn'_def m_def Let_def)
     from Cons.hyps[OF s2[unfolded M1]]
     have ih: "announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))
             = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" .
-    have step: "newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+    have step: "newly_joint_dn k c dn \<union> (set_of (dn 1) \<inter> set_of (dn 2))
               = set_of (dn' 1) \<inter> set_of (dn' 2)"
       unfolding dn'_def by (rule newly_joint_dn_step)
     have "announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
-        = announced o2 \<union> (newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2)))"
+        = announced o2 \<union> (newly_joint_dn k c dn \<union> (set_of (dn 1) \<inter> set_of (dn 2)))"
       unfolding outM using o1 by auto
     also have "\<dots> = announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))" unfolding step ..
     also have "\<dots> = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" by (rule ih)
-    finally show ?thesis using Cmp by (simp add: dn'_def)
+    finally show ?thesis using Stl by (simp add: dn'_def)
   qed
 qed
 
@@ -518,7 +518,7 @@ next
                 (length (sane_union (attrs 1) (attrs 2))) o2" .
     text \<open>A block of verdict tokens, all at one fresh time-point and all of the joint width, is
       legal in front of the legal tail.\<close>
-    have nocmp: "\<And>lo hi. oCmp lo hi \<notin> set o1"
+    have nocmp: "\<And>c. oStl c \<notin> set o1"
       using s1 Val by (auto simp: Let_def)
     have "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2))
             (length (sane_union (attrs 1) (attrs 2))) (o1 @ o2)"
@@ -530,14 +530,14 @@ next
     from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
     from Cons.hyps[OF vo d1 d2 lb1 lb2 s2[unfolded M1]] show ?thesis unfolding outM by (simp add: o1)
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
     define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
-    from Cons.prems(1) Cmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> set_of (dn k) = {}"
+    from Cons.prems(1) Stl have dj: "{c} \<inter> set_of (dn k) = {}"
       and vo: "valid_inputs dn' attrs is" by (simp_all add: dn'_def)
-    have o1: "o1 = joint_claim (newly_joint_dn k lo hi dn) lo hi"
+    have o1: "o1 = settle (newly_joint_dn k c dn)"
       and M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Cmp by (simp_all add: dn'_def m_def Let_def)
+      using s1 Stl by (simp_all add: dn'_def m_def Let_def)
     have gc_at: "buf_at (clean_up_buffer2 bufs (\<lambda>_. m)) k' i'
                = (if m \<le> i' then buf_at bufs k' i' else [])" for k' i'
     proof (cases "m \<le> i'")
@@ -560,14 +560,14 @@ next
     from Cons.hyps[OF vo d1 d2 blen1 blen2 s2[unfolded M1]]
     have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2))
                 (length (sane_union (attrs 1) (attrs 2))) o2" .
-    have jfresh: "newly_joint_dn k lo hi dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
+    have jfresh: "newly_joint_dn k c dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
       using dj exhaust_2'[of k] unfolding newly_joint_dn_def other_def covered_def by auto
     have jgrow: "set_of (dn' 1) \<inter> set_of (dn' 2)
-               = (set_of (dn 1) \<inter> set_of (dn 2)) \<union> newly_joint_dn k lo hi dn"
+               = (set_of (dn 1) \<inter> set_of (dn 2)) \<union> newly_joint_dn k c dn"
       unfolding dn'_def using newly_joint_dn_step by blast
     have "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2))
             (length (sane_union (attrs 1) (attrs 2))) (o1 @ o2)"
-      unfolding o1 using joint_claim_legal[OF newly_joint_dn_finite jfresh le
+      unfolding o1 using settle_legal[OF newly_joint_dn_finite jfresh
         ih[unfolded jgrow]] by simp
     thus ?thesis unfolding outM .
   qed
@@ -856,12 +856,12 @@ next
         using ihb[THEN spec, of k'] TS by simp
     qed
   next
-    case (Cmp k lo hi)
-    define dn1 where "dn1 = dn(k := tps_insert_range lo hi (dn k))"
+    case (Stl k c)
+    define dn1 where "dn1 = dn(k := tps_insert c (dn k))"
     define m where "m = min (hull_of (dn1 1)) (hull_of (dn1 2))"
     have M1eq: "M1 = join_op dn1 attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Cmp by (simp add: dn1_def m_def Let_def)
-    from Cons.prems(1) Cmp have vo: "valid_inputs dn1 attrs is" by (simp add: dn1_def)
+      using s1 Stl by (simp add: dn1_def m_def Let_def)
+    from Cons.prems(1) Stl have vo: "valid_inputs dn1 attrs is" by (simp add: dn1_def)
     have cg: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k'
                  \<subseteq> {(v, i). min (hull_of (dn1 1)) (hull_of (dn1 2)) \<le> i}"
       unfolding m_def by (auto simp: buf_set_clean_up_buffer2)
@@ -878,7 +878,7 @@ next
       by (rule hull_of_mono[OF final_dn_mono])
     have mle: "m \<le> min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2))"
       unfolding m_def using h1 h2 by (simp add: min_le_iff_disj)
-    have fin: "final_dn dn (a # is) = final_dn dn1 is" unfolding dn1_def using Cmp by simp
+    have fin: "final_dn dn (a # is) = final_dn dn1 is" unfolding dn1_def using Stl by simp
     show ?thesis
     proof (intro exI conjI allI)
       show "M = join_op (final_dn dn (a # is)) attrs bufs'" unfolding Meq ih fin by rule
@@ -887,7 +887,7 @@ next
           = {(u, j) \<in> buf_set bufs k' \<union> {(u, j). Val k' j u \<in> set (a # is)}.
                min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
         using ihb[THEN spec, of k'] unfolding fin buf_set_clean_up_buffer2
-        using mle Cmp by auto
+        using mle Stl by auto
     qed
   qed
 qed

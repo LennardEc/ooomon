@@ -1130,31 +1130,6 @@ proof (rule ext)
   qed
 qed
 
-lemma buf_clear_range_apply:
-  "buf_clear_range k lo hi bufs k' j =
-     (if k' = k \<and> lo \<le> j \<and> j < hi then None else bufs k' j)"
-proof (induction hi)
-  case 0 thus ?case by (simp add: buf_clear_range_def)
-next
-  case (Suc h)
-  show ?case
-  proof (cases "lo \<le> h")
-    case True
-    have u: "buf_clear_range k lo (Suc h) bufs = buf_clear k h (buf_clear_range k lo h bufs)"
-      using True by (simp add: buf_clear_range_def)
-    show ?thesis unfolding u using Suc.IH True by (auto simp: buf_clear_def)
-  next
-    case False
-    have u: "buf_clear_range k lo (Suc h) bufs = bufs"
-      using False by (simp add: buf_clear_range_def)
-    show ?thesis unfolding u using False by auto
-  qed
-qed
-
-lemma buf_clear_range_code [code]:
-  "buf_clear_range k lo hi bufs = bufs(k := (\<lambda>j. if lo \<le> j \<and> j < hi then None else bufs k j))"
-  by (rule ext, rule ext) (simp add: buf_clear_range_apply)
-
 section \<open>Code export of the out-of-order reference monitor\<close>
 
 text \<open>The interface a frontend needs: \<^const>\<open>wf_tra\<close> to gate policies,
@@ -1189,7 +1164,7 @@ export_code
   tra.Pred Equality FilterEq ExtendEq Exists tra.Union Join AntiJoin
   Prev Next Since Until NegSince NegUntil
   (* tokens and outputs *)
-  pVal pTS pCmp oVal oCmp
+  pVal pTS pStl oVal oStl
   (* the monitor *)
   wf_tra fv_tra build step steps
   in OCaml module_name OOOMon file_prefix "ooomon"

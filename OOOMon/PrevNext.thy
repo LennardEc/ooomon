@@ -8,8 +8,8 @@
 
     GC IS LOAD-BEARING, not an optimisation.  A pending verdict fires only when both timestamps are
     known AND the interval test holds; one whose test FAILS never fires.  Without the collection on
-    Cmp every such verdict would sit in the pending list forever.  This is exactly the collection
-    the prefix operator does on Adv, retriggered on Cmp and driven by the child's completed set
+    Stl every such verdict would sit in the pending list forever.  This is exactly the collection
+    the prefix operator does on Adv, retriggered on Stl and driven by the child's completed set
     instead of a watermark.
 *)
 
@@ -453,19 +453,18 @@ definition special_ok :: "bool \<Rightarrow> tpset \<Rightarrow> tp \<Rightarrow
   "special_ok past t i =
      (covered t i \<and> (if past then i = 0 \<or> covered t (i - 1) else covered t (Suc i)))"
 
-definition newly_special :: "bool \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> tpset \<Rightarrow> nat set" where
-  "newly_special past lo hi t =
-     {i. special_ok past (tps_insert_range lo hi t) i \<and> \<not> special_ok past t i}"
+definition newly_special :: "bool \<Rightarrow> tp \<Rightarrow> tpset \<Rightarrow> nat set" where
+  "newly_special past c t =
+     {i. special_ok past (tps_insert c t) i \<and> \<not> special_ok past t i}"
 
-text \<open>A claim can only move a time-point adjacent to the claimed range, which is what makes the
-  announcement finite and hence expressible as a batch of range tokens.\<close>
+text \<open>A claim can only move a time-point adjacent to the claimed one, which is what makes the
+  announcement finite and hence expressible as a batch of settling tokens.\<close>
 
-lemma newly_special_bound: "newly_special past lo hi t \<subseteq> {lo - 1 ..< Suc hi}"
+lemma newly_special_bound: "newly_special past c t \<subseteq> {c - 1 .. Suc c}"
   unfolding newly_special_def special_ok_def covered_def by (auto split: if_splits)
 
-lemma newly_special_finite: "finite (newly_special past lo hi t)"
-  using newly_special_bound finite_subset
-  by (metis finite_subset newly_special_bound finite_atLeastLessThan)
+lemma newly_special_finite: "finite (newly_special past c t)"
+  by (rule finite_subset[OF newly_special_bound]) simp
 
 section \<open>The operator\<close>
 
@@ -482,12 +481,11 @@ primcorec special_op ::
             (fired, pend') = List.partition (\<lambda>(v, tp). qualifies past I obs' tp) pend
         in (map (\<lambda>(v, tp). oVal (tgt past tp) v) fired,
             special_op past I dnc obs' pend'))
-   | Cmp k lo hi \<Rightarrow>
-       (let dnc' = tps_insert_range lo hi dnc;
-            newly = newly_special past lo hi dnc;
+   | Stl k c \<Rightarrow>
+       (let dnc' = tps_insert c dnc;
+            newly = newly_special past c dnc;
             pend' = [x \<leftarrow> pend. \<not> special_ok past dnc' (tgt past (snd x))]
-        in (joint_claim newly lo hi, special_op past I dnc' obs pend')))"
-
+        in (settle newly, special_op past I dnc' obs pend')))"
 section \<open>Basic step equations\<close>
 
 lemma special_op_Val_fires:
@@ -539,15 +537,15 @@ lemma special_op_TS_announced:
   "announced (fst (step (special_op past I dnc obs pend) (TS i t))) = {}"
   unfolding special_op_TS by (induct pend) auto
 
-lemma special_op_Cmp:
-  "step (special_op past I dnc obs pend) (Cmp k lo hi) =
-     (joint_claim (newly_special past lo hi dnc) lo hi,
-      special_op past I (tps_insert_range lo hi dnc) obs
-        [x \<leftarrow> pend. \<not> special_ok past (tps_insert_range lo hi dnc) (tgt past (snd x))])"
+lemma special_op_Stl:
+  "step (special_op past I dnc obs pend) (Stl k c) =
+     (settle (newly_special past c dnc),
+      special_op past I (tps_insert c dnc) obs
+        [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc) (tgt past (snd x))])"
   by (simp add: Let_def)
 
 text \<open>With the interval test back in its \<^const>\<open>tp_qualifies\<close> form the collection on
-  \<^const>\<open>Cmp\<close> is LOAD-BEARING again, exactly as in the prefix operator: an entry fires only
+  \<^const>\<open>Stl\<close> is LOAD-BEARING again, exactly as in the prefix operator: an entry fires only
   when the test is determined to HOLD, so one determined to FAIL never fires and is removed only
   here.  My earlier splitting of the test into "both timestamps known" and "and the test holds"
   made the collection redundant, but it did so by inventing a construct that admits arbitrary
@@ -564,34 +562,13 @@ lemma special_ok_mono:
   unfolding special_ok_def covered_def by (auto split: if_splits)
 
 lemma special_ok_step:
-  "{i. special_ok past (tps_insert_range lo hi t) i}
-     = {i. special_ok past t i} \<union> newly_special past lo hi t"
-  unfolding newly_special_def using special_ok_mono[of t "tps_insert_range lo hi t"] by auto
+  "{i. special_ok past (tps_insert c t) i}
+     = {i. special_ok past t i} \<union> newly_special past c t"
+  unfolding newly_special_def using special_ok_mono[of t "tps_insert c t"] by auto
 
 lemma newly_special_fresh:
-  "newly_special past lo hi t \<inter> {i. special_ok past t i} = {}"
+  "newly_special past c t \<inter> {i. special_ok past t i} = {}"
   unfolding newly_special_def by blast
-
-text \<open>\<^bold>\<open>The DEGENERATE claim, and why it has to be accounted for.\<close>  A legal output
-  batch may carry \<open>oCmp lo lo\<close>: \<^const>\<open>valid_outputs\<close> demands only
-  \<open>lo \<le> hi\<close>, and an empty range announces nothing, so the token is legal at ANY point of
-  any batch.  A child may therefore relay a claim token on an event whose completion delta is empty,
-  and the syntactic hypothesis "no \<^const>\<open>Cmp\<close> in the batch" that the timestamp and fact
-  lemmas below used to carry is \<^bold>\<open>not derivable\<close> from the child's contract -- nothing
-  in \<^const>\<open>step_ok\<close> forbids the token.  What IS derivable from
-  \<open>announced outs = {}\<close> is that every claim relayed is degenerate, and that is the
-  hypothesis used from here on.  Under it the claim branch of the operator does nothing at all: the
-  completed set does not move and the emitted list is empty.\<close>
-
-lemma tps_insert_range_id: "hi \<le> lo \<Longrightarrow> tps_insert_range lo hi t = t"
-  unfolding tps_insert_range_def by simp
-
-lemma newly_special_id: "hi \<le> lo \<Longrightarrow> newly_special past lo hi t = {}"
-  unfolding newly_special_def by (simp add: tps_insert_range_id)
-
-lemma joint_claim_id:
-  "hi \<le> lo \<Longrightarrow> joint_claim (newly_special past lo hi t) lo hi = []"
-  by (simp add: newly_special_id joint_claim_def)
 
 section \<open>What a batch leaves behind\<close>
 
@@ -601,7 +578,7 @@ text \<open>The unary analogues of \<^const>\<open>final_dn\<close>: the complet
 primrec final_dnc :: "tpset \<Rightarrow> ('k, 'a) input list \<Rightarrow> tpset" where
   "final_dnc t [] = t"
 | "final_dnc t (x # xs) =
-     (case x of Cmp k lo hi \<Rightarrow> final_dnc (tps_insert_range lo hi t) xs | _ \<Rightarrow> final_dnc t xs)"
+     (case x of Stl k c \<Rightarrow> final_dnc (tps_insert c t) xs | _ \<Rightarrow> final_dnc t xs)"
 
 primrec final_obs :: "obs_seq \<Rightarrow> ('k, 'a) input list \<Rightarrow> obs_seq" where
   "final_obs obs [] = obs"
@@ -615,61 +592,47 @@ next
   case (Cons x xs)
   show ?case
   proof (cases x)
-    case (Cmp k lo hi)
-    have "set_of t \<subseteq> set_of (tps_insert_range lo hi t)" by (rule tps_insert_range_mono)
-    also have "\<dots> \<subseteq> set_of (final_dnc (tps_insert_range lo hi t) xs)" by (rule Cons.hyps)
-    finally show ?thesis unfolding Cmp by simp
+    case (Stl k c)
+    have "set_of t \<subseteq> set_of (tps_insert c t)" by (rule tps_insert_mono)
+    also have "\<dots> \<subseteq> set_of (final_dnc (tps_insert c t) xs)" by (rule Cons.hyps)
+    finally show ?thesis unfolding Stl by simp
   qed (simp_all add: Cons.hyps)
 qed
 
-text \<open>A batch whose claims are all degenerate leaves the completed set exactly where it found
-  it, and not merely up to \<^const>\<open>set_of\<close>: \<open>[lo ..< hi]\<close> is the empty list, so
-  \<^const>\<open>tps_insert_range\<close> is the identity on the nose.  That is what lets the timestamp
-  and fact preservation lemmas keep reading their conclusion off \<open>dnc\<close>.\<close>
+text \<open>A batch without claims leaves the completed set exactly where it found it.  That is what
+  lets the timestamp and fact preservation lemmas keep reading their conclusion off \<open>dnc\<close>.\<close>
 
-lemma final_dnc_degen:
-  "(\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo) \<Longrightarrow>
-   final_dnc dnc ins = dnc"
+lemma final_dnc_no_Stl:
+  "(\<forall>k c. Stl k c \<notin> set ins) \<Longrightarrow> final_dnc dnc ins = dnc"
 proof (induct ins arbitrary: dnc)
   case Nil thus ?case by simp
 next
   case (Cons a ins)
-  have IH: "\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo"
-    using Cons.prems by auto
-  show ?case
-  proof (cases a)
-    case (Cmp k lo hi)
-    have le: "hi \<le> lo" using Cons.prems unfolding Cmp by auto
-    show ?thesis unfolding Cmp
-      by (simp add: tps_insert_range_id[OF le] Cons.hyps[OF IH])
-  qed (simp_all add: Cons.hyps[OF IH])
+  have IH: "\<forall>k c. Stl k c \<notin> set ins" using Cons.prems by auto
+  show ?case using Cons.prems by (cases a) (auto simp: Cons.hyps[OF IH])
 qed
 
 text \<open>And the form the caller has the hypothesis in: the child's completion delta is empty on a
-  timestamp and on a fact, so every claim token it relays covers an empty range.\<close>
+  timestamp and on a fact, so it relays no claim token at all.\<close>
 
-lemma announced_oCmp_sub: "oCmp lo hi \<in> set os \<Longrightarrow> {lo ..< hi} \<subseteq> announced os"
+lemma announced_oStl: "oStl c \<in> set os \<Longrightarrow> c \<in> announced os"
   by (induct os rule: announced.induct) auto
 
-lemma oi_Cmp_degen:
+lemma oi_no_Stl:
   assumes a: "announced outs = {}"
-  shows "\<forall>k' lo hi. Cmp k' lo hi \<in> set (map (oi k) outs) \<longrightarrow> hi \<le> lo"
-proof (intro allI impI)
-  fix k' lo hi assume m: "Cmp k' lo hi \<in> set (map (oi k) outs)"
-  from m obtain y where y: "y \<in> set outs" and r: "oi k y = Cmp k' lo hi" by auto
-  obtain lo' hi' where yc: "y = oCmp lo' hi'" using r by (cases y) auto
-  have "lo' = lo" and "hi' = hi" using r unfolding yc by simp_all
-  hence "oCmp lo hi \<in> set outs" using y unfolding yc by simp
-  hence "{lo ..< hi} \<subseteq> announced outs" by (rule announced_oCmp_sub)
-  hence "{lo ..< hi} = {}" using a by simp
-  thus "hi \<le> lo" by simp
+  shows "\<forall>k' c. Stl k' c \<notin> set (map (oi k) outs)"
+proof (intro allI notI)
+  fix k' c assume m: "Stl k' c \<in> set (map (oi k) outs)"
+  from m obtain y where y: "y \<in> set outs" and r: "oi k y = Stl k' c" by auto
+  have yc: "y = oStl c" using r by (cases y) auto
+  hence "c \<in> announced outs" using y by (intro announced_oStl) simp
+  thus False using a by simp
 qed
-
 section \<open>The invariant\<close>
 
 text \<open>The pending list holds exactly the child verdicts that are neither decided by the interval
   test nor already collected.  The third conjunct is what makes the collection on
-  \<^const>\<open>Cmp\<close> LOAD-BEARING: an entry whose test is determined to FAIL never fires, so it
+  \<^const>\<open>Stl\<close> LOAD-BEARING: an entry whose test is determined to FAIL never fires, so it
   leaves the list only by being collected.\<close>
 
 definition pend_ok :: "bool \<Rightarrow> tp \<Rightarrow> bool" where
@@ -762,25 +725,25 @@ next
       and sub: "set pend' \<subseteq> set pend1 \<union> {(v, tp). \<exists>k. Val k tp v \<in> set ins}" by blast
     show ?thesis unfolding MM TS using B sub sub1 by auto
   next
-    case (Cmp k lo hi)
-    have M1: "M1 = special_op past I (tps_insert_range lo hi dnc) obs
-                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert_range lo hi dnc)
+    case (Stl k c)
+    have M1: "M1 = special_op past I (tps_insert c dnc) obs
+                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc)
                         (tgt past (snd x))]"
-      using s1 unfolding Cmp by (simp add: Let_def)
+      using s1 unfolding Stl by (simp add: Let_def)
     from Cons.hyps[OF s2[unfolded M1]] obtain pend' where
-      B: "M2 = special_op past I (final_dnc (tps_insert_range lo hi dnc) ins)
+      B: "M2 = special_op past I (final_dnc (tps_insert c dnc) ins)
                  (final_obs obs ins) pend'"
       and sub: "set pend'
-              \<subseteq> set [x \<leftarrow> pend. \<not> special_ok past (tps_insert_range lo hi dnc)
+              \<subseteq> set [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc)
                         (tgt past (snd x))]
                 \<union> {(v, tp). \<exists>k. Val k tp v \<in> set ins}" by blast
-    show ?thesis unfolding MM Cmp using B sub by auto
+    show ?thesis unfolding MM Stl using B sub by auto
   qed
 qed
 
 section \<open>Completion over a whole batch\<close>
 
-lemma announced_no_Cmp:
+lemma announced_no_Stl:
   "(\<forall>x \<in> set os. \<exists>i v. x = oVal i v) \<Longrightarrow> announced os = {}"
   by (induct os rule: announced.induct) auto
 
@@ -811,26 +774,26 @@ next
     have M1: "M1 = special_op past I dnc (insert_into_obsseq i t obs) pend1"
       using s1 unfolding TS pend1_def by (simp add: Let_def split_beta)
     have o1: "announced o1 = {}"
-    proof (rule announced_no_Cmp)
+    proof (rule announced_no_Stl)
       show "\<forall>x \<in> set o1. \<exists>i v. x = oVal i v"
         using s1 unfolding TS by (auto simp: Let_def split_beta)
     qed
     from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM TS using o1 by simp
   next
-    case (Cmp k lo hi)
-    have o1e: "o1 = joint_claim (newly_special past lo hi dnc) lo hi"
-      using s1 unfolding Cmp by (simp add: Let_def)
-    have o1: "announced o1 = newly_special past lo hi dnc"
-      unfolding o1e by (rule announced_joint_claim[OF newly_special_finite])
-    have M1: "M1 = special_op past I (tps_insert_range lo hi dnc) obs
-                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert_range lo hi dnc)
+    case (Stl k c)
+    have o1e: "o1 = settle (newly_special past c dnc)"
+      using s1 unfolding Stl by (simp add: Let_def)
+    have o1: "announced o1 = newly_special past c dnc"
+      unfolding o1e by (rule announced_settle[OF newly_special_finite])
+    have M1: "M1 = special_op past I (tps_insert c dnc) obs
+                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc)
                         (tgt past (snd x))]"
-      using s1 unfolding Cmp by (simp add: Let_def)
+      using s1 unfolding Stl by (simp add: Let_def)
     from Cons.hyps[OF s2[unfolded M1]]
-    have ih: "announced o2 \<union> {i. special_ok past (tps_insert_range lo hi dnc) i}
-            = {i. special_ok past (final_dnc (tps_insert_range lo hi dnc) ins) i}" .
-    show ?thesis unfolding outM Cmp
-      using ih o1 special_ok_step[of past lo hi dnc] by auto
+    have ih: "announced o2 \<union> {i. special_ok past (tps_insert c dnc) i}
+            = {i. special_ok past (final_dnc (tps_insert c dnc) ins) i}" .
+    show ?thesis unfolding outM Stl
+      using ih o1 special_ok_step[of past c dnc] by auto
   qed
 qed
 
@@ -849,17 +812,17 @@ text \<open>\<^bold>\<open>DEFECT: the lemma below is UNUSABLE as stated, and bo
   "the final form implies the initial one throughout".  That implication is real but it points the
   wrong way: it makes the FINAL form the STRONGER assumption, hence the lemma weaker.  Concretely,
   hypothesis (1) demands \<open>\<not> covered (final_dnc dnc ins) tp\<close> for every arriving
-  tuple, and the batch \<open>[oVal 5 v, oCmp 5 6]\<close> -- which \<open>antijoin_op\<close>
+  tuple, and the batch \<open>[oVal 5 v, oStl 5 6]\<close> -- which \<open>antijoin_op\<close>
   really does emit -- makes \<open>covered\<close> TRUE at 5, so the hypothesis is FALSE for a batch a
   legal child produces.  Nothing downstream can ever discharge it.  The child's contract yields
   freshness against the set current AT THAT POINT in the batch, not against the final one.
 
   The fix is the THREADED form every other operator already uses: \<^const>\<open>valid_outputs\<close>
-  threads \<open>D\<close> through its \<open>oCmp\<close> clause and \<^const>\<open>valid_inputs\<close>
-  threads \<open>dn\<close> through its \<^const>\<open>Cmp\<close> clause, in each case updating it exactly as
+  threads \<open>D\<close> through its \<open>oStl\<close> clause and \<^const>\<open>valid_inputs\<close>
+  threads \<open>dn\<close> through its \<^const>\<open>Stl\<close> clause, in each case updating it exactly as
   this operator updates \<open>dnc\<close>.  So the induction still goes through, with the flat per-token
   hypothesis replaced by \<open>valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins\<close>,
-  which also subsumes the \<^const>\<open>Cmp\<close> hypothesis (3) and correctly skips the
+  which also subsumes the \<^const>\<open>Stl\<close> hypothesis (3) and correctly skips the
   \<^const>\<open>TS\<close> tokens the wire broadcasts.\<close>
 
 lemma special_ok_tgt_fresh:
@@ -949,45 +912,40 @@ next
         using s1 unfolding TS by (auto simp: Let_def split_beta)
       show "j \<notin> {i. special_ok past dnc i} \<and> length u = n" using P[OF mem] ju by simp
     qed
-    have novs: "\<And>lo hi. oCmp lo hi \<notin> set o1"
+    have novs: "\<And>c. oStl c \<notin> set o1"
       using s1 unfolding TS by (auto simp: Let_def split_beta)
     show ?thesis unfolding outM by (rule valid_outputs_Val_block[OF ih vals novs])
   next
-    case (Cmp k lo hi)
+    case (Stl k c)
     text \<open>The threaded contract updates \<open>dnc\<close> across a claim in exactly the way the
-      operator does, so the induction hypothesis lands at the grown set with nothing to reconcile.
-      \<open>lo \<le> hi\<close> comes from the same clause, so the separate hypothesis it used to need is
-      subsumed.\<close>
-    from Cons.prems(1) Cmp have le: "lo \<le> hi"
-      and tail: "valid_inputs (\<lambda>_::1. tps_insert_range lo hi dnc) (\<lambda>_::1. attrs) ins"
+      operator does, so the induction hypothesis lands at the grown set with nothing to reconcile.\<close>
+    from Cons.prems(1) Stl have tail: "valid_inputs (\<lambda>_::1. tps_insert c dnc) (\<lambda>_::1. attrs) ins"
       by simp_all
-    have o1e: "o1 = joint_claim (newly_special past lo hi dnc) lo hi"
-      using s1 unfolding Cmp by (simp add: Let_def)
-    have M1: "M1 = special_op past I (tps_insert_range lo hi dnc) obs
-                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert_range lo hi dnc)
+    have o1e: "o1 = settle (newly_special past c dnc)"
+      using s1 unfolding Stl by (simp add: Let_def)
+    have M1: "M1 = special_op past I (tps_insert c dnc) obs
+                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc)
                         (tgt past (snd x))]"
-      using s1 unfolding Cmp by (simp add: Let_def)
+      using s1 unfolding Stl by (simp add: Let_def)
     have P': "\<And>w tq. (w, tq) \<in> set [x \<leftarrow> pend. \<not> special_ok past
-                 (tps_insert_range lo hi dnc) (tgt past (snd x))] \<Longrightarrow>
+                 (tps_insert c dnc) (tgt past (snd x))] \<Longrightarrow>
          length w = n \<and> pend_ok past tq \<and>
-         \<not> special_ok past (tps_insert_range lo hi dnc) (tgt past tq)"
+         \<not> special_ok past (tps_insert c dnc) (tgt past tq)"
       using P by auto
     from Cons.hyps[OF tail LA P' s2[unfolded M1]]
-    have ih: "valid_outputs {i. special_ok past (tps_insert_range lo hi dnc) i} n o2" .
-    have grow: "{i. special_ok past (tps_insert_range lo hi dnc) i}
-              = {i. special_ok past dnc i} \<union> newly_special past lo hi dnc"
+    have ih: "valid_outputs {i. special_ok past (tps_insert c dnc) i} n o2" .
+    have grow: "{i. special_ok past (tps_insert c dnc) i}
+              = {i. special_ok past dnc i} \<union> newly_special past c dnc"
       by (rule special_ok_step)
     show ?thesis unfolding outM o1e
-      by (rule joint_claim_legal[OF newly_special_finite newly_special_fresh le
-            ih[unfolded grow]])
-  qed
+      by (rule settle_legal[OF newly_special_finite newly_special_fresh ih[unfolded grow]])  qed
 qed
 
 section \<open>The verdicts a relayed batch emits\<close>
 
 text \<open>Stated for a batch with no TS token, which is exactly what the wire relays after the
   broadcast: \<^const>\<open>oi\<close> maps a child verdict to \<open>Val\<close> and a child claim to
-  \<open>Cmp\<close>, never to a TS.  The observation sequence is therefore fixed throughout, so the
+  \<open>Stl\<close>, never to a TS.  The observation sequence is therefore fixed throughout, so the
   test is evaluated against one and the same sequence for every tuple and no monotonicity argument
   is needed.
 
@@ -1050,17 +1008,17 @@ next
     have "TS i t \<in> set (a # ins)" unfolding TS by simp
     with Cons.prems(1) show ?thesis by blast
   next
-    case (Cmp k lo hi)
-    have o1e: "o1 = joint_claim (newly_special past lo hi dnc) lo hi"
-      using s1 unfolding Cmp by (simp add: Let_def)
+    case (Stl k c)
+    have o1e: "o1 = settle (newly_special past c dnc)"
+      using s1 unfolding Stl by (simp add: Let_def)
     have o1: "{(u, j). oVal j u \<in> set o1} = {}"
-      unfolding o1e by (rule no_oVal_joint_claim)
-    have M1: "M1 = special_op past I (tps_insert_range lo hi dnc) obs
-                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert_range lo hi dnc)
+      unfolding o1e by (rule no_oVal_settle_set)
+    have M1: "M1 = special_op past I (tps_insert c dnc) obs
+                     [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc)
                         (tgt past (snd x))]"
-      using s1 unfolding Cmp by (simp add: Let_def)
+      using s1 unfolding Stl by (simp add: Let_def)
     from Cons.hyps[OF nts s2[unfolded M1]] show ?thesis
-      unfolding split o1 Cmp by auto
+      unfolding split o1 Stl by auto
   qed
 qed
 
@@ -1261,8 +1219,8 @@ lemma bnd_pVal:
   "extends (pVal p i v) \<pi> \<pi>' \<Longrightarrow> bnd \<pi>' I past tp = bnd \<pi> I past tp"
   unfolding extends_def by (intro bnd_cong) simp_all
 
-lemma bnd_pCmp:
-  "extends (pCmp lo hi) \<pi> \<pi>' \<Longrightarrow> bnd \<pi>' I past tp = bnd \<pi> I past tp"
+lemma bnd_pStl:
+  "extends (pStl c) \<pi> \<pi>' \<Longrightarrow> bnd \<pi>' I past tp = bnd \<pi> I past tp"
   unfolding extends_def by (intro bnd_cong) simp_all
 
 lemma bnd_frozen:
@@ -1561,13 +1519,13 @@ qed
 
 
 text \<open>A batch carrying no claim announces nothing: the operator emits an
-  \<^const>\<open>oCmp\<close> only on the \<^const>\<open>Cmp\<close> branch.  This serves the FACT path:
+  \<^const>\<open>oStl\<close> only on the \<^const>\<open>Stl\<close> branch.  This serves the FACT path:
   on a fact event the child's completion delta is empty by \<open>compl_set_pVal\<close>, so no
-  \<^const>\<open>Cmp\<close> reaches this operator and the whole batch is claim-free.  It does NOT
+  \<^const>\<open>Stl\<close> reaches this operator and the whole batch is claim-free.  It does NOT
   serve the timestamp path, where the relay may carry a genuine claim.\<close>
 
 lemma special_op_no_claim_steps:
-  "(\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo) \<Longrightarrow>
+  "(\<forall>k c. Stl k c \<notin> set ins) \<Longrightarrow>
    steps (special_op past I dnc obs pend) ins = (out, M) \<Longrightarrow>
    announced out = {}"
 proof (induct ins arbitrary: dnc obs pend out M)
@@ -1577,32 +1535,25 @@ next
   obtain o1 M1 where s1: "step (special_op past I dnc obs pend) a = (o1, M1)" by fastforce
   obtain o2 M2 where s2: "steps M1 ins = (o2, M2)" by fastforce
   from Cons.prems(2) s1 s2 have outM: "out = o1 @ o2" by (simp add: steps_Cons)
-  have C: "\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo"
+  have C: "\<forall>k c. Stl k c \<notin> set ins"
     using Cons.prems(1) by auto
-  text \<open>The claim branch is no longer a contradiction but a computation: a degenerate range makes
-    \<^const>\<open>newly_special\<close> empty, and \<^const>\<open>joint_claim\<close> of the empty set is the
-    empty list, so this branch emits nothing either.\<close>
   have A1: "announced o1 = {}"
   proof (cases a)
     case (Val k tp v)
     have "\<forall>x \<in> set o1. \<exists>j w. x = oVal j w"
       using s1 unfolding Val by (auto split: if_splits)
-    thus ?thesis by (rule announced_no_Cmp)
+    thus ?thesis by (rule announced_no_Stl)
   next
     case (TS j u)
     have "o1 = map (\<lambda>(v, tp). oVal (tgt past tp) v)
             (filter (\<lambda>(v, tp). qualifies past I (insert_into_obsseq j u obs) tp) pend)"
       using s1 unfolding TS by (simp add: special_op_TS)
     hence "\<forall>x \<in> set o1. \<exists>j w. x = oVal j w" by auto
-    thus ?thesis by (rule announced_no_Cmp)
+    thus ?thesis by (rule announced_no_Stl)
   next
-    case (Cmp k lo hi)
-    have le: "hi \<le> lo" using Cons.prems(1) unfolding Cmp by auto
-    have "o1 = joint_claim (newly_special past lo hi dnc) lo hi"
-      using s1 unfolding Cmp by (simp add: Let_def)
-    thus ?thesis by (simp add: joint_claim_id[OF le])
-  qed
-  have M1e: "\<exists>dnc' obs' pend'. M1 = special_op past I dnc' obs' pend'"
+    case (Stl k c)
+    thus ?thesis using Cons.prems(1) by auto
+  qed  have M1e: "\<exists>dnc' obs' pend'. M1 = special_op past I dnc' obs' pend'"
     using s1 by (cases a) (auto simp: special_op_TS Let_def split: if_splits)
   then obtain dnc' obs' pend' where M1: "M1 = special_op past I dnc' obs' pend'" by blast
   have A2: "announced o2 = {}" by (rule Cons.hyps[OF C s2[unfolded M1]])
@@ -1611,8 +1562,8 @@ qed
 
 
 text \<open>Relaying a child's batch grows this operator's completed set by exactly what the child
-  announced: \<^const>\<open>oi\<close> turns each \<^const>\<open>oCmp\<close> into an
-  \<^const>\<open>Cmp\<close> and \<^const>\<open>final_dnc\<close> absorbs it, while verdicts pass through
+  announced: \<^const>\<open>oi\<close> turns each \<^const>\<open>oStl\<close> into an
+  \<^const>\<open>Stl\<close> and \<^const>\<open>final_dnc\<close> absorbs it, while verdicts pass through
   untouched.  The unary analogue of the binary \<open>set_of_final_dn_map_oi_same\<close>.\<close>
 
 lemma set_of_final_dnc_map_oi:
@@ -1625,14 +1576,14 @@ next
   proof (cases y)
     case (oVal j v) thus ?thesis using Cons.hyps by simp
   next
-    case (oCmp lo hi)
+    case (oStl c)
     have "set_of (final_dnc dnc (map (oi k) (y # outs)))
-        = set_of (final_dnc (tps_insert_range lo hi dnc) (map (oi k) outs))"
-      unfolding oCmp by simp
-    also have "\<dots> = set_of (tps_insert_range lo hi dnc) \<union> announced outs"
+        = set_of (final_dnc (tps_insert c dnc) (map (oi k) outs))"
+      unfolding oStl by simp
+    also have "\<dots> = set_of (tps_insert c dnc) \<union> announced outs"
       by (rule Cons.hyps)
-    also have "\<dots> = set_of dnc \<union> ({lo ..< hi} \<union> announced outs)" by auto
-    finally show ?thesis unfolding oCmp by simp
+    also have "\<dots> = set_of dnc \<union> ({c} \<union> announced outs)" by auto
+    finally show ?thesis unfolding oStl by simp
   qed
 qed
 
@@ -1668,7 +1619,7 @@ qed
 text \<open>\<^bold>\<open>The completion conjunct for a timestamp event.\<close>  It is NOT vacuous.  The
   timestamp token announces nothing of its own, but the batch is \<open>TS i t # relay\<close> and the
   relay may carry a genuine claim, which the operator processes through its ordinary
-  \<^const>\<open>Cmp\<close> branch.  So this is the SAME computation as on a claim event, run over a
+  \<^const>\<open>Stl\<close> branch.  So this is the SAME computation as on a claim event, run over a
   batch with a timestamp in front: \<^const>\<open>final_dnc\<close> steps over the timestamp, what the
   batch ends with is the child's announcement absorbed into \<open>dnc\<close>, and legality supplies
   the disjointness that turns the union into a difference.  Nothing here appeals to a timestamp
@@ -1915,7 +1866,7 @@ lemma special_op_Val_step_ok_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
       and ext: "extends (pVal p j0 w) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set ins"
-      and ncmp: "\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo"
+      and ncmp: "\<forall>k c. Stl k c \<notin> set ins"
       and st: "steps (special_op True I dnc obs pend) ins = (out, M)"
       and child: "{(u, tp). \<exists>k. Val k tp u \<in> set ins}
                   = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
@@ -2004,7 +1955,7 @@ lemma special_op_Val_step_ok_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
       and ext: "extends (pVal p j0 w) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set ins"
-      and ncmp: "\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo"
+      and ncmp: "\<forall>k c. Stl k c \<notin> set ins"
       and st: "steps (special_op False I dnc obs pend) ins = (out, M)"
       and child: "{(u, tp). \<exists>k. Val k tp u \<in> set ins}
                   = oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>"
@@ -2041,13 +1992,13 @@ qed
 
 text \<open>\<^bold>\<open>The verdict conjunct for a CLAIM event.\<close>  Structurally identical to
   the fact case: a claim carries no timestamp either, so the observation sequence is again fixed and
-  the interval test is again frozen (\<open>bnd_pCmp\<close>).  Only the COMPLETION conjunct differs
+  the interval test is again frozen (\<open>bnd_pStl\<close>).  Only the COMPLETION conjunct differs
   for claims, since there the child really does announce and the operator relays real
-  \<^const>\<open>oCmp\<close> tokens.\<close>
+  \<^const>\<open>oStl\<close> tokens.\<close>
 
-lemma special_op_Cmp_verdict_delta_Prev:
+lemma special_op_Stl_verdict_delta_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
-      and ext: "extends (pCmp lo hi) \<pi> \<pi>'"
+      and ext: "extends (pStl c) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set ins"
       and st: "steps (special_op True I dnc obs pend) ins = (out, M)"
       and child: "{(u, tp). \<exists>k. Val k tp u \<in> set ins}
@@ -2055,7 +2006,7 @@ lemma special_op_Cmp_verdict_delta_Prev:
   shows "{(u, j). oVal j u \<in> set out}
        = oooverdicts \<pi>' (Prev I \<beta>) - oooverdicts \<pi> (Prev I \<beta>)"
 proof -
-  have b: "\<And>tp. bnd \<pi>' I True tp = bnd \<pi> I True tp" by (rule bnd_pCmp[OF ext])
+  have b: "\<And>tp. bnd \<pi>' I True tp = bnd \<pi> I True tp" by (rule bnd_pStl[OF ext])
   have q: "\<And>tp. qualifies True I obs tp = bnd \<pi> I True tp"
     by (rule wf_special_qualifies_bnd[OF wf])
   have sub: "oooverdicts \<pi> \<beta> \<subseteq> oooverdicts \<pi>' \<beta>" by (rule oooverdicts_mono[OF ext])
@@ -2080,9 +2031,9 @@ proof -
   show ?thesis unfolding L L2 R E by simp
 qed
 
-lemma special_op_Cmp_verdict_delta_Next:
+lemma special_op_Stl_verdict_delta_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
-      and ext: "extends (pCmp lo hi) \<pi> \<pi>'"
+      and ext: "extends (pStl c) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set ins"
       and st: "steps (special_op False I dnc obs pend) ins = (out, M)"
       and child: "{(u, tp). \<exists>k. Val k tp u \<in> set ins}
@@ -2090,7 +2041,7 @@ lemma special_op_Cmp_verdict_delta_Next:
   shows "{(u, j). oVal j u \<in> set out}
        = oooverdicts \<pi>' (Next I \<beta>) - oooverdicts \<pi> (Next I \<beta>)"
 proof -
-  have b: "\<And>tp. bnd \<pi>' I False tp = bnd \<pi> I False tp" by (rule bnd_pCmp[OF ext])
+  have b: "\<And>tp. bnd \<pi>' I False tp = bnd \<pi> I False tp" by (rule bnd_pStl[OF ext])
   have q: "\<And>tp. qualifies False I obs tp = bnd \<pi> I False tp"
     by (rule wf_special_qualifies_bnd[OF wf])
   have sub: "oooverdicts \<pi> \<beta> \<subseteq> oooverdicts \<pi>' \<beta>" by (rule oooverdicts_mono[OF ext])
@@ -2130,7 +2081,7 @@ text \<open>\<^bold>\<open>The completion conjunct for a CLAIM event\<close> -- 
   obligation.  Disjointness is what turns the resulting UNION equation into a DIFFERENCE, and it
   comes from legality -- a legal batch never re-announces.\<close>
 
-lemma special_op_Cmp_completion_delta_Prev:
+lemma special_op_Stl_completion_delta_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
       and st: "steps (special_op True I dnc obs pend) (map (oi k) outs) = (out, M)"
       and chann: "announced outs = compl_set \<pi>' \<beta> - compl_set \<pi> \<beta>"
@@ -2169,9 +2120,9 @@ text \<open>\<^bold>\<open>The step obligation for a CLAIM event\<close>, comple
   conjunct consumes it: disjointness of what is announced from what was already announced is exactly
   the freshness half of \<^const>\<open>valid_outputs\<close>.\<close>
 
-lemma special_op_Cmp_step_ok_Prev:
+lemma special_op_Stl_step_ok_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
-      and ext: "extends (pCmp lo hi) \<pi> \<pi>'"
+      and ext: "extends (pStl c) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set (map (oi k) outs)"
       and st: "steps (special_op True I dnc obs pend) (map (oi k) outs) = (out, M)"
       and child: "{(u, tp). \<exists>k'. Val k' tp u \<in> set (map (oi k) outs)}
@@ -2198,9 +2149,9 @@ proof -
     by (rule special_op_legal_steps[OF leg la P st])
   have V: "{(u, j). oVal j u \<in> set out}
          = oooverdicts \<pi>' (Prev I \<beta>) - oooverdicts \<pi> (Prev I \<beta>)"
-    by (rule special_op_Cmp_verdict_delta_Prev[OF wf ext nts st child])
+    by (rule special_op_Stl_verdict_delta_Prev[OF wf ext nts st child])
   have A: "announced out = compl_set \<pi>' (Prev I \<beta>) - compl_set \<pi> (Prev I \<beta>)"
-    by (rule special_op_Cmp_completion_delta_Prev[OF wf st chann mono L])
+    by (rule special_op_Stl_completion_delta_Prev[OF wf st chann mono L])
   have S: "{j. special_ok True dnc j} = compl_set \<pi> (Prev I \<beta>)"
     by (rule special_ok_compl_set_Prev[OF dn])
   show ?thesis unfolding step_ok_def using V A L[unfolded S] by simp
@@ -2216,7 +2167,7 @@ text \<open>\<^bold>\<open>The completion conjunct for a CLAIM event\<close> -- 
   obligation.  Disjointness is what turns the resulting UNION equation into a DIFFERENCE, and it
   comes from legality -- a legal batch never re-announces.\<close>
 
-lemma special_op_Cmp_completion_delta_Next:
+lemma special_op_Stl_completion_delta_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
       and st: "steps (special_op False I dnc obs pend) (map (oi k) outs) = (out, M)"
       and chann: "announced outs = compl_set \<pi>' \<beta> - compl_set \<pi> \<beta>"
@@ -2255,9 +2206,9 @@ text \<open>\<^bold>\<open>The step obligation for a CLAIM event\<close>, comple
   conjunct consumes it: disjointness of what is announced from what was already announced is exactly
   the freshness half of \<^const>\<open>valid_outputs\<close>.\<close>
 
-lemma special_op_Cmp_step_ok_Next:
+lemma special_op_Stl_step_ok_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
-      and ext: "extends (pCmp lo hi) \<pi> \<pi>'"
+      and ext: "extends (pStl c) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set (map (oi k) outs)"
       and st: "steps (special_op False I dnc obs pend) (map (oi k) outs) = (out, M)"
       and child: "{(u, tp). \<exists>k'. Val k' tp u \<in> set (map (oi k) outs)}
@@ -2284,9 +2235,9 @@ proof -
     by (rule special_op_legal_steps[OF leg la P st])
   have V: "{(u, j). oVal j u \<in> set out}
          = oooverdicts \<pi>' (Next I \<beta>) - oooverdicts \<pi> (Next I \<beta>)"
-    by (rule special_op_Cmp_verdict_delta_Next[OF wf ext nts st child])
+    by (rule special_op_Stl_verdict_delta_Next[OF wf ext nts st child])
   have A: "announced out = compl_set \<pi>' (Next I \<beta>) - compl_set \<pi> (Next I \<beta>)"
-    by (rule special_op_Cmp_completion_delta_Next[OF wf st chann mono L])
+    by (rule special_op_Stl_completion_delta_Next[OF wf st chann mono L])
   have S: "{j. special_ok False dnc j} = compl_set \<pi> (Next I \<beta>)"
     by (rule special_ok_compl_set_Next[OF dn])
   show ?thesis unfolding step_ok_def using V A L[unfolded S] by simp
@@ -2333,7 +2284,7 @@ text \<open>What the relay segment does to the pending list.  With no timestamp 
   that define membership.\<close>
 
 lemma special_op_pend_vals:
-  "(\<And>j u. TS j u \<notin> set ins) \<Longrightarrow> (\<And>k lo hi. Cmp k lo hi \<notin> set ins) \<Longrightarrow>
+  "(\<And>j u. TS j u \<notin> set ins) \<Longrightarrow> (\<And>k c. Stl k c \<notin> set ins) \<Longrightarrow>
    steps (special_op past I dnc obs pend) ins = (out, M) \<Longrightarrow>
    \<exists>pend'. M = special_op past I dnc obs pend' \<and>
      set pend' = set pend \<union> {(v, tp). (\<exists>k. Val k tp v \<in> set ins) \<and> pend_ok past tp
@@ -2348,7 +2299,7 @@ next
   obtain o2 M2 where s2: "steps M1 ins = (o2, M2)" by fastforce
   from Cons.prems(3) s1 s2 have outM: "M = M2" by (simp add: steps_Cons)
   have T: "\<And>j u. TS j u \<notin> set ins" using Cons.prems(1) by simp
-  have C: "\<And>k lo hi. Cmp k lo hi \<notin> set ins" using Cons.prems(2) by simp
+  have C: "\<And>k c. Stl k c \<notin> set ins" using Cons.prems(2) by simp
   show ?case
   proof (cases a)
     case (Val k tp v)
@@ -2403,8 +2354,8 @@ next
     have "TS j u \<in> set (a # ins)" unfolding TS by simp
     thus ?thesis using Cons.prems(1) by blast
   next
-    case (Cmp k lo hi)
-    have "Cmp k lo hi \<in> set (a # ins)" unfolding Cmp by simp
+    case (Stl k c)
+    have "Stl k c \<in> set (a # ins)" unfolding Stl by simp
     thus ?thesis using Cons.prems(2) by blast
   qed
 qed
@@ -2412,7 +2363,7 @@ qed
 
 text \<open>\<^bold>\<open>What a relayed batch leaves in the pending list when it may carry claims.\<close>
   The companion of \<open>special_op_pend_vals\<close> for the CLAIM event, where the relay is
-  \<open>map (oi k) outs\<close> and so may contain \<^const>\<open>Cmp\<close> tokens.  Two things change
+  \<open>map (oi k) outs\<close> and so may contain \<^const>\<open>Stl\<close> tokens.  Two things change
   relative to that lemma: the completed set MOVES, from \<open>dnc\<close> to
   \<^const>\<open>final_dnc\<close>, and each claim COLLECTS entries whose destination it decides.
 
@@ -2530,13 +2481,13 @@ next
     have "TS j u \<in> set (a # ins)" unfolding TS by simp
     thus ?thesis using Cons.prems(1) by blast
   next
-    case (Cmp k lo hi)
-    let ?dnc' = "tps_insert_range lo hi dnc"
+    case (Stl k c)
+    let ?dnc' = "tps_insert c dnc"
     let ?p1 = "[x \<leftarrow> pend. \<not> special_ok past ?dnc' (tgt past (snd x))]"
-    from Cons.prems(2) Cmp have tail:
+    from Cons.prems(2) Stl have tail:
       "valid_inputs (\<lambda>_::1. ?dnc') (\<lambda>_::1. attrs) ins" by simp
     have M1: "M1 = special_op past I ?dnc' obs ?p1"
-      using s1 unfolding Cmp by (simp add: Let_def)
+      using s1 unfolding Stl by (simp add: Let_def)
     have P': "\<And>x. x \<in> set ?p1 \<Longrightarrow>
          pend_ok past (snd x) \<and> \<not> qualifies past I obs (snd x)
          \<and> \<not> special_ok past ?dnc' (tgt past (snd x))"
@@ -2557,24 +2508,24 @@ next
       by (rule special_ok_mono[OF grow])
     have E: "set pend'
            = {(w, tq). ((w, tq) \<in> set pend
-                 \<or> (\<exists>k'. Val k' tq w \<in> set (Cmp k lo hi # ins)))
+                 \<or> (\<exists>k'. Val k' tq w \<in> set (Stl k c # ins)))
                \<and> pend_ok past tq \<and> \<not> qualifies past I obs tq
-               \<and> \<not> special_ok past (final_dnc dnc (Cmp k lo hi # ins)) (tgt past tq)}"
+               \<and> \<not> special_ok past (final_dnc dnc (Stl k c # ins)) (tgt past tq)}"
       unfolding e using drop_excl by auto
-    show ?thesis unfolding Cmp using MM m E by (intro exI[of _ pend']) simp
+    show ?thesis unfolding Stl using MM m E by (intro exI[of _ pend']) simp
   qed
 qed
 
 
-text \<open>The form the two preservation lemmas below actually use: with every claim in the batch
-  degenerate the completed set does not move, so the characterisation can be read at \<open>dnc\<close>
+text \<open>The form the two preservation lemmas below actually use: with no claim in the batch
+  the completed set does not move, so the characterisation can be read at \<open>dnc\<close>
   itself rather than at the batch's final set.  This REPLACES the old
   \<open>special_op_pend_vals\<close> in both, and it is a strictly better fit: its third conjunct is
   one of the invariant's own, which the union-shaped conclusion had to re-derive.\<close>
 
-lemma special_op_pend_degen:
+lemma special_op_pend_no_Stl:
   assumes nts: "\<And>j u. TS j u \<notin> set ins"
-      and degen: "\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo"
+      and degen: "\<forall>k c. Stl k c \<notin> set ins"
       and leg: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins"
       and P: "\<And>x. x \<in> set pend \<Longrightarrow> pend_ok past (snd x)
                 \<and> \<not> qualifies past I obs (snd x)
@@ -2585,7 +2536,7 @@ lemma special_op_pend_degen:
         \<and> pend_ok past tp \<and> \<not> qualifies past I obs tp
         \<and> \<not> special_ok past dnc (tgt past tp)}"
 proof -
-  have eq: "final_dnc dnc ins = dnc" by (rule final_dnc_degen[OF degen])
+  have eq: "final_dnc dnc ins = dnc" by (rule final_dnc_no_Stl[OF degen])
   show ?thesis using special_op_pend_batch[OF nts leg P st, unfolded eq] .
 qed
 
@@ -2595,7 +2546,7 @@ section \<open>The invariant survives a step\<close>
 text \<open>\<^bold>\<open>Invariant preservation across a timestamp event.\<close>  The batch is
   \<open>TS i t # map (oi k) outs\<close>: the wire hands over the timestamp FIRST and the child's
   relay after, and that relay is NOT claim-free -- whatever the child announced arrives here as a
-  \<^const>\<open>Cmp\<close> and is processed by the operator's ordinary claim branch.  So the completed
+  \<^const>\<open>Stl\<close> and is processed by the operator's ordinary claim branch.  So the completed
   set MOVES, from \<open>dnc\<close> to \<^const>\<open>final_dnc\<close>, exactly as on a claim event, and
   the invariant is re-established there rather than at \<open>dnc\<close>.
 
@@ -2736,7 +2687,7 @@ lemma wf_special_step_Val:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
       and ext: "extends (pVal p j0 w) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set ins"
-      and ncmp: "\<forall>k lo hi. Cmp k lo hi \<in> set ins \<longrightarrow> hi \<le> lo"
+      and ncmp: "\<forall>k c. Stl k c \<notin> set ins"
       and leg: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins"
       and st: "steps (special_op past I dnc obs pend) ins = (out, M)"
       and child: "{(u, tp). \<exists>k. Val k tp u \<in> set ins}
@@ -2760,7 +2711,7 @@ proof -
           \<and> \<not> special_ok past dnc (tgt past (snd x))"
       using po unfolding xw by simp
   qed
-  from special_op_pend_degen[OF nts ncmp leg P st] obtain pend' where
+  from special_op_pend_no_Stl[OF nts ncmp leg P st] obtain pend' where
     Mf: "M = special_op past I dnc obs pend'" and
     pe: "set pend' = {(v, tp). ((v, tp) \<in> set pend \<or> (\<exists>k. Val k tp v \<in> set ins))
             \<and> pend_ok past tp \<and> \<not> qualifies past I obs tp
@@ -2826,9 +2777,9 @@ text \<open>Invariant preservation across a CLAIM event.  The mirror of
   needed, and the whole content is again the pending conjunct, now supplied by
   \<open>special_op_pend_batch\<close>.\<close>
 
-lemma wf_special_step_Cmp:
+lemma wf_special_step_Stl:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
-      and ext: "extends (pCmp lo hi) \<pi> \<pi>'"
+      and ext: "extends (pStl c) \<pi> \<pi>'"
       and nts: "\<And>j u. TS j u \<notin> set (map (oi k) outs)"
       and st: "steps (special_op past I dnc obs pend) (map (oi k) outs) = (out, M)"
       and child: "{(u, tp). \<exists>k'. Val k' tp u \<in> set (map (oi k) outs)}

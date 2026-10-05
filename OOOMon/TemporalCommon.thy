@@ -63,45 +63,6 @@ proof -
   show ?thesis unfolding tp_fails_def all_gaps_def ats by auto
 qed
 
-section \<open>Announcing a set that is not tied to one claim's range\<close>
-
-text \<open>\<^const>\<open>joint_claim\<close> (Spec.thy) tests the delta against the range the CALLER passes,
-  not against any incoming claim, so it collapses a contiguous delta to a single
-  \<^const>\<open>oCmp\<close> whenever the caller offers the delta's own convex hull.  That is exactly
-  what a temporal operator wants: the prefix tier -- everything below the joint floor, which the old
-  watermark design announced as one advance -- is contiguous and costs ONE token, and the sparse
-  tier above degrades to points only where progress really is gapped.\<close>
-
-definition range_claim :: "nat set \<Rightarrow> 'a output list" where
-  "range_claim J = (if J = {} then [] else joint_claim J (Min J) (Suc (Max J)))"
-
-lemma announced_range_claim:
-  assumes fin: "finite J"
-  shows "announced (range_claim J) = J"
-proof (cases "J = {}")
-  case True thus ?thesis by (simp add: range_claim_def)
-next
-  case False
-  thus ?thesis unfolding range_claim_def using announced_joint_claim[OF fin] by simp
-qed
-
-lemma no_oVal_range_claim: "oVal j u \<notin> set (range_claim J)"
-  unfolding range_claim_def joint_claim_def by (auto split: if_splits)
-
-lemma range_claim_legal:
-  assumes fin: "finite J" and fresh: "J \<inter> D = {}"
-      and rest: "valid_outputs (D \<union> J) n os"
-  shows "valid_outputs D n (range_claim J @ os)"
-proof (cases "J = {}")
-  case True thus ?thesis using rest by (simp add: range_claim_def)
-next
-  case False
-  have mi: "Min J \<in> J" using fin False by (rule Min_in)
-  have le: "Min J \<le> Suc (Max J)" using Max_ge[OF fin mi] by simp
-  show ?thesis unfolding range_claim_def
-    using False joint_claim_legal[OF fin fresh le rest] by simp
-qed
-
 text \<open>A timestamp narrows the admissible boxes, so \<^const>\<open>tp_fails\<close> -- a universal
   statement over those boxes -- only ever becomes MORE true, the live-candidate set shrinks, and the
   completed set grows again.  This is the \<open>compl_set_pTS\<close> casualty realised in the
@@ -145,7 +106,7 @@ proof -
 qed
 
 lemma set_of_fun_upd_mono:
-  "set_of (dn k') \<subseteq> set_of ((dn(k := tps_insert_range lo hi (dn k))) k')"
+  "set_of (dn k') \<subseteq> set_of ((dn(k := tps_insert c (dn k))) k')"
   by (cases "k' = k") auto
 
 section \<open>When the interval test is settled\<close>
@@ -289,8 +250,8 @@ fun pinned_ins :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (
 | "pinned_ins dn obs (Val k i v # is) = pinned_ins dn obs is"
 | "pinned_ins dn obs (TS tp ts # is) =
      (pinned_dn dn obs \<and> pinned_ins dn (insert_into_obsseq tp ts obs) is)"
-| "pinned_ins dn obs (Cmp k lo hi # is) =
-     pinned_ins (dn(k := tps_insert_range lo hi (dn k))) obs is"
+| "pinned_ins dn obs (Stl k c # is) =
+     pinned_ins (dn(k := tps_insert c (dn k))) obs is"
 
 lemma pinned_dn_dset:
   assumes refl: "obs_reflects \<pi> obs"
@@ -315,7 +276,7 @@ text \<open>The relayed-batch discharge, with EXACTLY the hypotheses \<open>vali
 lemma pinned_ins_no_TS:
   assumes obsref: "obs_reflects \<pi> obs"
       and dnsub:  "\<And>k. set_of (dn k) \<subseteq> dset \<pi>"
-      and cmpsub: "\<And>k lo hi. Cmp k lo hi \<in> set ins \<Longrightarrow> {lo ..< hi} \<subseteq> dset \<pi>"
+      and cmpsub: "\<And>k c. Stl k c \<in> set ins \<Longrightarrow> {c} \<subseteq> dset \<pi>"
       and nts:    "\<forall>y \<in> set ins. \<not> is_TS y"
   shows "pinned_ins dn obs ins"
   using dnsub cmpsub nts
@@ -326,8 +287,8 @@ next
   case (Cons x xs)
   have base: "pinned_dn dn obs" by (rule pinned_dn_dset[OF obsref Cons.prems(1)])
   have ntsx: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems(3) by simp
-  have cmpx: "{lo' ..< hi'} \<subseteq> dset \<pi>" if "Cmp k' lo' hi' \<in> set xs" for k' lo' hi'
-    using Cons.prems(2)[of k' lo' hi'] that by simp
+  have cmpx: "{c'} \<subseteq> dset \<pi>" if "Stl k' c' \<in> set xs" for k' c'
+    using Cons.prems(2)[of k' c'] that by simp
   show ?case
   proof (cases x)
     case (Val k i v)
@@ -338,24 +299,24 @@ next
     have "is_TS x" unfolding TS by simp
     thus ?thesis using Cons.prems(3) by simp
   next
-    case (Cmp k lo hi)
-    have rng: "{lo ..< hi} \<subseteq> dset \<pi>"
-      using Cons.prems(2)[of k lo hi] unfolding Cmp by simp
-    have sub': "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') \<subseteq> dset \<pi>" for k'
+    case (Stl k c)
+    have rng: "{c} \<subseteq> dset \<pi>"
+      using Cons.prems(2)[of k c] unfolding Stl by simp
+    have sub': "set_of ((dn(k := tps_insert c (dn k))) k') \<subseteq> dset \<pi>" for k'
     proof (cases "k' = k")
       case True
-      have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k) \<union> {lo ..< hi}"
+      have "set_of ((dn(k := tps_insert c (dn k))) k') = set_of (dn k) \<union> {c}"
         using True by simp
       thus ?thesis using Cons.prems(1)[of k] rng by blast
     next
       case False
-      have "set_of ((dn(k := tps_insert_range lo hi (dn k))) k') = set_of (dn k')"
+      have "set_of ((dn(k := tps_insert c (dn k))) k') = set_of (dn k')"
         using False by simp
       thus ?thesis using Cons.prems(1)[of k'] by blast
     qed
-    have "pinned_ins (dn(k := tps_insert_range lo hi (dn k))) obs xs"
+    have "pinned_ins (dn(k := tps_insert c (dn k))) obs xs"
       by (rule Cons.hyps[OF sub' cmpx ntsx])
-    thus ?thesis unfolding Cmp using base by simp
+    thus ?thesis unfolding Stl using base by simp
   qed
 qed
 
@@ -415,7 +376,7 @@ lemma obs_after_Nil [simp]: "obs_after obs [] = obs"
 lemma obs_after_Cons [simp]:
   "obs_after obs (Val k i v # ins) = obs_after obs ins"
   "obs_after obs (TS tp ts # ins) = obs_after (insert_into_obsseq tp ts obs) ins"
-  "obs_after obs (Cmp k lo hi # ins) = obs_after obs ins"
+  "obs_after obs (Stl k c # ins) = obs_after obs ins"
   by (simp_all add: obs_after_def)
 
 text \<open>\<^bold>\<open>Timestamp legality on the range wire.\<close>  The twin of \<open>valid_ts\<close>
@@ -424,7 +385,7 @@ text \<open>\<^bold>\<open>Timestamp legality on the range wire.\<close>  The tw
   time-point at or above the floor, may not overwrite a \<^const>\<open>Literal\<close>, and must lie
   inside the bounds already known for that point.
 
-  The \<^const>\<open>Cmp\<close> clause is where the two wires differ.  \<open>valid_ts\<close> demands
+  The \<^const>\<open>Stl\<close> clause is where the two wires differ.  \<open>valid_ts\<close> demands
   literals below the point an \<open>Adv\<close> moves to; here the claim may land ABOVE a gap and
   move the floor by an unbounded amount or not at all, so the demand is stated on the floor the
   claim actually produces, \<open>hull_of\<close> of the widened set.  This is the hypothesis the
@@ -440,14 +401,14 @@ fun valid_ts :: "obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" wh
       fst (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<le> ts \<and>
       enat ts \<le> snd (to_ts_range (obs ! (find_index_obs tp compare_tp obs))) \<and>
       valid_ts (insert_into_obsseq tp ts obs) is)"
-| "valid_ts obs (Cmp k lo hi # is) =
-     ((\<forall>p \<in> {lo ..< hi}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<and>
+| "valid_ts obs (Stl k c # is) =
+     ((\<forall>p \<in> {c}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<and>
       valid_ts obs is)"
 
 text \<open>\<^bold>\<open>Discharging the two obligations for a RELAYED batch.\<close>  The wire hands this
   operator its own broadcast first and the children's batches after, and a relayed batch never
   carries an \<^const>\<open>TS\<close> -- \<^const>\<open>oi\<close> tags verdicts and claims only.  So the whole
-  of \<^const>\<open>valid_ts\<close> on that segment reduces to the \<^const>\<open>Cmp\<close> clause, and the
+  of \<^const>\<open>valid_ts\<close> on that segment reduces to the \<^const>\<open>Stl\<close> clause, and the
   two lemmas below say what a caller must supply for it.
 
   The first is bookkeeping: a batch with no timestamp leaves the observation sequence where it
@@ -499,15 +460,15 @@ next
     by (simp add: obs_after_def)
   show ?case unfolding oa by (rule "3.hyps"[OF vts' wf'])
 next
-  case (4 obs k lo hi "is")
+  case (4 obs k c "is")
   have vts: "valid_ts obs is" using "4.prems"(1) by simp
-  have oa: "obs_after obs (Cmp k lo hi # is) = obs_after obs is" by (simp add: obs_after_def)
+  have oa: "obs_after obs (Stl k c # is) = obs_after obs is" by (simp add: obs_after_def)
   show ?case unfolding oa by (rule "4.hyps"[OF vts "4.prems"(2)])
 qed
 
 lemma valid_ts_no_TS:
   assumes obsref: "obs_reflects \<pi> obs"
-      and cmpsub: "\<And>k lo hi. Cmp k lo hi \<in> set ins \<Longrightarrow> {lo ..< hi} \<subseteq> dset \<pi>"
+      and cmpsub: "\<And>k c. Stl k c \<in> set ins \<Longrightarrow> {c} \<subseteq> dset \<pi>"
       and nts:    "\<forall>y \<in> set ins. \<not> is_TS y"
   shows "valid_ts obs ins"
 proof -
@@ -525,9 +486,9 @@ proof -
   next
     case (Cons x xs)
     have ntsx: "\<forall>y \<in> set xs. \<not> is_TS y" using Cons.prems(2) by simp
-    have cmpx: "{lo' ..< hi'} \<subseteq> dset \<pi>" if "Cmp k' lo' hi' \<in> set xs" for k' lo' hi'
-    proof (rule Cons.prems(1)[of k' lo' hi'])
-      show "Cmp k' lo' hi' \<in> set (x # xs)" using that by simp
+    have cmpx: "{c'} \<subseteq> dset \<pi>" if "Stl k' c' \<in> set xs" for k' c'
+    proof (rule Cons.prems(1)[of k' c'])
+      show "Stl k' c' \<in> set (x # xs)" using that by simp
     qed
     show ?case
     proof (cases x)
@@ -539,19 +500,19 @@ proof -
       have "is_TS x" unfolding TS by simp
       thus ?thesis using Cons.prems(2) by simp
     next
-      case (Cmp k lo hi)
-      have rng: "{lo ..< hi} \<subseteq> dset \<pi>"
-      proof (rule Cons.prems(1)[of k lo hi])
-        show "Cmp k lo hi \<in> set (x # xs)" unfolding Cmp by simp
+      case (Stl k c)
+      have rng: "{c} \<subseteq> dset \<pi>"
+      proof (rule Cons.prems(1)[of k c])
+        show "Stl k c \<in> set (x # xs)" unfolding Stl by simp
       qed
-      have rcov: "\<forall>p \<in> {lo ..< hi}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
+      have rcov: "\<forall>p \<in> {c}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)"
       proof
-        fix p assume "p \<in> {lo ..< hi}"
+        fix p assume "p \<in> {c}"
         hence "p \<in> dset \<pi>" using rng by blast
         thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by (rule lit)
       qed
       have tail: "valid_ts obs xs" by (rule Cons.hyps[OF cmpx ntsx])
-      show ?thesis unfolding Cmp using rcov tail by simp
+      show ?thesis unfolding Stl using rcov tail by simp
     qed
   qed
 qed

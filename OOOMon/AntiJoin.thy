@@ -40,17 +40,17 @@ lemma ANTIJOIN_alt: "ANTIJOIN proj A B = {(v,i). (v,i) \<in> A \<and> (proj v, i
 
 section \<open>The operator\<close>
 
-text \<open>The Cmp branch is the whole design in miniature.  A claim on channel 2 that
-  \<open>[lo, hi)\<close> is decided does three things, and the obligations say which:
+text \<open>The Stl branch is the whole design in miniature.  A claim on channel 2 that \<open>c\<close> is
+  decided does three things, and the obligations say which:
 
-    \<^item> RELEASE the pending alpha-tuples at those time-points, because their verdicts are now
+    \<^item> RELEASE the pending alpha-tuples at \<open>c\<close>, because their verdicts are now
       determined.  This is the per-time-point analogue of the prefix release over
-      \<open>[f 2 ..< f' 2]\<close>, with the range coming from the token instead of from a frontier
-      difference, which is why the existing fold is reused verbatim.
+      \<open>[f 2 ..< f' 2]\<close>, with the time-point coming from the token instead of from a frontier
+      difference.
     \<^item> RECORD the claim in \<open>dn 2\<close>, since the guard for later alpha-tuples reads it.
-    \<^item> ANNOUNCE the time-points that are now decided for the CONJUNCTION, which by
-      \<^const>\<open>compl_set\<close> at AntiJoin is the intersection.  Announcing the incoming range
-      unchanged would over-claim: alpha may not have decided those time-points yet.
+    \<^item> ANNOUNCE \<open>c\<close> if it is now decided for the CONJUNCTION, which by
+      \<^const>\<open>compl_set\<close> at AntiJoin is the intersection.  Announcing the incoming time-point
+      unconditionally would over-claim: alpha may not have decided it yet.
 
   The third point is the one a hand-written operator gets wrong, and the completion
   obligation catches it.\<close>
@@ -69,17 +69,14 @@ primcorec antijoin_op ::
                 ((if covered (dn 1) i then bufs else buf_add 2 i v bufs)
                    (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v])))))
    | TS i t \<Rightarrow> ([], antijoin_op dn proj bufs)
-   | Cmp k lo hi \<Rightarrow>
-       (let dn' = dn(k := tps_insert_range lo hi (dn k));
+   | Stl k c \<Rightarrow>
+       (let dn' = dn(k := tps_insert c (dn k));
             rel = (if k = 2
-                   then concat (map (\<lambda>i. map (oVal i)
-                          [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])
+                   then map (oVal c) [v \<leftarrow> buf_at bufs 1 c. proj v \<notin> set (buf_at bufs 2 c)]
                    else []);
-            cmp = joint_claim (newly_joint_dn k lo hi dn) lo hi;
-            bufs' = (if k = 2 then buf_clear_range 1 lo hi bufs
-                     else buf_clear_range 2 lo hi bufs)
+            cmp = settle (newly_joint_dn k c dn);
+            bufs' = (if k = 2 then buf_clear 1 c bufs else buf_clear 2 c bufs)
         in (rel @ cmp, antijoin_op dn' proj bufs')))"
-
 section \<open>Basic step equations\<close>
 
 lemma antijoin_op_TS: "step (antijoin_op dn proj bufs) (TS i t) = ([], antijoin_op dn proj bufs)"
@@ -114,36 +111,12 @@ lemma antijoin_op_Val_alpha_pending:
 
 section \<open>What the release-time GC does to the buffers\<close>
 
-text \<open>Clearing a range drops exactly the alpha entries inside it and touches nothing else.  The
-  fold is over a finite interval, so this is a straightforward induction, and it is what lets the
-  verdict proof treat the released tuples as removed from the pending set.\<close>
+text \<open>Clearing a time-point drops exactly the entries there and touches nothing else, which is
+  what lets the verdict proof treat the released tuples as removed from the pending set.\<close>
 
 lemma buf_at_clear:
   "buf_at (buf_clear k i bufs) k' j = (if k = k' \<and> i = j then [] else buf_at bufs k' j)"
   by (simp add: buf_clear_def buf_at_def)
-
-lemma buf_at_clear_range:
-  "buf_at (buf_clear_range k lo hi bufs) k' j
-   = (if k = k' \<and> j \<in> {lo ..< hi} then [] else buf_at bufs k' j)"
-proof (induct hi arbitrary: bufs rule: less_induct)
-  case (less hi)
-  show ?case
-  proof (cases "hi \<le> lo")
-    case True
-    hence "[lo ..< hi] = []" by simp
-    thus ?thesis using True by (simp add: buf_clear_range_def)
-  next
-    case False
-    then obtain h where h: "hi = Suc h" and lh: "lo \<le> h" by (cases hi) auto
-    have "[lo ..< hi] = [lo ..< h] @ [h]" using h lh by (simp add: upt_Suc)
-    hence unf: "buf_clear_range k lo hi bufs = buf_clear k h (buf_clear_range k lo h bufs)"
-      by (simp add: buf_clear_range_def)
-    have ih: "buf_at (buf_clear_range k lo h bufs) k' j
-            = (if k = k' \<and> j \<in> {lo ..< h} then [] else buf_at bufs k' j)"
-      using less.hyps[of h bufs] h by simp
-    show ?thesis unfolding unf buf_at_clear ih using h lh by auto
-  qed
-qed
 
 section \<open>The pending alpha set\<close>
 
@@ -151,10 +124,10 @@ text \<open>The verdict statement is about the tuples the operator is holding ba
   \<^const>\<open>buf_set\<close>: channel 1 holds the alphas still awaiting a decision, channel 2 the betas
   seen so far.\<close>
 
-lemma buf_set_clear_range:
-  "buf_set (buf_clear_range k lo hi bufs) k'
-   = (if k = k' then {(v, i) \<in> buf_set bufs k'. i \<notin> {lo ..< hi}} else buf_set bufs k')"
-  by (auto simp: buf_set_def buf_at_clear_range)
+lemma buf_set_clear:
+  "buf_set (buf_clear k c bufs) k'
+   = (if k = k' then {(v, i) \<in> buf_set bufs k'. i \<notin> {c}} else buf_set bufs k')"
+  by (auto simp: buf_set_def buf_at_clear)
 
 section \<open>One alpha-tuple at a decided time-point\<close>
 
@@ -184,59 +157,36 @@ lemma antijoin_out_TS:
 
 section \<open>The release batch on a beta completion\<close>
 
-text \<open>A claim that \<open>[lo, hi)\<close> is decided for beta releases every pending alpha in that
-  range whose projection has no beta match, which is the ANTIJOIN of the pending alphas there
-  against the betas.  This is the one place the operator emits more than one verdict at a time,
-  and the released set is exactly what the pending set loses.\<close>
+text \<open>A claim that \<open>c\<close> is decided for beta releases every pending alpha there whose
+  projection has no beta match, which is the ANTIJOIN of the pending alphas at \<open>c\<close> against the
+  betas.  This is the one place the operator emits more than one verdict at a time, and the
+  released set is exactly what the pending set loses.\<close>
 
-lemma antijoin_out_Cmp_beta:
-  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)))}
-   = ANTIJOIN proj {(v, i) \<in> buf_set bufs 1. i \<in> {lo ..< hi}} (buf_set bufs 2)"
-proof -
-  define rel where "rel = concat (map (\<lambda>i. map (oVal i)
-      [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])"
-  define cmp :: "'a output list"
-    where "cmp = joint_claim (newly_joint_dn (2::2) lo hi dn) lo hi"
-  have out: "fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)) = rel @ cmp"
-    unfolding rel_def cmp_def by (simp add: Let_def)
-  have nocmp: "{(u, j). oVal j u \<in> set cmp} = {}"
-    unfolding cmp_def by (rule no_oVal_joint_claim)
-  have relset: "{(u, j). oVal j u \<in> set rel}
-              = {(u, j). j \<in> {lo ..< hi} \<and> u \<in> set (buf_at bufs 1 j)
-                         \<and> proj u \<notin> set (buf_at bufs 2 j)}"
-    unfolding rel_def by auto
-  have "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)))}
-      = {(u, j). oVal j u \<in> set rel} \<union> {(u, j). oVal j u \<in> set cmp}"
-    unfolding out by auto
-  also have "\<dots> = {(u, j). j \<in> {lo ..< hi} \<and> u \<in> set (buf_at bufs 1 j)
-                           \<and> proj u \<notin> set (buf_at bufs 2 j)}"
-    unfolding relset nocmp by simp
-  also have "\<dots> = ANTIJOIN proj {(v, i) \<in> buf_set bufs 1. i \<in> {lo ..< hi}} (buf_set bufs 2)"
-    by (auto simp: ANTIJOIN_alt buf_set_def)
-  finally show ?thesis .
-qed
+lemma antijoin_out_Stl_beta:
+  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Stl 2 c)))}
+   = ANTIJOIN proj {(v, i) \<in> buf_set bufs 1. i \<in> {c}} (buf_set bufs 2)"
+  by (auto simp: Let_def ANTIJOIN_alt buf_set_def)
 
-lemma antijoin_out_Cmp_alpha:
-  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Cmp 1 lo hi)))} = {}"
-  by (auto simp: Let_def joint_claim_def split: if_splits)
-
+lemma antijoin_out_Stl_alpha:
+  "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Stl 1 c)))} = {}"
+  by (simp add: Let_def)
 section \<open>Completion, and the payoff step equations\<close>
 
-lemma antijoin_op_announced_Cmp:
-  "announced (fst (step (antijoin_op dn proj bufs) (Cmp k lo hi))) = newly_joint_dn k lo hi dn"
-  by (simp add: announced_joint_claim newly_joint_dn_finite)
+lemma antijoin_op_announced_Stl:
+  "announced (fst (step (antijoin_op dn proj bufs) (Stl k c))) = newly_joint_dn k c dn"
+  by (simp add: announced_settle newly_joint_dn_finite)
 
 lemma antijoin_op_completion:
   assumes dn\<alpha>: "set_of (dn 1) = compl_set \<pi> \<alpha>"
-      and grow: "compl_set \<pi>' \<beta> = compl_set \<pi> \<beta> \<union> {lo ..< hi}"
+      and grow: "compl_set \<pi>' \<beta> = compl_set \<pi> \<beta> \<union> {c}"
       and same: "compl_set \<pi>' \<alpha> = compl_set \<pi> \<alpha>"
-      and fresh: "{lo ..< hi} \<inter> compl_set \<pi> \<beta> = {}"
-  shows "completion_ok \<pi> \<pi>' (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi)))
+      and fresh: "{c} \<inter> compl_set \<pi> \<beta> = {}"
+  shows "completion_ok \<pi> \<pi>' (fst (step (antijoin_op dn proj bufs) (Stl 2 c)))
            (AntiJoin \<alpha> \<beta>)"
 proof -
-  have a: "announced (fst (step (antijoin_op dn proj bufs) (Cmp 2 lo hi))) = newly_joint_dn 2 lo hi dn"
-    by (rule antijoin_op_announced_Cmp)
-  have b: "newly_joint_dn 2 lo hi dn =
+  have a: "announced (fst (step (antijoin_op dn proj bufs) (Stl 2 c))) = newly_joint_dn 2 c dn"
+    by (rule antijoin_op_announced_Stl)
+  have b: "newly_joint_dn 2 c dn =
            (compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>) - (compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>)"
     unfolding newly_joint_dn_def other_def covered_def using dn\<alpha> grow same fresh by auto
   show ?thesis unfolding completion_ok_def a b by simp
@@ -311,33 +261,32 @@ next
       using s1 TS by simp_all
     from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 TS by simp
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
     define rel where
       "rel = (if k = 2
-              then concat (map (\<lambda>i. map (oVal i)
-                     [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])
+              then map (oVal c) [v \<leftarrow> buf_at bufs 1 c. proj v \<notin> set (buf_at bufs 2 c)]
               else [])"
-    have o1e: "o1 = rel @ joint_claim (newly_joint_dn k lo hi dn) lo hi"
-      using s1 Cmp by (simp add: rel_def Let_def)
+    have o1e: "o1 = rel @ settle (newly_joint_dn k c dn)"
+      using s1 Stl by (simp add: rel_def Let_def)
     have arel: "announced rel = {}" unfolding rel_def by simp
-    have o1: "announced o1 = newly_joint_dn k lo hi dn"
+    have o1: "announced o1 = newly_joint_dn k c dn"
       unfolding o1e announced_append arel
-      using announced_joint_claim[OF newly_joint_dn_finite] by simp
+      using announced_settle[OF newly_joint_dn_finite] by simp
     obtain bufs' where M1: "M1 = antijoin_op dn' proj bufs'"
-      using s1 Cmp by (auto simp: dn'_def Let_def)
+      using s1 Stl by (auto simp: dn'_def Let_def)
     from Cons.hyps[OF s2[unfolded M1]]
     have ih: "announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))
             = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" .
-    have step: "newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2))
+    have step: "newly_joint_dn k c dn \<union> (set_of (dn 1) \<inter> set_of (dn 2))
               = set_of (dn' 1) \<inter> set_of (dn' 2)"
       unfolding dn'_def by (rule newly_joint_dn_step)
     have "announced out \<union> (set_of (dn 1) \<inter> set_of (dn 2))
-        = announced o2 \<union> (newly_joint_dn k lo hi dn \<union> (set_of (dn 1) \<inter> set_of (dn 2)))"
+        = announced o2 \<union> (newly_joint_dn k c dn \<union> (set_of (dn 1) \<inter> set_of (dn 2)))"
       unfolding outM using o1 by auto
     also have "\<dots> = announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))" unfolding step ..
     also have "\<dots> = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" by (rule ih)
-    finally show ?thesis using Cmp by (simp add: dn'_def)
+    finally show ?thesis using Stl by (simp add: dn'_def)
   qed
 qed
 
@@ -427,21 +376,20 @@ next
     from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
     from Cons.hyps[OF vo B s2[unfolded M1]] show ?thesis unfolding outM by (simp add: o1)
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
-    from Cons.prems(1) Cmp have le: "lo \<le> hi" and dj: "{lo ..< hi} \<inter> set_of (dn k) = {}"
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
+    from Cons.prems(1) Stl have dj: "{c} \<inter> set_of (dn k) = {}"
       and vo: "valid_inputs dn' attrs is" by (simp_all add: dn'_def)
     define rel where
       "rel = (if k = 2
-              then concat (map (\<lambda>i. map (oVal i)
-                     [v \<leftarrow> buf_at bufs 1 i. proj v \<notin> set (buf_at bufs 2 i)]) [lo ..< hi])
+              then map (oVal c) [v \<leftarrow> buf_at bufs 1 c. proj v \<notin> set (buf_at bufs 2 c)]
               else [])"
-    have o1e: "o1 = rel @ joint_claim (newly_joint_dn k lo hi dn) lo hi"
-      using s1 Cmp by (simp add: rel_def Let_def)
+    have o1e: "o1 = rel @ settle (newly_joint_dn k c dn)"
+      using s1 Stl by (simp add: rel_def Let_def)
     define bfs where
-      "bfs = (if k = 2 then buf_clear_range 1 lo hi bufs else buf_clear_range 2 lo hi bufs)"
+      "bfs = (if k = 2 then buf_clear 1 c bufs else buf_clear 2 c bufs)"
     have M1: "M1 = antijoin_op dn' proj bfs"
-      using s1 Cmp by (simp add: dn'_def bfs_def Let_def)
+      using s1 Stl by (simp add: dn'_def bfs_def Let_def)
     text \<open>The sharp invariant survives a claim: on a BETA claim the buffer loses exactly the
       claimed range, which is exactly what beta's set gains, so pending alphas stay outside it;
       on an ALPHA claim beta's set does not move at all.\<close>
@@ -452,28 +400,28 @@ next
       show "length w = length (attrs 1) \<and> j \<notin> set_of (dn' 2)"
       proof (cases "k = 2")
         case True
-        from inbfs True have inb: "(w, j) \<in> buf_set bufs 1" and outr: "j \<notin> {lo ..< hi}"
-          unfolding bfs_def by (simp_all add: buf_set_clear_range)
+        from inbfs True have inb: "(w, j) \<in> buf_set bufs 1" and outr: "j \<notin> {c}"
+          unfolding bfs_def by (simp_all add: buf_set_clear)
         from B[OF inb] outr show ?thesis unfolding dn'_def using True by auto
       next
         case False
         hence k1: "k = 1" using exhaust_2'[of k] by simp
         text \<open>An ALPHA claim collects the BETA buffer, so channel 1 is untouched.\<close>
         from inbfs k1 have inb: "(w, j) \<in> buf_set bufs 1"
-          unfolding bfs_def by (simp add: buf_set_clear_range)
+          unfolding bfs_def by (simp add: buf_set_clear)
         from B[OF inb] show ?thesis unfolding dn'_def using k1 by simp
       qed
     qed
     from Cons.hyps[OF vo B' s2[unfolded M1]]
     have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2)) (length (attrs 1)) o2" .
-    have jfresh: "newly_joint_dn k lo hi dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
+    have jfresh: "newly_joint_dn k c dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
       using dj exhaust_2'[of k] unfolding newly_joint_dn_def other_def covered_def by auto
     have jgrow: "set_of (dn' 1) \<inter> set_of (dn' 2)
-               = (set_of (dn 1) \<inter> set_of (dn 2)) \<union> newly_joint_dn k lo hi dn"
+               = (set_of (dn 1) \<inter> set_of (dn 2)) \<union> newly_joint_dn k c dn"
       unfolding dn'_def using newly_joint_dn_step by blast
     have cmpleg: "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2)) (length (attrs 1))
-                    (joint_claim (newly_joint_dn k lo hi dn) lo hi @ o2)"
-      by (rule joint_claim_legal[OF newly_joint_dn_finite jfresh le ih[unfolded jgrow]])
+                    (settle (newly_joint_dn k c dn) @ o2)"
+      by (rule settle_legal[OF newly_joint_dn_finite jfresh ih[unfolded jgrow]])
     text \<open>The released alpha-tuples have channel 1's width and sit outside beta's OLD set, hence
       outside the old intersection, so they prepend legally.\<close>
     have relw: "\<And>u j. oVal j u \<in> set rel \<Longrightarrow>
@@ -485,7 +433,7 @@ next
       thus "j \<notin> set_of (dn 1) \<inter> set_of (dn 2) \<and> length u = length (attrs 1)"
         using B by blast
     qed
-    have relnc: "\<And>lo' hi'. oCmp lo' hi' \<notin> set rel" unfolding rel_def by auto
+    have relnc: "\<And>c'. oStl c' \<notin> set rel" unfolding rel_def by auto
     show ?thesis unfolding outM o1e append_assoc
       by (rule valid_outputs_Val_block[OF cmpleg _ relnc]) (use relw in blast)
   qed
@@ -657,28 +605,28 @@ next
     from Cons.hyps[OF vo H2 H4 s2[unfolded M1]] show ?thesis
       unfolding split dnsame NA NB o1 by simp
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
-    from Cons.prems(1) Cmp have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
+    from Cons.prems(1) Stl have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
     define bfs where
-      "bfs = (if k = 2 then buf_clear_range 1 lo hi bufs else buf_clear_range 2 lo hi bufs)"
+      "bfs = (if k = 2 then buf_clear 1 c bufs else buf_clear 2 c bufs)"
     have M1: "M1 = antijoin_op dn' proj bfs"
-      using s1 Cmp by (simp add: dn'_def bfs_def Let_def)
-    have dnsame: "final_dn dn (a # is) = final_dn dn' is" unfolding Cmp dn'_def by simp
+      using s1 Stl by (simp add: dn'_def bfs_def Let_def)
+    have dnsame: "final_dn dn (a # is) = final_dn dn' is" unfolding Stl dn'_def by simp
     have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
-      unfolding Cmp by auto
+      unfolding Stl by auto
     have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
-      unfolding Cmp by auto
+      unfolding Stl by auto
     have k1: "k \<noteq> 2 \<Longrightarrow> k = 1" using exhaust_2'[of k] by simp
     have s1set: "buf_set bfs 1
-               = (if k = 2 then {(u, j) \<in> buf_set bufs 1. j \<notin> {lo ..< hi}} else buf_set bufs 1)"
-      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
+               = (if k = 2 then {(u, j) \<in> buf_set bufs 1. j \<notin> {c}} else buf_set bufs 1)"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear)
     have s2set: "buf_set bfs 2
-               = (if k = 2 then buf_set bufs 2 else {(u, j) \<in> buf_set bufs 2. j \<notin> {lo ..< hi}})"
-      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
-    have dn'1: "set_of (dn' 1) = (if k = 2 then set_of (dn 1) else set_of (dn 1) \<union> {lo ..< hi})"
+               = (if k = 2 then buf_set bufs 2 else {(u, j) \<in> buf_set bufs 2. j \<notin> {c}})"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear)
+    have dn'1: "set_of (dn' 1) = (if k = 2 then set_of (dn 1) else set_of (dn 1) \<union> {c})"
       unfolding dn'_def using k1 by auto
-    have dn'2: "set_of (dn' 2) = (if k = 2 then set_of (dn 2) \<union> {lo ..< hi} else set_of (dn 2))"
+    have dn'2: "set_of (dn' 2) = (if k = 2 then set_of (dn 2) \<union> {c} else set_of (dn 2))"
       unfolding dn'_def using k1 by auto
     have h2: "buf_set bfs 1 \<subseteq> {(u, j). \<not> covered (dn' 2) j}"
       unfolding s1set using H2 dn'2 unfolding covered_def by auto
@@ -691,32 +639,32 @@ next
            covered (final_dn dn' is 2) j}" .
     text \<open>Everything the claim releases is covered at the end, and nothing that is released could
       still be killed: a claimed range admits no further input on the claiming channel.\<close>
-    have cvd: "j \<in> {lo ..< hi} \<Longrightarrow> covered (final_dn dn' is k) j" for j
+    have cvd: "j \<in> {c} \<Longrightarrow> covered (final_dn dn' is k) j" for j
       using final_dn_mono[of dn' k "is"] unfolding covered_def dn'_def by auto
     text \<open>Specialised per channel: stated on the VARIABLE \<open>k\<close> the fact is useless to
       \<open>auto\<close>, which cannot see that \<open>k\<close> is the channel the branch is about.\<close>
-    have cvdA: "j \<in> {lo ..< hi} \<Longrightarrow> k \<noteq> 2 \<Longrightarrow> covered (final_dn dn' is 1) j" for j
+    have cvdA: "j \<in> {c} \<Longrightarrow> k \<noteq> 2 \<Longrightarrow> covered (final_dn dn' is 1) j" for j
       using cvd k1 by auto
-    have cvdB: "j \<in> {lo ..< hi} \<Longrightarrow> k = 2 \<Longrightarrow> covered (final_dn dn' is 2) j" for j
+    have cvdB: "j \<in> {c} \<Longrightarrow> k = 2 \<Longrightarrow> covered (final_dn dn' is 2) j" for j
       using cvd by auto
-    have nofreshB: "k = 2 \<Longrightarrow> j \<in> {lo ..< hi} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (2::2) j u \<in> set is}"
+    have nofreshB: "k = 2 \<Longrightarrow> j \<in> {c} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (2::2) j u \<in> set is}"
       for u j
       using valid_inputs_Val_uncovered[OF vo, of 2 j u] unfolding covered_def dn'_def by auto
-    have nofreshA: "k \<noteq> 2 \<Longrightarrow> j \<in> {lo ..< hi} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (1::2) j u \<in> set is}"
+    have nofreshA: "k \<noteq> 2 \<Longrightarrow> j \<in> {c} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (1::2) j u \<in> set is}"
       for u j
       using valid_inputs_Val_uncovered[OF vo, of 1 j u] k1 unfolding covered_def dn'_def by auto
     show ?thesis
     proof (cases "k = 2")
       case True
       have o1: "{(u, j). oVal j u \<in> set o1}
-              = ANTIJOIN proj {(u, j) \<in> buf_set bufs 1. j \<in> {lo ..< hi}} (buf_set bufs 2)"
-        using s1 Cmp True antijoin_out_Cmp_beta[of dn proj bufs lo hi] by simp
+              = ANTIJOIN proj {(u, j) \<in> buf_set bufs 1. j \<in> {c}} (buf_set bufs 2)"
+        using s1 Stl True antijoin_out_Stl_beta[of dn proj bufs c] by simp
       show ?thesis unfolding split dnsame NA NB o1 ih
         using True cvdA cvdB nofreshB H2 by (auto simp: s1set s2set ANTIJOIN_alt)
     next
       case False
       have o1: "{(u, j). oVal j u \<in> set o1} = {}"
-        using s1 Cmp False k1 antijoin_out_Cmp_alpha[of dn proj bufs lo hi] by simp
+        using s1 Stl False k1 antijoin_out_Stl_alpha[of dn proj bufs c] by force
       show ?thesis unfolding split dnsame NA NB o1 ih
         using False cvdA cvdB nofreshA h4D k1 by (auto simp: s1set s2set ANTIJOIN_alt)
     qed
@@ -897,28 +845,28 @@ next
     from Cons.hyps[OF vo H2 H3 H4 s2[unfolded M1]] show ?thesis
       unfolding MM dnsame NA NB by blast
   next
-    case (Cmp k lo hi)
-    define dn' where "dn' = dn(k := tps_insert_range lo hi (dn k))"
-    from Cons.prems(1) Cmp have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
+    case (Stl k c)
+    define dn' where "dn' = dn(k := tps_insert c (dn k))"
+    from Cons.prems(1) Stl have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
     define bfs where
-      "bfs = (if k = 2 then buf_clear_range 1 lo hi bufs else buf_clear_range 2 lo hi bufs)"
+      "bfs = (if k = 2 then buf_clear 1 c bufs else buf_clear 2 c bufs)"
     have M1: "M1 = antijoin_op dn' proj bfs"
-      using s1 Cmp by (simp add: dn'_def bfs_def Let_def)
-    have dnsame: "final_dn dn (a # is) = final_dn dn' is" unfolding Cmp dn'_def by simp
+      using s1 Stl by (simp add: dn'_def bfs_def Let_def)
+    have dnsame: "final_dn dn (a # is) = final_dn dn' is" unfolding Stl dn'_def by simp
     have NA: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
-      unfolding Cmp by auto
+      unfolding Stl by auto
     have NB: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}"
-      unfolding Cmp by auto
+      unfolding Stl by auto
     have k1: "k \<noteq> 2 \<Longrightarrow> k = 1" using exhaust_2'[of k] by simp
     have s1set: "buf_set bfs 1
-               = (if k = 2 then {(u, j) \<in> buf_set bufs 1. j \<notin> {lo ..< hi}} else buf_set bufs 1)"
-      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
+               = (if k = 2 then {(u, j) \<in> buf_set bufs 1. j \<notin> {c}} else buf_set bufs 1)"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear)
     have s2set: "buf_set bfs 2
-               = (if k = 2 then buf_set bufs 2 else {(u, j) \<in> buf_set bufs 2. j \<notin> {lo ..< hi}})"
-      unfolding bfs_def using k1 by (simp add: buf_set_clear_range)
-    have dn'1: "set_of (dn' 1) = (if k = 2 then set_of (dn 1) else set_of (dn 1) \<union> {lo ..< hi})"
+               = (if k = 2 then buf_set bufs 2 else {(u, j) \<in> buf_set bufs 2. j \<notin> {c}})"
+      unfolding bfs_def using k1 by (simp add: buf_set_clear)
+    have dn'1: "set_of (dn' 1) = (if k = 2 then set_of (dn 1) else set_of (dn 1) \<union> {c})"
       unfolding dn'_def using k1 by auto
-    have dn'2: "set_of (dn' 2) = (if k = 2 then set_of (dn 2) \<union> {lo ..< hi} else set_of (dn 2))"
+    have dn'2: "set_of (dn' 2) = (if k = 2 then set_of (dn 2) \<union> {c} else set_of (dn 2))"
       unfolding dn'_def using k1 by auto
     have h2: "buf_set bfs 1 \<subseteq> {(u, j). \<not> covered (dn' 2) j}"
       unfolding s1set using H2 dn'2 unfolding covered_def by auto
@@ -939,15 +887,15 @@ next
       by the final cut too.  On an ALPHA claim the collection removes betas, and nothing they could
       have killed survives: buffered alphas were already anti-joined, and no NEW alpha can arrive
       in a range alpha has just declared complete.\<close>
-    have cvd: "j \<in> {lo ..< hi} \<Longrightarrow> covered (final_dn dn' is k) j" for j
+    have cvd: "j \<in> {c} \<Longrightarrow> covered (final_dn dn' is k) j" for j
       using final_dn_mono[of dn' k "is"] unfolding covered_def dn'_def by auto
     text \<open>Specialised per channel: stated on the VARIABLE \<open>k\<close> the fact is useless to
       \<open>auto\<close>, which cannot see that \<open>k\<close> is the channel the branch is about.\<close>
-    have cvdA: "j \<in> {lo ..< hi} \<Longrightarrow> k \<noteq> 2 \<Longrightarrow> covered (final_dn dn' is 1) j" for j
+    have cvdA: "j \<in> {c} \<Longrightarrow> k \<noteq> 2 \<Longrightarrow> covered (final_dn dn' is 1) j" for j
       using cvd k1 by auto
-    have cvdB: "j \<in> {lo ..< hi} \<Longrightarrow> k = 2 \<Longrightarrow> covered (final_dn dn' is 2) j" for j
+    have cvdB: "j \<in> {c} \<Longrightarrow> k = 2 \<Longrightarrow> covered (final_dn dn' is 2) j" for j
       using cvd by auto
-    have nofresh: "k \<noteq> 2 \<Longrightarrow> j \<in> {lo ..< hi} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (1::2) j u \<in> set is}"
+    have nofresh: "k \<noteq> 2 \<Longrightarrow> j \<in> {c} \<Longrightarrow> (u, j) \<notin> {(u, j). Val (1::2) j u \<in> set is}"
       for u j
       using valid_inputs_Val_uncovered[OF vo, of 1 j u] k1 unfolding covered_def dn'_def by auto
     show ?thesis unfolding MM dnsame NA NB
