@@ -588,8 +588,8 @@ lemma wtr_no_q:
   assumes pq: "q \<noteq> p" shows "\<not> ooomon (wtr p) v k (Pred q [Formula.Var 0])"
 proof
   assume "ooomon (wtr p) v k (Pred q [Formula.Var 0])"
-  hence "(q, [the (v 0)]) \<in> r\<Gamma> (wtr p) k" by simp
-  hence "(q, [the (v 0)]) \<in> {(p, [EInt 7])}" using wtr_gamma_sub by blast
+  hence "(q, [v ! 0]) \<in> r\<Gamma> (wtr p) k" by simp
+  hence "(q, [v ! 0]) \<in> {(p, [EInt 7])}" using wtr_gamma_sub by blast
   thus False using pq by simp
 qed
 
@@ -603,10 +603,10 @@ lemma wtr_no_q_Since:
 text \<open>The demo predicate now carries an argument, so satisfaction at \<open>4\<close> FORCES the
   valuation: the payload of the one recorded fact is the only value the variable can take.\<close>
 
-lemma wtr_p4: "ooomon (wtr p) v 4 (Pred p [Formula.Var 0]) \<longleftrightarrow> the (v 0) = EInt 7"
+lemma wtr_p4: "ooomon (wtr p) v 4 (Pred p [Formula.Var 0]) \<longleftrightarrow> v ! 0 = EInt 7"
   by (simp add: wtr_gamma)
 
-lemma wtr_p4I: "the (v 0) = EInt 7 \<Longrightarrow> ooomon (wtr p) v 4 (Pred p [Formula.Var 0])"
+lemma wtr_p4I: "v ! 0 = EInt 7 \<Longrightarrow> ooomon (wtr p) v 4 (Pred p [Formula.Var 0])"
   by (simp add: wtr_gamma)
 
 lemma wtr_not_p5: "\<not> ooomon (wtr p) v 5 (Pred p [Formula.Var 0])"
@@ -614,7 +614,7 @@ lemma wtr_not_p5: "\<not> ooomon (wtr p) v 5 (Pred p [Formula.Var 0])"
 
 lemma wtr_pred_p_forces:
   assumes "ooomon (wtr p) v k (Pred p [Formula.Var 0])"
-  shows "k = 4 \<and> the (v 0) = EInt 7"
+  shows "k = 4 \<and> v ! 0 = EInt 7"
   using assms by (simp add: wtr_gamma split: if_splits)
 
 
@@ -705,7 +705,7 @@ lemma ooomon_AntiJoin_I:
   by simp
 
 theorem ooomon_phiA_4:
-  assumes pq: "q \<noteq> p" and d: "the (v 0) = EInt 7"
+  assumes pq: "q \<noteq> p" and d: "v ! 0 = EInt 7"
   shows "ooomon (wtr p) v 4 (phiA p q)"
 proof -
   have m: "ooomon (wtr p) v 4 (Pred p [Formula.Var 0])" using d by (simp add: wtr_gamma)
@@ -713,7 +713,7 @@ proof -
 qed
 
 theorem ooomon_phiC_5:
-  assumes pq: "q \<noteq> p" and d: "the (v 0) = EInt 7"
+  assumes pq: "q \<noteq> p" and d: "v ! 0 = EInt 7"
   shows "ooomon (wtr p) v 5 (phiC p q)"
 proof -
   have w: "\<forall>k \<in> {4 <.. 5}. k \<in> compl_set (wtr p) (SQ q) \<and> \<not> ooomon (wtr p) v k (SQ q)"
@@ -749,29 +749,27 @@ qed
 theorem negsince_window_is_nonempty: "{4 <.. 5} = {5 :: nat}" by auto
 
 lemma verdict_of_ooomon:
-  assumes fv: "FV_tra \<phi> \<subseteq> dom v" and m: "ooomon \<pi> v i \<phi>"
-  shows "(map (the o v) (fv_tra \<phi>), i) \<in> oooverdicts \<pi> \<phi>"
-  unfolding oooverdicts_def using fv m by blast
+  assumes m: "ooomon \<pi> v i \<phi>"
+  shows "(map (nth v) (fv_tra \<phi>), i) \<in> oooverdicts \<pi> \<phi>"
+  unfolding oooverdicts_def using m by blast
 
 theorem oooverdicts_phiA_4:
   assumes pq: "q \<noteq> p" shows "([EInt 7], 4) \<in> oooverdicts (wtr p) (phiA p q)"
 proof -
-  let ?v = "[0 \<mapsto> EInt 7] :: nat \<Rightarrow> event_data option"
-  have e: "FV_tra (phiA p q) \<subseteq> dom ?v" by simp
+  let ?v = "[EInt 7]"
   have m: "ooomon (wtr p) ?v 4 (phiA p q)" by (rule ooomon_phiA_4[OF pq]) simp
-  have "(map (the o ?v) (fv_tra (phiA p q)), 4) \<in> oooverdicts (wtr p) (phiA p q)"
-    by (rule verdict_of_ooomon[OF e m])
+  have "(map (nth ?v) (fv_tra (phiA p q)), 4) \<in> oooverdicts (wtr p) (phiA p q)"
+    by (rule verdict_of_ooomon[OF m])
   thus ?thesis by simp
 qed
 
 theorem oooverdicts_phiC_5:
   assumes pq: "q \<noteq> p" shows "([EInt 7], 5) \<in> oooverdicts (wtr p) (phiC p q)"
 proof -
-  let ?v = "[0 \<mapsto> EInt 7] :: nat \<Rightarrow> event_data option"
-  have e: "FV_tra (phiC p q) \<subseteq> dom ?v" by simp
+  let ?v = "[EInt 7]"
   have m: "ooomon (wtr p) ?v 5 (phiC p q)" by (rule ooomon_phiC_5[OF pq]) simp
-  have "(map (the o ?v) (fv_tra (phiC p q)), 5) \<in> oooverdicts (wtr p) (phiC p q)"
-    by (rule verdict_of_ooomon[OF e m])
+  have "(map (nth ?v) (fv_tra (phiC p q)), 5) \<in> oooverdicts (wtr p) (phiC p q)"
+    by (rule verdict_of_ooomon[OF m])
   thus ?thesis by simp
 qed
 
@@ -1172,18 +1170,18 @@ text \<open>The campaign only ever ENLARGED the completed set: nothing decided b
 theorem compl_setPRE_subset: "compl_setPRE \<pi> \<phi> \<subseteq> compl_set \<pi> \<phi>"
   by (induct \<phi>) auto
 
-primrec monPRE :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow>
+primrec monPRE :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data list \<Rightarrow>
                    nat \<Rightarrow> tra \<Rightarrow> bool" where
-  "monPRE \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
-| "monPRE \<pi> v i (Equality t1 t2) = (r\<tau> \<pi> i \<noteq> None \<and> eval_trm v t1 = eval_trm v t2)"
-| "monPRE \<pi> v i (ExtendEq \<alpha> x t) = (monPRE \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
+  "monPRE \<pi> v i (Pred r ts) = ((r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
+| "monPRE \<pi> v i (Equality t1 t2) = (r\<tau> \<pi> i \<noteq> None \<and> Formula.eval_trm v t1 = Formula.eval_trm v t2)"
+| "monPRE \<pi> v i (ExtendEq \<alpha> x t) = (monPRE \<pi> v i \<alpha> \<and> v ! x = Formula.eval_trm v t)"
 | "monPRE \<pi> v i (FilterEq \<alpha> neg t1 t2) =
-     (monPRE \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
+     (monPRE \<pi> v i \<alpha> \<and> (if neg then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2))"
 | "monPRE \<pi> v i (tra.Union \<alpha> \<beta>) = (monPRE \<pi> v i \<alpha> \<or> monPRE \<pi> v i \<beta>)"
 | "monPRE \<pi> v i (Join \<alpha> \<beta>) = (monPRE \<pi> v i \<alpha> \<and> monPRE \<pi> v i \<beta>)"
 | "monPRE \<pi> v i (AntiJoin \<alpha> \<beta>) =
      (monPRE \<pi> v i \<alpha> \<and> \<not> monPRE \<pi> v i \<beta> \<and> i \<in> compl_setPRE \<pi> \<beta>)"
-| "monPRE \<pi> v i (Exists \<alpha>) = (\<exists>z. monPRE \<pi> (case_nat (Some z) v) i \<alpha>)"
+| "monPRE \<pi> v i (Exists \<alpha>) = (\<exists>z. monPRE \<pi> (z # v) i \<alpha>)"
 | "monPRE \<pi> v i (Prev I \<beta>) = (case i of 0 \<Rightarrow> False | Suc j \<Rightarrow>
      (\<forall>t t'. lower \<pi> i \<le> t \<longrightarrow> enat t \<le> upper \<pi> i \<longrightarrow>
               lower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> upper \<pi> j \<longrightarrow> mem (t - t') I)
@@ -1214,7 +1212,7 @@ primrec monPRE :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> 
 definition verdictsPRE ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> (event_data list \<times> nat) set" where
   "verdictsPRE \<pi> \<alpha> =
-     {(map (the o v) (fv_tra \<alpha>), i) | v i. monPRE \<pi> v i \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
+     {(map (nth v) (fv_tra \<alpha>), i) | v i. monPRE \<pi> v i \<alpha>}"
 
 text \<open>Under the pre-campaign clause the \<^const>\<open>AntiJoin\<close> of the demo licensed NO verdict,
   at any time-point, on any trace whatsoever.\<close>
@@ -1266,23 +1264,23 @@ text \<open>The left bound is LOAD-BEARING, and this relic proves it: with the o
   This is why the demo gives the outer \<^const>\<open>NegSince\<close> the interval \<open>JW1\<close>.\<close>
 
 theorem PRE_phiC0_not_silent:
-  "monPRE (wtr p) [0 \<mapsto> EInt 7] 4 (NegSince (SQ q) JW (Pred p [Formula.Var 0]))"
+  "monPRE (wtr p) [EInt 7] 4 (NegSince (SQ q) JW (Pred p [Formula.Var 0]))"
 proof -
-  have m4: "monPRE (wtr p) [0 \<mapsto> EInt 7] 4 (Pred p [Formula.Var 0])"
+  have m4: "monPRE (wtr p) [EInt 7] 4 (Pred p [Formula.Var 0])"
     by (simp add: wtr_gamma)
   have "\<exists>j\<le>(4::nat).
           (\<forall>t t'. lower (wtr p) 4 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 4 \<longrightarrow>
                    lower (wtr p) j \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) j \<longrightarrow> mem (t - t') JW)
-          \<and> monPRE (wtr p) [0 \<mapsto> EInt 7] j (Pred p [Formula.Var 0])
+          \<and> monPRE (wtr p) [EInt 7] j (Pred p [Formula.Var 0])
           \<and> (\<forall>k \<in> {j <.. 4}. k \<in> compl_setPRE (wtr p) (SQ q)
-                \<and> \<not> monPRE (wtr p) [0 \<mapsto> EInt 7] k (SQ q))"
+                \<and> \<not> monPRE (wtr p) [EInt 7] k (SQ q))"
   proof (rule exI[of _ "4 :: nat"])
     show "(4::nat) \<le> 4 \<and>
           (\<forall>t t'. lower (wtr p) 4 \<le> t \<longrightarrow> enat t \<le> upper (wtr p) 4 \<longrightarrow>
                    lower (wtr p) 4 \<le> t' \<longrightarrow> enat t' \<le> upper (wtr p) 4 \<longrightarrow> mem (t - t') JW)
-          \<and> monPRE (wtr p) [0 \<mapsto> EInt 7] 4 (Pred p [Formula.Var 0])
+          \<and> monPRE (wtr p) [EInt 7] 4 (Pred p [Formula.Var 0])
           \<and> (\<forall>k \<in> {4 <.. 4}. k \<in> compl_setPRE (wtr p) (SQ q)
-                \<and> \<not> monPRE (wtr p) [0 \<mapsto> EInt 7] k (SQ q))"
+                \<and> \<not> monPRE (wtr p) [EInt 7] k (SQ q))"
       using m4 unfolding wtr_lower4 wtr_upper4 by simp
   qed
   thus ?thesis by simp
@@ -1300,10 +1298,10 @@ proof
   show "oooverdicts (wtr p) (phiA p q) \<subseteq> {([EInt 7], 4)}"
   proof
     fix x assume "x \<in> oooverdicts (wtr p) (phiA p q)"
-    then obtain v i where x: "x = (map (the o v) (fv_tra (phiA p q)), i)"
+    then obtain v i where x: "x = (map (nth v) (fv_tra (phiA p q)), i)"
       and m: "ooomon (wtr p) v i (phiA p q)" unfolding oooverdicts_def by blast
     have "ooomon (wtr p) v i (Pred p [Formula.Var 0])" using m by simp
-    hence "i = 4 \<and> the (v 0) = EInt 7" by (rule wtr_pred_p_forces)
+    hence "i = 4 \<and> v ! 0 = EInt 7" by (rule wtr_pred_p_forces)
     thus "x \<in> {([EInt 7], 4)}" using x by simp
   qed
 next
@@ -1323,13 +1321,13 @@ proof
   show "oooverdicts (wtr p) (phiC p q) \<subseteq> {([EInt 7], 5)}"
   proof
     fix x assume "x \<in> oooverdicts (wtr p) (phiC p q)"
-    then obtain v i where x: "x = (map (the o v) (fv_tra (phiC p q)), i)"
+    then obtain v i where x: "x = (map (nth v) (fv_tra (phiC p q)), i)"
       and m: "ooomon (wtr p) v i (phiC p q)" unfolding oooverdicts_def by blast
     from m obtain j where ji: "j \<le> i" and it: "all_gaps (wtr p) i j (\<lambda>d. mem d JW1)"
       and mb: "ooomon (wtr p) v j (Pred p [Formula.Var 0])"
       and w: "\<forall>k \<in> {j <.. i}. k \<in> compl_set (wtr p) (SQ q) \<and> \<not> ooomon (wtr p) v k (SQ q)"
       unfolding ooomon.simps(13) by blast
-    have j4: "j = 4" and dv: "the (v 0) = EInt 7"
+    have j4: "j = 4" and dv: "v ! 0 = EInt 7"
       using wtr_pred_p_forces[OF mb] by simp_all
     have wsub: "{4 <.. i} \<subseteq> {4, 5}"
     proof

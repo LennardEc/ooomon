@@ -228,17 +228,21 @@ lemma dated_known: "r\<tau> \<pi> i \<noteq> None \<Longrightarrow> known \<pi> 
 lemma known_rempty [simp]: "\<not> known rempty i"
   unfolding known_def by simp
 
-primrec ooomon :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
-  "ooomon \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
-| "ooomon \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> eval_trm v t1 = eval_trm v t2)"
-| "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
+text \<open>Valuations are lists indexed by de Bruijn variables, exactly as in \<^const>\<open>Formula.sat\<close>,
+  so the specification and the reference semantics evaluate terms in the same way and meet on a
+  single valuation.\<close>
+
+primrec ooomon :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data list \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "ooomon \<pi> v i (Pred r ts) = ((r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
+| "ooomon \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> Formula.eval_trm v t1 = Formula.eval_trm v t2)"
+| "ooomon \<pi> v i (ExtendEq \<alpha> x t) = (ooomon \<pi> v i \<alpha> \<and> v ! x = Formula.eval_trm v t)"
 | "ooomon \<pi> v i (FilterEq \<alpha> neg t1 t2) =
-     (ooomon \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
+     (ooomon \<pi> v i \<alpha> \<and> (if neg then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2))"
 | "ooomon \<pi> v i (Union \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<or> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (Join \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> ooomon \<pi> v i \<beta>)"
 | "ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) =
      (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta> \<and> i \<in> compl_set \<pi> \<beta>)"
-| "ooomon \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon \<pi> (case_nat (Some z) v) i \<alpha>)"
+| "ooomon \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon \<pi> (z # v) i \<alpha>)"
 | "ooomon \<pi> v i (Prev I \<beta>) = (case i of 0 \<Rightarrow> False | Suc j \<Rightarrow>
      all_gaps \<pi> i j (\<lambda>d. mem d I) \<and> ooomon \<pi> v j \<beta>)"
 | "ooomon \<pi> v i (Next I \<beta>) =
@@ -277,7 +281,7 @@ text \<open>\<^bold>\<open>This is what the range token was built for.\<close>  
   grows there.\<close>
 
 definition oooverdicts :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> (event_data list \<times> nat) set" where
-  "oooverdicts \<pi> \<alpha> = {(map (the o v) (fv_tra \<alpha>), i) | v i. ooomon \<pi> v i \<alpha> \<and> FV_tra \<alpha> \<subseteq> dom v}"
+  "oooverdicts \<pi> \<alpha> = {(map (nth v) (fv_tra \<alpha>), i) | v i. ooomon \<pi> v i \<alpha>}"
 
 lemma oooverdicts_length: "(w, j) \<in> oooverdicts \<pi> \<beta> \<Longrightarrow> length w = length (fv_tra \<beta>)"
   unfolding oooverdicts_def by auto
@@ -1243,24 +1247,6 @@ proof -
   show ?thesis using all_gaps_dated[OF s u] r\<tau>_rembed[OF s emb] r\<tau>_rembed[OF u emb] by simp
 qed
 
-section \<open>Agreement between a partial environment and a valuation list\<close>
-
-text \<open>\<^const>\<open>ooomon\<close> works with a partial map, \<^const>\<open>ooosat\<close> with a list; the two meet on the
-  free variables of the formula.  Same definition as the refined development, restated here so this
-  theory does not depend on it.\<close>
-
-definition env_agree :: "nat set \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> event_data list \<Rightarrow> bool" where
-  "env_agree X m v \<longleftrightarrow> (\<forall>x \<in> X. v ! x = the (m x))"
-
-
-lemma eval_trm_env_agree:
-  "env_agree (Formula.fv_trm t) m v \<Longrightarrow> eval_trm m t = Formula.eval_trm v t"
-  unfolding env_agree_def by (induct t) auto
-
-lemma env_agree_Exists:
-  "env_agree (FV_tra (Exists \<alpha>)) m v \<Longrightarrow> env_agree (FV_tra \<alpha>) (case_nat (Some z) m) (z # v)"
-  unfolding env_agree_def by (auto simp: fvi_Suc split: nat.splits)
-
 section \<open>The range specification is sound, and complete where it claims completion\<close>
 
 text \<open>One induction proving both halves, because they are mutually dependent: soundness at
@@ -1282,132 +1268,84 @@ text \<open>One induction proving both halves, because they are mutually depende
 
 theorem ooomon_sound_complete:
   assumes emb: "rembed \<pi> \<sigma>"
-  shows "(\<forall>m v i. env_agree (FV_tra \<alpha>) m v \<longrightarrow> ooomon \<pi> m i \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha>) \<and>
-         (\<forall>m v i. env_agree (FV_tra \<alpha>) m v \<longrightarrow> i \<in> compl_set \<pi> \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha> \<longrightarrow>
-                  ooomon \<pi> m i \<alpha>)"
+  shows "(\<forall>v i. ooomon \<pi> v i \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha>) \<and>
+         (\<forall>v i. i \<in> compl_set \<pi> \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha> \<longrightarrow> ooomon \<pi> v i \<alpha>)"
 proof (induct \<alpha>)
   case (Pred r ts)
-  have eq: "map (eval_trm m) ts = map (Formula.eval_trm v) ts"
-    if "env_agree (FV_tra (Pred r ts)) m v" for m v
-    using that by (intro map_cong[OF refl] eval_trm_env_agree) (force simp: env_agree_def)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Pred r ts)) m v"
-      and ooomon: "ooomon \<pi> m i (Pred r ts)"
-    have "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i" using ooomon emb by (auto dest: r\<Gamma>_rembed)
-    thus "ooosat \<sigma> v i (Pred r ts)" unfolding ooosat_def by (simp add: eq[OF ag])
+    fix v i assume ooomon: "ooomon \<pi> v i (Pred r ts)"
+    have "(r, map (Formula.eval_trm v) ts) \<in> \<Gamma> \<sigma> i" using ooomon emb by (auto dest: r\<Gamma>_rembed)
+    thus "ooosat \<sigma> v i (Pred r ts)" unfolding ooosat_def by simp
   next
-    fix m v i assume ag: "env_agree (FV_tra (Pred r ts)) m v"
-      and s: "i \<in> compl_set \<pi> (Pred r ts)" and sat: "ooosat \<sigma> v i (Pred r ts)"
-    have g: "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i"
-      using sat unfolding ooosat_def by (simp add: eq[OF ag])
+    fix v i assume s: "i \<in> compl_set \<pi> (Pred r ts)" and sat: "ooosat \<sigma> v i (Pred r ts)"
+    have g: "(r, map (Formula.eval_trm v) ts) \<in> \<Gamma> \<sigma> i"
+      using sat unfolding ooosat_def by simp
     have d: "i \<in> dset \<pi>" using s by simp
-    show "ooomon \<pi> m i (Pred r ts)" using dset_rembed[OF d g emb] by simp
+    show "ooomon \<pi> v i (Pred r ts)" using dset_rembed[OF d g emb] by simp
   qed
 next
   case (ExtendEq a x t)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (ExtendEq a x t)) m v"
-      and ooomon: "ooomon \<pi> m i (ExtendEq a x t)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    have et: "eval_trm m t = Formula.eval_trm v t"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have vx: "v ! x = the (m x)" using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (ExtendEq a x t)"
     show "ooosat \<sigma> v i (ExtendEq a x t)"
-      using ExtendEq ooomon aga et vx by (auto simp: ooosat_def)
+      using ExtendEq ooomon by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (ExtendEq a x t)) m v"
-      and s: "i \<in> compl_set \<pi> (ExtendEq a x t)" and sat: "ooosat \<sigma> v i (ExtendEq a x t)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (ExtendEq a x t)" and sat: "ooosat \<sigma> v i (ExtendEq a x t)"
     have sa: "i \<in> compl_set \<pi> a" using s by simp
-    have et: "eval_trm m t = Formula.eval_trm v t"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have vx: "v ! x = the (m x)" using ag by (auto simp: env_agree_def)
-    show "ooomon \<pi> m i (ExtendEq a x t)"
-      using ExtendEq sat sa aga et vx by (auto simp: ooosat_def)
+    show "ooomon \<pi> v i (ExtendEq a x t)"
+      using ExtendEq sat sa by (auto simp: ooosat_def)
   qed
 next
   case (FilterEq a neg t1 t2)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (FilterEq a neg t1 t2)) m v"
-      and ooomon: "ooomon \<pi> m i (FilterEq a neg t1 t2)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (FilterEq a neg t1 t2)"
     show "ooosat \<sigma> v i (FilterEq a neg t1 t2)"
-      using FilterEq ooomon aga e1 e2 by (auto simp: ooosat_def split: if_splits)
+      using FilterEq ooomon by (auto simp: ooosat_def split: if_splits)
   next
-    fix m v i assume ag: "env_agree (FV_tra (FilterEq a neg t1 t2)) m v"
-      and s: "i \<in> compl_set \<pi> (FilterEq a neg t1 t2)"
+    fix v i assume s: "i \<in> compl_set \<pi> (FilterEq a neg t1 t2)"
       and sat: "ooosat \<sigma> v i (FilterEq a neg t1 t2)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
     have sa: "i \<in> compl_set \<pi> a" using s by simp
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    show "ooomon \<pi> m i (FilterEq a neg t1 t2)"
-      using FilterEq sat sa aga e1 e2 by (auto simp: ooosat_def split: if_splits)
+    show "ooomon \<pi> v i (FilterEq a neg t1 t2)"
+      using FilterEq sat sa by (auto simp: ooosat_def split: if_splits)
   qed
 next
   case (Equality t1 t2)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Equality t1 t2)) m v"
-      and ooomon: "ooomon \<pi> m i (Equality t1 t2)"
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    show "ooosat \<sigma> v i (Equality t1 t2)" using ooomon e1 e2 by (auto simp: ooosat_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (Equality t1 t2)"
+    show "ooosat \<sigma> v i (Equality t1 t2)" using ooomon by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Equality t1 t2)) m v"
-      and s: "i \<in> compl_set \<pi> (Equality t1 t2)" and sat: "ooosat \<sigma> v i (Equality t1 t2)"
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (Equality t1 t2)" and sat: "ooosat \<sigma> v i (Equality t1 t2)"
     text \<open>A completed time-point has a timestamp and is in particular heard of: that is the one
       thing Equality needs from the trace, and it is a property of \<^const>\<open>dset\<close> alone.\<close>
     have d: "i \<in> dset \<pi>" using s by simp
     have "known \<pi> i" using dated_known[OF dset_complete_has_ts[OF d]] .
-    thus "ooomon \<pi> m i (Equality t1 t2)" using sat e1 e2 by (auto simp: ooosat_def)
+    thus "ooomon \<pi> v i (Equality t1 t2)" using sat by (auto simp: ooosat_def)
   qed
 next
   case (Union a b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (tra.Union a b)) m v"
-      and ooomon: "ooomon \<pi> m i (tra.Union a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (tra.Union a b)"
     thus "ooosat \<sigma> v i (tra.Union a b)" using Union ooomon by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (tra.Union a b)) m v"
-      and s: "i \<in> compl_set \<pi> (tra.Union a b)" and sat: "ooosat \<sigma> v i (tra.Union a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    thus "ooomon \<pi> m i (tra.Union a b)" using Union sat s by (auto simp: ooosat_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (tra.Union a b)" and sat: "ooosat \<sigma> v i (tra.Union a b)"
+    thus "ooomon \<pi> v i (tra.Union a b)"
+      using Union[THEN conjunct2, rule_format] sat s by (auto simp: ooosat_def)
   qed
 next
   case (Join a b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Join a b)) m v"
-      and ooomon: "ooomon \<pi> m i (Join a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (Join a b)"
     thus "ooosat \<sigma> v i (Join a b)" using Join ooomon by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Join a b)) m v"
-      and s: "i \<in> compl_set \<pi> (Join a b)" and sat: "ooosat \<sigma> v i (Join a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    thus "ooomon \<pi> m i (Join a b)" using Join sat s by (auto simp: ooosat_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (Join a b)" and sat: "ooosat \<sigma> v i (Join a b)"
+    thus "ooomon \<pi> v i (Join a b)"
+      using Join[THEN conjunct2, rule_format] sat s by (auto simp: ooosat_def)
   qed
 next
   case (AntiJoin a b)
@@ -1417,42 +1355,32 @@ next
     what discharges it, where the prefix development needed a watermark above \<open>i\<close>.\<close>
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (AntiJoin a b)) m v"
-      and ooomon: "ooomon \<pi> m i (AntiJoin a b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (AntiJoin a b)"
     have sb: "i \<in> compl_set \<pi> b" using ooomon by simp
-    have "ooosat \<sigma> v i a" using AntiJoin ooomon aga by (auto simp: ooosat_def)
-    moreover have "\<not> ooosat \<sigma> v i b" using AntiJoin ooomon agb sb by auto
+    have "ooosat \<sigma> v i a" using AntiJoin ooomon by (auto simp: ooosat_def)
+    moreover have "\<not> ooosat \<sigma> v i b" using AntiJoin ooomon sb by auto
     ultimately show "ooosat \<sigma> v i (AntiJoin a b)" by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (AntiJoin a b)) m v"
-      and s: "i \<in> compl_set \<pi> (AntiJoin a b)" and sat: "ooosat \<sigma> v i (AntiJoin a b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (AntiJoin a b)" and sat: "ooosat \<sigma> v i (AntiJoin a b)"
     have sa: "i \<in> compl_set \<pi> a" and sb: "i \<in> compl_set \<pi> b" using s by auto
-    have "ooomon \<pi> m i a" using AntiJoin sat sa aga by (auto simp: ooosat_def)
-    moreover have "\<not> ooomon \<pi> m i b" using AntiJoin sat agb by (auto simp: ooosat_def)
-    ultimately show "ooomon \<pi> m i (AntiJoin a b)" using sb by auto
+    have "ooomon \<pi> v i a" using AntiJoin sat sa by (auto simp: ooosat_def)
+    moreover have "\<not> ooomon \<pi> v i b" using AntiJoin sat by (auto simp: ooosat_def)
+    ultimately show "ooomon \<pi> v i (AntiJoin a b)" using sb by auto
   qed
 next
   case (Exists a)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Exists a)) m v"
-      and ooomon: "ooomon \<pi> m i (Exists a)"
-    from ooomon obtain z where z: "ooomon \<pi> (case_nat (Some z) m) i a" by auto
-    have "env_agree (FV_tra a) (case_nat (Some z) m) (z # v)" using ag by (rule env_agree_Exists)
+    fix v i assume ooomon: "ooomon \<pi> v i (Exists a)"
+    from ooomon obtain z where z: "ooomon \<pi> (z # v) i a" by auto
     with Exists z have "ooosat \<sigma> (z # v) i a" by auto
     thus "ooosat \<sigma> v i (Exists a)" by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Exists a)) m v"
-      and s: "i \<in> compl_set \<pi> (Exists a)" and sat: "ooosat \<sigma> v i (Exists a)"
+    fix v i assume s: "i \<in> compl_set \<pi> (Exists a)" and sat: "ooosat \<sigma> v i (Exists a)"
     from sat obtain z where z: "ooosat \<sigma> (z # v) i a" by (auto simp: ooosat_def)
-    have "env_agree (FV_tra a) (case_nat (Some z) m) (z # v)" using ag by (rule env_agree_Exists)
     moreover have "i \<in> compl_set \<pi> a" using s by simp
-    ultimately have "ooomon \<pi> (case_nat (Some z) m) i a" using Exists z by auto
-    thus "ooomon \<pi> m i (Exists a)" by auto
+    ultimately have "ooomon \<pi> (z # v) i a" using Exists[THEN conjunct2, rule_format] by blast
+    thus "ooomon \<pi> v i (Exists a)" by auto
   qed
 next
   case (Prev I a)
@@ -1465,20 +1393,16 @@ next
     the bounds back to a point and the two forms of the test agree.\<close>
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Prev I a)) m v"
-      and ooomon: "ooomon \<pi> m i (Prev I a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (Prev I a)"
     from ooomon obtain j where ij: "i = Suc j" by (cases i) auto
     from ooomon[unfolded ij] have bnd: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)"
-      and mona: "ooomon \<pi> m j a" by auto
+      and mona: "ooomon \<pi> v j a" by auto
     have "mem (\<tau> \<sigma> (Suc j) - \<tau> \<sigma> j) I" by (rule all_gaps_rembed[OF emb bnd])
     hence "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" unfolding ij .
-    moreover have "ooosat \<sigma> v j a" using Prev mona aga by blast
+    moreover have "ooosat \<sigma> v j a" using Prev mona by blast
     ultimately show "ooosat \<sigma> v i (Prev I a)" by (simp add: ooosat_def ij)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Prev I a)) m v"
-      and s: "i \<in> compl_set \<pi> (Prev I a)" and sat: "ooosat \<sigma> v i (Prev I a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (Prev I a)" and sat: "ooosat \<sigma> v i (Prev I a)"
     from sat obtain j where ij: "i = Suc j" by (cases i) (auto simp: ooosat_def)
     have ci: "i \<in> compl_set \<pi> a" and sa: "j \<in> compl_set \<pi> a" using s ij by auto
     have di: "i \<in> dset \<pi>" and dj: "j \<in> dset \<pi>"
@@ -1487,33 +1411,29 @@ next
     hence bnd: "all_gaps \<pi> (Suc j) j (\<lambda>d. mem d I)"
       using all_gaps_rembed_dset[OF emb di[unfolded ij] dj] unfolding ij by simp
     have "ooosat \<sigma> v j a" using sat ij by (simp add: ooosat_def)
-    hence "ooomon \<pi> m j a" using Prev sa aga by blast
-    thus "ooomon \<pi> m i (Prev I a)" unfolding ij using bnd by auto
+    hence "ooomon \<pi> v j a" using Prev sa by blast
+    thus "ooomon \<pi> v i (Prev I a)" unfolding ij using bnd by auto
   qed
 next
   case (Next I a)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Next I a)) m v"
-      and ooomon: "ooomon \<pi> m i (Next I a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (Next I a)"
     from ooomon have bnd: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)"
-      and mona: "ooomon \<pi> m (Suc i) a" by auto
+      and mona: "ooomon \<pi> v (Suc i) a" by auto
     have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I" by (rule all_gaps_rembed[OF emb bnd])
-    moreover have "ooosat \<sigma> v (Suc i) a" using Next mona aga by blast
+    moreover have "ooosat \<sigma> v (Suc i) a" using Next mona by blast
     ultimately show "ooosat \<sigma> v i (Next I a)" by (simp add: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Next I a)) m v"
-      and s: "i \<in> compl_set \<pi> (Next I a)" and sat: "ooosat \<sigma> v i (Next I a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume s: "i \<in> compl_set \<pi> (Next I a)" and sat: "ooosat \<sigma> v i (Next I a)"
     have ci: "i \<in> compl_set \<pi> a" and sa: "Suc i \<in> compl_set \<pi> a" using s by auto
     have di: "i \<in> dset \<pi>" and dj: "Suc i \<in> dset \<pi>"
       using ci sa compl_set_subset_dset by blast+
     have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) I" using sat by (simp add: ooosat_def)
     hence bnd: "all_gaps \<pi> (Suc i) i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb dj di] by simp
     have "ooosat \<sigma> v (Suc i) a" using sat by (simp add: ooosat_def)
-    hence "ooomon \<pi> m (Suc i) a" using Next sa aga by blast
-    thus "ooomon \<pi> m i (Next I a)" using bnd by auto
+    hence "ooomon \<pi> v (Suc i) a" using Next sa by blast
+    thus "ooomon \<pi> v i (Next I a)" using bnd by auto
   qed
 next
   case (Since a I b)
@@ -1535,31 +1455,25 @@ next
     the completion argument, and it enters exactly once, to rule the witness in.\<close>
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Since a I b)) m v"
-      and ooomon: "ooomon \<pi> m i (Since a I b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (Since a I b)"
     from ooomon obtain j where ji: "j \<le> i"
       and bnd: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
-      and mb: "ooomon \<pi> m j b" and ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> m k a" by auto
+      and mb: "ooomon \<pi> v j b" and ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> v k a" by auto
     have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule all_gaps_rembed[OF emb bnd])
-    have sb: "ooosat \<sigma> v j b" using Since mb agb by blast
+    have sb: "ooosat \<sigma> v j b" using Since mb by blast
     have sa: "\<forall>k \<in> {j <.. i}. ooosat \<sigma> v k a"
     proof
       fix k assume "k \<in> {j <.. i}"
-      hence "ooomon \<pi> m k a" using ma by blast
-      thus "ooosat \<sigma> v k a" using Since aga by blast
+      hence "ooomon \<pi> v k a" using ma by blast
+      thus "ooosat \<sigma> v k a" using Since by blast
     qed
     have "\<exists>j\<le>i. mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I \<and> ooosat \<sigma> v j b
                 \<and> (\<forall>k \<in> {j <.. i}. ooosat \<sigma> v k a)"
       using ji mm sb sa by blast
     thus "ooosat \<sigma> v i (Since a I b)" by (simp add: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Since a I b)) m v"
-      and ic: "i \<in> compl_set \<pi> (Since a I b)"
+    fix v i assume ic: "i \<in> compl_set \<pi> (Since a I b)"
       and sat: "ooosat \<sigma> v i (Since a I b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
     from sat have "\<exists>j\<le>i. mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I \<and> ooosat \<sigma> v j b
                         \<and> (\<forall>k \<in> {j <.. i}. ooosat \<sigma> v k a)"
       by (simp add: ooosat_def)
@@ -1571,19 +1485,19 @@ next
       using all_gaps_rembed[OF emb, of i j "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ji nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a" by auto
-    have mb: "ooomon \<pi> m j b" using Since(2) agb jb sb by blast
-    have ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> m k a"
+    have mb: "ooomon \<pi> v j b" using Since(2) jb sb by blast
+    have ma: "\<forall>k \<in> {j <.. i}. ooomon \<pi> v k a"
     proof
       fix k assume kw: "k \<in> {j <.. i}"
       have kc: "k \<in> compl_set \<pi> a" using ka kw by blast
       have ks: "ooosat \<sigma> v k a" using sa kw by blast
-      show "ooomon \<pi> m k a" using Since(1) aga kc ks by blast
+      show "ooomon \<pi> v k a" using Since(1) kc ks by blast
     qed
     text \<open>Both endpoints are dated: the witness by the window clause, the time-point itself by
       the ANCHOR.  So both boxes pinch and the concrete interval fact becomes the bounds form.\<close>
     have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
     hence it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
-    show "ooomon \<pi> m i (Since a I b)"
+    show "ooomon \<pi> v i (Since a I b)"
       using ji it mb ma by auto
   qed
 next
@@ -1601,31 +1515,25 @@ next
     concrete timestamps satisfy is never a determined failure.\<close>
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Until a I b)) m v"
-      and ooomon: "ooomon \<pi> m i (Until a I b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (Until a I b)"
     from ooomon obtain j where ij: "i \<le> j"
       and bnd: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
-      and mb: "ooomon \<pi> m j b" and ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> m k a" by auto
+      and mb: "ooomon \<pi> v j b" and ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> v k a" by auto
     have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule all_gaps_rembed[OF emb bnd])
-    have sb: "ooosat \<sigma> v j b" using Until mb agb by blast
+    have sb: "ooosat \<sigma> v j b" using Until mb by blast
     have sa: "\<forall>k \<in> {i ..< j}. ooosat \<sigma> v k a"
     proof
       fix k assume "k \<in> {i ..< j}"
-      hence "ooomon \<pi> m k a" using ma by blast
-      thus "ooosat \<sigma> v k a" using Until aga by blast
+      hence "ooomon \<pi> v k a" using ma by blast
+      thus "ooosat \<sigma> v k a" using Until by blast
     qed
     have "\<exists>j\<ge>i. mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I \<and> ooosat \<sigma> v j b
                 \<and> (\<forall>k \<in> {i ..< j}. ooosat \<sigma> v k a)"
       using ij mm sb sa by blast
     thus "ooosat \<sigma> v i (Until a I b)" by (simp add: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Until a I b)) m v"
-      and ic: "i \<in> compl_set \<pi> (Until a I b)"
+    fix v i assume ic: "i \<in> compl_set \<pi> (Until a I b)"
       and sat: "ooosat \<sigma> v i (Until a I b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
     from sat have "\<exists>j\<ge>i. mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I \<and> ooosat \<sigma> v j b
                         \<and> (\<forall>k \<in> {i ..< j}. ooosat \<sigma> v k a)"
       by (simp add: ooosat_def)
@@ -1639,13 +1547,13 @@ next
       using all_gaps_rembed[OF emb, of j i "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a" by auto
-    have mb: "ooomon \<pi> m j b" using Until(2) agb jb sb by blast
-    have ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> m k a"
+    have mb: "ooomon \<pi> v j b" using Until(2) jb sb by blast
+    have ma: "\<forall>k \<in> {i ..< j}. ooomon \<pi> v k a"
     proof
       fix k assume kw: "k \<in> {i ..< j}"
       have kc: "k \<in> compl_set \<pi> a" using ka kw by blast
       have ks: "ooosat \<sigma> v k a" using sa kw by blast
-      show "ooomon \<pi> m k a" using Until(1) aga kc ks by blast
+      show "ooomon \<pi> v k a" using Until(1) kc ks by blast
     qed
     text \<open>Both endpoints are dated: the witness by the window clause, the time-point itself by
       the ANCHOR.  Note the witness may sit beyond the recorded prefix, and nothing extra is needed
@@ -1654,7 +1562,7 @@ next
       fact becomes the bounds form.\<close>
     have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
     hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
-    show "ooomon \<pi> m i (Until a I b)"
+    show "ooomon \<pi> v i (Until a I b)"
       using ij it mb ma by auto
   qed
 next
@@ -1665,29 +1573,25 @@ next
     development instead needs a watermark above the whole window.\<close>
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (NegSince a I b)) m v"
-      and ooomon: "ooomon \<pi> m i (NegSince a I b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (NegSince a I b)"
     from ooomon obtain j where ji: "j \<le> i"
       and bnd: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
-      and mb: "ooomon \<pi> m j b"
-      and ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" by auto
+      and mb: "ooomon \<pi> v j b"
+      and ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" by auto
     have mm: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I" by (rule all_gaps_rembed[OF emb bnd])
-    have sb: "ooosat \<sigma> v j b" using NegSince mb agb by blast
+    have sb: "ooosat \<sigma> v j b" using NegSince mb by blast
     have sa: "\<forall>k \<in> {j <.. i}. \<not> ooosat \<sigma> v k a"
     proof
       fix k assume kw: "k \<in> {j <.. i}"
-      have kc: "k \<in> compl_set \<pi> a" and kn: "\<not> ooomon \<pi> m k a" using ma kw by blast+
-      show "\<not> ooosat \<sigma> v k a" using NegSince(1) aga kc kn by blast
+      have kc: "k \<in> compl_set \<pi> a" and kn: "\<not> ooomon \<pi> v k a" using ma kw by blast+
+      show "\<not> ooosat \<sigma> v k a" using NegSince(1) kc kn by blast
     qed
     have "\<exists>j. j \<le> i \<and> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I \<and> ooosat \<sigma> v j b
               \<and> (\<forall>k \<in> {j <.. i}. \<not> ooosat \<sigma> v k a)"
       using ji mm sb sa by blast
     thus "ooosat \<sigma> v i (NegSince a I b)" by (simp add: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (NegSince a I b)) m v"
-      and ic: "i \<in> compl_set \<pi> (NegSince a I b)"
+    fix v i assume ic: "i \<in> compl_set \<pi> (NegSince a I b)"
       and sat: "ooosat \<sigma> v i (NegSince a I b)"
     text \<open>Completeness on the window clause, and the hypothesis split is CROSSED relative to
       \<^const>\<open>Since\<close>: to rebuild the NEGATED window conjunct from
@@ -1695,8 +1599,6 @@ next
       witness conjunct on \<open>b\<close> is rebuilt by the gated COMPLETENESS half exactly as
       before.  The gate \<open>k \<in> compl_set \<pi> a\<close> that \<^const>\<open>ooomon\<close> demands
       at each window point is delivered by the window obligation itself, not proved separately.\<close>
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
     from sat have "\<exists>j. j \<le> i \<and> mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I \<and> ooosat \<sigma> v j b
                       \<and> (\<forall>k \<in> {j <.. i}. \<not> ooosat \<sigma> v k a)"
       by (simp add: ooosat_def)
@@ -1706,22 +1608,22 @@ next
       using all_gaps_rembed[OF emb, of i j "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ji nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a" by auto
-    have mb: "ooomon \<pi> m j b" using NegSince(2) agb jb sb by blast
-    have ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a"
+    have mb: "ooomon \<pi> v j b" using NegSince(2) jb sb by blast
+    have ma: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a"
     proof
       fix k assume kw: "k \<in> {j <.. i}"
       have g: "k \<in> compl_set \<pi> a" using ka kw by blast
-      have n: "\<not> ooomon \<pi> m k a"
+      have n: "\<not> ooomon \<pi> v k a"
       proof
-        assume "ooomon \<pi> m k a"
-        hence "ooosat \<sigma> v k a" using NegSince(1) aga by blast
+        assume "ooomon \<pi> v k a"
+        hence "ooosat \<sigma> v k a" using NegSince(1) by blast
         thus False using sa kw by blast
       qed
-      show "k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" using g n by blast
+      show "k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" using g n by blast
     qed
     have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
     hence it: "all_gaps \<pi> i j (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
-    show "ooomon \<pi> m i (NegSince a I b)"
+    show "ooomon \<pi> v i (NegSince a I b)"
       using ji it mb ma by auto
   qed
 next
@@ -1732,36 +1634,30 @@ next
     development instead needs a watermark above the whole window.\<close>
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (NegUntil a I b)) m v"
-      and ooomon: "ooomon \<pi> m i (NegUntil a I b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume ooomon: "ooomon \<pi> v i (NegUntil a I b)"
     from ooomon obtain j where ji: "i \<le> j"
       and bnd: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
-      and mb: "ooomon \<pi> m j b"
-      and ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" by auto
+      and mb: "ooomon \<pi> v j b"
+      and ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" by auto
     have mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I" by (rule all_gaps_rembed[OF emb bnd])
-    have sb: "ooosat \<sigma> v j b" using NegUntil mb agb by blast
+    have sb: "ooosat \<sigma> v j b" using NegUntil mb by blast
     have sa: "\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a"
     proof
       fix k assume kw: "k \<in> {i ..< j}"
-      have kc: "k \<in> compl_set \<pi> a" and kn: "\<not> ooomon \<pi> m k a" using ma kw by blast+
-      show "\<not> ooosat \<sigma> v k a" using NegUntil(1) aga kc kn by blast
+      have kc: "k \<in> compl_set \<pi> a" and kn: "\<not> ooomon \<pi> v k a" using ma kw by blast+
+      show "\<not> ooosat \<sigma> v k a" using NegUntil(1) kc kn by blast
     qed
     have "\<exists>j. i \<le> j \<and> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I \<and> ooosat \<sigma> v j b
               \<and> (\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a)"
       using ji mm sb sa by blast
     thus "ooosat \<sigma> v i (NegUntil a I b)" by (simp add: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (NegUntil a I b)) m v"
-      and ic: "i \<in> compl_set \<pi> (NegUntil a I b)"
+    fix v i assume ic: "i \<in> compl_set \<pi> (NegUntil a I b)"
       and sat: "ooosat \<sigma> v i (NegUntil a I b)"
     text \<open>The future-facing twin, with the same crossed split.  That the witness may lie beyond
       the recorded prefix costs nothing here either: the guard is what decides whether the
       obligation fires, and a candidate the concrete timestamps satisfy is never a determined
       failure.\<close>
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
     from sat have "\<exists>j. i \<le> j \<and> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I \<and> ooosat \<sigma> v j b
                       \<and> (\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a)"
       by (simp add: ooosat_def)
@@ -1771,35 +1667,33 @@ next
       using all_gaps_rembed[OF emb, of j i "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
       and ka: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a" by auto
-    have mb: "ooomon \<pi> m j b" using NegUntil(2) agb jb sb by blast
-    have ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a"
+    have mb: "ooomon \<pi> v j b" using NegUntil(2) jb sb by blast
+    have ma: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a"
     proof
       fix k assume kw: "k \<in> {i ..< j}"
       have g: "k \<in> compl_set \<pi> a" using ka kw by blast
-      have n: "\<not> ooomon \<pi> m k a"
+      have n: "\<not> ooomon \<pi> v k a"
       proof
-        assume "ooomon \<pi> m k a"
-        hence "ooosat \<sigma> v k a" using NegUntil(1) aga by blast
+        assume "ooomon \<pi> v k a"
+        hence "ooosat \<sigma> v k a" using NegUntil(1) by blast
         thus False using sa kw by blast
       qed
-      show "k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> m k a" using g n by blast
+      show "k \<in> compl_set \<pi> a \<and> \<not> ooomon \<pi> v k a" using g n by blast
     qed
     have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
     hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
-    show "ooomon \<pi> m i (NegUntil a I b)"
+    show "ooomon \<pi> v i (NegUntil a I b)"
       using ij it mb ma by auto
   qed
 qed
 
 text \<open>The two halves, in the form the assembly uses them.\<close>
 
-theorem ooomon_sound:
-  "ooomon \<pi> m i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+theorem ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
   using ooomon_sound_complete by blast
 
 theorem ooomon_complete:
-  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> i \<in> compl_set \<pi> \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> env_agree (FV_tra \<alpha>) m v \<Longrightarrow>
-   ooomon \<pi> m i \<alpha>"
+  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> i \<in> compl_set \<pi> \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> ooomon \<pi> v i \<alpha>"
   using ooomon_sound_complete by blast
 
 section \<open>Lifted to the verdict set\<close>
@@ -1808,26 +1702,25 @@ text \<open>\<^const>\<open>oooverdicts\<close> is what the operators emit, so t
   consumes: a reported tuple is a real satisfaction, and at a completed time-point every real
   satisfaction is reported.\<close>
 
+lemma ooosat_fv_cong: "\<forall>x \<in> FV_tra \<alpha>. v ! x = v' ! x \<Longrightarrow> ooosat \<sigma> v i \<alpha> = ooosat \<sigma> v' i \<alpha>"
+  unfolding ooosat_def by (rule Formula.sat_fv_cong) simp
+
 theorem oooverdicts_sound:
   assumes emb: "rembed \<pi> \<sigma>"
       and o: "(t, i) \<in> oooverdicts \<pi> \<alpha>"
       and v: "\<forall>p < length (fv_tra \<alpha>). v ! (fv_tra \<alpha> ! p) = t ! p"
   shows "ooosat \<sigma> v i \<alpha>"
 proof -
-  from o obtain m where tm: "t = map (the o m) (fv_tra \<alpha>)"
-    and ooomon: "ooomon \<pi> m i \<alpha>" and dm: "FV_tra \<alpha> \<subseteq> dom m"
+  from o obtain w where tw: "t = map (nth w) (fv_tra \<alpha>)" and ooomon: "ooomon \<pi> w i \<alpha>"
     unfolding oooverdicts_def by blast
-  have ag: "env_agree (FV_tra \<alpha>) m v"
-    unfolding env_agree_def
+  have "\<forall>x \<in> FV_tra \<alpha>. w ! x = v ! x"
   proof
     fix x assume "x \<in> FV_tra \<alpha>"
     then obtain p where p: "p < length (fv_tra \<alpha>)" and px: "fv_tra \<alpha> ! p = x"
-      by (metis in_set_conv_nth set_fv_tra)
-    have "v ! x = t ! p" using v p px by auto
-    also have "\<dots> = the (m x)" using tm p px by simp
-    finally show "v ! x = the (m x)" .
+      by (metis in_set_conv_nth)
+    show "w ! x = v ! x" using v tw p px by auto
   qed
-  show ?thesis by (rule ooomon_sound[OF ooomon emb ag])
+  then show ?thesis using ooomon_sound[OF ooomon emb] ooosat_fv_cong by blast
 qed
 
 theorem oooverdicts_complete:
@@ -1835,14 +1728,6 @@ theorem oooverdicts_complete:
       and cov: "i \<in> compl_set \<pi> \<alpha>"
       and sat: "ooosat \<sigma> v i \<alpha>"
   shows "(map (\<lambda>x. v ! x) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
-proof -
-  let ?m = "\<lambda>x. Some (v ! x)"
-  have ag: "env_agree (FV_tra \<alpha>) ?m v" by (simp add: env_agree_def)
-  have dm: "FV_tra \<alpha> \<subseteq> dom ?m" by auto
-  have ooomon: "ooomon \<pi> ?m i \<alpha>" by (rule ooomon_complete[OF sat cov emb ag])
-  have "(map (the o ?m) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
-    unfolding oooverdicts_def using ooomon dm by blast
-  thus ?thesis by (simp add: comp_def)
-qed
+  using ooomon_complete[OF sat cov emb] unfolding oooverdicts_def by blast
 
 end

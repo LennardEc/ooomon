@@ -203,46 +203,26 @@ proof -
   show ?thesis
   proof (intro set_eqI iffI)
     fix p assume "p \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)"
-    then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t)), i)"
-      and ooomon: "ooomon \<pi> v i \<alpha>" and ext: "the (v x) = eval_trm v t"
-      and dom: "insert x (FV_tra \<alpha>) \<subseteq> dom v"
-      unfolding oooverdicts_def using OA by auto
-    have subv: "FV_tra \<alpha> \<subseteq> dom v" using dom by auto
-    define w where "w = map (the \<circ> v) (fv_tra \<alpha>)"
-    have wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" unfolding oooverdicts_def w_def using ooomon subv by auto
-    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v a" if "a \<in> FV_tra \<alpha>" for a
-      unfolding w_def by (rule recon_valuation[OF subv that])
-    have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = eval_trm v t"
-      unfolding w_def by (rule eval_trm_tuple[OF fvt subv])
+    then obtain v i where p: "p = (map (nth v) (fv_tra (ExtendEq \<alpha> x t)), i)"
+      and ooomon: "ooomon \<pi> v i \<alpha>" and ext: "v ! x = Formula.eval_trm v t"
+      unfolding oooverdicts_def by auto
+    define w where "w = map (nth v) (fv_tra \<alpha>)"
+    have wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" unfolding mem_oooverdicts w_def using ooomon by blast
+    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = Some (v ! a)" if "a \<in> FV_tra \<alpha>" for a
+      unfolding w_def using that by (rule recon_nth)
+    have evalm: "eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t = Formula.eval_trm v t"
+      unfolding w_def by (rule eval_trm_tuple_nth[OF fvt])
     have ok: "ext_ok (fv_tra \<alpha>) x t w"
-    proof (cases "x \<in> FV_tra \<alpha>")
-      case True
-      have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = v x" using recon True by simp
-      also have "\<dots> = Some (the (v x))" using dom by (metis domIff insertI1 option.collapse subsetD)
-      also have "\<dots> = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" using ext evalm by simp
-      finally show ?thesis unfolding ext_ok_def by simp
-    next
-      case False then show ?thesis unfolding ext_ok_def by simp
-    qed
-    have m'v: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v a"
+      using recon ext evalm unfolding ext_ok_def by simp
+    have m'v: "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = Some (v ! a)"
       if a: "a \<in> insert x (FV_tra \<alpha>)" for a
-    proof (cases "a = x")
-      case True
-      have "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x
-          = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)" by simp
-      also have "\<dots> = Some (the (v x))" using evalm ext by simp
-      also have "\<dots> = v x" using dom by (metis domIff insertI1 option.collapse subsetD)
-      finally show ?thesis using True by simp
-    next
-      case False with a have "a \<in> FV_tra \<alpha>" by simp
-      then show ?thesis using recon False by simp
-    qed
-    have tupF: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (the \<circ> v) (fv_tra (ExtendEq \<alpha> x t))"
+      using a recon evalm ext by (cases "a = x") auto
+    have tupF: "ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w = map (nth v) (fv_tra (ExtendEq \<alpha> x t))"
       unfolding ext_tuple_def
     proof (intro list.map_cong0)
       fix a assume "a \<in> set (fv_tra (ExtendEq \<alpha> x t))"
-      then have "a \<in> insert x (FV_tra \<alpha>)" using fvt by auto
-      then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (the \<circ> v) a"
+      then have "a \<in> insert x (FV_tra \<alpha>)" using OA by auto
+      then show "(the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) a = (nth v) a"
         using m'v by (simp add: comp_def)
     qed
     have pe: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)" using p tupF by simp
@@ -253,50 +233,33 @@ proof -
     then obtain w i where p: "p = (ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i)"
       and wmem: "(w, i) \<in> oooverdicts \<pi> \<alpha>" and ok: "ext_ok (fv_tra \<alpha>) x t w"
       unfolding EXTEND_def by auto
-    from wmem obtain v' where wv: "w = map (the \<circ> v') (fv_tra \<alpha>)" and ooomon: "ooomon \<pi> v' i \<alpha>"
-      and dom': "FV_tra \<alpha> \<subseteq> dom v'" unfolding oooverdicts_def by auto
-    have recon: "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) a = v' a" if "a \<in> FV_tra \<alpha>" for a
-      unfolding wv by (rule recon_valuation[OF dom' that])
-    have lw: "length w = length (fv_tra \<alpha>)" by (simp add: wv)
-    have domm: "dom (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) = FV_tra \<alpha>" using lw by simp
-    have evalm: "eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t
-               = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t"
-    proof (rule eval_trm_cong, rule ballI)
-      fix y assume "y \<in> fv_trm t"
-      with fvt have "y \<in> FV_tra \<alpha>" by auto
-      then show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) y
-               = (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) y"
-        using ok unfolding ext_ok_def by auto
+    from wmem obtain v' where wv: "w = map (nth v') (fv_tra \<alpha>)" and ooomon: "ooomon \<pi> v' i \<alpha>"
+      unfolding mem_oooverdicts by blast
+    define m where "m = Map.empty(fv_tra \<alpha> [\<mapsto>] w)"
+    define m' where "m' = m(x \<mapsto> eval_trm m t)"
+    define v where "v = lval m' (x # fv_tra \<alpha>)"
+    have recon: "m a = Some (v' ! a)" if "a \<in> FV_tra \<alpha>" for a
+      unfolding m_def wv using that by (rule recon_nth)
+    have evalm: "eval_trm m t = Formula.eval_trm v' t"
+      unfolding m_def wv by (rule eval_trm_tuple_nth[OF fvt])
+    have vv': "v ! a = v' ! a" if a: "a \<in> FV_tra \<alpha>" for a
+    proof (cases "a = x")
+      case True
+      have "m x = Some (eval_trm m t)" using ok a True unfolding ext_ok_def m_def by auto
+      then show ?thesis using recon[OF a] a True by (simp add: v_def m'_def)
+    next
+      case False then show ?thesis using recon[OF a] a by (simp add: v_def m'_def)
     qed
-    have monm: "ooomon \<pi> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) i \<alpha>"
-    proof -
-      have "ooomon \<pi> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) i \<alpha>
-          = ooomon \<pi> v' i \<alpha>"
-      proof (rule ooomon_cong, rule ballI)
-        fix a assume a: "a \<in> FV_tra \<alpha>"
-        show "((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) a = v' a"
-        proof (cases "a = x")
-          case True
-          have "(Map.empty(fv_tra \<alpha> [\<mapsto>] w)) x = Some (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)"
-            using ok a True unfolding ext_ok_def by auto
-          then show ?thesis using recon a True by simp
-        next
-          case False then show ?thesis using recon a by simp
-        qed
-      qed
-      with ooomon show ?thesis by simp
-    qed
-    have extm: "the (((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) x)
-              = eval_trm ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t)) t"
-      using evalm by simp
-    have domm': "insert x (FV_tra \<alpha>) \<subseteq> dom ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))"
-      using domm by auto
-    have tuple: "map (the \<circ> ((Map.empty(fv_tra \<alpha> [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] w)) t))) (fv_tra (ExtendEq \<alpha> x t))
-               = ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w"
-      by (simp add: ext_tuple_def)
+    have monv: "ooomon \<pi> v i \<alpha>"
+      using ooomon ooomon_cong[of \<alpha> v v'] vv' by simp
+    have evalv: "Formula.eval_trm v t = Formula.eval_trm v' t"
+      using vv' fvt by (intro Formula.eval_trm_fv_cong) auto
+    have extv: "v ! x = Formula.eval_trm v t"
+      using evalv evalm by (simp add: v_def m'_def)
+    have tuple: "map (nth v) (fv_tra (ExtendEq \<alpha> x t)) = ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w"
+      using OA by (simp add: v_def ext_tuple_def m'_def m_def)
     have "(ext_tuple (fv_tra \<alpha>) (fv_tra (ExtendEq \<alpha> x t)) x t w, i) \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)"
-      unfolding oooverdicts_def using monm extm domm' OA tuple
-      by (metis (mono_tags, lifting) mem_Collect_eq ooomon.simps(3))
+      unfolding mem_oooverdicts tuple[symmetric] using monv extv by auto
     then show "p \<in> oooverdicts \<pi> (ExtendEq \<alpha> x t)" using p by simp
   qed
 qed

@@ -104,13 +104,13 @@ lemma fv_tra_Exists_shift:
   using fvi_tra_Suc[of 0 \<alpha>] by (simp add: fv_tra_def shift_fvs_def)
 
 lemma exists_tuple:
-  "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (the \<circ> w) (fv_tra \<alpha>))
-   = map (the \<circ> (\<lambda>n. w (Suc n))) (fv_tra (Exists \<alpha>))"
+  "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (nth w) (fv_tra \<alpha>))
+   = map (\<lambda>n. w ! Suc n) (fv_tra (Exists \<alpha>))"
 proof -
-  have "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (the \<circ> w) (fv_tra \<alpha>))
-      = map (the \<circ> w) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>))"
+  have "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>)) (map (nth w) (fv_tra \<alpha>))
+      = map (nth w) (filter (\<lambda>x. 0 < x) (fv_tra \<alpha>))"
       by (simp add: perm_tuple_def comp_def)
-  also have "\<dots> = map (the \<circ> (\<lambda>n. w (Suc n))) (fv_tra (Exists \<alpha>))"
+  also have "\<dots> = map (\<lambda>n. w ! Suc n) (fv_tra (Exists \<alpha>))"
     unfolding fv_tra_Exists_shift map_map
     by (intro map_cong[OF refl]) (auto simp: comp_def)
   finally show ?thesis .
@@ -302,43 +302,23 @@ qed
 
 section \<open>Spec-level verdict law\<close>
 
-lemma case_nat_dom_agree:
-  assumes dom: "FV_tra \<alpha> \<subseteq> dom v"
-  shows "\<forall>x \<in> FV_tra \<alpha>. case_nat (Some (the (v 0))) (\<lambda>n. v (Suc n)) x = v x"
-proof
-  fix x assume x: "x \<in> FV_tra \<alpha>"
-  show "case_nat (Some (the (v 0))) (\<lambda>n. v (Suc n)) x = v x"
-  proof (cases x)
-    case 0
-    have "v 0 \<noteq> None" using x dom unfolding 0 by (auto simp: subset_eq domIff)
-    then show ?thesis unfolding 0 by (simp add: option.collapse)
-  next
-    case (Suc k)
-    then show ?thesis by simp
-  qed
-qed
-
 lemma oooverdicts_Exists:
   "oooverdicts \<pi> (Exists \<alpha>) = EXISTS (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
 proof (rule set_eqI, rule iffI)
   fix p
   assume "p \<in> oooverdicts \<pi> (Exists \<alpha>)"
-  then obtain v i where p: "p = (map (the \<circ> v) (fv_tra (Exists \<alpha>)), i)"
+  then obtain v i where p: "p = (map (nth v) (fv_tra (Exists \<alpha>)), i)"
     and mon0: "ooomon \<pi> v i (Exists \<alpha>)"
-    and dom: "FV_tra (Exists \<alpha>) \<subseteq> dom v"
     unfolding oooverdicts_def by auto
-  from mon0 obtain z where ooomon: "ooomon \<pi> (case_nat (Some z) v) i \<alpha>" by auto
-  let ?w = "case_nat (Some z) v"
-  have dom_w: "FV_tra \<alpha> \<subseteq> dom ?w"
-    using dom by (auto simp: fvi_Suc subset_eq domIff split: nat.splits)
-  have pre: "(map (the \<circ> ?w) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
-    unfolding oooverdicts_def using ooomon dom_w by blast
-  have tuple: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> ?w) (fv_tra \<alpha>))
-             = map (the \<circ> v) (fv_tra (Exists \<alpha>))"
-    using exists_tuple[of \<alpha> ?w] by (simp add: comp_def)
+  from mon0 obtain z where ooomon: "ooomon \<pi> (z # v) i \<alpha>" by auto
+  have pre: "(map (nth (z # v)) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
+    unfolding mem_oooverdicts using ooomon by blast
+  have tuple: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (nth (z # v)) (fv_tra \<alpha>))
+             = map (nth v) (fv_tra (Exists \<alpha>))"
+    using exists_tuple[of \<alpha> "z # v"] by (simp add: comp_def)
   show "p \<in> EXISTS (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)" unfolding EXISTS_def
   proof (rule image_eqI[OF _ pre])
-    show "p = map_prod (perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))) id (map (the \<circ> ?w) (fv_tra \<alpha>), i)"
+    show "p = map_prod (perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))) id (map (nth (z # v)) (fv_tra \<alpha>), i)"
       using p tuple by auto
   qed
 next
@@ -347,24 +327,23 @@ next
   then obtain q where q: "q \<in> oooverdicts \<pi> \<alpha>"
     and pq: "p = map_prod (perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>))) id q"
     unfolding EXISTS_def by auto
-  from q obtain v i where q_eq: "q = (map (the \<circ> v) (fv_tra \<alpha>), i)"
-    and ooomon: "ooomon \<pi> v i \<alpha>" and dom: "FV_tra \<alpha> \<subseteq> dom v"
+  from q obtain v i where q_eq: "q = (map (nth v) (fv_tra \<alpha>), i)"
+    and ooomon: "ooomon \<pi> v i \<alpha>"
     unfolding oooverdicts_def by auto
-  let ?v' = "\<lambda>n. v (Suc n)"
-  have tuple: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (the \<circ> v) (fv_tra \<alpha>))
-             = map (the \<circ> ?v') (fv_tra (Exists \<alpha>))"
-    using exists_tuple[of \<alpha> v] by (simp add: comp_def)
-  have p: "p = (map (the \<circ> ?v') (fv_tra (Exists \<alpha>)), i)"
+  define v' where "v' = lval (\<lambda>n. Some (v ! Suc n)) (fv_tra (Exists \<alpha>))"
+  have tuple: "perm_tuple (fv_tra \<alpha>) (filter (\<lambda>x. x \<noteq> 0) (fv_tra \<alpha>)) (map (nth v) (fv_tra \<alpha>))
+             = map (nth v') (fv_tra (Exists \<alpha>))"
+    using exists_tuple[of \<alpha> v] by (simp add: comp_def v'_def)
+  have p: "p = (map (nth v') (fv_tra (Exists \<alpha>)), i)"
     using pq q_eq by (metis q_eq pq tuple map_prod_simp id_def)
-  have dom': "FV_tra (Exists \<alpha>) \<subseteq> dom ?v'"
-    using dom by (auto simp: fvi_Suc subset_eq domIff)
-  have mon': "ooomon \<pi> (case_nat (Some (the (v 0))) ?v') i \<alpha>"
-    using ooomon_cong[OF case_nat_dom_agree[OF dom]] ooomon by simp
-  have monE: "ooomon \<pi> ?v' i (Exists \<alpha>)"
+  have "\<forall>x \<in> FV_tra \<alpha>. (v ! 0 # v') ! x = v ! x"
+    by (auto simp: v'_def fvi_Suc nth_Cons split: nat.splits)
+  then have mon': "ooomon \<pi> (v ! 0 # v') i \<alpha>"
+    using ooomon_cong ooomon by metis
+  have monE: "ooomon \<pi> v' i (Exists \<alpha>)"
     using mon' by auto
   show "p \<in> oooverdicts \<pi> (Exists \<alpha>)"
-    unfolding oooverdicts_def
-    using monE dom' p by blast
+    unfolding p mem_oooverdicts using monE by blast
 qed
 
 section \<open>The buffer invariant, and why Exists needs one\<close>

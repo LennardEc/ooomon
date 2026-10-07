@@ -324,21 +324,17 @@ text \<open>The congruence step the two \<open>smt\<close> calls below were reco
   rather than rebuilt at each site.\<close>
 
 lemma ooomon_agree_transfer:
-  "ooomon \<pi> v' i \<alpha> \<Longrightarrow> \<forall>x \<in> FV_tra \<alpha>. w x = v' x \<Longrightarrow> ooomon \<pi> w i \<alpha>"
+  "ooomon \<pi> v' i \<alpha> \<Longrightarrow> \<forall>x \<in> FV_tra \<alpha>. w ! x = v' ! x \<Longrightarrow> ooomon \<pi> w i \<alpha>"
   using ooomon_cong by blast
 
 lemma upds_restrict_agree:
-  assumes P:  "[fv_tra \<alpha> [\<mapsto>] map (the \<circ> v') (fv_tra \<alpha>)] = W |` set (fv_tra \<alpha>)"
-      and dom: "FV_tra \<alpha> \<subseteq> dom v'"
-  shows "\<forall>x \<in> FV_tra \<alpha>. W x = v' x"
+  assumes P:  "[fv_tra \<alpha> [\<mapsto>] map (nth v') (fv_tra \<alpha>)] = W |` set (fv_tra \<alpha>)"
+  shows "\<forall>x \<in> FV_tra \<alpha>. W x = Some (v' ! x)"
 proof
   fix x assume x: "x \<in> FV_tra \<alpha>"
-  then have xs: "x \<in> set (fv_tra \<alpha>)" by simp
-  have "(W |` set (fv_tra \<alpha>)) x = ((Some \<circ> (the \<circ> v')) |` set (fv_tra \<alpha>)) x"
+  have "(W |` set (fv_tra \<alpha>)) x = ((Some \<circ> (nth v')) |` set (fv_tra \<alpha>)) x"
     using P unfolding map_upds_map_conv by simp
-  then have "W x = Some (the (v' x))" using xs by simp
-  moreover have "v' x \<noteq> None" using dom x by (auto simp: domIff subset_eq)
-  ultimately show "W x = v' x" by (simp add: option.collapse)
+  then show "W x = Some (v' ! x)" using x by simp
 qed
 
 lemma oooverdicts_Join:
@@ -360,26 +356,24 @@ next
     and Pa: "[fv_tra \<alpha> [\<mapsto>] va] = [fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u] |` set (fv_tra \<alpha>)"
     and Pb: "[fv_tra \<beta> [\<mapsto>] wb] = [fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u] |` set (fv_tra \<beta>)"
     unfolding JOIN_def by auto
-  from va obtain va' where va_eq: "va = map (the \<circ> va') (fv_tra \<alpha>)"
-    and mona': "ooomon \<pi> va' i \<alpha>" and doma': "FV_tra \<alpha> \<subseteq> dom va'"
-    unfolding oooverdicts_def by auto
-  from wb obtain wb' where wb_eq: "wb = map (the \<circ> wb') (fv_tra \<beta>)"
-    and monb': "ooomon \<pi> wb' i \<beta>" and domb': "FV_tra \<beta> \<subseteq> dom wb'"
-    unfolding oooverdicts_def by auto
+  from va obtain va' where va_eq: "va = map (nth va') (fv_tra \<alpha>)"
+    and mona': "ooomon \<pi> va' i \<alpha>"
+    unfolding mem_oooverdicts by blast
+  from wb obtain wb' where wb_eq: "wb = map (nth wb') (fv_tra \<beta>)"
+    and monb': "ooomon \<pi> wb' i \<beta>"
+    unfolding mem_oooverdicts by blast
   let ?v = "[fv_tra (Join \<alpha> \<beta>) [\<mapsto>] u]"
-  have u_eq: "map (the \<circ> ?v) (fv_tra (Join \<alpha> \<beta>)) = u"
-    using len by (simp add: map_upds_map_same)
-  have dom: "FV_tra (Join \<alpha> \<beta>) \<subseteq> dom ?v"
-    using len by auto
-  have mona: "ooomon \<pi> ?v i \<alpha>"
-    by (rule ooomon_agree_transfer[OF mona'
-          upds_restrict_agree[OF Pa[unfolded va_eq] doma']])
-  have monb: "ooomon \<pi> ?v i \<beta>"
-    by (rule ooomon_agree_transfer[OF monb'
-          upds_restrict_agree[OF Pb[unfolded wb_eq] domb']])
+  define v where "v = lval ?v (fv_tra (Join \<alpha> \<beta>))"
+  have u_eq: "map (nth v) (fv_tra (Join \<alpha> \<beta>)) = u"
+    using len by (simp add: v_def map_upds_map_same)
+  have mona: "ooomon \<pi> v i \<alpha>"
+    using upds_restrict_agree[OF Pa[unfolded va_eq]]
+    by (intro ooomon_agree_transfer[OF mona']) (auto simp: v_def)
+  have monb: "ooomon \<pi> v i \<beta>"
+    using upds_restrict_agree[OF Pb[unfolded wb_eq]]
+    by (intro ooomon_agree_transfer[OF monb']) (auto simp: v_def)
   show "p \<in> oooverdicts \<pi> (Join \<alpha> \<beta>)"
-    unfolding oooverdicts_def p
-    using u_eq mona monb dom by (metis (mono_tags, lifting) mem_Collect_eq ooomon.simps(6))
+    unfolding p mem_oooverdicts using u_eq mona monb by auto
 qed
 
 section \<open>Completion over a whole batch: the announcements telescope\<close>

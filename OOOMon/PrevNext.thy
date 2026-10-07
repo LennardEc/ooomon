@@ -1116,14 +1116,14 @@ lemma oooverdicts_Prev:
                                  \<and> bnd \<pi> I True tp}"
 proof (intro set_eqI iffI)
   fix x assume "x \<in> oooverdicts \<pi> (Prev I \<beta>)"
-  then obtain v i where x: "x = (map (the \<circ> v) (fv_tra \<beta>), i)"
-    and ooomon: "ooomon \<pi> v i (Prev I \<beta>)" and dom: "FV_tra \<beta> \<subseteq> dom v"
+  then obtain v i where x: "x = (map (nth v) (fv_tra \<beta>), i)"
+    and ooomon: "ooomon \<pi> v i (Prev I \<beta>)"
     unfolding oooverdicts_def by auto
   from ooomon obtain j where ij: "i = Suc j" by (cases i) auto
   from ooomon[unfolded ij] have bnd: "bnd \<pi> I True j" and mb: "ooomon \<pi> v j \<beta>"
     unfolding bnd_def tlo_def thi_def by auto
-  have "(map (the \<circ> v) (fv_tra \<beta>), j) \<in> oooverdicts \<pi> \<beta>"
-    unfolding oooverdicts_def using mb dom by blast
+  have "(map (nth v) (fv_tra \<beta>), j) \<in> oooverdicts \<pi> \<beta>"
+    unfolding oooverdicts_def using mb by blast
   thus "x \<in> {(u, tgt True tp) | u tp. (u, tp) \<in> oooverdicts \<pi> \<beta> \<and> pend_ok True tp
                                       \<and> bnd \<pi> I True tp}"
     unfolding x ij using bnd by (auto simp: tgt_def pend_ok_def)
@@ -1132,12 +1132,12 @@ next
                                               \<and> bnd \<pi> I True tp}"
   then obtain u tp where x: "x = (u, tgt True tp)" and mem: "(u, tp) \<in> oooverdicts \<pi> \<beta>"
     and bnd: "bnd \<pi> I True tp" by blast
-  from mem obtain v where u: "u = map (the \<circ> v) (fv_tra \<beta>)" and mb: "ooomon \<pi> v tp \<beta>"
-    and dom: "FV_tra \<beta> \<subseteq> dom v" unfolding oooverdicts_def by auto
+  from mem obtain v where u: "u = map (nth v) (fv_tra \<beta>)" and mb: "ooomon \<pi> v tp \<beta>"
+    unfolding oooverdicts_def by auto
   have "ooomon \<pi> v (Suc tp) (Prev I \<beta>)"
     using bnd mb unfolding bnd_def tlo_def thi_def by simp
   thus "x \<in> oooverdicts \<pi> (Prev I \<beta>)"
-    unfolding x u oooverdicts_def using dom by (auto simp: tgt_def)
+    unfolding x u oooverdicts_def by (auto simp: tgt_def)
 qed
 
 lemma oooverdicts_Next:
@@ -1145,25 +1145,25 @@ lemma oooverdicts_Next:
      = {(u, i). (u, Suc i) \<in> oooverdicts \<pi> \<beta> \<and> bnd \<pi> I False (Suc i)}"
 proof (intro set_eqI iffI)
   fix x assume "x \<in> oooverdicts \<pi> (Next I \<beta>)"
-  then obtain v i where x: "x = (map (the \<circ> v) (fv_tra \<beta>), i)"
-    and ooomon: "ooomon \<pi> v i (Next I \<beta>)" and dom: "FV_tra \<beta> \<subseteq> dom v"
+  then obtain v i where x: "x = (map (nth v) (fv_tra \<beta>), i)"
+    and ooomon: "ooomon \<pi> v i (Next I \<beta>)"
     unfolding oooverdicts_def by auto
   from ooomon have bnd: "bnd \<pi> I False (Suc i)" and mb: "ooomon \<pi> v (Suc i) \<beta>"
     unfolding bnd_def tlo_def thi_def by auto
-  have "(map (the \<circ> v) (fv_tra \<beta>), Suc i) \<in> oooverdicts \<pi> \<beta>"
-    unfolding oooverdicts_def using mb dom by blast
+  have "(map (nth v) (fv_tra \<beta>), Suc i) \<in> oooverdicts \<pi> \<beta>"
+    unfolding oooverdicts_def using mb by blast
   thus "x \<in> {(u, i). (u, Suc i) \<in> oooverdicts \<pi> \<beta> \<and> bnd \<pi> I False (Suc i)}"
     unfolding x using bnd by simp
 next
   fix x assume "x \<in> {(u, i). (u, Suc i) \<in> oooverdicts \<pi> \<beta> \<and> bnd \<pi> I False (Suc i)}"
   then obtain u i where x: "x = (u, i)" and mem: "(u, Suc i) \<in> oooverdicts \<pi> \<beta>"
     and bnd: "bnd \<pi> I False (Suc i)" by auto
-  from mem obtain v where u: "u = map (the \<circ> v) (fv_tra \<beta>)" and mb: "ooomon \<pi> v (Suc i) \<beta>"
-    and dom: "FV_tra \<beta> \<subseteq> dom v" unfolding oooverdicts_def by auto
+  from mem obtain v where u: "u = map (nth v) (fv_tra \<beta>)" and mb: "ooomon \<pi> v (Suc i) \<beta>"
+    unfolding oooverdicts_def by auto
   have "ooomon \<pi> v i (Next I \<beta>)"
     using bnd mb unfolding bnd_def tlo_def thi_def by simp
   thus "x \<in> oooverdicts \<pi> (Next I \<beta>)"
-    unfolding x u oooverdicts_def using dom by auto
+    unfolding x u oooverdicts_def by auto
 qed
 
 

@@ -36,41 +36,132 @@ lemma announced_concat_map_Val [simp]:
 section \<open>The ooomon congruence (behind every spec-level verdict law)\<close>
 
 lemma ooomon_cong: 
-  "\<forall>x \<in> FV_tra \<alpha>. v x = v' x \<Longrightarrow>
+  "\<forall>x \<in> FV_tra \<alpha>. v ! x = v' ! x \<Longrightarrow>
   ooomon \<pi> v i \<alpha> = ooomon \<pi> v' i \<alpha>"
 proof (induct \<alpha> arbitrary: v v' i)
-  case (Pred x1 x2)
-  then show ?case
-    by (auto, metis eval_trm_cong map_eq_conv, metis eval_trm_cong map_eq_conv)
+  case (Pred r ts)
+  have "map (Formula.eval_trm v) ts = map (Formula.eval_trm v') ts"
+    using Pred by (intro list.map_cong0 Formula.eval_trm_fv_cong) auto
+  then show ?case by (simp del: map_eq_conv)
 next
   case (Equality t1 t2)
-  then show ?case
-    by (auto, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff)
+  have "Formula.eval_trm v t1 = Formula.eval_trm v' t1" "Formula.eval_trm v t2 = Formula.eval_trm v' t2"
+    using Equality by (auto intro!: Formula.eval_trm_fv_cong)
+  then show ?case by simp
 next
-  case (ExtendEq \<alpha> x2 x3)
-  then show ?case
-    by (auto, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff)
+  case (ExtendEq \<alpha> x t)
+  have "Formula.eval_trm v t = Formula.eval_trm v' t" "v ! x = v' ! x"
+    using ExtendEq.prems by (auto intro!: Formula.eval_trm_fv_cong)
+  moreover have "ooomon \<pi> v i \<alpha> = ooomon \<pi> v' i \<alpha>"
+    using ExtendEq.prems by (intro ExtendEq.hyps) auto
+  ultimately show ?case by simp
 next
-  case (FilterEq \<alpha> x2 x3 x4)
-  then show ?case
-    by (auto, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff, metis eval_trm_cong Un_iff)
+  case (FilterEq \<alpha> neg t1 t2)
+  have "Formula.eval_trm v t1 = Formula.eval_trm v' t1" "Formula.eval_trm v t2 = Formula.eval_trm v' t2"
+    using FilterEq.prems by (auto intro!: Formula.eval_trm_fv_cong)
+  moreover have "ooomon \<pi> v i \<alpha> = ooomon \<pi> v' i \<alpha>"
+    using FilterEq.prems by (intro FilterEq.hyps) auto
+  ultimately show ?case by simp
+next
+  case (Union \<alpha> \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using Union.prems by (intro Union.hyps; auto)+
+  then show ?case by simp
+next
+  case (Join \<alpha> \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using Join.prems by (intro Join.hyps; auto)+
+  then show ?case by simp
+next
+  case (AntiJoin \<alpha> \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using AntiJoin.prems by (intro AntiJoin.hyps; auto)+
+  then show ?case by simp
 next
   case (Exists \<alpha>)
-  then show ?case
-  proof -
-    have shift: "ooomon \<pi> (case_nat z w) j \<alpha> = ooomon \<pi> (case_nat z w') j \<alpha>"
-      if "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> w x = w' x"
-      for z w w' j
-      using that by (intro Exists.hyps) (auto split: nat.splits)
-    have prem: "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> v x = v' x"
-      using Exists.prems by (simp add: Ball_def fvi_Suc)
-    have prem': "\<forall>x. Suc x \<in> Formula.fv (mfotl_of_tra \<alpha>) \<longrightarrow> v' x = v x"
-      using prem by auto
-    show ?thesis
-      using shift[OF prem] shift[OF prem']
-      by (auto simp: Ball_def fvi_Suc)
-  qed
-qed (auto 19 0 split: nat.splits)
+  have "ooomon \<pi> (z # v) j \<alpha> = ooomon \<pi> (z # v') j \<alpha>" for z j
+    using Exists.prems by (intro Exists.hyps) (auto simp: Ball_def fvi_Suc nth_Cons split: nat.splits)
+  then show ?case by simp
+next
+  case (Prev I \<beta>)
+  have "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using Prev.prems by (intro Prev.hyps) auto
+  then show ?case by (simp split: nat.splits)
+next
+  case (Next I \<beta>)
+  have "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using Next.prems by (intro Next.hyps) auto
+  then show ?case by simp
+next
+  case (Since \<alpha> I \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using Since.prems by (intro Since.hyps; auto)+
+  then show ?case by simp
+next
+  case (Until \<alpha> I \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using Until.prems by (intro Until.hyps; auto)+
+  then show ?case by simp
+next
+  case (NegSince \<alpha> I \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using NegSince.prems by (intro NegSince.hyps; auto)+
+  then show ?case by simp
+next
+  case (NegUntil \<alpha> I \<beta>)
+  have "ooomon \<pi> v j \<alpha> = ooomon \<pi> v' j \<alpha>" "ooomon \<pi> v j \<beta> = ooomon \<pi> v' j \<beta>" for j
+    using NegUntil.prems by (intro NegUntil.hyps; auto)+
+  then show ?case by simp
+qed
+
+section \<open>From the implementation's partial environments to valuation lists\<close>
+
+text \<open>The specification evaluates over valuation lists, as \<^const>\<open>Formula.sat\<close> does; the
+  operators build tuples from partial environments (\<^const>\<open>Monitor.match\<close>, map updates).  A
+  total environment read off a list evaluates like the list, and a partial environment is read
+  back into a list that agrees with it on any given variables.\<close>
+
+lemma mem_oooverdicts: "(u, i) \<in> oooverdicts \<pi> \<alpha> \<longleftrightarrow> (\<exists>v. map ((!) v) (fv_tra \<alpha>) = u \<and> ooomon \<pi> v i \<alpha>)"
+  unfolding oooverdicts_def by blast
+
+lemma eval_trm_Some_nth[simp]: "eval_trm (Some \<circ> (!) v) t = Formula.eval_trm v t"
+  by (induct t) auto
+
+lemma eval_trm_nth: "\<forall>x\<in>Formula.fv_trm t. v ! x = the (f x) \<Longrightarrow> Formula.eval_trm v t = eval_trm f t"
+  by (induct t) auto
+
+definition lval :: "(nat \<rightharpoonup> 'a) \<Rightarrow> nat list \<Rightarrow> 'a list" where
+  "lval f xs = map (the \<circ> f) [0..<Suc (Max (insert 0 (set xs)))]"
+
+lemma nth_lval[simp]: "x \<in> set xs \<Longrightarrow> lval f xs ! x = the (f x)"
+proof -
+  assume "x \<in> set xs"
+  then have "x < Suc (Max (insert 0 (set xs)))" by (simp add: less_Suc_eq_le)
+  then show ?thesis unfolding lval_def by (simp del: upt_Suc)
+qed
+
+lemma map_nth_lval[simp]: "set ys \<subseteq> set xs \<Longrightarrow> map ((!) (lval f xs)) ys = map (the \<circ> f) ys"
+  by auto
+
+text \<open>Every tuple over distinct variables is the projection of some valuation list.\<close>
+
+lemma tuple_lval: "distinct xs \<Longrightarrow> length xs = length u \<Longrightarrow> map ((!) (lval [xs [\<mapsto>] u] xs)) xs = u"
+  by (simp add: map_upds_map_same)
+
+text \<open>A tuple projected from a valuation list, read back into an environment, recovers the
+  list on its variables, and evaluates a term over them like the list.\<close>
+
+lemma recon_nth: "a \<in> set xs \<Longrightarrow> (Map.empty(xs [\<mapsto>] map ((!) v) xs)) a = Some (v ! a)"
+  by (auto simp: map_upds_map_conv restrict_map_def)
+
+lemma eval_trm_tuple_nth:
+  assumes "Formula.fv_trm t \<subseteq> set attrs"
+  shows "eval_trm (Map.empty(attrs [\<mapsto>] map ((!) v) attrs)) t = Formula.eval_trm v t"
+proof -
+  have "eval_trm (Map.empty(attrs [\<mapsto>] map ((!) v) attrs)) t = eval_trm (Some \<circ> (!) v) t"
+    using assms by (intro eval_trm_cong) (auto simp: map_upds_map_conv restrict_map_def)
+  then show ?thesis by simp
+qed
 
 section \<open>A settling claim announces no verdicts\<close>
 

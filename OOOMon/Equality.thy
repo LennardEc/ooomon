@@ -17,6 +17,11 @@ lemma eq_ok_eval:
    eq_ok t1 t2 = (eval_trm v t1 = eval_trm v t2)"
   by (cases t1; cases t2) (auto simp: eq_ok_def)
 
+lemma eq_ok_eval_list:
+  "Formula.is_Const t1 \<Longrightarrow> Formula.is_Const t2 \<Longrightarrow>
+   eq_ok t1 t2 = (Formula.eval_trm v t1 = Formula.eval_trm v t2)"
+  by (cases t1; cases t2) (auto simp: eq_ok_def)
+
 lemma fv_tra_Equality[simp]:
   "Formula.is_Const t1 \<Longrightarrow> Formula.is_Const t2 \<Longrightarrow> fv_tra (Equality t1 t2) = []"
   by (cases t1; cases t2) (auto simp: List.union_def fv_tra_def sane_union_def)
@@ -28,8 +33,8 @@ lemma fv_len_Equality_vc:
 
 lemma map_eval_Equality_vc:
   "wf_tra (Equality t1 t2) \<Longrightarrow> \<not> (Formula.is_Const t1 \<and> Formula.is_Const t2) \<Longrightarrow>
-   eval_trm v t1 = eval_trm v t2 \<Longrightarrow>
-   map (the \<circ> v) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
+   Formula.eval_trm v t1 = Formula.eval_trm v t2 \<Longrightarrow>
+   map (nth v) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
   by (cases t1; cases t2) (auto simp: fv_tra_def get_val_def)
 
 
@@ -97,8 +102,8 @@ lemma oooverdicts_Equality_cc:
 proof (cases "eq_ok t1 t2")
   case True
   have fv: "fv_tra (Equality t1 t2) = []" using cc by simp
-  have ev: "eval_trm w t1 = eval_trm w t2" for w
-    using eq_ok_eval[OF cc] True by simp
+  have ev: "Formula.eval_trm w t1 = Formula.eval_trm w t2" for w
+    using eq_ok_eval_list[OF cc] True by simp
   have "oooverdicts \<pi> (Equality t1 t2) = {([] :: event_data list, j) | j. known \<pi> j}"
   proof (intro equalityI subsetI)
     fix x assume "x \<in> oooverdicts \<pi> (Equality t1 t2)"
@@ -107,16 +112,15 @@ proof (cases "eq_ok t1 t2")
   next
     fix x assume "x \<in> {([] :: event_data list, j) | j. known \<pi> j}"
     then obtain j where x: "x = ([], j)" and t: "known \<pi> j" by auto
-    have "ooomon \<pi> Map.empty j (Equality t1 t2)" using t ev by simp
-    moreover have "FV_tra (Equality t1 t2) \<subseteq> dom Map.empty" using fv by simp
-    ultimately show "x \<in> oooverdicts \<pi> (Equality t1 t2)"
+    have "ooomon \<pi> [] j (Equality t1 t2)" using t ev by simp
+    then show "x \<in> oooverdicts \<pi> (Equality t1 t2)"
       unfolding oooverdicts_def x using fv by force
   qed
   thus ?thesis using True by simp
 next
   case False
-  have ne: "eval_trm w t1 \<noteq> eval_trm w t2" for w
-    using eq_ok_eval[OF cc] False by simp
+  have ne: "Formula.eval_trm w t1 \<noteq> Formula.eval_trm w t2" for w
+    using eq_ok_eval_list[OF cc] False by simp
   have "oooverdicts \<pi> (Equality t1 t2) = {}"
     unfolding oooverdicts_def using ne by auto
   thus ?thesis using False by simp
@@ -126,13 +130,24 @@ lemma oooverdicts_Equality_vc:
   assumes wf: "wf_tra (Equality t1 t2)" and nc: "\<not> (Formula.is_Const t1 \<and> Formula.is_Const t2)"
   shows "oooverdicts \<pi> (Equality t1 t2) = {([get_val t1 t2], j) | j. known \<pi> j}"
 proof -
-  have ev: "eval_trm (\<lambda>_. Some (get_val t1 t2)) t1 = eval_trm (\<lambda>_. Some (get_val t1 t2)) t2"
-    using wf nc by (cases t1; cases t2) (auto simp: get_val_def)
-  have m: "\<And>w. eval_trm w t1 = eval_trm w t2 \<Longrightarrow>
-                map (the \<circ> w) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
+  define w where "w = lval (\<lambda>_. Some (get_val t1 t2)) (fv_tra (Equality t1 t2))"
+  have ev: "Formula.eval_trm w t1 = Formula.eval_trm w t2"
+    using wf nc by (cases t1; cases t2) (auto simp: get_val_def w_def fv_tra_def)
+  have m: "\<And>w. Formula.eval_trm w t1 = Formula.eval_trm w t2 \<Longrightarrow>
+                map (nth w) (fv_tra (Equality t1 t2)) = [get_val t1 t2]"
     using map_eval_Equality_vc[OF wf nc] by blast
   show ?thesis
-    unfolding oooverdicts_def by (auto simp: m ev) (metis domI ev m subset_eq)
+  proof (intro set_eqI iffI)
+    fix x assume "x \<in> oooverdicts \<pi> (Equality t1 t2)"
+    then show "x \<in> {([get_val t1 t2], j) | j. known \<pi> j}"
+      unfolding oooverdicts_def using m by auto
+  next
+    fix x assume "x \<in> {([get_val t1 t2], j) | j. known \<pi> j}"
+    then obtain j where x: "x = ([get_val t1 t2], j)" and k: "known \<pi> j" by blast
+    have "ooomon \<pi> w j (Equality t1 t2)" using k ev by simp
+    then show "x \<in> oooverdicts \<pi> (Equality t1 t2)"
+      unfolding x mem_oooverdicts using m[OF ev] by (intro exI[of _ w]) simp
+  qed
 qed
 
 text \<open>The shared argument for the two token kinds that move the high-water mark.  The invariant

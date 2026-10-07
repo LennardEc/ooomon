@@ -115,9 +115,20 @@ proof -
     proof (cases "Monitor.match ts v")
       case None
       have o: "fst (step (pred_op p ts) (pVal q i v)) = []" unfolding out using True None by simp
-      have nomatch: "map (eval_trm u) ts \<noteq> v" if "FV_tra (Pred p ts) \<subseteq> dom u" for u
-        using match_NoneD[OF None vars] that
-        by (auto simp: fvname[symmetric] dest: map_eq_imp_length_eq)
+      have nomatch: "map (Formula.eval_trm u) ts \<noteq> v" for u
+      proof
+        assume e: "map (Formula.eval_trm u) ts = v"
+        from match_NoneD[OF None vars] show False
+        proof
+          assume "length ts \<noteq> length v" with e show False by auto
+        next
+          assume "\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> v"
+          then have "map (eval_trm (Some \<circ> (!) u)) ts \<noteq> v" by (erule_tac x="Some \<circ> (!) u" in allE) auto
+          moreover have "map (eval_trm (Some \<circ> (!) u)) ts = map (Formula.eval_trm u) ts"
+            by (intro map_cong refl eval_trm_Some_nth)
+          ultimately show False using e by simp
+        qed
+      qed
       have "oooverdicts \<pi>' (Pred p ts) = oooverdicts \<pi> (Pred p ts)"
         using gam gnew True nomatch by (auto simp: oooverdicts_def)
       then show ?thesis unfolding o by simp
@@ -133,48 +144,50 @@ proof -
         from that obtain t where "t \<in> set ts" "x \<in> fv_trm t" by (auto simp: fv_tra_def)
         with vars show ?thesis by (cases t) auto
       qed
-      have vw: "map (the o u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
-        if "map (eval_trm u) ts = v" for u
-        by (smt (verit, del_insts) Base.eval_trm.simps(1) comp_def map_eq_conv sd(2) that tvar)
-      have veval: "map (eval_trm u) ts = v"
-        if uv: "map (the o u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
-        and du: "FV_tra (Pred p ts) \<subseteq> dom u" for u
+      have vw: "map (nth u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
+        if "map (Formula.eval_trm u) ts = v" for u
+      proof (intro map_cong refl)
+        fix x assume "x \<in> set (fv_tra (Pred p ts))"
+        then have "trm.Var x \<in> set ts" by (rule tvar)
+        then have "Formula.eval_trm u (trm.Var x) = eval_trm f (trm.Var x)"
+          using that sd(2) by (metis map_eq_conv)
+        then show "u ! x = (the o f) x" by simp
+      qed
+      have veval: "map (Formula.eval_trm u) ts = v"
+        if uv: "map (nth u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))" for u
       proof -
-        have uf: "u x = f x" if xf: "x \<in> FV_tra (Pred p ts)" for x
-        proof -
-          have "\<forall>t\<in>set (fv_tra (Pred p ts)). (the o u) t = (the o f) t" using uv by simp
-          then have "the (u x) = the (f x)" using xf by (auto simp: comp_def)
-          moreover have "u x \<noteq> None" "f x \<noteq> None" using du sd(1) xf by (auto simp: domIff)
-          ultimately show ?thesis by (cases "u x"; cases "f x") auto
-        qed
-        have "map (eval_trm u) ts = map (eval_trm f) ts"
-          by (intro map_cong refl eval_trm_cong ballI uf) (auto simp: fv_tra_def)
+        have "map (Formula.eval_trm u) ts = map (eval_trm f) ts"
+          using uv by (intro map_cong refl eval_trm_nth) (auto simp: fv_tra_def)
         then show ?thesis using sd(2) by simp
       qed
       have diff: "oooverdicts \<pi>' (Pred p ts) - oooverdicts \<pi> (Pred p ts)
           = {(map (the o f) (fv_tra (Pred p ts)), i)}"
       proof (intro equalityI subsetI)
         fix x assume "x \<in> oooverdicts \<pi>' (Pred p ts) - oooverdicts \<pi> (Pred p ts)"
-        then obtain u j where u: "x = (map (the o u) (fv_tra (Pred p ts)), j)"
-            "(p, map (eval_trm u) ts) \<in> r\<Gamma> \<pi>' j" "FV_tra (Pred p ts) \<subseteq> dom u"
-            and ni: "(map (the o u) (fv_tra (Pred p ts)), j) \<notin> oooverdicts \<pi> (Pred p ts)"
-          by (auto simp: oooverdicts_def) metis
-        have "(p, map (eval_trm u) ts) \<notin> r\<Gamma> \<pi> j"
-          using u(3) ni by (auto simp: oooverdicts_def)
-        with u(2) gam True have "j = i" "map (eval_trm u) ts = v" by (auto split: if_splits)
+        then obtain u j where u: "x = (map (nth u) (fv_tra (Pred p ts)), j)"
+            "ooomon \<pi>' u j (Pred p ts)" and ni: "x \<notin> oooverdicts \<pi> (Pred p ts)"
+          unfolding oooverdicts_def by blast
+        have "\<not> ooomon \<pi> u j (Pred p ts)"
+          using ni u(1) unfolding oooverdicts_def by blast
+        then have nr: "(p, map (Formula.eval_trm u) ts) \<notin> r\<Gamma> \<pi> j" by simp
+        note u = u(1) u(2)[unfolded ooomon.simps]
+        from nr u(2) gam True have "j = i" "map (Formula.eval_trm u) ts = v" by (auto split: if_splits)
         then show "x \<in> {(map (the o f) (fv_tra (Pred p ts)), i)}" using u(1) vw by simp
       next
         fix x assume "x \<in> {(map (the o f) (fv_tra (Pred p ts)), i)}"
         then have x: "x = (map (the o f) (fv_tra (Pred p ts)), i)" by simp
-        have in': "x \<in> oooverdicts \<pi>' (Pred p ts)"
-          unfolding x using sd gam True by (auto simp: oooverdicts_def) blast
+        let ?u = "lval f (fv_tra (Pred p ts))"
+        have uf: "map (nth ?u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))" by simp
+        have "ooomon \<pi>' ?u i (Pred p ts)" using veval[OF uf] gam True by simp
+        then have in': "x \<in> oooverdicts \<pi>' (Pred p ts)"
+          unfolding x uf[symmetric] oooverdicts_def by blast
         have "x \<notin> oooverdicts \<pi> (Pred p ts)"
         proof
           assume "x \<in> oooverdicts \<pi> (Pred p ts)"
-          then obtain u where "map (the o u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
-              "(p, map (eval_trm u) ts) \<in> r\<Gamma> \<pi> i" "FV_tra (Pred p ts) \<subseteq> dom u"
-            unfolding x by (auto simp: oooverdicts_def) blast
-          then have "(q, v) \<in> r\<Gamma> \<pi> i" using veval True by simp
+          then obtain u where uf': "map (nth u) (fv_tra (Pred p ts)) = map (the o f) (fv_tra (Pred p ts))"
+              and "ooomon \<pi> u i (Pred p ts)"
+            unfolding x mem_oooverdicts by blast
+          then have "(q, v) \<in> r\<Gamma> \<pi> i" using veval[OF uf'] True by simp
           with gnew show False by simp
         qed
         with in' show "x \<in> oooverdicts \<pi>' (Pred p ts) - oooverdicts \<pi> (Pred p ts)" by simp

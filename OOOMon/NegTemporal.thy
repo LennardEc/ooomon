@@ -4467,17 +4467,16 @@ proof -
   show ?thesis
   proof (intro equalityI subsetI)
     fix x assume "x \<in> oooverdicts \<pi> (NegSince \<alpha> I \<beta>)"
-    then obtain w i where xeq: "x = (map (the \<circ> w) (fv_tra (NegSince \<alpha> I \<beta>)), i)"
-      and ooomon: "ooomon \<pi> w i (NegSince \<alpha> I \<beta>)" and dm: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom w"
+    then obtain w i where xeq: "x = (map (nth w) (fv_tra (NegSince \<alpha> I \<beta>)), i)"
+      and ooomon: "ooomon \<pi> w i (NegSince \<alpha> I \<beta>)"
       unfolding oooverdicts_def by blast
-    have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ji: "j \<le> i"
       and win: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>"
       and chain: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>" by auto
-    define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
-    have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
-    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w) (fv_tra \<alpha>)"
+    define v where "v = map (nth w) (fv_tra \<beta>)"
+    have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> by blast
+    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (nth w) (fv_tra \<alpha>)"
       unfolding v_def by (rule perm_tuple_restrict[OF set\<alpha>\<beta>])
     have chain': "\<forall>k\<in>{j+1..<i+1}. k \<in> compl_set \<pi> \<alpha>
                     \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
@@ -4489,18 +4488,11 @@ proof -
       proof
         assume "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<in> oooverdicts \<pi> \<alpha>"
         from this[unfolded permv] obtain wk
-          where tup: "map (the \<circ> wk) (fv_tra \<alpha>) = map (the \<circ> w) (fv_tra \<alpha>)"
-            and monk: "ooomon \<pi> wk k \<alpha>" and dmk: "FV_tra \<alpha> \<subseteq> dom wk"
+          where tup: "map (nth wk) (fv_tra \<alpha>) = map (nth w) (fv_tra \<alpha>)"
+            and monk: "ooomon \<pi> wk k \<alpha>"
           unfolding oooverdicts_def by force
-        have agree: "\<forall>y \<in> FV_tra \<alpha>. wk y = w y"
-        proof
-          fix y assume yin: "y \<in> FV_tra \<alpha>"
-          hence ymem: "y \<in> set (fv_tra \<alpha>)" by simp
-          have "the (wk y) = the (w y)" using tup ymem by auto
-          moreover obtain a where "wk y = Some a" using dmk yin by blast
-          moreover obtain b where "w y = Some b" using dm\<alpha> yin by blast
-          ultimately show "wk y = w y" by simp
-        qed
+        have agree: "\<forall>y \<in> FV_tra \<alpha>. wk ! y = w ! y"
+          using tup by simp
         have "ooomon \<pi> w k \<alpha>" using monk ooomon_cong[OF agree] by blast
         thus False using nmon by blast
       qed
@@ -4510,7 +4502,7 @@ proof -
     qed
     have q: "tp_qualifies I obs j i" using tp_qualifies_window[OF refl] win by blast
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
-               = map (the \<circ> w) (fv_tra (NegSince \<alpha> I \<beta>))"
+               = map (nth w) (fv_tra (NegSince \<alpha> I \<beta>))"
       unfolding v_def fvN by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> (\<lambda>(v, i). (perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v, i)) `
          {(v, i). \<exists>j\<le>i. (v, j) \<in> oooverdicts \<pi> \<beta>
@@ -4529,11 +4521,10 @@ proof -
       and chain: "\<forall>k\<in>{j+1..<i+1}. k \<in> compl_set \<pi> \<alpha>
                     \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
       and q: "tp_qualifies I obs j i" by auto
-    from v\<beta> obtain w' where veq: "v = map (the \<circ> w') (fv_tra \<beta>)"
-      and mon\<beta>: "ooomon \<pi> w' j \<beta>" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom w'"
+    from v\<beta> obtain w' where veq: "v = map (nth w') (fv_tra \<beta>)"
+      and mon\<beta>: "ooomon \<pi> w' j \<beta>"
       unfolding oooverdicts_def by blast
-    have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w'" using dm\<beta> fv by auto
-    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w') (fv_tra \<alpha>)"
+    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (nth w') (fv_tra \<alpha>)"
       unfolding veq by (rule perm_tuple_restrict[OF set\<alpha>\<beta>])
     have chainw: "\<forall>k \<in> {j <.. i}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>"
     proof (intro ballI)
@@ -4544,8 +4535,8 @@ proof -
       have nmon: "\<not> ooomon \<pi> w' k \<alpha>"
       proof
         assume "ooomon \<pi> w' k \<alpha>"
-        hence "(map (the \<circ> w') (fv_tra \<alpha>), k) \<in> oooverdicts \<pi> \<alpha>"
-          unfolding oooverdicts_def using dm\<alpha> by blast
+        hence "(map (nth w') (fv_tra \<alpha>), k) \<in> oooverdicts \<pi> \<alpha>"
+          unfolding oooverdicts_def by blast
         thus False using nv[unfolded permv] by blast
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
@@ -4553,12 +4544,11 @@ proof -
     have win: "all_gaps \<pi> i j (\<lambda>d. mem d I)"
       using tp_qualifies_window[OF refl] q by blast
     have ooomon: "ooomon \<pi> w' i (NegSince \<alpha> I \<beta>)" using ji win mon\<beta> chainw by auto
-    have dmN: "FV_tra (NegSince \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
-               = map (the \<circ> w') (fv_tra (NegSince \<alpha> I \<beta>))"
+               = map (nth w') (fv_tra (NegSince \<alpha> I \<beta>))"
       unfolding veq fvN by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> oooverdicts \<pi> (NegSince \<alpha> I \<beta>)"
-      unfolding xeq permu oooverdicts_def using ooomon dmN by blast
+      unfolding xeq permu oooverdicts_def using ooomon by blast
   qed
 qed
 
@@ -4592,18 +4582,17 @@ proof -
   show ?thesis
   proof (intro equalityI subsetI)
     fix x assume "x \<in> oooverdicts \<pi> (NegUntil \<alpha> I \<beta>)"
-    then obtain w i where xeq: "x = (map (the \<circ> w) (fv_tra (NegUntil \<alpha> I \<beta>)), i)"
-      and ooomon: "ooomon \<pi> w i (NegUntil \<alpha> I \<beta>)" and dm: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom w"
+    then obtain w i where xeq: "x = (map (nth w) (fv_tra (NegUntil \<alpha> I \<beta>)), i)"
+      and ooomon: "ooomon \<pi> w i (NegUntil \<alpha> I \<beta>)"
       unfolding oooverdicts_def by blast
-    have dm\<beta>: "FV_tra \<beta> \<subseteq> dom w" and dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w" using dm fv by auto
     from ooomon obtain j where ij: "i \<le> j"
       and win: "all_gaps \<pi> j i (\<lambda>d. mem d I)"
       and mon\<beta>: "ooomon \<pi> w j \<beta>"
       and chain: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w k \<alpha>"
       by auto
-    define v where "v = map (the \<circ> w) (fv_tra \<beta>)"
-    have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> dm\<beta> by blast
-    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w) (fv_tra \<alpha>)"
+    define v where "v = map (nth w) (fv_tra \<beta>)"
+    have v\<beta>: "(v, j) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def v_def using mon\<beta> by blast
+    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (nth w) (fv_tra \<alpha>)"
       unfolding v_def by (rule perm_tuple_restrict[OF set\<alpha>\<beta>])
     have chain': "\<forall>k\<in>{i ..< j}. k \<in> compl_set \<pi> \<alpha>
                     \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
@@ -4614,18 +4603,11 @@ proof -
       proof
         assume "(perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<in> oooverdicts \<pi> \<alpha>"
         from this[unfolded permv] obtain wk
-          where tup: "map (the \<circ> wk) (fv_tra \<alpha>) = map (the \<circ> w) (fv_tra \<alpha>)"
-            and monk: "ooomon \<pi> wk k \<alpha>" and dmk: "FV_tra \<alpha> \<subseteq> dom wk"
+          where tup: "map (nth wk) (fv_tra \<alpha>) = map (nth w) (fv_tra \<alpha>)"
+            and monk: "ooomon \<pi> wk k \<alpha>"
           unfolding oooverdicts_def by force
-        have agree: "\<forall>y \<in> FV_tra \<alpha>. wk y = w y"
-        proof
-          fix y assume yin: "y \<in> FV_tra \<alpha>"
-          hence ymem: "y \<in> set (fv_tra \<alpha>)" by simp
-          have "the (wk y) = the (w y)" using tup ymem by auto
-          moreover obtain a where "wk y = Some a" using dmk yin by blast
-          moreover obtain b where "w y = Some b" using dm\<alpha> yin by blast
-          ultimately show "wk y = w y" by simp
-        qed
+        have agree: "\<forall>y \<in> FV_tra \<alpha>. wk ! y = w ! y"
+          using tup by simp
         have "ooomon \<pi> w k \<alpha>" using monk ooomon_cong[OF agree] by blast
         thus False using nmon by blast
       qed
@@ -4635,7 +4617,7 @@ proof -
     qed
     have q: "tp_qualifies I obs i j" using tp_qualifies_window[OF refl] win by blast
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
-               = map (the \<circ> w) (fv_tra (NegUntil \<alpha> I \<beta>))"
+               = map (nth w) (fv_tra (NegUntil \<alpha> I \<beta>))"
       unfolding v_def fvN by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> (\<lambda>(v, i). (perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v, i)) `
          {(v, i). \<exists>j\<ge>i. (v, j) \<in> oooverdicts \<pi> \<beta>
@@ -4654,11 +4636,10 @@ proof -
       and chain: "\<forall>k\<in>{i ..< j}. k \<in> compl_set \<pi> \<alpha>
                     \<and> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v, k) \<notin> oooverdicts \<pi> \<alpha>"
       and q: "tp_qualifies I obs i j" by auto
-    from v\<beta> obtain w' where veq: "v = map (the \<circ> w') (fv_tra \<beta>)"
-      and mon\<beta>: "ooomon \<pi> w' j \<beta>" and dm\<beta>: "FV_tra \<beta> \<subseteq> dom w'"
+    from v\<beta> obtain w' where veq: "v = map (nth w') (fv_tra \<beta>)"
+      and mon\<beta>: "ooomon \<pi> w' j \<beta>"
       unfolding oooverdicts_def by blast
-    have dm\<alpha>: "FV_tra \<alpha> \<subseteq> dom w'" using dm\<beta> fv by auto
-    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (the \<circ> w') (fv_tra \<alpha>)"
+    have permv: "perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) v = map (nth w') (fv_tra \<alpha>)"
       unfolding veq by (rule perm_tuple_restrict[OF set\<alpha>\<beta>])
     have chainw: "\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>"
     proof (intro ballI)
@@ -4668,20 +4649,19 @@ proof -
       have nmon: "\<not> ooomon \<pi> w' k \<alpha>"
       proof
         assume "ooomon \<pi> w' k \<alpha>"
-        hence "(map (the \<circ> w') (fv_tra \<alpha>), k) \<in> oooverdicts \<pi> \<alpha>"
-          unfolding oooverdicts_def using dm\<alpha> by blast
+        hence "(map (nth w') (fv_tra \<alpha>), k) \<in> oooverdicts \<pi> \<alpha>"
+          unfolding oooverdicts_def by blast
         thus False using nv[unfolded permv] by blast
       qed
       show "k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> w' k \<alpha>" using kc nmon by blast
     qed
     have win: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using q tp_qualifies_window[OF refl] by blast
     have ooomon: "ooomon \<pi> w' i (NegUntil \<alpha> I \<beta>)" using ij win mon\<beta> chainw by auto
-    have dmN: "FV_tra (NegUntil \<alpha> I \<beta>) \<subseteq> dom w'" using dm\<beta> fv by auto
     have permu: "perm_tuple (fv_tra \<beta>) (sane_union (fv_tra \<alpha>) (fv_tra \<beta>)) v
-               = map (the \<circ> w') (fv_tra (NegUntil \<alpha> I \<beta>))"
+               = map (nth w') (fv_tra (NegUntil \<alpha> I \<beta>))"
       unfolding veq fvN by (rule perm_tuple_restrict[OF subsu])
     show "x \<in> oooverdicts \<pi> (NegUntil \<alpha> I \<beta>)"
-      unfolding xeq permu oooverdicts_def using ooomon dmN by blast
+      unfolding xeq permu oooverdicts_def using ooomon by blast
   qed
 qed
 

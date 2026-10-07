@@ -215,16 +215,15 @@ proof (auto simp: sane_union_absorb perm_tuple_map perm_tuple_restrict map_upds_
   case (1 v i va)
   have "ooomon \<pi> va i \<beta> = ooomon \<pi> v i \<beta>"
   proof (rule ooomon_cong)
-    show "\<forall>x \<in> FV_tra \<beta>. va x = v x" using 1 by fastforce
+    show "\<forall>x \<in> FV_tra \<beta>. va ! x = v ! x" using 1 by fastforce
   qed
   then show ?case using 1 by simp
 next
   case (2 b v)
-  have dom_v: "fv (mfotl_of_tra \<beta>) \<subseteq> dom v" using 2 by simp
   have "\<not> ooomon \<pi> v b \<beta>"
   proof
     assume "ooomon \<pi> v b \<beta>"
-    with dom_v 2 have "map (the \<circ> v) (fv_tra \<beta>) \<noteq> map (the \<circ> v) (fv_tra \<beta>)" by blast
+    with 2 have "map (nth v) (fv_tra \<beta>) \<noteq> map (nth v) (fv_tra \<beta>)" by blast
     then show False by simp
   qed
   with 2 show ?case by blast

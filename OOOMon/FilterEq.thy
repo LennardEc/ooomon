@@ -116,16 +116,15 @@ lemma oooverdicts_FilterEq:
   shows "oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2) = FILTER neg t1 t2 (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
 proof (intro set_eqI iffI)
   fix x assume "x \<in> oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
-  then obtain v i where x: "x = (map (the \<circ> v) (fv_tra \<alpha>), i)"
-    and ooomon: "ooomon \<pi> v i \<alpha>" and pred: "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
-    and dom: "FV_tra \<alpha> \<subseteq> dom v"
+  then obtain v i where x: "x = (map (nth v) (fv_tra \<alpha>), i)"
+    and ooomon: "ooomon \<pi> v i \<alpha>" and pred: "(if neg then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2)"
     unfolding oooverdicts_def using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
-  have "(map (the \<circ> v) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
-    unfolding oooverdicts_def using ooomon dom by blast
+  have "(map (nth v) (fv_tra \<alpha>), i) \<in> oooverdicts \<pi> \<alpha>"
+    unfolding oooverdicts_def using ooomon by blast
   moreover have "(if neg then Not else id)
-      (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t1
-       = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (the \<circ> v) (fv_tra \<alpha>))) t2)"
-    using pred dom t1 t2 by (simp add: eval_trm_tuple)
+      (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (nth v) (fv_tra \<alpha>))) t1
+       = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] map (nth v) (fv_tra \<alpha>))) t2)"
+    using pred t1 t2 by (simp add: eval_trm_tuple_nth)
   ultimately show "x \<in> FILTER neg t1 t2 (fv_tra \<alpha>) (oooverdicts \<pi> \<alpha>)"
     unfolding FILTER_def x by simp
 next
@@ -134,11 +133,11 @@ next
     and pred: "(if neg then Not else id)
        (eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] u)) t1 = eval_trm (Map.empty(fv_tra \<alpha> [\<mapsto>] u)) t2)"
     unfolding FILTER_def by auto
-  from mem obtain v where u: "u = map (the \<circ> v) (fv_tra \<alpha>)" and ooomon: "ooomon \<pi> v i \<alpha>"
-    and dom: "FV_tra \<alpha> \<subseteq> dom v" unfolding oooverdicts_def by auto
-  have "(if neg then Not else id) (eval_trm v t1 = eval_trm v t2)"
-    using pred dom t1 t2 unfolding u by (simp add: eval_trm_tuple)
-  with ooomon dom show "x \<in> oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
+  from mem obtain v where u: "u = map (nth v) (fv_tra \<alpha>)" and ooomon: "ooomon \<pi> v i \<alpha>"
+    unfolding oooverdicts_def by auto
+  have "(if neg then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2)"
+    using pred t1 t2 unfolding u by (simp add: eval_trm_tuple_nth)
+  with ooomon show "x \<in> oooverdicts \<pi> (FilterEq \<alpha> neg t1 t2)"
     unfolding oooverdicts_def x u using fv_tra_FilterEq[OF t1 t2] FV_tra_FilterEq[OF t1 t2] by auto
 qed
 
