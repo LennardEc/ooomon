@@ -109,25 +109,10 @@ lemma antijoin_op_Val_alpha_pending:
   using assms by simp
 
 
-section \<open>What the release-time GC does to the buffers\<close>
-
-text \<open>Clearing a time-point drops exactly the entries there and touches nothing else, which is
-  what lets the verdict proof treat the released tuples as removed from the pending set.\<close>
-
-lemma buf_at_clear:
-  "buf_at (buf_clear k i bufs) k' j = (if k = k' \<and> i = j then [] else buf_at bufs k' j)"
-  by (simp add: buf_clear_def buf_at_def)
-
-section \<open>The pending alpha set\<close>
-
-text \<open>The verdict statement is about the tuples the operator is holding back, so it is phrased on
-  \<^const>\<open>buf_set\<close>: channel 1 holds the alphas still awaiting a decision, channel 2 the betas
-  seen so far.\<close>
-
-lemma buf_set_clear:
-  "buf_set (buf_clear k c bufs) k'
-   = (if k = k' then {(v, i) \<in> buf_set bufs k'. i \<notin> {c}} else buf_set bufs k')"
-  by (auto simp: buf_set_def buf_at_clear)
+text \<open>The release-time GC is \<^const>\<open>buf_clear\<close> (\<open>buf_at_clear\<close>, \<open>buf_set_clear\<close>
+  in OpsCommon).  The verdict statement is about the tuples the operator is holding back, so it is
+  phrased on \<^const>\<open>buf_set\<close>: channel 1 holds the alphas still awaiting a decision, channel 2
+  the betas seen so far.\<close>
 
 section \<open>One alpha-tuple at a decided time-point\<close>
 

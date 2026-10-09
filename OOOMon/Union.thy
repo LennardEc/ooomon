@@ -20,14 +20,13 @@ lemma UNION_union[simp]:
   by (auto simp: UNION_def)
 
 
-section \<open>The operator, with prefix-floor GC\<close>
+section \<open>The operator, with per-time-point GC\<close>
 
 text \<open>Union relays every child verdict (permuting channel 2 into channel 1's layout) and
-  suppresses duplicates with the per-time-point buffer \<open>X\<close>.  On a completion the buffer is
-  GC'd below the joint prefix floor \<open>min (hull_of (dn 1)) (hull_of (dn 2))\<close> via the prefix
-  operator's own \<^const>\<open>clean_up_buffer\<close>: below that floor both channels are complete, so no
-  further input lands there and the dedup entry is dead.  The trigger is \<open>Stl\<close> rather than
-  a watermark, and \<open>hull_of dn\<close> plays the role the watermark played.\<close>
+  suppresses duplicates with the per-time-point buffer \<open>X\<close>.  A dedup entry at \<open>c\<close> is dead once
+  BOTH channels have settled \<open>c\<close>: no further input lands there.  So when a claim makes \<open>c\<close>
+  jointly settled -- exactly when it is announced -- the entry at \<open>c\<close> is dropped.  Nothing waits
+  for a gap below \<open>c\<close> to close.\<close>
 
 primcorec union_op ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> event_data binary_op" where
@@ -42,8 +41,7 @@ primcorec union_op ::
      | Stl k c \<Rightarrow>
          (let dn' = dn(k := tps_insert c (dn k))
           in (settle (newly_joint_dn k c dn),
-              union_op dn' attrs (clean_up_buffer X (min (hull_of (dn' 1)) (hull_of (dn' 2)))))))"
-
+              union_op dn' attrs (if covered (dn (other k)) c then X(c := None) else X))))"
 lemma announced_union_op_Stl:
   "announced (fst (step (union_op dn attrs X) (Stl k c))) = newly_joint_dn k c dn"
   by (simp add: announced_settle newly_joint_dn_finite Let_def)
@@ -103,32 +101,32 @@ lemma UNION_no_val:
        = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
   using assms by (auto simp: UNION_def map_prod_def)
 
-section \<open>Union's inputs sit at or above the floor\<close>
+section \<open>Union's inputs avoid the jointly settled time-points\<close>
 
-lemma union_above_floor:
+lemma union_input_not_joint:
   assumes vo: "valid_inputs dn attrs is"
       and "(u, j) \<in> UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
-  shows "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
+  shows "\<not> (covered (dn 1) j \<and> covered (dn 2) j)"
 proof -
   from assms(2) consider (a) w where "Val 1 j w \<in> set is" | (b) w where "Val 2 j w \<in> set is"
     by (auto simp: UNION_def map_prod_def)
   thus ?thesis
   proof cases
     case a
-    from not_covered_ge_hull[OF valid_inputs_Val_uncovered[OF vo a]] show ?thesis by simp
+    from valid_inputs_Val_uncovered[OF vo a] show ?thesis by simp
   next
     case b
-    from not_covered_ge_hull[OF valid_inputs_Val_uncovered[OF vo b]] show ?thesis by simp
+    from valid_inputs_Val_uncovered[OF vo b] show ?thesis by simp
   qed
 qed
 
 section \<open>The batch verdict, with GC\<close>
 
 text \<open>The GC forces \<^const>\<open>valid_inputs\<close> into the statement: it is what says an incoming
-  tuple sits at a time-point its channel has not yet completed, hence at or above the floor the
-  GC clears below.  Without it the operator would be free to receive a tuple at a completed
-  time-point whose dedup entry had already been collected, and the verdict could be re-emitted.\<close>
-
+  tuple sits at a time-point its channel has not yet settled, hence not at a jointly settled
+  time-point, which is where the GC clears.  Without it the operator would be free to receive a
+  tuple at a settled time-point whose dedup entry had already been collected, and the verdict could
+  be re-emitted.\<close>
 lemma union_op_verdict_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
    steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
@@ -203,20 +201,24 @@ next
   next
     case (Stl k c)
     define dn' where "dn' = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
-    have M1: "M1 = union_op dn' attrs (clean_up_buffer X m)"
+    define X' where "X' = (if covered (dn (other k)) c then X(c := None) else X)"
+    have M1: "M1 = union_op dn' attrs X'"
       and o1: "o1 = settle (newly_joint_dn k c dn)"
-      using s1 Stl by (simp_all add: dn'_def m_def Let_def)
+      using s1 Stl by (simp_all add: dn'_def X'_def Let_def)
     from Cons.prems(1) Stl have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
     from Cons.hyps[OF vo s2[unfolded M1]] obtain
         Mform: "\<exists>dn' X'. M2 = union_op dn' attrs X'"
       and val2: "{(u, j). oVal j u \<in> set o2}
                = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}
-                   - emitted (clean_up_buffer X m)" by blast
+                   - emitted X'" by blast
+    text \<open>The entry is only dropped when \<open>c\<close> becomes jointly settled, and no remaining input
+      lands at a jointly settled time-point.\<close>
+    have joint: "covered (dn' 1) c \<and> covered (dn' 2) c" if "covered (dn (other k)) c"
+      using that exhaust_2'[of k] by (auto simp: dn'_def other_def covered_def)
     have gc: "UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}
-                - emitted (clean_up_buffer X m)
+                - emitted X'
             = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is} - emitted X"
-      using union_above_floor[OF vo] unfolding m_def by (auto simp: emitted_clean_up_buffer)
+      using union_input_not_joint[OF vo] joint unfolding X'_def by (auto simp: emitted_clear)
     have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
             = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
       unfolding Stl by (rule UNION_no_val) simp
@@ -280,13 +282,12 @@ next
   next
     case (Stl k c)
     define dn' where "dn' = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
     have o1e: "o1 = settle (newly_joint_dn k c dn)"
       using s1 Stl by (simp add: Let_def)
     have o1: "announced o1 = newly_joint_dn k c dn"
       unfolding o1e by (rule announced_settle[OF newly_joint_dn_finite])
-    have M1: "M1 = union_op dn' attrs (clean_up_buffer X m)"
-      using s1 Stl by (simp add: dn'_def m_def Let_def)
+    have M1: "M1 = union_op dn' attrs (if covered (dn (other k)) c then X(c := None) else X)"
+      using s1 Stl by (simp add: dn'_def Let_def)
     from Cons.hyps[OF s2[unfolded M1]]
     have ih: "announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))
             = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" .
@@ -346,12 +347,11 @@ next
   next
     case (Stl k c)
     define dn' where "dn' = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
     from Cons.prems(1) Stl have dj: "{c} \<inter> set_of (dn k) = {}"
       and vo: "valid_inputs dn' attrs is" by (simp_all add: dn'_def)
     have o1: "o1 = settle (newly_joint_dn k c dn)"
-      and M1: "M1 = union_op dn' attrs (clean_up_buffer X m)"
-      using s1 Stl by (simp_all add: dn'_def m_def Let_def)
+      and M1: "M1 = union_op dn' attrs (if covered (dn (other k)) c then X(c := None) else X)"
+      using s1 Stl by (simp_all add: dn'_def Let_def)
     from Cons.hyps[OF vo leq s2[unfolded M1]]
     have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2)) (length (attrs 1)) o2" .
     text \<open>The claims this token emits are exactly the newly joint points, which are fresh against
@@ -372,12 +372,12 @@ qed
 section \<open>The invariant a binary operator carries, and the assembly\<close>
 
 text \<open>A binary operator's state has to relate to BOTH children, so its invariant names three
-  things: the per-channel completed sets, and the dedup history cut at the floor.  This is the
+  things: the per-channel completed sets, and the dedup history cut at the jointly settled time-points.  This is the
   \<open>wf_state\<close> content for Union, in the smallest form the obligations actually need.\<close>
 
 text \<open>Well-formedness in the prefix development's shape (\<open>wf_union\<close>): ONE predicate holding
   the per-channel completed sets, the attribute agreements, the shared-free-variable condition, and
-  the dedup history cut at the joint floor.\<close>
+  the dedup history cut at the jointly settled time-points.\<close>
 
 definition wf_union ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
@@ -387,8 +387,7 @@ definition wf_union ::
      attrs 1 = fv_tra \<alpha> \<and> attrs 2 = fv_tra \<beta> \<and>
      FV_tra \<alpha> = FV_tra \<beta> \<and>
      emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
-                     min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
-
+                     j \<notin> compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>}"
 text \<open>The assembly.  The merged input stream is described by what it carries per channel: the
   channel-\<open>k\<close> verdicts are that child's delta, and the channel-\<open>k\<close> claims move that
   child's completed set to its new value.  Those are exactly the two halves of each child's
@@ -411,7 +410,7 @@ proof -
     and attrs1: "attrs 1 = fv_tra \<alpha>" and attrs2: "attrs 2 = fv_tra \<beta>"
     and fvab: "FV_tra \<alpha> = FV_tra \<beta>"
     and hist: "emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
-                              min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
+                              j \<notin> compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>}"
     unfolding wf_union_def by auto
   have widths: "length (attrs 1) = length (attrs 2)" using attrs1 attrs2 fvab by simp
   text \<open>The two specification instances used below are NOT hypotheses: they are
@@ -437,8 +436,8 @@ proof -
   show ?thesis unfolding step_ok_def
   proof (intro conjI)
     text \<open>Verdicts.  UNION distributes over the two deltas into the delta of the two unions,
-      minus what was already emitted; the history is that earlier union cut at the floor, and by
-      freshness the delta lies entirely at or above the floor, so the cut is invisible.\<close>
+      minus what was already emitted; the history is that earlier union cut at the jointly settled
+      time-points, and by freshness the delta avoids those, so the cut is invisible.\<close>
     show "{(v, i). oVal i v \<in> set out}
         = oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
     proof (intro equalityI subsetI)
@@ -450,21 +449,20 @@ proof -
         by (auto simp: UNION_def map_prod_def)
       hence inN: "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>)" unfolding spec .
       text \<open>Why the emitted tuple cannot be an OLD verdict: the history is the old verdict set cut
-        at the floor, so an old verdict outside the history must sit BELOW the floor; but this
-        tuple came from a fresh child verdict, and \<open>union_above_floor\<close> puts those at or
-        above it.  The GC is what makes this argument necessary, and freshness of the inputs is
-        what makes it work.\<close>
+        at the jointly settled time-points, so an old verdict outside the history must sit at one of
+        them; but this tuple came from a fresh child verdict, and \<open>union_input_not_joint\<close> keeps
+        those away from them.  The GC is what makes this argument necessary, and freshness of the
+        inputs is what makes it work.\<close>
       have "p \<notin> oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
       proof
         assume pO: "p \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
         obtain w j where pj: "p = (w, j)" by (cases p)
-        have "\<not> min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
+        have "j \<in> compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>"
           using pO pout hist unfolding pj by auto
-        moreover have "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
-          using union_above_floor[OF legal] pin unfolding pj merge1[symmetric] merge2[symmetric] .
-        ultimately show False by simp
-      qed
-      with inN show "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)" by simp
+        moreover have "\<not> (covered (dn 1) j \<and> covered (dn 2) j)"
+          using union_input_not_joint[OF legal] pin unfolding pj merge1[symmetric] merge2[symmetric] .
+        ultimately show False using d1 d2 unfolding covered_def by blast
+      qed      with inN show "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)" by simp
     next
       fix p assume p: "p \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>) - oooverdicts \<pi> (tra.Union \<alpha> \<beta>)"
       hence "p \<in> UNION attrs (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
@@ -498,17 +496,18 @@ section \<open>The state a batch leaves behind\<close>
 text \<open>The companion to the verdict lemma, in the shape \<open>exists_op_state_steps\<close> established:
   the verdict lemma only says the final state IS a \<^const>\<open>union_op\<close>, which is useless for
   preservation.  The completed sets evolve exactly as \<^const>\<open>final_dn\<close> describes, and the dedup
-  history gains the batch's tuples, cut at the FINAL joint floor.  As there, the incoming history
-  must already be cut -- otherwise the empty-batch case is false.\<close>
+  history gains the batch's tuples, minus the time-points that are jointly settled at the END of
+  the batch.  As there, the incoming history must already be cut -- otherwise the empty-batch
+  case is false.\<close>
 
 lemma union_op_state_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
-   emitted X \<subseteq> {(w, j). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j} \<Longrightarrow>
+   emitted X \<subseteq> {(w, j). \<not> (covered (dn 1) j \<and> covered (dn 2) j)} \<Longrightarrow>
    steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
    (\<exists>X'. M = union_op (final_dn dn is) attrs X' \<and>
       emitted X' = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set is}
                                                 {(v, i). Val 2 i v \<in> set is}.
-                       min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j})"
+                       \<not> (covered (final_dn dn is 1) j \<and> covered (final_dn dn is 2) j)})"
 proof (induct "is" arbitrary: dn X out M)
   case Nil
   have Meq: "M = union_op dn attrs X" using Nil.prems(3) by simp
@@ -519,7 +518,7 @@ proof (induct "is" arbitrary: dn X out M)
     show "M = union_op (final_dn dn []) attrs X" unfolding Meq by simp
     show "emitted X = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set []}
                                                  {(v, i). Val 2 i v \<in> set []}.
-                          min (hull_of (final_dn dn [] 1)) (hull_of (final_dn dn [] 2)) \<le> j}"
+                          \<not> (covered (final_dn dn [] 1) j \<and> covered (final_dn dn [] 2) j)}"
       unfolding emptyU using Nil.prems(2) by auto
   qed
 next
@@ -535,10 +534,10 @@ next
       by simp_all
     have M1eq: "M1 = union_op dn attrs (union_next_X attrs X k i v)"
       using s1 Val union_op_val_next[of dn attrs X k i v] by simp
-    text \<open>Freshness puts the newly recorded tuple at or above the floor, so the pre-cut hypothesis
-      survives the update.\<close>
-    have ifloor: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
-      using not_covered_ge_hull[OF nc] exhaust_2'[of k] by auto
+    text \<open>Freshness keeps the newly recorded tuple off the jointly settled time-points, so the
+      pre-cut hypothesis survives the update.\<close>
+    have inj: "\<not> (covered (dn 1) i \<and> covered (dn 2) i)"
+      using nc exhaust_2'[of k] by auto
     have remnext: "emitted (union_next_X attrs X k i v) = emitted X \<union> {(?vk, i)}"
     proof -
       have "emitted (union_next_X attrs X k i v)
@@ -549,14 +548,14 @@ next
       finally show ?thesis by blast
     qed
     have cutnext: "emitted (union_next_X attrs X k i v)
-                 \<subseteq> {(w, j). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
-      unfolding remnext using Cons.prems(2) ifloor by auto
+                 \<subseteq> {(w, j). \<not> (covered (dn 1) j \<and> covered (dn 2) j)}"
+      unfolding remnext using Cons.prems(2) inj by auto
     from Cons.hyps[OF vo cutnext s2[unfolded M1eq]]
     obtain X' where ih: "M2 = union_op (final_dn dn is) attrs X'"
       and ihb: "emitted X'
               = {(w, j) \<in> emitted (union_next_X attrs X k i v)
                             \<union> UNION attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}.
-                   min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j}" by blast
+                   \<not> (covered (final_dn dn is 1) j \<and> covered (final_dn dn is 2) j)}" by blast
     have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
             = insert (?vk, i) (UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is})"
       unfolding Val by (rule UNION_insert_val)
@@ -566,7 +565,7 @@ next
       show "emitted X'
           = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
                                        {(v, i). Val 2 i v \<in> set (a # is)}.
-               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
+               \<not> (covered (final_dn dn (a # is) 1) j \<and> covered (final_dn dn (a # is) 2) j)}"
         unfolding ihb remnext UN using Val by auto
     qed
   next
@@ -578,7 +577,7 @@ next
       and ihb: "emitted X'
               = {(w, j) \<in> emitted X
                             \<union> UNION attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}.
-                   min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j}" by blast
+                   \<not> (covered (final_dn dn is 1) j \<and> covered (final_dn dn is 2) j)}" by blast
     have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
             = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
       unfolding TS by (rule UNION_no_val) simp
@@ -588,33 +587,35 @@ next
       show "emitted X'
           = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
                                        {(v, i). Val 2 i v \<in> set (a # is)}.
-               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
+               \<not> (covered (final_dn dn (a # is) 1) j \<and> covered (final_dn dn (a # is) 2) j)}"
         unfolding ihb UN using TS by simp
     qed
   next
     case (Stl k c)
     define dn1 where "dn1 = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn1 1)) (hull_of (dn1 2))"
-    have M1eq: "M1 = union_op dn1 attrs (clean_up_buffer X m)"
-      using s1 Stl by (simp add: dn1_def m_def Let_def)
+    define X1 where "X1 = (if covered (dn (other k)) c then X(c := None) else X)"
+    have M1eq: "M1 = union_op dn1 attrs X1"
+      using s1 Stl by (simp add: dn1_def X1_def Let_def)
     from Cons.prems(1) Stl have vo: "valid_inputs dn1 attrs is" by (simp add: dn1_def)
-    have cutgc: "emitted (clean_up_buffer X m)
-               \<subseteq> {(w, j). min (hull_of (dn1 1)) (hull_of (dn1 2)) \<le> j}"
-      unfolding m_def by (auto simp: emitted_clean_up_buffer)
+    have cov1: "covered (dn1 k') j \<longleftrightarrow> covered (dn k') j \<or> (k' = k \<and> j = c)" for k' j
+      unfolding dn1_def covered_def by auto
+    text \<open>The only time-point that can become jointly settled here is \<open>c\<close>, and its entry is
+      dropped exactly when it does.\<close>
+    have cutgc: "emitted X1 \<subseteq> {(w, j). \<not> (covered (dn1 1) j \<and> covered (dn1 2) j)}"
+      using Cons.prems(2) exhaust_2'[of k] unfolding X1_def cov1
+      by (auto simp: emitted_clear other_def)
     from Cons.hyps[OF vo cutgc s2[unfolded M1eq]]
     obtain X' where ih: "M2 = union_op (final_dn dn1 is) attrs X'"
       and ihb: "emitted X'
-              = {(w, j) \<in> emitted (clean_up_buffer X m)
+              = {(w, j) \<in> emitted X1
                             \<union> UNION attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}.
-                   min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2)) \<le> j}" by blast
-    text \<open>The intermediate GC cut is subsumed by the final one: the completed sets only grow and
-      \<open>hull_of\<close> is monotone in them, so the final floor is at least this one.\<close>
-    have h1: "hull_of (dn1 1) \<le> hull_of (final_dn dn1 is 1)"
-      by (rule hull_of_mono[OF final_dn_mono])
-    have h2: "hull_of (dn1 2) \<le> hull_of (final_dn dn1 is 2)"
-      by (rule hull_of_mono[OF final_dn_mono])
-    have mle: "m \<le> min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2))"
-      unfolding m_def using h1 h2 by (simp add: min_le_iff_disj)
+                   \<not> (covered (final_dn dn1 is 1) j \<and> covered (final_dn dn1 is 2) j)}" by blast
+    text \<open>The dropped entry sits at a time-point that is jointly settled from now on, so the final
+      cut removes it anyway.\<close>
+    have jc: "covered (final_dn dn1 is 1) c \<and> covered (final_dn dn1 is 2) c"
+      if "covered (dn (other k)) c"
+      using that exhaust_2'[of k] covered_final_dn[of dn1 _ c "is"] cov1
+      by (auto simp: other_def)
     have UN: "UNION attrs {(u, j). Val (1::2) j u \<in> set (a # is)} {(u, j). Val 2 j u \<in> set (a # is)}
             = UNION attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}"
       unfolding Stl by (rule UNION_no_val) simp
@@ -626,10 +627,9 @@ next
       show "emitted X'
           = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
                                        {(v, i). Val 2 i v \<in> set (a # is)}.
-               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
-        unfolding ihb UN fin emitted_clean_up_buffer using mle by auto
+               \<not> (covered (final_dn dn (a # is) 1) j \<and> covered (final_dn dn (a # is) 2) j)}"
+        unfolding ihb UN fin X1_def using jc by (auto simp: emitted_clear)
     qed
   qed
 qed
-
 end

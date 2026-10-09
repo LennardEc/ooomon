@@ -203,6 +203,19 @@ lemma buf_set_add_same: "buf_set (buf_add k i v bufs) k = insert (v, i) (buf_set
 lemma buf_set_add_other: "k \<noteq> k' \<Longrightarrow> buf_set (buf_add k i v bufs) k' = buf_set bufs k'"
   by (auto simp: buf_set_def buf_add_def buf_at_def)
 
+text \<open>Clearing a time-point drops exactly the entries there and touches nothing else.  This is
+  the collection step of the binary operators: a channel's entries at a time-point are dropped
+  once the OTHER channel has settled it, since nothing can pair with them any more.\<close>
+
+lemma buf_at_clear:
+  "buf_at (buf_clear k i bufs) k' j = (if k = k' \<and> i = j then [] else buf_at bufs k' j)"
+  by (simp add: buf_clear_def buf_at_def)
+
+lemma buf_set_clear:
+  "buf_set (buf_clear k c bufs) k'
+   = (if k = k' then {(v, i) \<in> buf_set bufs k'. i \<notin> {c}} else buf_set bufs k')"
+  by (auto simp: buf_set_def buf_at_clear)
+
 text \<open>Adding one tuple to one time-point's dedup entry adds exactly that pair to the emitted
   history.  Proved once, deterministically, because the naive route (\<open>auto\<close> with both
   \<open>option.splits\<close> and \<open>if_splits\<close> over a set comprehension on an option-valued map)
@@ -597,16 +610,14 @@ lemma JOIN_single_R:
        = {(u, i) |u w. (w, i) \<in> A \<and> join_tuple (attrs 1) w (attrs 2) v = Some u}"
   using assms by (fastforce simp: JOIN_def join_tuple_Some)
 
-section \<open>Prefix-floor GC is verdict-neutral\<close>
+section \<open>Per-time-point GC is verdict-neutral\<close>
 
-text \<open>The GC only clears completed time-points, and \<^const>\<open>valid_inputs\<close> guarantees every
-  incoming tuple sits at a time-point not yet covered on its channel, hence at or above the
-  hull.  So nothing the operator still emits is ever cleared.\<close>
+text \<open>The GC only clears settled time-points, and \<^const>\<open>valid_inputs\<close> guarantees every
+  incoming tuple sits at a time-point not yet settled on its channel.  So nothing the operator
+  still emits is ever cleared.\<close>
 
-lemma emitted_clean_up_buffer:
-  "emitted (clean_up_buffer X m) = {(v, i) \<in> emitted X. m \<le> i}"
+lemma emitted_clear: "emitted (X(c := None)) = {(v, i) \<in> emitted X. i \<noteq> c}"
   by (auto simp: emitted_def split: option.splits)
-
 lemma not_covered_ge_hull: "\<not> covered t i \<Longrightarrow> hull_of t \<le> i"
   using covered_hull by (meson leI)
 
@@ -675,6 +686,9 @@ next
     finally show ?thesis using Stl by simp
   qed
 qed
+
+lemma covered_final_dn: "covered (dn k) j \<Longrightarrow> covered (final_dn dn is k) j"
+  using final_dn_mono unfolding covered_def by blast
 
 text \<open>The intersection delta a batch of claims produces, in the additive form that telescopes:
   what was already jointly decided, plus what the batch announced, is what is jointly decided at
@@ -875,20 +889,30 @@ qed
 
 section \<open>A join against garbage-collected entries loses nothing\<close>
 
-text \<open>The fact that makes a FLOOR-CUT buffer invariant workable.  A join pairs tuples at the SAME
-  time-point, and every tuple still arriving sits at or above the floor (freshness), so the entries
-  the GC removed could not have paired with anything new.  Without this the cut invariant would be
+text \<open>The fact that makes a CUT buffer invariant workable.  A JOIN pairs tuples at the SAME
+  time-point, so entries of one side at time-points the other side never mentions are invisible to
+  it: the entries the GC removed sit at time-points the other channel has settled, and every tuple
+  still arriving on that channel avoids them (freshness).  Without this the cut invariant would be
   incompatible with the verdict equation; with it the two are equivalent.\<close>
-
-lemma JOIN_cut_R:
-  assumes "\<And>u j. (u, j) \<in> X \<Longrightarrow> m \<le> j"
-  shows "JOIN attrs X {(v, i) \<in> Y. m \<le> i} = JOIN attrs X Y"
+lemma JOIN_restrict_R:
+  assumes "\<And>u j. (u, j) \<in> X \<Longrightarrow> P j"
+  shows "JOIN attrs X {(v, i) \<in> Y. P i} = JOIN attrs X Y"
   using assms unfolding JOIN_def by (auto split: prod.splits)
 
-lemma JOIN_cut_L:
-  assumes "\<And>u j. (u, j) \<in> Y \<Longrightarrow> m \<le> j"
-  shows "JOIN attrs {(v, i) \<in> X. m \<le> i} Y = JOIN attrs X Y"
+lemma JOIN_restrict_L:
+  assumes "\<And>u j. (u, j) \<in> Y \<Longrightarrow> P j"
+  shows "JOIN attrs {(v, i) \<in> X. P i} Y = JOIN attrs X Y"
   using assms unfolding JOIN_def by (auto split: prod.splits)
+
+lemma JOIN_insert_L_disj:
+  assumes "\<And>u j. (u, j) \<in> Y \<Longrightarrow> j \<noteq> i"
+  shows "JOIN attrs (insert (v, i) X) Y = JOIN attrs X Y"
+  using assms unfolding JOIN_def by blast
+
+lemma JOIN_insert_R_disj:
+  assumes "\<And>u j. (u, j) \<in> X \<Longrightarrow> j \<noteq> i"
+  shows "JOIN attrs X (insert (v, i) Y) = JOIN attrs X Y"
+  using assms unfolding JOIN_def by blast
 
 text \<open>What \<^const>\<open>oi\<close> writes: a relayed batch contributes tokens on ITS channel only, and the
   verdicts among them are exactly the batch's verdicts.  This is what lets a binary case read the
@@ -912,28 +936,5 @@ text \<open>Also in the IMAGE form, since \<open>auto\<close> rewrites \<open>se
 lemma Val_in_roi_image:
   "(Val k i v \<in> oi k' ` set os) = (k = k' \<and> oVal i v \<in> set os)"
   by (auto simp: image_iff)
-
-section \<open>What the joint-floor GC does to a two-channel buffer\<close>
-
-text \<open>Extracted from \<open>join_op_legal_steps\<close>, where it was proved inline: clearing both
-  channels below a floor keeps exactly the entries at or above it.\<close>
-
-lemma buf_at_clean_up_buffer2:
-  "buf_at (clean_up_buffer2 bufs (\<lambda>_. m)) k i = (if m \<le> i then buf_at bufs k i else [])"
-proof (cases "m \<le> i")
-  case True
-  have "clean_up_buffer2 bufs (\<lambda>_. m) k i = bufs k i"
-    using True by (cases "bufs k i") (simp_all add: clean_up_buffer2_def)
-  thus ?thesis using True by (simp add: buf_at_def)
-next
-  case False
-  have n: "clean_up_buffer2 bufs (\<lambda>_. m) k i = None"
-    using False by (simp add: clean_up_buffer2_def)
-  show ?thesis unfolding buf_at_def n using False by simp
-qed
-
-lemma buf_set_clean_up_buffer2:
-  "buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k = {(v, i) \<in> buf_set bufs k. m \<le> i}"
-  by (auto simp: buf_set_def buf_at_clean_up_buffer2 split: if_splits)
 
 end

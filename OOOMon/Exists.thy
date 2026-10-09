@@ -117,15 +117,14 @@ proof -
 qed
 
 
-section \<open>The operator, with prefix-floor GC\<close>
+section \<open>The operator, with per-time-point GC\<close>
 
 text \<open>Exists projects out variable 0 and suppresses duplicate witnesses with a per-time-point
   buffer.  Because \<^const>\<open>EXISTS\<close> is a projection, and projections are not injective, two
   distinct child verdicts can collapse to the same output tuple, so unlike the other relays it
-  cannot simply pass tuples through: the buffer is what makes the output a SET.  It is a
-  single-channel operator, so its floor is \<open>hull_of\<close> of the completed set it accumulates
-  from incoming claims: below that floor the child is complete, no further witness can arrive,
-  and the dedup entry is dead.\<close>
+  cannot simply pass tuples through: the buffer is what makes the output a SET.  Once the child
+  has settled \<open>c\<close>, no further witness can arrive there and the dedup entry at \<open>c\<close> is dead, so
+  it is dropped on the claim itself.\<close>
 
 primcorec exists_op ::
   "nat list \<Rightarrow> tpset \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> event_data unary_op" where
@@ -137,17 +136,12 @@ primcorec exists_op ::
               else ([oVal i v'],
                     exists_op attrs dnc (bufs(i \<mapsto> insert v' (case bufs i of Some s \<Rightarrow> s | None \<Rightarrow> {}))))))
      | TS i t \<Rightarrow> ([], exists_op attrs dnc bufs)
-     | Stl k c \<Rightarrow>
-         (let dnc' = tps_insert c dnc
-          in ([oStl c], exists_op attrs dnc' (clean_up_buffer bufs (hull_of dnc')))))"
+     | Stl k c \<Rightarrow> ([oStl c], exists_op attrs (tps_insert c dnc) (bufs(c := None))))"
 
 lemma exists_op_Stl:
   "step (exists_op attrs dnc bufs) (Stl k c)
-   = ([oStl c],
-      exists_op attrs (tps_insert c dnc)
-        (clean_up_buffer bufs (hull_of (tps_insert c dnc))))"
-  by (simp add: Let_def)
-
+   = ([oStl c], exists_op attrs (tps_insert c dnc) (bufs(c := None)))"
+  by simp
 lemma exists_op_announces_Val:
   "announced (fst (step (exists_op attrs dnc bufs) (Val k i v))) = {}"
   by (simp add: Let_def)
@@ -275,26 +269,24 @@ next
   next
     case (oStl c)
     define dnc' where "dnc' = tps_insert c dnc"
-    define m where "m = hull_of dnc'"
     from Cons.prems(1) oStl have vo: "valid_outputs (D \<union> {c}) n outs" by simp
     from Cons.prems(2) have fr': "set_of dnc' = D \<union> {c}" by (simp add: dnc'_def)
-    have o1: "o1 = [oStl c]" and M1: "M1 = exists_op attrs dnc' (clean_up_buffer bufs m)"
-      using s1 oStl by (simp_all add: dnc'_def m_def Let_def)
+    have o1: "o1 = [oStl c]" and M1: "M1 = exists_op attrs dnc' (bufs(c := None))"
+      using s1 oStl by (simp_all add: dnc'_def)
     from Cons.hyps[OF vo fr' s2[unfolded M1]] obtain
         Mform: "\<exists>dnc'' bufs'. M2 = exists_op attrs dnc'' bufs'"
       and val2: "{(v, i). oVal i v \<in> set o2}
-               = EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted (clean_up_buffer bufs m)"
+               = EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted (bufs(c := None))"
       and ann2: "announced o2 = announced outs" by blast
-    text \<open>GC neutrality: the collected dedup entries sit strictly below the floor, and every
-      remaining child verdict sits at or above it by the freshness half of
+    text \<open>GC neutrality: the collected dedup entries sit at \<open>c\<close>, which the child has just
+      settled, and every remaining child verdict avoids it by the freshness half of
       \<^const>\<open>valid_outputs\<close>, so subtracting the GC'd history is the same as subtracting the
       full one.  This is exactly the obligation that motivated adding freshness to the output
       contract: without it the equation is false.\<close>
-    have gc: "EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted (clean_up_buffer bufs m)
+    have gc: "EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted (bufs(c := None))
             = EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted bufs"
-      using valid_outputs_Val_fresh[OF vo] fr' not_covered_ge_hull unfolding m_def covered_def
-      by (auto simp: emitted_clean_up_buffer EXISTS_def map_prod_def)
-    have EX: "EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}
+      using valid_outputs_Val_fresh[OF vo]
+      by (auto simp: emitted_clear EXISTS_def map_prod_def)    have EX: "EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}
             = EXISTS attrs {(v, i). oVal i v \<in> set outs}" by (simp add: oStl)
     show ?thesis using Mform outM val2 ann2 unfolding gc by (simp add: o1 oStl EX)
   qed
@@ -356,13 +348,13 @@ text \<open>FilterEq and ExtendEq assemble from a \<open>_Diff\<close> law: thei
     \<open>EXISTS A - EXISTS B \<subseteq> EXISTS (A - B)\<close>
   holds, and it is strict exactly when a fresh child verdict projects onto an already-emitted
   tuple.  The buffer is what closes the gap, so the assembly cannot avoid naming what the buffer
-  contains.  With GC in the picture the invariant is the natural one CUT AT THE FLOOR: the
+  contains.  With GC in the picture the invariant is the natural one CUT AT THE SETTLED SET: the
   operator remembers precisely the composite verdicts it still could re-derive.\<close>
 
 text \<open>Well-formedness in the shape the prefix development uses (\<open>wf_exists\<close>): ONE predicate
   per operator, bundling the parameter agreements AND the state invariant, so a caller supplies a
-  single hypothesis.  The old version cuts the buffer at the watermark; here it is cut at the hull
-  of the completed set, which is what the GC actually collects below.\<close>
+  single hypothesis.  The old version cuts the buffer at the watermark; here it is cut at the
+  completed set itself, which is exactly what the GC collects.\<close>
 
 definition wf_exists ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> nat list \<Rightarrow> tpset \<Rightarrow>
@@ -370,7 +362,7 @@ definition wf_exists ::
   "wf_exists \<pi> \<alpha> attrs dnc bufs \<longleftrightarrow>
      attrs = fv_tra \<alpha> \<and>
      set_of dnc = compl_set \<pi> \<alpha> \<and>
-     emitted bufs = {(w, j) \<in> oooverdicts \<pi> (Exists \<alpha>). hull_of dnc \<le> j}"
+     emitted bufs = {(w, j) \<in> oooverdicts \<pi> (Exists \<alpha>). j \<notin> compl_set \<pi> \<alpha>}"
 
 lemma EXISTS_Diff_subset: "EXISTS attrs A - EXISTS attrs B \<subseteq> EXISTS attrs (A - B)"
   by (auto simp: EXISTS_def map_prod_def)
@@ -408,9 +400,8 @@ next
     from Cons.prems(1) oStl have dj: "{c} \<inter> D = {}"
       and vo: "valid_outputs (D \<union> {c}) n outs" by simp_all
     have o1: "o1 = [oStl c]" using s1 oStl by (simp add: Let_def)
-    have M1: "M1 = exists_op attrs (tps_insert c dnc)
-                     (clean_up_buffer bufs (hull_of (tps_insert c dnc)))"
-      using s1 oStl by (simp add: Let_def)
+    have M1: "M1 = exists_op attrs (tps_insert c dnc) (bufs(c := None))"
+      using s1 oStl by simp
     from Cons.hyps[OF vo s2[unfolded M1]]
     have "valid_outputs (D \<union> {c}) (length (filter (\<lambda>x. x \<noteq> 0) attrs)) o2" .
     thus ?thesis unfolding outM using dj by (simp add: o1)
@@ -427,7 +418,7 @@ theorem exists_op_step_ok:
   shows "step_ok \<pi> \<pi>' out (Exists \<alpha>)"
 proof -
   from wf have attrs: "attrs = fv_tra \<alpha>" and cpl: "set_of dnc = compl_set \<pi> \<alpha>"
-    and inv: "emitted bufs = {(w, j) \<in> oooverdicts \<pi> (Exists \<alpha>). hull_of dnc \<le> j}"
+    and inv: "emitted bufs = {(w, j) \<in> oooverdicts \<pi> (Exists \<alpha>). j \<notin> compl_set \<pi> \<alpha>}"
     unfolding wf_exists_def by auto
   from child have cv: "{(v, i). oVal i v \<in> set outs} = oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>"
     and cc: "announced outs = compl_set \<pi>' \<alpha> - compl_set \<pi> \<alpha>"
@@ -444,8 +435,8 @@ proof -
     unfolding attrs by (simp add: fv_tra_Exists_shift)
   text \<open>The heart of the assembly.  The operator emits the projection of the child's delta minus
     its history; the specification wants the difference of the two projections.  These agree
-    because the history IS the earlier projection, cut at the floor, and by freshness nothing in
-    the child's delta lies below the floor.\<close>
+    because the history IS the earlier projection, cut at the settled time-points, and by
+    freshness nothing in the child's delta lies at a settled time-point.\<close>
   have vd: "EXISTS attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) - emitted bufs
           = oooverdicts \<pi>' (Exists \<alpha>) - oooverdicts \<pi> (Exists \<alpha>)"
   proof (intro equalityI subsetI)
@@ -459,10 +450,8 @@ proof -
     proof
       assume "p \<in> oooverdicts \<pi> (Exists \<alpha>)"
       moreover from p have "p \<notin> emitted bufs" by simp
-      ultimately have "\<not> hull_of dnc \<le> snd p" using inv by auto
-      hence "snd p < hull_of dnc" by simp
-      hence "covered dnc (snd p)" by (rule covered_hull)
-      hence "j \<in> compl_set \<pi> \<alpha>" using cpl pj by (simp add: covered_def)
+      ultimately have "snd p \<in> compl_set \<pi> \<alpha>" using inv by auto
+      hence "j \<in> compl_set \<pi> \<alpha>" using pj by simp
       moreover have "j \<notin> compl_set \<pi> \<alpha>"
         using valid_outputs_Val_fresh[OF cl] cv mem nmem by (force simp: case_prod_beta)
       ultimately show False by simp
@@ -493,31 +482,30 @@ section \<open>The state a batch leaves behind\<close>
 
 text \<open>The verdict batch lemma only says the final state IS an \<^const>\<open>exists_op\<close>; preservation
   needs to know WHICH one.  Two facts: the completed set gains exactly what the batch announced, and
-  the buffer is the old history plus the batch's projections, cut at the FINAL hull.
+  the buffer is the old history plus the batch's projections, minus the time-points that are
+  settled at the END of the batch.
 
-  The cut is the delicate point.  Each claim GCs at the hull it has just grown, so intermediate cuts
-  use smaller hulls than the final one -- yet the statement can use the final hull throughout,
-  because \<open>hull_of\<close> is monotone in the completed set, so restricting to the final hull already
-  implies every earlier restriction.  And a verdict token can never land below the current hull
-  (freshness), so nothing is added that an earlier cut should have removed.\<close>
+  Each claim drops the entry at the time-point it settles, and the statement can use the final
+  completed set throughout, because that set only grows.  And a verdict token never lands at a
+  settled time-point (freshness), so nothing is added that an earlier drop should have removed.\<close>
 
 lemma exists_op_state_steps:
   "valid_outputs D n outs \<Longrightarrow> set_of dnc = D \<Longrightarrow>
-   emitted bufs \<subseteq> {(w, j). hull_of dnc \<le> j} \<Longrightarrow>
+   emitted bufs \<subseteq> {(w, j). j \<notin> set_of dnc} \<Longrightarrow>
    steps (exists_op attrs dnc bufs) (map (oi k\<^sub>0) outs) = (out, M) \<Longrightarrow>
    (\<exists>dnc' bufs'. M = exists_op attrs dnc' bufs' \<and>
       set_of dnc' = set_of dnc \<union> announced outs \<and>
       emitted bufs' = {(w, j) \<in> emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}.
-                          hull_of dnc' \<le> j})"
+                          j \<notin> set_of dnc'})"
 proof (induct outs arbitrary: D dnc bufs out M)
   case Nil
   have "steps (exists_op attrs dnc bufs) (map (oi k\<^sub>0) []) = ([], exists_op attrs dnc bufs)"
     by simp
   hence Meq: "M = exists_op attrs dnc bufs" using Nil.prems(4) by simp
-  text \<open>An empty batch changes nothing, so the conclusion is exactly the incoming
-    already-cut-at-the-hull hypothesis.  That hypothesis is NOT free: without it the equation is
-    false, since the right-hand side cuts a history the left-hand side does not.\<close>
-  have "emitted bufs = {(w, j) \<in> emitted bufs \<union> EXISTS attrs {}. hull_of dnc \<le> j}"
+  text \<open>An empty batch changes nothing, so the conclusion is exactly the incoming already-cut
+    hypothesis.  That hypothesis is NOT free: without it the equation is false, since the
+    right-hand side cuts a history the left-hand side does not.\<close>
+  have "emitted bufs = {(w, j) \<in> emitted bufs \<union> EXISTS attrs {}. j \<notin> set_of dnc}"
     using Nil.prems(3) by (auto simp: EXISTS_def)
   thus ?case unfolding Meq by (intro exI conjI) simp_all
 next
@@ -530,10 +518,6 @@ next
     case (oVal j w)
     from Cons.prems(1) oVal have vo: "valid_outputs D n outs" and fresh: "j \<notin> D" by simp_all
     have dncsame: "set_of dnc = D" by (rule Cons.prems(2))
-    text \<open>Freshness is what keeps the added entry at or above the hull: the token's time-point is
-      not in the completed set, and the hull is below every uncovered time-point.\<close>
-    have jhull: "hull_of dnc \<le> j"
-      using fresh dncsame not_covered_ge_hull unfolding covered_def by simp
     have M1eq: "M1 = exists_op attrs dnc (exists_next_bufs attrs bufs j w)"
       using s1 oVal exists_op_next[of attrs dnc bufs k\<^sub>0 j w] by simp
     have remnext: "emitted (exists_next_bufs attrs bufs j w)
@@ -546,14 +530,15 @@ next
         using exists_op_verdict_step[of attrs dnc bufs k\<^sub>0 j w] by simp
       finally show ?thesis by blast
     qed
-    have cutnext: "emitted (exists_next_bufs attrs bufs j w) \<subseteq> {(u, i). hull_of dnc \<le> i}"
-      unfolding remnext using Cons.prems(3) jhull by (auto simp: EXISTS_def)
+    text \<open>Freshness is what keeps the added entry off the settled time-points.\<close>
+    have cutnext: "emitted (exists_next_bufs attrs bufs j w) \<subseteq> {(u, i). i \<notin> set_of dnc}"
+      unfolding remnext using Cons.prems(3) fresh dncsame by (auto simp: EXISTS_def)
     from Cons.hyps[OF vo dncsame cutnext s2[unfolded M1eq]]
     obtain dnc' bufs' where ih: "M2 = exists_op attrs dnc' bufs'"
       and ihd: "set_of dnc' = set_of dnc \<union> announced outs"
       and ihb: "emitted bufs'
               = {(u, i) \<in> emitted (exists_next_bufs attrs bufs j w)
-                            \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}. hull_of dnc' \<le> i}"
+                            \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}. i \<notin> set_of dnc'}"
       by blast
     have setsplit: "{(v, i). oVal i v \<in> set (y # outs)}
                   = {(w, j)} \<union> {(v, i). oVal i v \<in> set outs}" by (auto simp: oVal)
@@ -566,7 +551,7 @@ next
       show "set_of dnc' = set_of dnc \<union> announced (y # outs)" using ihd oVal by simp
       show "emitted bufs'
           = {(u, i) \<in> emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}.
-               hull_of dnc' \<le> i}"
+               i \<notin> set_of dnc'}"
         unfolding ihb remnext EXsplit by blast
     qed
   next
@@ -575,22 +560,19 @@ next
     define dnc1 where "dnc1 = tps_insert c dnc"
     have dnc1set: "set_of dnc1 = D \<union> {c}"
       unfolding dnc1_def using Cons.prems(2) by simp
-    have M1eq: "M1 = exists_op attrs dnc1 (clean_up_buffer bufs (hull_of dnc1))"
-      using s1 oStl by (simp add: dnc1_def Let_def)
-    have cutgc: "emitted (clean_up_buffer bufs (hull_of dnc1))
-               \<subseteq> {(u, i). hull_of dnc1 \<le> i}"
-      by (auto simp: emitted_clean_up_buffer)
+    have M1eq: "M1 = exists_op attrs dnc1 (bufs(c := None))"
+      using s1 oStl by (simp add: dnc1_def)
+    have cutgc: "emitted (bufs(c := None)) \<subseteq> {(u, i). i \<notin> set_of dnc1}"
+      using Cons.prems(2,3) dnc1set by (auto simp: emitted_clear)
     from Cons.hyps[OF vo dnc1set cutgc s2[unfolded M1eq]]
     obtain dnc' bufs' where ih: "M2 = exists_op attrs dnc' bufs'"
       and ihd: "set_of dnc' = set_of dnc1 \<union> announced outs"
       and ihb: "emitted bufs'
-              = {(u, i) \<in> emitted (clean_up_buffer bufs (hull_of dnc1))
-                            \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}. hull_of dnc' \<le> i}"
+              = {(u, i) \<in> emitted (bufs(c := None))
+                            \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}. i \<notin> set_of dnc'}"
       by blast
-    text \<open>The intermediate cut is subsumed by the final one, because the completed set only grows
-      and \<open>hull_of\<close> is monotone in it.\<close>
-    have hullmono: "hull_of dnc1 \<le> hull_of dnc'"
-      using ihd by (intro hull_of_mono) blast
+    text \<open>The dropped entry sits at \<open>c\<close>, which stays settled, so the final cut removes it anyway.\<close>
+    have cfin: "c \<in> set_of dnc'" using ihd dnc1set by blast
     have EXsame: "EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}
                 = EXISTS attrs {(v, i). oVal i v \<in> set outs}" by (simp add: oStl)
     show ?thesis
@@ -600,8 +582,8 @@ next
         using ihd oStl unfolding dnc1_def by auto
       show "emitted bufs'
           = {(u, i) \<in> emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set (y # outs)}.
-               hull_of dnc' \<le> i}"
-        unfolding ihb EXsame emitted_clean_up_buffer using hullmono by auto
+               i \<notin> set_of dnc'}"
+        unfolding ihb EXsame emitted_clear using cfin by auto
     qed
   qed
 qed

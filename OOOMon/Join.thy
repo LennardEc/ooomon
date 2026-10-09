@@ -2,15 +2,16 @@ theory Join
   imports OpsCommon
 begin
 
-section \<open>The operator, with prefix-floor GC\<close>
+section \<open>The operator, with per-time-point GC\<close>
 
 text \<open>Join emits the matches of an incoming tuple against the OTHER channel's buffer at the same
   time-point and files the tuple away (channel 1 as the left operand, channel 2 as the right).  A
   joined pair is produced once, when the second of its two tuples arrives, so no dedup history is
-  needed on the verdict side.  On a completion both buffers are GC'd below the joint prefix floor
-  \<open>min (hull_of (dn 1)) (hull_of (dn 2))\<close> with the prefix operator's own
-  \<^const>\<open>clean_up_buffer2\<close>: a join pairs tuples at the SAME time-point, and below the floor both
-  channels are complete, so no future tuple can pair with a collected entry.\<close>
+  needed on the verdict side.  A tuple is only worth keeping while the other channel can still
+  send a partner at its time-point: once the other channel has settled \<open>i\<close>, no partner will
+  come.  So a tuple arriving at a time-point the other channel has already settled is not filed at
+  all, and when channel \<open>k\<close> settles \<open>c\<close> the other channel's entries at \<open>c\<close> are dropped.
+  This is AntiJoin's collection discipline, and it never waits for a gap below \<open>c\<close> to close.\<close>
 
 primcorec join_op ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> 'a bufs \<Rightarrow> 'a binary_op" where
@@ -19,14 +20,13 @@ primcorec join_op ::
          (let join_res = (if k = 1
                           then join_with_buffer_rhs (attrs 1) v (attrs 2) (buf_at bufs 2 i)
                           else join_with_buffer_lhs (attrs 1) (buf_at bufs 1 i) (attrs 2) v)
-          in (map (oVal i) join_res, join_op dn attrs (buf_add k i v bufs)))
+          in (map (oVal i) join_res,
+              join_op dn attrs (if covered (dn (other k)) i then bufs else buf_add k i v bufs)))
      | TS i t \<Rightarrow> ([], join_op dn attrs bufs)
      | Stl k c \<Rightarrow>
-         (let dn' = dn(k := tps_insert c (dn k));
-              m = min (hull_of (dn' 1)) (hull_of (dn' 2))
+         (let dn' = dn(k := tps_insert c (dn k))
           in (settle (newly_joint_dn k c dn),
-              join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m)))))"
-
+              join_op dn' attrs (buf_clear (other k) c bufs))))"
 lemma announced_join_op_Stl:
   "announced (fst (step (join_op dn attrs bufs) (Stl k c))) = newly_joint_dn k c dn"
   by (simp add: announced_settle newly_joint_dn_finite Let_def)
@@ -47,34 +47,29 @@ proof -
     unfolding newly_joint_dn_def other_def covered_def using dn\<alpha> grow same fresh by auto
   show ?thesis unfolding completion_ok_def a b by simp
 qed
+section \<open>Join's inputs avoid the time-points their own channel has settled\<close>
 
-section \<open>Join's inputs sit at or above the floor\<close>
+text \<open>A channel's remaining inputs never fall
+  at a time-point that channel has settled, so the other channel's entries there are dead.\<close>
 
-lemma join_above_floor_1:
-  assumes vo: "valid_inputs dn attrs is" and "Val (1::2) j u \<in> set is"
-  shows "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
-  using not_covered_ge_hull[OF valid_inputs_Val_uncovered[OF vo assms(2)]] by simp
-
-lemma join_above_floor_2:
-  assumes vo: "valid_inputs dn attrs is" and "Val (2::2) j u \<in> set is"
-  shows "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
-  using not_covered_ge_hull[OF valid_inputs_Val_uncovered[OF vo assms(2)]] by simp
+lemma join_input_uncovered:
+  assumes vo: "valid_inputs dn attrs is" and "Val k j u \<in> set is"
+  shows "\<not> covered (dn k) j"
+  using valid_inputs_Val_uncovered[OF vo assms(2)] .
 
 section \<open>What one incoming tuple emits\<close>
 
 lemma join_op_Val1:
   "step (join_op dn attrs bufs) (Val 1 i v)
    = (map (oVal i) (join_with_buffer_rhs (attrs 1) v (attrs 2) (buf_at bufs 2 i)),
-      join_op dn attrs (buf_add 1 i v bufs))"
-  by (simp add: Let_def)
+      join_op dn attrs (if covered (dn 2) i then bufs else buf_add 1 i v bufs))"
+  by (simp add: Let_def other_def)
 
 lemma join_op_Val2:
   "step (join_op dn attrs bufs) (Val 2 i v)
    = (map (oVal i) (join_with_buffer_lhs (attrs 1) (buf_at bufs 1 i) (attrs 2) v),
-      join_op dn attrs (buf_add 2 i v bufs))"
-  by (simp add: Let_def)
-
-text \<open>An incoming channel-1 tuple emits exactly its join with the channel-2 buffer.\<close>
+      join_op dn attrs (if covered (dn 1) i then bufs else buf_add 2 i v bufs))"
+  by (simp add: Let_def other_def)text \<open>An incoming channel-1 tuple emits exactly its join with the channel-2 buffer.\<close>
 
 lemma join_out_Val1:
   assumes "length v = length (attrs 1)" "distinct (attrs 1)" "distinct (attrs 2)"
@@ -145,27 +140,41 @@ next
     show ?thesis
     proof (cases "k = 1")
       case True
+      define B' where "B' = (if covered (dn 2) i then bufs else buf_add 1 i v bufs)"
       have o1: "o1 = map (oVal i) (join_with_buffer_rhs (attrs 1) v (attrs 2) (buf_at bufs 2 i))"
-        and M1: "M1 = join_op dn attrs (buf_add 1 i v bufs)"
-        using s1 Val True by (simp_all add: join_op_Val1)
+        and M1: "M1 = join_op dn attrs B'"
+        using s1 Val True by (simp_all add: B'_def other_def)
       have lvk': "length v = length (attrs 1)" using lvk True by simp
       have o1set: "{(u, j). oVal j u \<in> set o1} = JOIN attrs {(v, i)} (buf_set bufs 2)"
         using o1 join_out_Val1[OF lvk' d1 d2 lb2] by (simp add: join_op_Val1)
-      have b1: "buf_set (buf_add 1 i v bufs) 1 = insert (v, i) (buf_set bufs 1)"
-        by (rule buf_set_add_same)
-      have b2: "buf_set (buf_add 1 i v bufs) 2 = buf_set bufs 2"
-        by (rule buf_set_add_other) simp
-      have lb1': "\<And>v' i'. (v', i') \<in> buf_set (buf_add 1 i v bufs) 1 \<Longrightarrow> length v' = length (attrs 1)"
-        using b1 lb1 lvk' by auto
-      have lb2': "\<And>v' i'. (v', i') \<in> buf_set (buf_add 1 i v bufs) 2 \<Longrightarrow> length v' = length (attrs 2)"
+      have b1s: "buf_set B' 1 \<subseteq> insert (v, i) (buf_set bufs 1)"
+        by (auto simp: B'_def buf_set_add_same)
+      have b2: "buf_set B' 2 = buf_set bufs 2"
+        by (simp add: B'_def buf_set_add_other)
+      text \<open>A tuple that is not filed would only ever pair with a channel-2 input at its own
+        time-point, and channel 2 has already settled that time-point.\<close>
+      have b1J: "JOIN attrs (buf_set B' 1) {(u, j). Val 2 j u \<in> set is}
+               = JOIN attrs (insert (v, i) (buf_set bufs 1)) {(u, j). Val 2 j u \<in> set is}"
+      proof (cases "covered (dn 2) i")
+        case True
+        have "JOIN attrs (insert (v, i) (buf_set bufs 1)) {(u, j). Val 2 j u \<in> set is}
+            = JOIN attrs (buf_set bufs 1) {(u, j). Val 2 j u \<in> set is}"
+          by (rule JOIN_insert_L_disj) (use join_input_uncovered[OF vo] True in fastforce)
+        then show ?thesis using True unfolding B'_def by simp
+      next
+        case False then show ?thesis by (simp add: B'_def buf_set_add_same)
+      qed
+      have lb1': "\<And>v' i'. (v', i') \<in> buf_set B' 1 \<Longrightarrow> length v' = length (attrs 1)"
+        using b1s lb1 lvk' by blast
+      have lb2': "\<And>v' i'. (v', i') \<in> buf_set B' 2 \<Longrightarrow> length v' = length (attrs 2)"
         using b2 lb2 by auto
       from Cons.hyps[OF vo d1 d2 lb1' lb2' s2[unfolded M1]] obtain
           Mform: "\<exists>dn' bufs'. M2 = join_op dn' attrs bufs'
-                    \<and> buf_set bufs' 1 \<subseteq> buf_set (buf_add 1 i v bufs) 1 \<union> {(v, i). Val 1 i v \<in> set is}
-                    \<and> buf_set bufs' 2 \<subseteq> buf_set (buf_add 1 i v bufs) 2 \<union> {(v, i). Val 2 i v \<in> set is}"
+                    \<and> buf_set bufs' 1 \<subseteq> buf_set B' 1 \<union> {(v, i). Val 1 i v \<in> set is}
+                    \<and> buf_set bufs' 2 \<subseteq> buf_set B' 2 \<union> {(v, i). Val 2 i v \<in> set is}"
         and val2: "{(u, j). oVal j u \<in> set o2}
-                 = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set (buf_add 1 i v bufs) 2)
-                   \<union> JOIN attrs (buf_set (buf_add 1 i v bufs) 1) {(u, j). Val 2 j u \<in> set is}
+                 = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set B' 2)
+                   \<union> JOIN attrs (buf_set B' 1) {(u, j). Val 2 j u \<in> set is}
                    \<union> JOIN attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}" by auto
       have S1: "{(u, j). Val (1::2) j u \<in> set (a # is)} = insert (v, i) {(u, j). Val 1 j u \<in> set is}"
         using Val True by auto
@@ -176,7 +185,7 @@ next
         show "\<exists>dn' bufs'. M = join_op dn' attrs bufs'
                 \<and> buf_set bufs' 1 \<subseteq> buf_set bufs 1 \<union> {(v, i). Val 1 i v \<in> set (a # is)}
                 \<and> buf_set bufs' 2 \<subseteq> buf_set bufs 2 \<union> {(v, i). Val 2 i v \<in> set (a # is)}"
-          unfolding outM(2) using Mform b1 b2 S1 S2 by simp
+          unfolding outM(2) S1 S2 using Mform b1s b2 by blast
         have "{(v, i). oVal i v \<in> set out}
             = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
           unfolding outM(1) by auto
@@ -184,7 +193,7 @@ next
                         \<union> JOIN attrs (buf_set bufs 1) {(u, j). Val 2 j u \<in> set is}
                         \<union> JOIN attrs (insert (v, i) {(u, j). Val 1 j u \<in> set is})
                               {(u, j). Val 2 j u \<in> set is}"
-          unfolding o1set val2 b1 b2 by force
+          unfolding o1set val2 b1J b2 by force
         finally show "{(v, i). oVal i v \<in> set out}
             = JOIN attrs {(v, i). Val (1::2) i v \<in> set (a # is)} (buf_set bufs 2)
               \<union> JOIN attrs (buf_set bufs 1) {(v, i). Val 2 i v \<in> set (a # is)}
@@ -194,27 +203,39 @@ next
     next
       case False
       then have k2: "k = 2" using kv by simp
+      define B' where "B' = (if covered (dn 1) i then bufs else buf_add 2 i v bufs)"
       have o1: "o1 = map (oVal i) (join_with_buffer_lhs (attrs 1) (buf_at bufs 1 i) (attrs 2) v)"
-        and M1: "M1 = join_op dn attrs (buf_add 2 i v bufs)"
-        using s1 Val k2 by (simp_all add: join_op_Val2)
+        and M1: "M1 = join_op dn attrs B'"
+        using s1 Val k2 by (simp_all add: B'_def other_def)
       have lvk': "length v = length (attrs 2)" using lvk k2 by simp
       have o1set: "{(u, j). oVal j u \<in> set o1} = JOIN attrs (buf_set bufs 1) {(v, i)}"
         using o1 join_out_Val2[OF lvk' d1 d2 lb1] by (simp add: join_op_Val2)
-      have b1: "buf_set (buf_add 2 i v bufs) 1 = buf_set bufs 1"
-        by (rule buf_set_add_other) simp
-      have b2: "buf_set (buf_add 2 i v bufs) 2 = insert (v, i) (buf_set bufs 2)"
-        by (rule buf_set_add_same)
-      have lb1': "\<And>v' i'. (v', i') \<in> buf_set (buf_add 2 i v bufs) 1 \<Longrightarrow> length v' = length (attrs 1)"
+      have b1: "buf_set B' 1 = buf_set bufs 1"
+        by (simp add: B'_def buf_set_add_other)
+      have b2s: "buf_set B' 2 \<subseteq> insert (v, i) (buf_set bufs 2)"
+        by (auto simp: B'_def buf_set_add_same)
+      have b2J: "JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set B' 2)
+               = JOIN attrs {(u, j). Val 1 j u \<in> set is} (insert (v, i) (buf_set bufs 2))"
+      proof (cases "covered (dn 1) i")
+        case True
+        have "JOIN attrs {(u, j). Val 1 j u \<in> set is} (insert (v, i) (buf_set bufs 2))
+            = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set bufs 2)"
+          by (rule JOIN_insert_R_disj) (use join_input_uncovered[OF vo] True in fastforce)
+        then show ?thesis using True unfolding B'_def by simp
+      next
+        case False then show ?thesis by (simp add: B'_def buf_set_add_same)
+      qed
+      have lb1': "\<And>v' i'. (v', i') \<in> buf_set B' 1 \<Longrightarrow> length v' = length (attrs 1)"
         using b1 lb1 by auto
-      have lb2': "\<And>v' i'. (v', i') \<in> buf_set (buf_add 2 i v bufs) 2 \<Longrightarrow> length v' = length (attrs 2)"
-        using b2 lb2 lvk' by auto
+      have lb2': "\<And>v' i'. (v', i') \<in> buf_set B' 2 \<Longrightarrow> length v' = length (attrs 2)"
+        using b2s lb2 lvk' by blast
       from Cons.hyps[OF vo d1 d2 lb1' lb2' s2[unfolded M1]] obtain
           Mform: "\<exists>dn' bufs'. M2 = join_op dn' attrs bufs'
-                    \<and> buf_set bufs' 1 \<subseteq> buf_set (buf_add 2 i v bufs) 1 \<union> {(v, i). Val 1 i v \<in> set is}
-                    \<and> buf_set bufs' 2 \<subseteq> buf_set (buf_add 2 i v bufs) 2 \<union> {(v, i). Val 2 i v \<in> set is}"
+                    \<and> buf_set bufs' 1 \<subseteq> buf_set B' 1 \<union> {(v, i). Val 1 i v \<in> set is}
+                    \<and> buf_set bufs' 2 \<subseteq> buf_set B' 2 \<union> {(v, i). Val 2 i v \<in> set is}"
         and val2: "{(u, j). oVal j u \<in> set o2}
-                 = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set (buf_add 2 i v bufs) 2)
-                   \<union> JOIN attrs (buf_set (buf_add 2 i v bufs) 1) {(u, j). Val 2 j u \<in> set is}
+                 = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set B' 2)
+                   \<union> JOIN attrs (buf_set B' 1) {(u, j). Val 2 j u \<in> set is}
                    \<union> JOIN attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}" by auto
       have S1: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}"
         using Val k2 by auto
@@ -225,14 +246,14 @@ next
         show "\<exists>dn' bufs'. M = join_op dn' attrs bufs'
                 \<and> buf_set bufs' 1 \<subseteq> buf_set bufs 1 \<union> {(v, i). Val 1 i v \<in> set (a # is)}
                 \<and> buf_set bufs' 2 \<subseteq> buf_set bufs 2 \<union> {(v, i). Val 2 i v \<in> set (a # is)}"
-          unfolding outM(2) using Mform b1 b2 S1 S2 by auto
+          unfolding outM(2) S1 S2 using Mform b1 b2s by blast
         have "{(v, i). oVal i v \<in> set out}
             = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
           unfolding outM(1) by auto
         also have "\<dots> = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set bufs 2)
                         \<union> JOIN attrs (buf_set bufs 1) (insert (v, i) {(u, j). Val 2 j u \<in> set is})
                         \<union> JOIN attrs {(u, j). Val 1 j u \<in> set is} (insert (v, i) {(u, j). Val 2 j u \<in> set is})"
-          unfolding o1set val2 b1 b2 by auto
+          unfolding o1set val2 b2J b1 by auto
         finally show "{(v, i). oVal i v \<in> set out}
             = JOIN attrs {(v, i). Val (1::2) i v \<in> set (a # is)} (buf_set bufs 2)
               \<union> JOIN attrs (buf_set bufs 1) {(v, i). Val 2 i v \<in> set (a # is)}
@@ -251,56 +272,64 @@ next
   next
     case (Stl k c)
     define dn' where "dn' = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
+    define B' where "B' = buf_clear (other k) c bufs"
     have o1: "o1 = settle (newly_joint_dn k c dn)"
-      and M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Stl by (simp_all add: dn'_def m_def Let_def)
+      and M1: "M1 = join_op dn' attrs B'"
+      using s1 Stl by (simp_all add: dn'_def B'_def Let_def)
     from Cons.prems(1) Stl have vo: "valid_inputs dn' attrs is" by (simp add: dn'_def)
-    have gcb: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k' = {(v, i) \<in> buf_set bufs k'. m \<le> i}"
-      by (rule buf_set_clean_up_buffer2)
+    have ck: "covered (dn' k) c" by (simp add: dn'_def covered_def)
+    have sub: "\<And>k'. buf_set B' k' \<subseteq> buf_set bufs k'"
+      unfolding B'_def buf_set_clear by auto
     have o1v: "{(u, j). oVal j u \<in> set o1} = {}" unfolding o1 by (rule no_oVal_settle_set)
     have S1: "{(u, j). Val (1::2) j u \<in> set (a # is)} = {(u, j). Val 1 j u \<in> set is}" using Stl by auto
     have S2: "{(u, j). Val (2::2) j u \<in> set (a # is)} = {(u, j). Val 2 j u \<in> set is}" using Stl by auto
-    have lb1': "\<And>v i. (v, i) \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1 \<Longrightarrow> length v = length (attrs 1)"
-      using gcb lb1 by auto
-    have lb2': "\<And>v i. (v, i) \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2 \<Longrightarrow> length v = length (attrs 2)"
-      using gcb lb2 by auto
+    have lb1': "\<And>v i. (v, i) \<in> buf_set B' 1 \<Longrightarrow> length v = length (attrs 1)"
+      using sub lb1 by blast
+    have lb2': "\<And>v i. (v, i) \<in> buf_set B' 2 \<Longrightarrow> length v = length (attrs 2)"
+      using sub lb2 by blast
     from Cons.hyps[OF vo d1 d2 lb1' lb2' s2[unfolded M1]] obtain
         Mform: "\<exists>dn' bufs'. M2 = join_op dn' attrs bufs'
-                  \<and> buf_set bufs' 1 \<subseteq> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1 \<union> {(v, i). Val 1 i v \<in> set is}
-                  \<and> buf_set bufs' 2 \<subseteq> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2 \<union> {(v, i). Val 2 i v \<in> set is}"
+                  \<and> buf_set bufs' 1 \<subseteq> buf_set B' 1 \<union> {(v, i). Val 1 i v \<in> set is}
+                  \<and> buf_set bufs' 2 \<subseteq> buf_set B' 2 \<union> {(v, i). Val 2 i v \<in> set is}"
       and val2: "{(u, j). oVal j u \<in> set o2}
-               = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2)
-                 \<union> JOIN attrs (buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1) {(u, j). Val 2 j u \<in> set is}
+               = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set B' 2)
+                 \<union> JOIN attrs (buf_set B' 1) {(u, j). Val 2 j u \<in> set is}
                  \<union> JOIN attrs {(u, j). Val 1 j u \<in> set is} {(u, j). Val 2 j u \<in> set is}" by force
-    text \<open>The collected entries sit strictly below the floor and every remaining input sits at
-      or above it, so a JOIN against the GC'd buffer equals the JOIN against the full one: a
-      join pairs tuples at the SAME time-point, and no surviving input shares a time-point with
-      a collected entry.\<close>
-    have gc1: "JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2)
+    text \<open>The collected entries sit at \<open>c\<close>, which channel \<open>k\<close> has just settled, so no remaining
+      channel-\<open>k\<close> input sits there: a JOIN against the collected buffer equals the JOIN against
+      the full one, because a join pairs tuples at the SAME time-point.\<close>
+    have nc: "\<not> covered (dn' k') j" if "Val k' j u \<in> set is" for k' j u
+      using join_input_uncovered[OF vo that] .
+    have gc1: "JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set B' 2)
              = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set bufs 2)"
-      unfolding gcb using join_above_floor_1[OF vo] unfolding m_def by (auto simp: JOIN_def)
-    have gc2: "JOIN attrs (buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1) {(u, j). Val 2 j u \<in> set is}
+    proof (cases "k = 1")
+      case True
+      have "j \<notin> {c}" if "(u, j) \<in> {(u, j). Val (1::2) j u \<in> set is}" for u j
+        using nc[of 1 j u] that ck True by auto
+      then show ?thesis using True unfolding B'_def buf_set_clear
+        by (auto simp: other_def JOIN_def) blast
+    next
+      case False
+      then show ?thesis unfolding B'_def buf_set_clear using exhaust_2'[of k] by (simp add: other_def)
+    qed
+    have gc2: "JOIN attrs (buf_set B' 1) {(u, j). Val 2 j u \<in> set is}
              = JOIN attrs (buf_set bufs 1) {(u, j). Val 2 j u \<in> set is}"
-      unfolding gcb using join_above_floor_2[OF vo] unfolding m_def by (auto simp: JOIN_def)
+    proof (cases "k = 2")
+      case True
+      have "j \<notin> {c}" if "(u, j) \<in> {(u, j). Val (2::2) j u \<in> set is}" for u j
+        using nc[of 2 j u] that ck True by auto
+      then show ?thesis using True unfolding B'_def buf_set_clear
+        by (auto simp: other_def JOIN_def)
+    next
+      case False
+      then show ?thesis unfolding B'_def buf_set_clear using exhaust_2'[of k] by (simp add: other_def)
+    qed
     show ?thesis
     proof (intro conjI)
       show "\<exists>dn' bufs'. M = join_op dn' attrs bufs'
               \<and> buf_set bufs' 1 \<subseteq> buf_set bufs 1 \<union> {(v, i). Val 1 i v \<in> set (a # is)}
               \<and> buf_set bufs' 2 \<subseteq> buf_set bufs 2 \<union> {(v, i). Val 2 i v \<in> set (a # is)}"
-      proof -
-        from Mform obtain dn'' bufs'' where
-            M2f: "M2 = join_op dn'' attrs bufs''"
-          and s1': "buf_set bufs'' 1 \<subseteq> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1 \<union> {(v, i). Val 1 i v \<in> set is}"
-          and s2': "buf_set bufs'' 2 \<subseteq> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2 \<union> {(v, i). Val 2 i v \<in> set is}"
-          by blast
-        have "buf_set bufs'' 1 \<subseteq> buf_set bufs 1 \<union> {(v, i). Val 1 i v \<in> set (a # is)}"
-          using s1' unfolding gcb S1[symmetric] by blast
-        moreover have "buf_set bufs'' 2 \<subseteq> buf_set bufs 2 \<union> {(v, i). Val 2 i v \<in> set (a # is)}"
-          using s2' unfolding gcb S2[symmetric] by blast
-        ultimately show ?thesis unfolding outM(2) using M2f by blast
-      qed
-      have "{(v, i). oVal i v \<in> set out}
+        unfolding outM(2) S1 S2 using Mform sub by blast      have "{(v, i). oVal i v \<in> set out}
           = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
         unfolding outM(1) by auto
       also have "\<dots> = JOIN attrs {(u, j). Val 1 j u \<in> set is} (buf_set bufs 2)
@@ -397,22 +426,21 @@ next
   proof (cases a)
     case (Val k i v)
     have o1: "announced o1 = {}" using s1 Val by (auto simp: Let_def split: if_splits)
-    have M1: "M1 = join_op dn attrs (buf_add k i v bufs)" using s1 Val by (simp add: Let_def)
-    from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 Val by simp
-  next
+    have M1: "M1 = join_op dn attrs (if covered (dn (other k)) i then bufs else buf_add k i v bufs)"
+      using s1 Val by (simp add: Let_def)
+    from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 Val by simp  next
     case (TS i t)
     have o1: "announced o1 = {}" and M1: "M1 = join_op dn attrs bufs" using s1 TS by simp_all
     from Cons.hyps[OF s2[unfolded M1]] show ?thesis unfolding outM using o1 TS by simp
   next
     case (Stl k c)
     define dn' where "dn' = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
     have o1e: "o1 = settle (newly_joint_dn k c dn)"
       using s1 Stl by (simp add: Let_def)
     have o1: "announced o1 = newly_joint_dn k c dn"
       unfolding o1e by (rule announced_settle[OF newly_joint_dn_finite])
-    have M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Stl by (simp add: dn'_def m_def Let_def)
+    have M1: "M1 = join_op dn' attrs (buf_clear (other k) c bufs)"
+      using s1 Stl by (simp add: dn'_def Let_def)
     from Cons.hyps[OF s2[unfolded M1]]
     have ih: "announced o2 \<union> (set_of (dn' 1) \<inter> set_of (dn' 2))
             = set_of (final_dn dn' is 1) \<inter> set_of (final_dn dn' is 2)" .
@@ -457,7 +485,8 @@ next
     case (Val k i v)
     from Cons.prems(1) Val have nc: "\<not> covered (dn k) i"
       and lv: "length v = length (attrs k)" and vo: "valid_inputs dn attrs is" by simp_all
-    have M1: "M1 = join_op dn attrs (buf_add k i v bufs)" using s1 Val by (simp add: Let_def)
+    define B' where "B' = (if covered (dn (other k)) i then bufs else buf_add k i v bufs)"
+    have M1: "M1 = join_op dn attrs B'" using s1 Val by (simp add: Let_def B'_def)
     text \<open>Every joined tuple has the joint width, and carries the time-point the input carried.\<close>
     text \<open>The emitted set is one of the two singleton JOINs already characterised, and
       \<^const>\<open>JOIN\<close> pins both the width and the time-point of every element it contains.\<close>
@@ -488,12 +517,12 @@ next
     qed
     have fresh: "i \<notin> set_of (dn 1) \<inter> set_of (dn 2)"
       using nc exhaust_2'[of k] unfolding covered_def by auto
-    have blen1: "\<And>v' i'. (v', i') \<in> buf_set (buf_add k i v bufs) 1 \<Longrightarrow> length v' = length (attrs 1)"
-      using lb1 lv exhaust_2'[of k]
-      by (cases "k = 1") (auto simp: buf_set_add_same buf_set_add_other)
-    have blen2: "\<And>v' i'. (v', i') \<in> buf_set (buf_add k i v bufs) 2 \<Longrightarrow> length v' = length (attrs 2)"
-      using lb2 lv exhaust_2'[of k]
-      by (cases "k = 2") (auto simp: buf_set_add_same buf_set_add_other)
+    have blen1: "\<And>v' i'. (v', i') \<in> buf_set B' 1 \<Longrightarrow> length v' = length (attrs 1)"
+      using lb1 lv exhaust_2'[of k] unfolding B'_def
+      by (cases "k = 1") (auto simp: buf_set_add_same buf_set_add_other split: if_splits)
+    have blen2: "\<And>v' i'. (v', i') \<in> buf_set B' 2 \<Longrightarrow> length v' = length (attrs 2)"
+      using lb2 lv exhaust_2'[of k] unfolding B'_def
+      by (cases "k = 2") (auto simp: buf_set_add_same buf_set_add_other split: if_splits)
     from Cons.hyps[OF vo d1 d2 blen1 blen2 s2[unfolded M1]]
     have ih: "valid_outputs (set_of (dn 1) \<inter> set_of (dn 2))
                 (length (sane_union (attrs 1) (attrs 2))) o2" .
@@ -513,18 +542,15 @@ next
   next
     case (Stl k c)
     define dn' where "dn' = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn' 1)) (hull_of (dn' 2))"
     from Cons.prems(1) Stl have dj: "{c} \<inter> set_of (dn k) = {}"
       and vo: "valid_inputs dn' attrs is" by (simp_all add: dn'_def)
     have o1: "o1 = settle (newly_joint_dn k c dn)"
-      and M1: "M1 = join_op dn' attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Stl by (simp_all add: dn'_def m_def Let_def)
-    have gcb: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k' = {(v, i) \<in> buf_set bufs k'. m \<le> i}"
-      by (rule buf_set_clean_up_buffer2)
-    have blen1: "\<And>v' i'. (v', i') \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 1
-                    \<Longrightarrow> length v' = length (attrs 1)" using gcb lb1 by auto
-    have blen2: "\<And>v' i'. (v', i') \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) 2
-                    \<Longrightarrow> length v' = length (attrs 2)" using gcb lb2 by auto
+      and M1: "M1 = join_op dn' attrs (buf_clear (other k) c bufs)"
+      using s1 Stl by (simp_all add: dn'_def Let_def)
+    have blen1: "\<And>v' i'. (v', i') \<in> buf_set (buf_clear (other k) c bufs) 1
+                    \<Longrightarrow> length v' = length (attrs 1)" using lb1 by (auto simp: buf_set_clear split: if_splits)
+    have blen2: "\<And>v' i'. (v', i') \<in> buf_set (buf_clear (other k) c bufs) 2
+                    \<Longrightarrow> length v' = length (attrs 2)" using lb2 by (auto simp: buf_set_clear split: if_splits)
     from Cons.hyps[OF vo d1 d2 blen1 blen2 s2[unfolded M1]]
     have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2))
                 (length (sane_union (attrs 1) (attrs 2))) o2" .
@@ -545,14 +571,13 @@ section \<open>The invariant a Join carries, and the assembly\<close>
 
 text \<open>Join needs no dedup history: a joined pair is emitted once, when the second of its two
   tuples arrives.  What its invariant must say instead is that each buffer holds exactly that
-  channel's verdicts so far, cut at the floor, since the batch lemma's three cross joins are
-  stated against the buffers.\<close>
+  channel's verdicts so far at the time-points the OTHER channel has not settled, since the batch
+  lemma's three cross joins are stated against the buffers.\<close>
 
-text \<open>Well-formedness in the prefix development's shape (\<open>wf_join\<close>).  Note the FLOOR CUT on
-  both buffers: the old version cuts each channel at the OTHER channel's watermark, and the range
-  operator GCs both at the joint hull, so the invariant must carry that cut.  Without it the
-  predicate is unsatisfiable after any completion, because the operator has collected entries the
-  specification still contains.\<close>
+text \<open>Well-formedness in the prefix development's shape (\<open>wf_join\<close>).  Each buffer is cut at the
+  other channel's settled set, which is exactly what the operator collects.  Without the cut the
+  predicate would be unsatisfiable after any completion, because the operator has dropped entries
+  the specification still contains.\<close>
 
 definition wf_join ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
@@ -560,10 +585,8 @@ definition wf_join ::
   "wf_join \<pi> \<alpha> \<beta> dn attrs bufs \<longleftrightarrow>
      set_of (dn 1) = compl_set \<pi> \<alpha> \<and> set_of (dn 2) = compl_set \<pi> \<beta> \<and>
      attrs 1 = fv_tra \<alpha> \<and> attrs 2 = fv_tra \<beta> \<and>
-     buf_set bufs 1 = {(v, i) \<in> oooverdicts \<pi> \<alpha>.
-                          min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i} \<and>
-     buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>.
-                          min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
+     buf_set bufs 1 = {(v, i) \<in> oooverdicts \<pi> \<alpha>. i \<notin> compl_set \<pi> \<beta>} \<and>
+     buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
 
 theorem join_op_step_ok:
   assumes wf: "wf_join \<pi> \<alpha> \<beta> dn attrs bufs"
@@ -580,15 +603,13 @@ theorem join_op_step_ok:
 proof -
   from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     and attrs1: "attrs 1 = fv_tra \<alpha>" and attrs2: "attrs 2 = fv_tra \<beta>"
-    and b1: "buf_set bufs 1 = {(v, i) \<in> oooverdicts \<pi> \<alpha>.
-                                 min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-    and b2: "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>.
-                                 min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
+    and b1: "buf_set bufs 1 = {(v, i) \<in> oooverdicts \<pi> \<alpha>. i \<notin> compl_set \<pi> \<beta>}"
+    and b2: "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
     unfolding wf_join_def by auto
   have d1': "distinct (attrs 1)" using attrs1 by simp
   have d2': "distinct (attrs 2)" using attrs2 by simp
-  text \<open>With the buffers now cut at the floor their description is a CONJUNCTION, so the width
-    fact has to extract the membership component explicitly first.\<close>
+  text \<open>With the buffers cut at the other channel's settled set their description is a
+    CONJUNCTION, so the width fact has to extract the membership component explicitly first.\<close>
   have lb1: "length v = length (attrs 1)" if "(v, i) \<in> buf_set bufs 1" for v i
   proof -
     from that b1 have "(v, i) \<in> oooverdicts \<pi> \<alpha>" by simp
@@ -604,35 +625,33 @@ proof -
              \<union> JOIN attrs (buf_set bufs 1) {(v, i). Val 2 i v \<in> set is}
              \<union> JOIN attrs {(v, i). Val 1 i v \<in> set is} {(v, i). Val 2 i v \<in> set is}"
     using join_op_verdict_steps[OF legal d1' d2'] lb1 lb2 steps by blast
-  text \<open>Both incoming channels sit at or above the joint floor, so the GC'd part of each buffer
-    cannot pair with anything in this batch: the cut is invisible to the verdict equation.  The two
-    rewrites are SEQUENCED rather than given as one rewrite set, because folding the merged-stream
-    description first would destroy the term the cut lemma has to match.\<close>
+  text \<open>Each incoming tuple sits at a time-point its own channel has not settled, so the dropped
+    part of the OTHER channel's buffer cannot pair with anything in this batch: the cut is
+    invisible to the verdict equation.  The two rewrites are SEQUENCED rather than given as one
+    rewrite set, because folding the merged-stream description first would destroy the term the
+    cut lemma has to match.\<close>
   have raw': "{(v, i). oVal i v \<in> set out}
             = JOIN attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) (buf_set bufs 2)
               \<union> JOIN attrs (buf_set bufs 1) (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)
               \<union> JOIN attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>)
                     (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)"
     using raw unfolding merge1 merge2 .
-  have above1: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
-    if "(u, j) \<in> oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" for u j
+  have new1: "j \<notin> compl_set \<pi> \<alpha>" if "(u, j) \<in> oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>" for u j
   proof -
     from that merge1 have "Val (1::2) j u \<in> set is" by auto
-    thus ?thesis by (rule join_above_floor_1[OF legal])
+    thus ?thesis using join_input_uncovered[OF legal] d1 unfolding covered_def by blast
   qed
-  have above2: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j"
-    if "(u, j) \<in> oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>" for u j
+  have new2: "j \<notin> compl_set \<pi> \<beta>" if "(u, j) \<in> oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>" for u j
   proof -
     from that merge2 have "Val (2::2) j u \<in> set is" by auto
-    thus ?thesis by (rule join_above_floor_2[OF legal])
+    thus ?thesis using join_input_uncovered[OF legal] d2 unfolding covered_def by blast
   qed
   have cut2: "JOIN attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) (buf_set bufs 2)
             = JOIN attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)"
-    unfolding b2 by (rule JOIN_cut_R) (use above1 in blast)
+    unfolding b2 by (rule JOIN_restrict_R) (use new1 in blast)
   have cut1: "JOIN attrs (buf_set bufs 1) (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)
             = JOIN attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)"
-    unfolding b1 by (rule JOIN_cut_L) (use above2 in blast)
-  have out_val: "{(v, i). oVal i v \<in> set out}
+    unfolding b1 by (rule JOIN_restrict_L) (use new2 in blast)  have out_val: "{(v, i). oVal i v \<in> set out}
                = JOIN attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>)
                  \<union> JOIN attrs (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi>' \<beta> - oooverdicts \<pi> \<beta>)
                  \<union> JOIN attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>)
@@ -736,31 +755,26 @@ qed
 
 section \<open>The state a batch leaves behind\<close>
 
-text \<open>Join's analogue of \<open>union_op_state_steps\<close>, tracking BOTH buffers.  Same three
-  ingredients: freshness keeps a newly filed tuple at or above the floor, hull monotonicity lets the
-  statement use the FINAL floor throughout, and the incoming buffers must already be cut.\<close>
+text \<open>Join's analogue of \<open>union_op_state_steps\<close>, tracking BOTH buffers.  Each final buffer is the
+  old one plus that channel's batch, minus the time-points the OTHER channel has settled by the
+  end of the batch.  A tuple that was never filed, or was dropped, sits at such a time-point, and
+  a filed tuple at a time-point the other channel settles later is dropped exactly then.  The
+  incoming buffers must already be cut.\<close>
 
 lemma join_op_state_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
-   buf_set bufs 1 \<subseteq> {(v, i). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i} \<Longrightarrow>
-   buf_set bufs 2 \<subseteq> {(v, i). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i} \<Longrightarrow>
+   buf_set bufs 1 \<subseteq> {(v, i). \<not> covered (dn 2) i} \<Longrightarrow>
+   buf_set bufs 2 \<subseteq> {(v, i). \<not> covered (dn 1) i} \<Longrightarrow>
    steps (join_op dn attrs bufs) is = (out, M) \<Longrightarrow>
    (\<exists>bufs'. M = join_op (final_dn dn is) attrs bufs' \<and>
-      (\<forall>k. buf_set bufs' k
-             = {(v, i) \<in> buf_set bufs k \<union> {(v, i). Val k i v \<in> set is}.
-                  min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> i}))"
+      buf_set bufs' 1 = {(v, i) \<in> buf_set bufs 1 \<union> {(v, i). Val 1 i v \<in> set is}.
+                           \<not> covered (final_dn dn is 2) i} \<and>
+      buf_set bufs' 2 = {(v, i) \<in> buf_set bufs 2 \<union> {(v, i). Val 2 i v \<in> set is}.
+                           \<not> covered (final_dn dn is 1) i})"
 proof (induct "is" arbitrary: dn bufs out M)
   case Nil
   have Meq: "M = join_op dn attrs bufs" using Nil.prems(4) by simp
-  show ?case
-  proof (intro exI conjI allI)
-    show "M = join_op (final_dn dn []) attrs bufs" unfolding Meq by simp
-    fix k :: 2
-    show "buf_set bufs k
-        = {(v, i) \<in> buf_set bufs k \<union> {(v, i). Val k i v \<in> set []}.
-             min (hull_of (final_dn dn [] 1)) (hull_of (final_dn dn [] 2)) \<le> i}"
-      using Nil.prems(2) Nil.prems(3) exhaust_2'[of k] by auto
-  qed
+  show ?case using Nil.prems(2,3) unfolding Meq by auto
 next
   case (Cons a "is")
   obtain o1 M1 where s1: "step (join_op dn attrs bufs) a = (o1, M1)" by fastforce
@@ -771,38 +785,37 @@ next
     case (Val k i v)
     from Cons.prems(1) Val have nc: "\<not> covered (dn k) i" and vo: "valid_inputs dn attrs is"
       by simp_all
-    have ifloor: "min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i"
-      using not_covered_ge_hull[OF nc] exhaust_2'[of k] by auto
-    have M1eq: "M1 = join_op dn attrs (buf_add k i v bufs)" using s1 Val by (simp add: Let_def)
-    have c1: "buf_set (buf_add k i v bufs) 1
-            \<subseteq> {(v, i). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-      using Cons.prems(2) ifloor
-      by (cases "k = 1") (auto simp: buf_set_add_same buf_set_add_other)
-    have c2: "buf_set (buf_add k i v bufs) 2
-            \<subseteq> {(v, i). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-      using Cons.prems(3) ifloor exhaust_2'[of k]
-      by (cases "k = 2") (auto simp: buf_set_add_same buf_set_add_other)
+    have kv: "k = 1 \<or> k = 2" using exhaust_2' by blast
+    define B' where "B' = (if covered (dn (other k)) i then bufs else buf_add k i v bufs)"
+    have M1eq: "M1 = join_op dn attrs B'" using s1 Val by (simp add: Let_def B'_def)
+    have bk: "buf_set B' k' = (if k' = k \<and> \<not> covered (dn (other k)) i
+                               then insert (v, i) (buf_set bufs k') else buf_set bufs k')" for k'
+      unfolding B'_def by (auto simp: buf_set_add_same buf_set_add_other)
+    have c1: "buf_set B' 1 \<subseteq> {(v, i). \<not> covered (dn 2) i}"
+      using Cons.prems(2) kv unfolding bk by (auto simp: other_def)
+    have c2: "buf_set B' 2 \<subseteq> {(v, i). \<not> covered (dn 1) i}"
+      using Cons.prems(3) kv unfolding bk by (auto simp: other_def)
     from Cons.hyps[OF vo c1 c2 s2[unfolded M1eq]]
     obtain bufs' where ih: "M2 = join_op (final_dn dn is) attrs bufs'"
-      and ihb: "\<forall>c. buf_set bufs' c
-                    = {(u, j) \<in> buf_set (buf_add k i v bufs) c \<union> {(u, j). Val c j u \<in> set is}.
-                         min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j}"
+      and ih1: "buf_set bufs' 1 = {(u, j) \<in> buf_set B' 1 \<union> {(u, j). Val 1 j u \<in> set is}.
+                                    \<not> covered (final_dn dn is 2) j}"
+      and ih2: "buf_set bufs' 2 = {(u, j) \<in> buf_set B' 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+                                    \<not> covered (final_dn dn is 1) j}"
       by blast
+    have fin: "final_dn dn (a # is) = final_dn dn is" using Val by simp
+    have skip1: "covered (final_dn dn is 2) i" if "k = 1" "covered (dn 2) i"
+      using covered_final_dn that by blast
+    have skip2: "covered (final_dn dn is 1) i" if "k = 2" "covered (dn 1) i"
+      using covered_final_dn that by blast
     show ?thesis
-    proof (intro exI conjI allI)
-      show "M = join_op (final_dn dn (a # is)) attrs bufs'" unfolding Meq ih using Val by simp
-      fix k' :: 2
-      have addk: "buf_set (buf_add k i v bufs) k'
-                = (if k' = k then insert (v, i) (buf_set bufs k') else buf_set bufs k')"
-        by (cases "k' = k") (simp_all add: buf_set_add_same buf_set_add_other)
-      have setk: "{(u, j). Val k' j u \<in> set (a # is)}
-                = (if k' = k then insert (v, i) {(u, j). Val k' j u \<in> set is}
-                   else {(u, j). Val k' j u \<in> set is})"
-        using Val by (cases "k' = k") auto
-      show "buf_set bufs' k'
-          = {(u, j) \<in> buf_set bufs k' \<union> {(u, j). Val k' j u \<in> set (a # is)}.
-               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
-        using ihb[THEN spec, of k'] unfolding addk setk using Val by (cases "k' = k") auto
+    proof (intro exI conjI)
+      show "M = join_op (final_dn dn (a # is)) attrs bufs'" unfolding Meq ih fin ..
+      show "buf_set bufs' 1 = {(u, j) \<in> buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set (a # is)}.
+                                 \<not> covered (final_dn dn (a # is) 2) j}"
+        unfolding ih1 bk fin using Val kv skip1 by (auto simp: other_def)
+      show "buf_set bufs' 2 = {(u, j) \<in> buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set (a # is)}.
+                                 \<not> covered (final_dn dn (a # is) 1) j}"
+        unfolding ih2 bk fin using Val kv skip2 by (auto simp: other_def)
     qed
   next
     case (TS i t)
@@ -810,54 +823,48 @@ next
     from Cons.prems(1) TS have vo: "valid_inputs dn attrs is" by simp
     from Cons.hyps[OF vo Cons.prems(2) Cons.prems(3) s2[unfolded M1eq]]
     obtain bufs' where ih: "M2 = join_op (final_dn dn is) attrs bufs'"
-      and ihb: "\<forall>c. buf_set bufs' c
-                    = {(u, j) \<in> buf_set bufs c \<union> {(u, j). Val c j u \<in> set is}.
-                         min (hull_of (final_dn dn is 1)) (hull_of (final_dn dn is 2)) \<le> j}"
+      and ih1: "buf_set bufs' 1 = {(u, j) \<in> buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set is}.
+                                    \<not> covered (final_dn dn is 2) j}"
+      and ih2: "buf_set bufs' 2 = {(u, j) \<in> buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set is}.
+                                    \<not> covered (final_dn dn is 1) j}"
       by blast
     show ?thesis
-    proof (intro exI conjI allI)
-      show "M = join_op (final_dn dn (a # is)) attrs bufs'" unfolding Meq ih using TS by simp
-      fix k' :: 2
-      show "buf_set bufs' k'
-          = {(u, j) \<in> buf_set bufs k' \<union> {(u, j). Val k' j u \<in> set (a # is)}.
-               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
-        using ihb[THEN spec, of k'] TS by simp
-    qed
+      using ih ih1 ih2 TS unfolding Meq by (intro exI[of _ bufs'] conjI) simp_all
   next
     case (Stl k c)
     define dn1 where "dn1 = dn(k := tps_insert c (dn k))"
-    define m where "m = min (hull_of (dn1 1)) (hull_of (dn1 2))"
-    have M1eq: "M1 = join_op dn1 attrs (clean_up_buffer2 bufs (\<lambda>_. m))"
-      using s1 Stl by (simp add: dn1_def m_def Let_def)
+    have kv: "k = 1 \<or> k = 2" using exhaust_2' by blast
+    have M1eq: "M1 = join_op dn1 attrs (buf_clear (other k) c bufs)"
+      using s1 Stl by (simp add: dn1_def Let_def)
     from Cons.prems(1) Stl have vo: "valid_inputs dn1 attrs is" by (simp add: dn1_def)
-    have cg: "\<And>k'. buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) k'
-                 \<subseteq> {(v, i). min (hull_of (dn1 1)) (hull_of (dn1 2)) \<le> i}"
-      unfolding m_def by (auto simp: buf_set_clean_up_buffer2)
-    from Cons.hyps[OF vo cg cg s2[unfolded M1eq]]
+    have cov1: "covered (dn1 k') j \<longleftrightarrow> covered (dn k') j \<or> (k' = k \<and> j = c)" for k' j
+      unfolding dn1_def covered_def by auto
+    have c1: "buf_set (buf_clear (other k) c bufs) 1 \<subseteq> {(v, i). \<not> covered (dn1 2) i}"
+      using Cons.prems(2) kv unfolding buf_set_clear cov1 by (auto simp: other_def)
+    have c2: "buf_set (buf_clear (other k) c bufs) 2 \<subseteq> {(v, i). \<not> covered (dn1 1) i}"
+      using Cons.prems(3) kv unfolding buf_set_clear cov1 by (auto simp: other_def)
+    from Cons.hyps[OF vo c1 c2 s2[unfolded M1eq]]
     obtain bufs' where ih: "M2 = join_op (final_dn dn1 is) attrs bufs'"
-      and ihb: "\<forall>c. buf_set bufs' c
-                     = {(u, j) \<in> buf_set (clean_up_buffer2 bufs (\<lambda>_. m)) c
-                                    \<union> {(u, j). Val c j u \<in> set is}.
-                          min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2)) \<le> j}"
+      and ih1: "buf_set bufs' 1 = {(u, j) \<in> buf_set (buf_clear (other k) c bufs) 1
+                                      \<union> {(u, j). Val 1 j u \<in> set is}.
+                                    \<not> covered (final_dn dn1 is 2) j}"
+      and ih2: "buf_set bufs' 2 = {(u, j) \<in> buf_set (buf_clear (other k) c bufs) 2
+                                      \<union> {(u, j). Val 2 j u \<in> set is}.
+                                    \<not> covered (final_dn dn1 is 1) j}"
       by blast
-    have h1: "hull_of (dn1 1) \<le> hull_of (final_dn dn1 is 1)"
-      by (rule hull_of_mono[OF final_dn_mono])
-    have h2: "hull_of (dn1 2) \<le> hull_of (final_dn dn1 is 2)"
-      by (rule hull_of_mono[OF final_dn_mono])
-    have mle: "m \<le> min (hull_of (final_dn dn1 is 1)) (hull_of (final_dn dn1 is 2))"
-      unfolding m_def using h1 h2 by (simp add: min_le_iff_disj)
     have fin: "final_dn dn (a # is) = final_dn dn1 is" unfolding dn1_def using Stl by simp
+    have cc: "covered (final_dn dn1 is k) c"
+      using covered_final_dn[of dn1 k c "is"] cov1 by blast
     show ?thesis
-    proof (intro exI conjI allI)
-      show "M = join_op (final_dn dn (a # is)) attrs bufs'" unfolding Meq ih fin by rule
-      fix k' :: 2
-      show "buf_set bufs' k'
-          = {(u, j) \<in> buf_set bufs k' \<union> {(u, j). Val k' j u \<in> set (a # is)}.
-               min (hull_of (final_dn dn (a # is) 1)) (hull_of (final_dn dn (a # is) 2)) \<le> j}"
-        using ihb[THEN spec, of k'] unfolding fin buf_set_clean_up_buffer2
-        using mle Stl by auto
+    proof (intro exI conjI)
+      show "M = join_op (final_dn dn (a # is)) attrs bufs'" unfolding Meq ih fin ..
+      show "buf_set bufs' 1 = {(u, j) \<in> buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set (a # is)}.
+                                 \<not> covered (final_dn dn (a # is) 2) j}"
+        unfolding ih1 fin buf_set_clear using Stl kv cc by (auto simp: other_def)
+      show "buf_set bufs' 2 = {(u, j) \<in> buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set (a # is)}.
+                                 \<not> covered (final_dn dn (a # is) 1) j}"
+        unfolding ih2 fin buf_set_clear using Stl kv cc by (auto simp: other_def)
     qed
   qed
 qed
-
 end

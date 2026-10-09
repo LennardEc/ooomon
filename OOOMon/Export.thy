@@ -1106,30 +1106,6 @@ proof -
     unfolding since_ok_code3 Let_def c_def[symmetric] walk ..
 qed
 
-section \<open>Buffer cleaning as one closure\<close>
-
-text \<open>Both cleaners folded one point update per cleared time-point into the buffer function,
-  so every later lookup walked through all of them.  Each is one update.\<close>
-
-lemma clean_up_buffer_code [code]:
-  "clean_up_buffer buf frontier = (\<lambda>k. if k < frontier then None else buf k)"
-proof (rule ext)
-  fix k
-  show "clean_up_buffer buf frontier k = (if k < frontier then None else buf k)"
-  proof (cases "k < frontier")
-    case True
-    thus ?thesis by simp
-  next
-    case False
-    show ?thesis
-    proof (cases "buf k")
-      case None thus ?thesis using False by simp
-    next
-      case (Some a) thus ?thesis using False by simp
-    qed
-  qed
-qed
-
 section \<open>Code export of the out-of-order reference monitor\<close>
 
 text \<open>The interface a frontend needs: \<^const>\<open>wf_tra\<close> to gate policies,

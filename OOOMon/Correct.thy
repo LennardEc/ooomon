@@ -561,12 +561,12 @@ next
   case (rwf_Exists M M\<^sub>\<alpha> attrs dnc bufs \<pi> \<alpha>)
   text \<open>The relay shape again, but now preservation has content: \<open>exists_op_state_steps\<close>
     says the completed set gains exactly the child's announced range and the buffer gains exactly the
-    batch's projections, cut at the new hull.  Read against \<open>oooverdicts_Exists\<close> and the child's
-    completion conjunct, that IS \<open>wf_exists\<close> at the new trace.\<close>
+    batch's projections, cut at the new completed set.  Read against \<open>oooverdicts_Exists\<close> and the
+    child's completion conjunct, that IS \<open>wf_exists\<close> at the new trace.\<close>
   have Meq: "M = comp_op (\<lambda>_ :: 1. M\<^sub>\<alpha>) (exists_op attrs dnc bufs)" by (rule rwf_Exists.hyps(1))
   have wf: "wf_exists \<pi> \<alpha> attrs dnc bufs" by (rule rwf_Exists.hyps(4))
   from wf have attrs: "attrs = fv_tra \<alpha>" and cpl: "set_of dnc = compl_set \<pi> \<alpha>"
-    and hist: "emitted bufs = {(w, j) \<in> oooverdicts \<pi> (Exists \<alpha>). hull_of dnc \<le> j}"
+    and hist: "emitted bufs = {(w, j) \<in> oooverdicts \<pi> (Exists \<alpha>). j \<notin> compl_set \<pi> \<alpha>}"
     unfolding wf_exists_def by auto
   obtain outs M\<^sub>\<alpha>' where cs: "step M\<^sub>\<alpha> ev = (outs, M\<^sub>\<alpha>')" by fastforce
   obtain o' op' where os: "steps (exists_op attrs dnc bufs) (map (oi 0) outs) = (o', op')"
@@ -584,24 +584,22 @@ next
     and cl: "valid_outputs (compl_set \<pi> \<alpha>) (length (fv_tra \<alpha>)) outs"
     unfolding step_ok_def by auto
   have cl': "valid_outputs (set_of dnc) (length (fv_tra \<alpha>)) outs" using cl cpl by simp
-  have cut0: "emitted bufs \<subseteq> {(w, j). hull_of dnc \<le> j}" using hist by auto
+  have cut0: "emitted bufs \<subseteq> {(w, j). j \<notin> set_of dnc}" using hist cpl by auto
   from exists_op_state_steps[OF cl' refl cut0 os]
   obtain dnc' bufs' where opeq: "op' = exists_op attrs dnc' bufs'"
     and dnew: "set_of dnc' = set_of dnc \<union> announced outs"
     and bnew: "emitted bufs'
              = {(w, j) \<in> emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}.
-                  hull_of dnc' \<le> j}" by blast
-  text \<open>The completed set only grows, so the OLD hull is below the new one: needed to move a
-    below-the-new-hull membership back to the old history's cut.\<close>
-  have hmono: "hull_of dnc \<le> hull_of dnc'" using dnew by (intro hull_of_mono) blast
+                  j \<notin> set_of dnc'}" by blast
   text \<open>The new completed set is the child's new one, since \<^const>\<open>compl_set\<close> at Exists IS the
     child's and the announced set is its delta.\<close>
   have dnc'set: "set_of dnc' = compl_set \<pi>' \<alpha>"
     unfolding dnew cpl cc using compl_set_mono[OF rwf_Exists.prems(1), of \<alpha>] by blast
-  text \<open>And the new history is the new verdict set cut at the new hull: the old history is the old
-    verdict set (cut), and the batch contributes the projection of the child's delta, so together
-    they are the projection of the child's new verdict set.\<close>
-  have specnew: "emitted bufs' = {(w, j) \<in> oooverdicts \<pi>' (Exists \<alpha>). hull_of dnc' \<le> j}"
+  have dsub: "compl_set \<pi> \<alpha> \<subseteq> compl_set \<pi>' \<alpha>" using dnc'set dnew cpl by blast
+  text \<open>And the new history is the new verdict set cut at the new completed set: the old history
+    is the old verdict set (cut), and the batch contributes the projection of the child's delta, so
+    together they are the projection of the child's new verdict set.\<close>
+  have specnew: "emitted bufs' = {(w, j) \<in> oooverdicts \<pi>' (Exists \<alpha>). j \<notin> compl_set \<pi>' \<alpha>}"
   proof -
     have "emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}
         \<subseteq> oooverdicts \<pi>' (Exists \<alpha>)"
@@ -613,12 +611,12 @@ next
         unfolding cv attrs oooverdicts_Exists by (auto simp: EXISTS_def map_prod_def)
       ultimately show ?thesis by blast
     qed
-    moreover have "{(w, j) \<in> oooverdicts \<pi>' (Exists \<alpha>). hull_of dnc' \<le> j}
+    moreover have "{(w, j) \<in> oooverdicts \<pi>' (Exists \<alpha>). j \<notin> compl_set \<pi>' \<alpha>}
                  \<subseteq> emitted bufs \<union> EXISTS attrs {(v, i). oVal i v \<in> set outs}"
     proof (intro subsetI)
-      fix p assume p: "p \<in> {(w, j) \<in> oooverdicts \<pi>' (Exists \<alpha>). hull_of dnc' \<le> j}"
+      fix p assume p: "p \<in> {(w, j) \<in> oooverdicts \<pi>' (Exists \<alpha>). j \<notin> compl_set \<pi>' \<alpha>}"
       obtain u j where pj: "p = (u, j)" by (cases p)
-      from p pj have inN: "(u, j) \<in> oooverdicts \<pi>' (Exists \<alpha>)" and jh: "hull_of dnc' \<le> j" by auto
+      from p pj have inN: "(u, j) \<in> oooverdicts \<pi>' (Exists \<alpha>)" and jh: "j \<notin> compl_set \<pi>' \<alpha>" by auto
       from inN obtain v where vmem: "(v, j) \<in> oooverdicts \<pi>' \<alpha>"
         and ueq: "u = perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v"
         unfolding attrs oooverdicts_Exists EXISTS_def by (auto simp: map_prod_def)
@@ -627,14 +625,14 @@ next
         case True
         hence "(u, j) \<in> oooverdicts \<pi> (Exists \<alpha>)"
           unfolding ueq attrs oooverdicts_Exists EXISTS_def by (auto simp: map_prod_def)
-        thus ?thesis unfolding pj hist using jh hmono by auto
+        thus ?thesis unfolding pj hist using jh dsub by auto
       next
         case False
         hence "(v, j) \<in> {(v, i). oVal i v \<in> set outs}" unfolding cv using vmem by simp
         thus ?thesis unfolding pj ueq by (auto simp: EXISTS_def map_prod_def)
       qed
     qed
-    ultimately show ?thesis unfolding bnew by blast
+    ultimately show ?thesis unfolding bnew dnc'set by blast
   qed
   show ?case
   proof (intro conjI)
@@ -659,7 +657,7 @@ next
     and a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
     and fvab: "FV_tra \<alpha> = FV_tra \<beta>"
     and hist: "emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
-                              min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
+                              j \<notin> compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>}"
     unfolding wf_union_def by auto
   obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
   obtain outs\<^sub>\<beta> M\<^sub>\<beta>' where cs2: "step M\<^sub>\<beta> ev = (outs\<^sub>\<beta>, M\<^sub>\<beta>')" by fastforce
@@ -730,23 +728,22 @@ next
   have fvU: "length (fv_tra (tra.Union \<alpha> \<beta>)) = length (attrs 1)"
     using a1 fvab by (simp add: sane_union_idle)
   text \<open>Preservation.  The state lemma gives the final buffer; matching it against the
-    specification is the old-vs-new split again, with the OLD floor below the new one.\<close>
-  have cut0: "emitted X \<subseteq> {(w, j). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> j}"
-    using hist by auto
+    specification is the old-vs-new split again, with the old jointly settled set inside the new
+    one.\<close>
+  have cut0: "emitted X \<subseteq> {(w, j). \<not> (covered (dn 1) j \<and> covered (dn 2) j)}"
+    using hist d1 d2 by (auto simp: covered_def)
   from union_op_state_steps[OF legal cut0 os]
   obtain X' where opeq: "op' = union_op (final_dn dn ins) attrs X'"
     and bnew: "emitted X'
              = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set ins}
                                           {(v, i). Val 2 i v \<in> set ins}.
-                  min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) \<le> j}" by blast
-  have hm1: "hull_of (dn 1) \<le> hull_of (final_dn dn ins 1)"
-    by (rule hull_of_mono[OF final_dn_mono])
-  have hm2: "hull_of (dn 2) \<le> hull_of (final_dn dn ins 2)"
-    by (rule hull_of_mono[OF final_dn_mono])
-  have hmm: "min (hull_of (dn 1)) (hull_of (dn 2))
-           \<le> min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))"
-    using hm1 hm2 by (simp add: min_le_iff_disj)
-  have attrsE: "(\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
+                  \<not> (covered (final_dn dn ins 1) j \<and> covered (final_dn dn ins 2) j)}" by blast
+  have jfin: "(covered (final_dn dn ins 1) j \<and> covered (final_dn dn ins 2) j)
+              \<longleftrightarrow> j \<in> compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>" for j
+    using fin1 fin2 by (auto simp: covered_def)
+  have hmm: "compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta> \<subseteq> compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>"
+    using compl_set_mono[OF rwf_Union.prems(1), of \<alpha>] compl_set_mono[OF rwf_Union.prems(1), of \<beta>]
+    by blast  have attrsE: "(\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
   proof (rule ext)
     fix k :: 2
     show "(if k = 1 then fv_tra \<alpha> else fv_tra \<beta>) = attrs k"
@@ -765,8 +762,8 @@ next
     unfolding spec spec' using oooverdicts_mono[OF rwf_Union.prems(1), of \<alpha>]
       oooverdicts_mono[OF rwf_Union.prems(1), of \<beta>] by (auto simp: UNION_def map_prod_def)
   have bspec: "emitted X' = {(w, j) \<in> oooverdicts \<pi>' (tra.Union \<alpha> \<beta>).
-                                min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) \<le> j}"
-    unfolding bnew merge1 merge2 specsplit hist using hmm by auto
+                                j \<notin> compl_set \<pi>' \<alpha> \<inter> compl_set \<pi>' \<beta>}"
+    unfolding bnew merge1 merge2 specsplit hist jfin using hmm by auto
   show ?case
   proof (intro conjI)
     text \<open>Build the predicate from the facts as PREMISES rather than as simp rewrites: some of
@@ -782,20 +779,17 @@ next
   qed
 next
   case (rwf_Join M M\<^sub>\<alpha> M\<^sub>\<beta> dn attrs bufs \<pi> \<alpha> \<beta>)
-  text \<open>Same shape as Union.  The one difference is that both buffers are FLOOR-CUT, so the
-    preservation half must show the cut buffers still equal the cut verdict sets -- which is what
-    \<open>join_op_state_steps\<close> delivers directly.\<close>
+  text \<open>Same shape as Union.  The one difference is that each buffer is cut at the OTHER
+    channel's settled set, so the preservation half must show the cut buffers still equal the cut
+    verdict sets -- which is what \<open>join_op_state_steps\<close> delivers directly.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>) (join_op dn attrs bufs)"
     by (rule rwf_Join.hyps(1))
   have wf: "wf_join \<pi> \<alpha> \<beta> dn attrs bufs" by (rule rwf_Join.hyps(6))
   from wf have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     and a1: "attrs 1 = fv_tra \<alpha>" and a2: "attrs 2 = fv_tra \<beta>"
-    and b1: "buf_set bufs 1 = {(v, i) \<in> oooverdicts \<pi> \<alpha>.
-                                 min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-    and b2: "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>.
-                                 min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-    unfolding wf_join_def by auto
-  obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
+    and b1: "buf_set bufs 1 = {(v, i) \<in> oooverdicts \<pi> \<alpha>. i \<notin> compl_set \<pi> \<beta>}"
+    and b2: "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
+    unfolding wf_join_def by auto  obtain outs\<^sub>\<alpha> M\<^sub>\<alpha>' where cs1: "step M\<^sub>\<alpha> ev = (outs\<^sub>\<alpha>, M\<^sub>\<alpha>')" by fastforce
   obtain outs\<^sub>\<beta> M\<^sub>\<beta>' where cs2: "step M\<^sub>\<beta> ev = (outs\<^sub>\<beta>, M\<^sub>\<beta>')" by fastforce
   define ins where "ins = map (oi (2::2)) outs\<^sub>\<beta> @ map (oi (1::2)) outs\<^sub>\<alpha>"
   obtain o' op' where os: "steps (join_op dn attrs bufs) ins = (o', op')" by fastforce
@@ -860,33 +854,29 @@ next
   have fvJ: "length (fv_tra (Join \<alpha> \<beta>)) = length (sane_union (attrs 1) (attrs 2))"
     using a1 a2 by simp
   text \<open>Preservation: the state lemma gives both final buffers, and each is the child's verdict set
-    cut at the new floor -- the old cut plus the batch, re-cut, with the old floor below the new.\<close>
-  have c1: "buf_set bufs 1 \<subseteq> {(v, i). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-    using b1 by auto
-  have c2: "buf_set bufs 2 \<subseteq> {(v, i). min (hull_of (dn 1)) (hull_of (dn 2)) \<le> i}"
-    using b2 by auto
+    cut at the other channel's new settled set -- the old cut plus the batch, re-cut, with the old
+    settled set inside the new one.\<close>
+  have c1: "buf_set bufs 1 \<subseteq> {(v, i). \<not> covered (dn 2) i}"
+    using b1 d2 by (auto simp: covered_def)
+  have c2: "buf_set bufs 2 \<subseteq> {(v, i). \<not> covered (dn 1) i}"
+    using b2 d1 by (auto simp: covered_def)
   from join_op_state_steps[OF legal c1 c2 os]
   obtain bufs' where opeq: "op' = join_op (final_dn dn ins) attrs bufs'"
-    and bnew: "\<forall>c. buf_set bufs' c
-                   = {(u, j) \<in> buf_set bufs c \<union> {(u, j). Val c j u \<in> set ins}.
-                        min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) \<le> j}"
+    and bnew1: "buf_set bufs' 1 = {(u, j) \<in> buf_set bufs 1 \<union> {(u, j). Val 1 j u \<in> set ins}.
+                                     \<not> covered (final_dn dn ins 2) j}"
+    and bnew2: "buf_set bufs' 2 = {(u, j) \<in> buf_set bufs 2 \<union> {(u, j). Val 2 j u \<in> set ins}.
+                                     \<not> covered (final_dn dn ins 1) j}"
     by blast
-  have hm1: "hull_of (dn 1) \<le> hull_of (final_dn dn ins 1)"
-    by (rule hull_of_mono[OF final_dn_mono])
-  have hm2: "hull_of (dn 2) \<le> hull_of (final_dn dn ins 2)"
-    by (rule hull_of_mono[OF final_dn_mono])
-  have hmm: "min (hull_of (dn 1)) (hull_of (dn 2))
-           \<le> min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))"
-    using hm1 hm2 by (simp add: min_le_iff_disj)
-  have bs1: "buf_set bufs' 1 = {(v, i) \<in> oooverdicts \<pi>' \<alpha>.
-                                  min (hull_of (final_dn dn ins 1))
-                                      (hull_of (final_dn dn ins 2)) \<le> i}"
-    using bnew[THEN spec, of 1] unfolding b1 merge1 using hmm mono1 by auto
-  have bs2: "buf_set bufs' 2 = {(v, i) \<in> oooverdicts \<pi>' \<beta>.
-                                  min (hull_of (final_dn dn ins 1))
-                                      (hull_of (final_dn dn ins 2)) \<le> i}"
-    using bnew[THEN spec, of 2] unfolding b2 merge2 using hmm mono2 by auto
-  have wf': "wf_join \<pi>' \<alpha> \<beta> (final_dn dn ins) attrs bufs'"
+  have cf1: "covered (final_dn dn ins 1) j \<longleftrightarrow> j \<in> compl_set \<pi>' \<alpha>" for j
+    using fin1 by (simp add: covered_def)
+  have cf2: "covered (final_dn dn ins 2) j \<longleftrightarrow> j \<in> compl_set \<pi>' \<beta>" for j
+    using fin2 by (simp add: covered_def)
+  have sub1: "compl_set \<pi> \<alpha> \<subseteq> compl_set \<pi>' \<alpha>" by (rule compl_set_mono[OF rwf_Join.prems(1)])
+  have sub2: "compl_set \<pi> \<beta> \<subseteq> compl_set \<pi>' \<beta>" by (rule compl_set_mono[OF rwf_Join.prems(1)])
+  have bs1: "buf_set bufs' 1 = {(v, i) \<in> oooverdicts \<pi>' \<alpha>. i \<notin> compl_set \<pi>' \<beta>}"
+    unfolding bnew1 b1 merge1 cf2 using sub2 mono1 by auto
+  have bs2: "buf_set bufs' 2 = {(v, i) \<in> oooverdicts \<pi>' \<beta>. i \<notin> compl_set \<pi>' \<alpha>}"
+    unfolding bnew2 b2 merge2 cf1 using sub1 mono2 by auto  have wf': "wf_join \<pi>' \<alpha> \<beta> (final_dn dn ins) attrs bufs'"
     unfolding wf_join_def using fin1 fin2 a1 a2 bs1 bs2 by blast
   show ?case
   proof (intro conjI)
