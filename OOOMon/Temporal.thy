@@ -160,18 +160,22 @@ lemma sat_endpoints_ok_Future_def:
         highest_out s = b2)"
   by (simp add: sat_endpoints_ok_def)
 
-definition live_tp :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> bool" where
-  "live_tp m I obs n \<longleftrightarrow>
-     \<not> (n < m \<and> enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m obs)))"
+text \<open>Liveness is a PARAMETER of the record invariant: a predicate on witness time-points, read for
+  the alpha key of the records at hand.  The operators instantiate it with the closed-pair
+  criterion (TemporalCommon): a witness is live while some candidate pair from it is still open.
+  Nothing in this theory depends on which predicate it is.\<close>
 
-definition live_verdicts :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> ('a list \<times> tp) set" where
-  "live_verdicts m I obs V = {(v, tp) \<in> V. live_tp m I obs tp}"
+definition live_verdicts :: "(tp \<Rightarrow> bool) \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> ('a list \<times> tp) set" where
+  "live_verdicts L V = {(v, tp) \<in> V. L tp}"
 
-definition alive_act where "alive_act fr I obs s \<longleftrightarrow> live_tp fr I obs (highest_tp s)"
+text \<open>A record is kept while some time-point it represents is live: an active record represents
+  the witnesses of its span, a parked one its single witness.\<close>
 
-definition alive_park where "alive_park fr I obs s \<longleftrightarrow> live_tp fr I obs (beta_tp s)"
+definition alive_act where "alive_act L s \<longleftrightarrow> (\<exists>j \<in> {lowest_tp s .. highest_tp s}. L j)"
 
-definition "wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+definition alive_park where "alive_park L s \<longleftrightarrow> L (beta_tp s)"
+
+definition "wf_Sats mode L proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
   (\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
   \<not> overlap (active sats) mode \<and>
@@ -181,20 +185,19 @@ definition "wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleft
        (proj v, k) \<in> ooov\<alpha>) \<and>
   (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
   (if mode = Temporal.Past
-   then (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
-     (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
+   then (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs j i'
       then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
       else \<exists>s \<in> set (parked sats). beta_tp s = j))
-   else (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
-     (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i' j
+   else (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs i' j
       then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
       else \<exists>s \<in> set (parked sats). beta_tp s = j))) \<and>
   (\<forall>s \<in> set (active sats).
      \<forall>k \<in> (if mode = Temporal.Past then {lowest_tp s + 1 .. lowest_out s} else {highest_out s ..< highest_tp s}).
        (proj v, k) \<in> ooov\<alpha>) \<and>
-  (\<forall>s \<in> set (active sats). if mode = Temporal.Past then live_tp m I obs (highest_tp s) else m \<le> highest_tp s) \<and>
-  (\<forall>s \<in> set (parked sats). if mode = Temporal.Past then live_tp m I obs (beta_tp s) else m \<le> beta_tp s)"
-
+  (\<forall>s \<in> set (active sats). alive_act L s) \<and>
+  (\<forall>s \<in> set (parked sats). alive_park L s)"
 text \<open>Reduced forms at the two mode literals.  The right-hand sides are, verbatim, the bodies the
   two hand-mirrored twins used to carry; every proof that used to unfold a twin's definition now
   cites the corresponding reduction below and sees exactly the goal it saw before the merge.\<close>
@@ -209,103 +212,64 @@ lemma wf_Sat_Future_def:
   by (simp add: wf_Sat_def)
 
 lemma wf_Sats_Past_def:
-  "wf_Sats Temporal.Past m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
   (\<forall>s \<in> set (active sats). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
   \<not> overlap (active sats) Temporal.Past \<and>
   (\<forall>s \<in> set (active sats). sat_endpoints_ok Temporal.Past I obs s) \<and>
   (\<forall>s \<in> set (parked sats). \<forall>k \<in> {beta_tp s + 1 .. sequence s}. (proj v, k) \<in> ooov\<alpha>) \<and>
   (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
-  (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<longrightarrow>
-    (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts m I obs ooov\<beta>) \<and> tp_qualifies I obs j i'
+  (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<longrightarrow>
+    (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs j i'
      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
      else \<exists>s \<in> set (parked sats). beta_tp s = j)) \<and>
   (\<forall>s \<in> set (active sats). \<forall>k \<in> {lowest_tp s + 1 .. lowest_out s}. (proj v, k) \<in> ooov\<alpha>) \<and>
-  (\<forall>s \<in> set (active sats). live_tp m I obs (highest_tp s)) \<and>
-  (\<forall>s \<in> set (parked sats). live_tp m I obs (beta_tp s))"
+  (\<forall>s \<in> set (active sats). alive_act L s) \<and>
+  (\<forall>s \<in> set (parked sats). alive_park L s)"
   by (simp add: wf_Sats_def)
 
 lemma wf_Sats_Future_def:
-  "wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
+  "wf_Sats Temporal.Future L proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
   (\<forall>s \<in> set (active sats). wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s) \<and>
   sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats) \<and>
   \<not> overlap (active sats) Temporal.Future \<and>
   (\<forall>s \<in> set (active sats). sat_endpoints_ok Temporal.Future I obs s) \<and>
   (\<forall>s \<in> set (parked sats). \<forall>k \<in> {sequence s ..< beta_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and>
   (\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>) \<and>
-  (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<longrightarrow>
-    (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> {(b, j). (b, j) \<in> ooov\<beta> \<and> m \<le> j} \<and> tp_qualifies I obs i' j
+  (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<longrightarrow>
+    (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs i' j
      then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
      else \<exists>s \<in> set (parked sats). beta_tp s = j)) \<and>
   (\<forall>s \<in> set (active sats). \<forall>k \<in> {highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>) \<and>
-  (\<forall>s \<in> set (active sats). m \<le> highest_tp s) \<and>
-  (\<forall>s \<in> set (parked sats). m \<le> beta_tp s)"
+  (\<forall>s \<in> set (active sats). alive_act L s) \<and>
+  (\<forall>s \<in> set (parked sats). alive_park L s)"
   by (simp add: wf_Sats_def)
 
 lemma wf_Sats_cong:
   assumes a: "\<forall>j. ((proj v, j) \<in> ooov\<alpha>') = ((proj v, j) \<in> ooov\<alpha>)"
       and b: "\<forall>j. ((v, j) \<in> ooov\<beta>') = ((v, j) \<in> ooov\<beta>)"
-  shows "wf_Sats mode fr proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats mode fr proj I obs ooov\<alpha> ooov\<beta> v sats"
+  shows "wf_Sats mode L proj I obs ooov\<alpha>' ooov\<beta>' v sats = wf_Sats mode L proj I obs ooov\<alpha> ooov\<beta> v sats"
   using a b by (simp add: wf_Sats_def wf_Sat_pre_def wf_Sat_def live_verdicts_def active_beta_def
                           SEQ_def SEQ_fut_def region_subsumes_def region_subsumes_fut_def)
 
-text \<open>At the trivial frontier nothing is dead: \<open>live_tp 0\<close> holds vacuously and the
-  live slice is the full verdict set, so \<open>wf_Sats mode 0\<close> is the exact,
-  nothing-forgotten reading of the invariant.\<close>
-
-lemma live_tp_zero: "live_tp 0 I obs n"
-  by (simp add: live_tp_def)
-
-lemma live_verdicts_zero: "live_verdicts 0 I obs V = V"
-  by (auto simp: live_verdicts_def live_tp_def)
-
-text \<open>The liveness vocabulary of the merged tier, shared by both directions and by the range
-  and prefix developments.  \<open>live_tp\<close> is the ONE liveness test; the record-level
-  \<open>alive_act\<close>/\<open>alive_park\<close> read it at a record's endpoints.\<close>
-
-
-lemma live_tp_antimono:
-  assumes wf: "wf_obs_seq obs" and le: "m \<le> m'" and L: "live_tp m' I obs n"
-  shows "live_tp m I obs n"
-proof -
-  have ts: "fst (approximate_ts m obs) \<le> fst (approximate_ts m' obs)"
-    using approximate_ts_mono_wf[OF wf le] by simp
-  show ?thesis
-  proof (rule ccontr)
-    assume "\<not> live_tp m I obs n"
-    then have d: "n < m" "enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m obs))"
-      unfolding live_tp_def by auto
-    from d(1) le have "n < m'" by simp
-    moreover from d(2) ts have "enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m' obs))"
-      by (meson enat_ord_simps(1) order_less_le_trans)
-    ultimately show False using L unfolding live_tp_def by auto
-  qed
-qed
-
-lemma live_tp_upward:
-  assumes wf: "wf_obs_seq obs" and le: "n \<le> n'" and L: "live_tp m I obs n"
-  shows "live_tp m I obs n'"
-proof (rule ccontr)
-  assume "\<not> live_tp m I obs n'"
-  then have d: "n' < m" "enat (fst (approximate_ts n' obs)) + right I < enat (fst (approximate_ts m obs))"
-    unfolding live_tp_def by auto
-  from d(1) le have nm: "n < m" by simp
-  have ts: "fst (approximate_ts n obs) \<le> fst (approximate_ts n' obs)"
-    using approximate_ts_mono_wf[OF wf le] by simp
-  from d(2) ts have "enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts m obs))"
-    by (meson enat_ord_simps(1) add_right_mono order_le_less_trans)
-  with nm L show False unfolding live_tp_def by auto
-qed
+lemma live_verdicts_True: "live_verdicts (\<lambda>_. True) V = V"
+  by (auto simp: live_verdicts_def)
 
 lemma SEQ_live_anchor:
-  "(v, i, j) \<in> SEQ proj A (live_verdicts m I obs B) \<Longrightarrow> live_tp m I obs j"
+  "(v, i, j) \<in> SEQ proj A (live_verdicts L B) \<Longrightarrow> L j"
   by (auto simp: SEQ_def live_verdicts_def)
 
 lemma SEQ_live_iff:
-  "live_tp m I obs j \<Longrightarrow>
-   ((v, i, j) \<in> SEQ proj A (live_verdicts m I obs B)) = ((v, i, j) \<in> SEQ proj A B)"
+  "L j \<Longrightarrow> ((v, i, j) \<in> SEQ proj A (live_verdicts L B)) = ((v, i, j) \<in> SEQ proj A B)"
   by (auto simp: SEQ_def live_verdicts_def)
 
+lemma SEQ_fut_live_anchor:
+  "(v, i, j) \<in> SEQ_fut proj A (live_verdicts L B) \<Longrightarrow> L j"
+  by (auto simp: SEQ_fut_def live_verdicts_def)
+
+lemma SEQ_fut_live_iff:
+  "L j \<Longrightarrow> ((v, i, j) \<in> SEQ_fut proj A (live_verdicts L B)) = ((v, i, j) \<in> SEQ_fut proj A B)"
+  by (auto simp: SEQ_fut_def live_verdicts_def)
 definition overlapping :: "Ranges \<Rightarrow> Ranges \<Rightarrow> Ranges" where
   "overlapping l r = (case (l, r) of
        (Range left_l left_r, Range right_l right_r) \<Rightarrow>
@@ -569,52 +533,39 @@ definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Ri
      (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
    | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), []))"
 
-definition clean_up_sats :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> ('a list \<times> Sats) option" where
-  "clean_up_sats mode f_tp I obs_seq \<beta> sats = (
-    let
-      cond_active = (if mode = Temporal.Future then (\<lambda>sat. \<not>((highest_tp sat) < f_tp))
-              else (\<lambda>sat. let
-                      tp = (highest_tp sat);
-                      (tp_ts, _) = approximate_ts tp obs_seq;
-                      (f_ts, _) = approximate_ts f_tp obs_seq
-                    in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));
-       cond_passive = (if mode = Temporal.Future then (\<lambda>sat. \<not>((beta_tp sat) < f_tp))
-              else (\<lambda>sat. let
-                      tp = (beta_tp sat);
-                      (tp_ts, _) = approximate_ts tp obs_seq;
-                      (f_ts, _) = approximate_ts f_tp obs_seq
-                    in \<not>(tp < f_tp \<and> enat tp_ts + right I < enat f_ts)));        active' = filter cond_active (active sats);
-        parked' = filter cond_passive (parked sats)
-      in
-       if active' = [] \<and> parked' = [] then None else Some (\<beta>, Sats active' parked'))"
+text \<open>The cleaners are parametric in the liveness predicates, exactly like the invariant: a record
+  survives while it is alive (\<^const>\<open>alive_act\<close>, \<^const>\<open>alive_park\<close>), an alpha time-point
+  while \<open>LA\<close> holds of it.  The operators pass the closed-pair predicates (TemporalCommon).\<close>
 
-lemma clean_up_sats_Past_active_list:
-  "clean_up_sats Temporal.Past m' I obs \<beta> sats = Some (\<beta>', sats') \<Longrightarrow>
-   active sats' = filter (\<lambda>s. live_tp m' I obs (highest_tp s)) (active sats)"
-  by (auto simp: clean_up_sats_def live_tp_def Let_def case_prod_beta split: if_splits)
+definition clean_up_sats :: "(tp \<Rightarrow> bool) \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> ('a list \<times> Sats) option" where
+  "clean_up_sats L \<beta> sats = (
+    let active' = filter (alive_act L) (active sats);
+        parked' = filter (alive_park L) (parked sats)
+    in if active' = [] \<and> parked' = [] then None else Some (\<beta>, Sats active' parked'))"
 
-lemma clean_up_sats_Past_parked_list:
-  "clean_up_sats Temporal.Past m' I obs \<beta> sats = Some (\<beta>', sats') \<Longrightarrow>
-   parked sats' = filter (\<lambda>s. live_tp m' I obs (beta_tp s)) (parked sats)"
-  by (auto simp: clean_up_sats_def live_tp_def Let_def case_prod_beta split: if_splits)
+lemma clean_up_sats_active_list:
+  "clean_up_sats L \<beta> sats = Some (\<beta>', sats') \<Longrightarrow> active sats' = filter (alive_act L) (active sats)"
+  by (auto simp: clean_up_sats_def Let_def split: if_splits)
 
-definition clean_up_pseq :: "tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp list \<Rightarrow> tp list" where
- "clean_up_pseq f_tp I obs pseq = filter (\<lambda>n. \<not> (n < f_tp \<and> enat (fst (approximate_ts n obs)) + right I < enat (fst (approximate_ts f_tp obs)))) pseq"
+lemma clean_up_sats_parked_list:
+  "clean_up_sats L \<beta> sats = Some (\<beta>', sats') \<Longrightarrow> parked sats' = filter (alive_park L) (parked sats)"
+  by (auto simp: clean_up_sats_def Let_def split: if_splits)
 
-definition clean_up_pseq_fut :: "tp \<Rightarrow> tp list \<Rightarrow> tp list" where
+lemma clean_up_sats_key:
+  "clean_up_sats L \<beta> sats = Some (\<beta>', sats') \<Longrightarrow> \<beta>' = \<beta>"
+  by (auto simp: clean_up_sats_def Let_def split: if_splits)
 
-  "clean_up_pseq_fut f_tp pseq = filter (\<lambda>n. f_tp \<le> n \<or> (\<forall>m\<in>set pseq. m < f_tp \<longrightarrow> m \<le> n)) pseq"
+lemma clean_up_sats_None:
+  "clean_up_sats L \<beta> sats = None \<longleftrightarrow>
+     (\<forall>s \<in> set (active sats). \<not> alive_act L s) \<and> (\<forall>s \<in> set (parked sats). \<not> alive_park L s)"
+  by (auto simp: clean_up_sats_def Let_def filter_empty_conv)
 
-lemma clean_up_pseq_fut_distinct:
-  "distinct pseq \<Longrightarrow> distinct (clean_up_pseq_fut f_tp pseq)"
-  by (simp add: clean_up_pseq_fut_def)
-
-definition clean_up_inner_mapping :: "Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list list \<Rightarrow> ('a list \<rightharpoonup> Sats) \<Rightarrow> ('a list list \<times> ('a list \<rightharpoonup> Sats))" where
- "clean_up_inner_mapping mode f_tp I obs_seq \<beta>s mapping = (
+definition clean_up_inner_mapping :: "(tp \<Rightarrow> bool) \<Rightarrow> 'a list list \<Rightarrow> ('a list \<rightharpoonup> Sats) \<Rightarrow> ('a list list \<times> ('a list \<rightharpoonup> Sats))" where
+ "clean_up_inner_mapping L \<beta>s mapping = (
     let
       flat_mapping = map (\<lambda>\<beta>. case mapping \<beta> of
                  None \<Rightarrow> None
-               | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs_seq \<beta> sats
+               | Some sats \<Rightarrow> clean_up_sats L \<beta> sats
           ) \<beta>s;
       flat_mapping' = filter (\<lambda>i.  i \<noteq> None) flat_mapping;
       flat_mapping'' = map the flat_mapping';
@@ -623,11 +574,11 @@ definition clean_up_inner_mapping :: "Temporal \<Rightarrow> tp \<Rightarrow> In
       (\<beta>s', map_of flat_mapping'')
 )"
 
-text \<open>The collector, parametrised by the cleaner \<open>cl\<close> applied to each pending \<open>pseq\<close>.  The three
-  collectors of the temporal operators differ only in that cleaner.\<close>
+text \<open>The collector: per alpha key it keeps the live alpha time-points (\<open>LA \<alpha>\<close>) and the alive
+  records (\<open>LB \<alpha>\<close>), and drops the key once nothing is left.\<close>
 
-definition clean_up_temporal_gen :: "(tp list \<Rightarrow> tp list) \<Rightarrow> Temporal \<Rightarrow> tp \<Rightarrow> Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
- "clean_up_temporal_gen cl mode f_tp I obs_seq back_index mapping = (
+definition clean_up_temporal :: "('a list \<Rightarrow> tp \<Rightarrow> bool) \<Rightarrow> ('a list \<Rightarrow> tp \<Rightarrow> bool) \<Rightarrow> ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> (('a list \<times> 'a list list) list \<times> 'a \<alpha>_\<beta>_mapping)" where
+ "clean_up_temporal LB LA back_index mapping = (
    let
       \<alpha>s = back_index_all_\<alpha> back_index;
       mapping' = map (
@@ -635,8 +586,8 @@ definition clean_up_temporal_gen :: "(tp list \<Rightarrow> tp list) \<Rightarro
            None \<Rightarrow> None
          | Some (inner, pseq) \<Rightarrow>
             (let
-               pseq' = cl pseq;
-               (\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs_seq (back_index_all_\<beta> \<alpha> back_index) inner
+               pseq' = filter (LA \<alpha>) pseq;
+               (\<beta>s', inner') = clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inner
              in
                if \<beta>s' = [] \<and> pseq' = [] then
                   None
@@ -649,10 +600,6 @@ definition clean_up_temporal_gen :: "(tp list \<Rightarrow> tp list) \<Rightarro
       back_index' = map fst mapping''';
       new_map = map (\<lambda>((\<alpha>, _), x). (\<alpha>, x)) mapping'''
    in (back_index', map_of new_map))"
-
-abbreviation "clean_up_temporal mode f_tp I obs_seq \<equiv>
-  clean_up_temporal_gen (clean_up_pseq f_tp I obs_seq) mode f_tp I obs_seq"
-
 definition insert_neg_alpha :: "'a list \<Rightarrow> tp \<Rightarrow> obs_seq \<Rightarrow> Interval.\<I> \<Rightarrow>
  ('a list \<times> 'a list list) list \<Rightarrow> 'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a \<alpha>_\<beta>_mapping" where
   "insert_neg_alpha \<alpha>_key tp obs_seq I back_index mapping = (
@@ -4642,14 +4589,10 @@ proof -
   thus ?thesis using setcl distcl by blast
 qed
 
-lemma chain_merge_wf_cov:
+lemma chain_merge_wf:
   assumes wf_sat:  "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v sat"
       and wf_xs:   "\<forall>x\<in>set xs. wf_Sat Temporal.Past proj I obs ooov\<alpha> B v x"
       and conn:    "\<forall>x\<in>set xs. is_connected Temporal.Past sat x \<or> is_connected Temporal.Past x sat"
-      and cover:   "\<forall>j q. fold min (map lowest_tp xs) (lowest_tp sat) \<le> j
-                          \<and> j \<le> fold max (map highest_tp xs) (highest_tp sat)
-                          \<and> (v,q,j) \<in> SEQ proj ooov\<alpha> B \<and> tp_qualifies I obs j q
-                        \<longrightarrow> (\<exists>e\<in>insert sat (set xs). lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
       and wfobs:   "wf_obs_seq obs"
   shows "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (fst (chain_merge Temporal.Past sat xs acc))"
 proof -
@@ -4824,34 +4767,7 @@ proof -
       qed
     qed
   qed
-  have out: "{lowest_out ?cc .. highest_out ?cc} =
-      {q. \<exists>j. (v,q,j) \<in> SEQ proj ooov\<alpha> B \<and> lowest_tp ?cc \<le> j \<and> j \<le> highest_tp ?cc
-              \<and> tp_qualifies I obs j q}"
-    unfolding fLO fHO fL fH
-  proof (rule set_eqI, rule iffI)
-    fix q assume "q \<in> {?LO..?HO}"
-    with contig obtain e where ein: "e\<in>insert sat (set xs)" and qe: "q\<in>{lowest_out e..highest_out e}" by blast
-    from qe eout[OF ein] obtain j where j1: "(v,q,j)\<in>SEQ proj ooov\<alpha> B" and j2: "lowest_tp e\<le>j"
-       and j3: "j\<le>highest_tp e" and j4: "tp_qualifies I obs j q" by auto
-    have "?L \<le> j" using fmin_le[where f=lowest_tp, OF ein] j2 by linarith
-    moreover have "j \<le> ?H" using fmax_ge[where f=highest_tp, OF ein] j3 by linarith
-    ultimately show "q \<in> {q. \<exists>j. (v,q,j)\<in>SEQ proj ooov\<alpha> B \<and> ?L\<le>j \<and> j\<le>?H
-                                 \<and> tp_qualifies I obs j q}"
-      using j1 j4 by blast
-  next
-    fix q assume "q \<in> {q. \<exists>j. (v,q,j)\<in>SEQ proj ooov\<alpha> B \<and> ?L\<le>j \<and> j\<le>?H
-                              \<and> tp_qualifies I obs j q}"
-    then obtain j where j1: "(v,q,j)\<in>SEQ proj ooov\<alpha> B" and jL: "?L\<le>j" and jH: "j\<le>?H"
-       and j4: "tp_qualifies I obs j q" by blast
-    have "\<exists>e\<in>insert sat (set xs). lowest_tp e \<le> j \<and> j \<le> highest_tp e"
-      using cover jL jH j1 j4 by blast
-    then obtain e where ein: "e\<in>insert sat (set xs)" and ej1: "lowest_tp e\<le>j" and ej2: "j\<le>highest_tp e" by blast
-    have "q \<in> {lowest_out e..highest_out e}" using eout[OF ein] j1 ej1 ej2 j4 by blast
-    hence "lowest_out e \<le> q" and "q \<le> highest_out e" by auto
-    moreover have "?LO \<le> lowest_out e" using fmin_le[where f=lowest_out, OF ein] by simp
-    moreover have "highest_out e \<le> ?HO" using fmax_ge[where f=highest_out, OF ein] by simp
-    ultimately show "q \<in> {?LO..?HO}" by simp
-  qed
+
   have rs: "region_subsumes proj I obs ooov\<alpha> v ?cc"
     unfolding region_subsumes_def fL fH fLO fHO
   proof (intro allI impI, elim conjE)
@@ -4940,8 +4856,46 @@ proof -
       qed
     qed
   qed
+  have out: "{lowest_out ?cc .. highest_out ?cc} =
+      {q. \<exists>j. (v,q,j) \<in> SEQ proj ooov\<alpha> B \<and> lowest_tp ?cc \<le> j \<and> j \<le> highest_tp ?cc
+              \<and> tp_qualifies I obs j q}"
+    unfolding fLO fHO fL fH
+  proof (rule set_eqI, rule iffI)
+    fix q assume "q \<in> {?LO..?HO}"
+    with contig obtain e where ein: "e\<in>insert sat (set xs)" and qe: "q\<in>{lowest_out e..highest_out e}" by blast
+    from qe eout[OF ein] obtain j where j1: "(v,q,j)\<in>SEQ proj ooov\<alpha> B" and j2: "lowest_tp e\<le>j"
+       and j3: "j\<le>highest_tp e" and j4: "tp_qualifies I obs j q" by auto
+    have "?L \<le> j" using fmin_le[where f=lowest_tp, OF ein] j2 by linarith
+    moreover have "j \<le> ?H" using fmax_ge[where f=highest_tp, OF ein] j3 by linarith
+    ultimately show "q \<in> {q. \<exists>j. (v,q,j)\<in>SEQ proj ooov\<alpha> B \<and> ?L\<le>j \<and> j\<le>?H
+                                 \<and> tp_qualifies I obs j q}"
+      using j1 j4 by blast
+  next
+    fix q assume "q \<in> {q. \<exists>j. (v,q,j)\<in>SEQ proj ooov\<alpha> B \<and> ?L\<le>j \<and> j\<le>?H
+                              \<and> tp_qualifies I obs j q}"
+    then obtain j where j1: "(v,q,j)\<in>SEQ proj ooov\<alpha> B" and jL: "?L\<le>j" and jH: "j\<le>?H"
+       and j4: "tp_qualifies I obs j q" by blast
+    from j1 have jq: "j \<le> q" and run: "\<forall>k\<in>{j+1..<q+1}. (proj v,k)\<in>ooov\<alpha>" by (auto simp: SEQ_def)
+    show "q \<in> {?LO..?HO}"
+      using rs jL jH jq j4 run unfolding region_subsumes_def fL fH fLO fHO by auto
+  qed
   show ?thesis using pre out rs by (rule wf_Sat_pre_imp_wf)
 qed
+
+text \<open>The hypothesis \<open>cover\<close> of the old statement is not needed: a SEQ entry carries its alpha
+  run, so the merged region bound alone puts its verdict into the merged range.\<close>
+
+lemma chain_merge_wf_cov:
+  assumes wf_sat:  "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v sat"
+      and wf_xs:   "\<forall>x\<in>set xs. wf_Sat Temporal.Past proj I obs ooov\<alpha> B v x"
+      and conn:    "\<forall>x\<in>set xs. is_connected Temporal.Past sat x \<or> is_connected Temporal.Past x sat"
+      and cover:   "\<forall>j q. fold min (map lowest_tp xs) (lowest_tp sat) \<le> j
+                          \<and> j \<le> fold max (map highest_tp xs) (highest_tp sat)
+                          \<and> (v,q,j) \<in> SEQ proj ooov\<alpha> B \<and> tp_qualifies I obs j q
+                        \<longrightarrow> (\<exists>e\<in>insert sat (set xs). lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
+      and wfobs:   "wf_obs_seq obs"
+  shows "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (fst (chain_merge Temporal.Past sat xs acc))"
+  by (rule chain_merge_wf[OF wf_sat wf_xs conn wfobs])
 
 lemma chain_merge_endpoints:
   assumes wfobs:   "wf_obs_seq obs"
@@ -5039,9 +4993,6 @@ lemma chain_cluster_wf:
          sorted_wrt (\<lambda>a b. highest_tp a < lowest_tp b) cl \<Longrightarrow>
          (\<forall>i. 0 < i \<longrightarrow> i < length cl \<longrightarrow>
             (\<exists>j. j < i \<and> (is_connected Temporal.Past (cl!i) (cl!j) \<or> is_connected Temporal.Past (cl!j) (cl!i)))) \<Longrightarrow>
-         (\<forall>j q. lowest_tp (hd cl) \<le> j \<longrightarrow> j \<le> highest_tp (last cl) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> B
-                \<longrightarrow> tp_qualifies I obs j q
-                \<longrightarrow> (\<exists>e\<in>set cl. lowest_tp e \<le> j \<and> j \<le> highest_tp e)) \<Longrightarrow>
          wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (fst (chain_merge Temporal.Past (hd cl) (tl cl) acc))"
 proof (induction cl arbitrary: acc rule: rev_induct)
   case Nil thus ?case by simp
@@ -5104,21 +5055,8 @@ next
       ultimately show "\<exists>j. j < i \<and> (is_connected Temporal.Past (xs!i) (xs!j) \<or> is_connected Temporal.Past (xs!j) (xs!i))"
         using ji jc by auto
     qed
-    have cover_xs: "\<forall>j q. lowest_tp (hd xs) \<le> j \<longrightarrow> j \<le> highest_tp (last xs) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> B
-            \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>set xs. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
-    proof (intro allI impI)
-      fix j q assume L: "lowest_tp (hd xs) \<le> j" and U: "j \<le> highest_tp (last xs)"
-                 and S: "(v,q,j) \<in> SEQ proj ooov\<alpha> B" and R: "tp_qualifies I obs j q"
-      have lasth: "highest_tp (last xs) < lowest_tp x" using x_after False by simp
-      have "lowest_tp (hd (xs@[x])) \<le> j" using L False by simp
-      moreover have "j \<le> highest_tp (last (xs@[x]))" using U lasth bnd by auto
-      ultimately obtain e where ein: "e\<in>set (xs@[x])" and e1: "lowest_tp e \<le> j" and e2: "j \<le> highest_tp e"
-        using snoc.prems(5) S R by blast
-      have "e \<noteq> x" using e1 U lasth by (cases "e = x") auto
-      thus "\<exists>e\<in>set xs. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using ein e1 e2 by auto
-    qed
     have cc_wf: "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v ?cc"
-      using snoc.IH[OF False wf_xs srt_xs conn_xs cover_xs] .
+      using snoc.IH[OF False wf_xs srt_xs conn_xs] .
 
     have x_conn: "\<exists>y\<in>set xs. is_connected Temporal.Past x y \<or> is_connected Temporal.Past y x"
     proof -
@@ -5147,57 +5085,8 @@ next
       from is_connected_mono[OF this y_bnd(1) y_bnd(2) CCy(1) CCy(2) CCy(3) CCy(4)] show ?thesis by simp
     qed
 
-    have cover_step: "\<forall>j q. fold min (map lowest_tp [x]) (lowest_tp ?cc) \<le> j
-            \<and> j \<le> fold max (map highest_tp [x]) (highest_tp ?cc)
-            \<and> (v,q,j) \<in> SEQ proj ooov\<alpha> B \<and> tp_qualifies I obs j q
-          \<longrightarrow> (\<exists>e\<in>insert ?cc (set [x]). lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
-    proof (intro allI impI)
-      fix j q assume H: "fold min (map lowest_tp [x]) (lowest_tp ?cc) \<le> j
-            \<and> j \<le> fold max (map highest_tp [x]) (highest_tp ?cc)
-            \<and> (v,q,j) \<in> SEQ proj ooov\<alpha> B \<and> tp_qualifies I obs j q"
-      have jlo: "min (lowest_tp x) (lowest_tp ?cc) \<le> j" using H by simp
-      have jhi: "j \<le> max (highest_tp x) (highest_tp ?cc)" using H by simp
-      have Sj: "(v,q,j) \<in> SEQ proj ooov\<alpha> B" using H by simp
-      have Rj: "tp_qualifies I obs j q" using H by simp
-      have hdcl: "lowest_tp (hd (xs@[x])) = lowest_tp (hd xs)" using False by simp
-      have lastcl: "highest_tp (last (xs@[x])) = highest_tp x" by simp
-      have ltx: "lowest_tp (hd xs) \<le> lowest_tp x"
-      proof -
-        have "highest_tp (hd xs) < lowest_tp x" using x_after xs_cons by (metis list.set_intros(1))
-        thus ?thesis using hd_bnd by linarith
-      qed
-      have "lowest_tp (hd xs) \<le> min (lowest_tp x) (lowest_tp ?cc)" using ltx lt_cc_ge by simp
-      hence jL: "lowest_tp (hd (xs@[x])) \<le> j" using jlo hdcl by linarith
-      have jU: "j \<le> highest_tp (last (xs@[x]))" using jhi ht_cc_le_x lastcl by (simp add: max_absorb1)
-      from jL jU obtain e where ein: "e\<in>set (xs@[x])" and e1: "lowest_tp e \<le> j" and e2: "j \<le> highest_tp e"
-        using snoc.prems(5) Sj Rj by blast
-      from ein have "e = x \<or> e \<in> set xs" by auto
-      thus "\<exists>e\<in>insert ?cc (set [x]). lowest_tp e \<le> j \<and> j \<le> highest_tp e"
-      proof
-        assume "e = x" thus ?thesis using e1 e2 by auto
-      next
-        assume exs: "e \<in> set xs"
-        hence ein': "e \<in> insert (hd xs) (set (tl xs))" using xs_cons by (metis list.simps(15))
-        from chain_merge_contains[OF ein'] have "lowest_tp ?cc \<le> lowest_tp e" by simp
-        hence cc1: "lowest_tp ?cc \<le> j" using e1 by simp
-        have "highest_tp e \<le> highest_tp ?cc"
-        proof -
-          from exs xs_cons have "e = hd xs \<or> e \<in> set (tl xs)" by (metis set_ConsD)
-          thus ?thesis
-          proof
-            assume "e = hd xs"
-            thus ?thesis unfolding cc_ht using fold_max_ge_base[of "highest_tp (hd xs)" "map highest_tp (tl xs)"] by simp
-          next
-            assume "e \<in> set (tl xs)"
-            thus ?thesis unfolding cc_ht using fold_max_ge_elem[of e "tl xs" highest_tp "highest_tp (hd xs)"] by simp
-          qed
-        qed
-        hence cc2: "j \<le> highest_tp ?cc" using e2 by simp
-        from cc1 cc2 show ?thesis by auto
-      qed
-    qed
     have wf_step: "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (fst (chain_merge Temporal.Past ?cc [x] acc))"
-      by (rule chain_merge_wf_cov[OF cc_wf _ _ cover_step wfobs]) (use wf_x cc_conn in auto)
+      by (rule chain_merge_wf[OF cc_wf _ _ wfobs]) (use wf_x cc_conn in auto)
     have goal_eq: "fst (chain_merge Temporal.Past (hd (xs@[x])) (tl (xs@[x])) acc)
                  = fst (chain_merge Temporal.Past ?cc [x] acc)"
     proof -
@@ -5261,8 +5150,6 @@ lemma cl_inv_cluster_set_merge_wf:
       and conv: "output_convex S"
       and wfeok: "\<forall>x\<in>S. wf_Sat Temporal.Past proj I obs ooov\<alpha> B v x \<and> sat_endpoints_ok Temporal.Past I obs x"
       and tpdisj: "\<forall>a\<in>S. \<forall>b\<in>S. a \<noteq> b \<longrightarrow> highest_tp a < lowest_tp b \<or> highest_tp b < lowest_tp a"
-      and cover: "\<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> B
-                        \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
   shows "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (set_merge Temporal.Past S)"
 proof -
   have bnd: "\<forall>a\<in>S. lowest_tp a \<le> highest_tp a" using wfeok by (auto simp: wf_Sat_Past_unfold)
@@ -5278,20 +5165,8 @@ proof -
     by (rule convex_sorted_imp_index_connected[OF wfobs srt wfeok_cl conv_cl])
   have hdin: "hd cl \<in> S" using clne setcl by (metis hd_in_set)
   have lastin: "last cl \<in> S" using clne setcl by (metis last_in_set)
-  have cover': "\<forall>j q. lowest_tp (hd cl) \<le> j \<longrightarrow> j \<le> highest_tp (last cl) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> B
-                      \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>set cl. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
-  proof (intro allI impI)
-    fix j q assume a1: "lowest_tp (hd cl) \<le> j" and a2: "j \<le> highest_tp (last cl)"
-       and a3: "(v,q,j) \<in> SEQ proj ooov\<alpha> B" and a4: "tp_qualifies I obs j q"
-    have "Min (lowest_tp ` S) \<le> lowest_tp (hd cl)" using hdin fin by simp
-    hence b1: "Min (lowest_tp ` S) \<le> j" using a1 by linarith
-    have "highest_tp (last cl) \<le> Max (highest_tp ` S)" using lastin fin by simp
-    hence b2: "j \<le> Max (highest_tp ` S)" using a2 by linarith
-    have "\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using cover b1 b2 a3 a4 by blast
-    thus "\<exists>e\<in>set cl. lowest_tp e \<le> j \<and> j \<le> highest_tp e" using setcl by simp
-  qed
   have w: "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (fst (chain_merge Temporal.Past (hd cl) (tl cl) []))"
-    by (rule chain_cluster_wf[OF wfobs clne wf_cl srt idx cover'])
+    by (rule chain_cluster_wf[OF wfobs clne wf_cl srt idx])
   have eq: "fst (chain_merge Temporal.Past (hd cl) (tl cl) []) = set_merge Temporal.Past S"
     using clne setcl by (metis chain_merge_eq_set_merge list.exhaust_sel)
   show ?thesis using w eq by simp
@@ -5304,13 +5179,11 @@ lemma set_merge_wf_general:
          (\<forall>a\<in>S. \<forall>b\<in>S. highest_tp a < lowest_tp b \<or> highest_tp b < lowest_tp a
               \<or> (lowest_tp a \<le> lowest_tp b \<and> highest_tp b \<le> highest_tp a)
               \<or> (lowest_tp b \<le> lowest_tp a \<and> highest_tp a \<le> highest_tp b)) \<Longrightarrow>
-         (\<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> B
-                \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e)) \<Longrightarrow>
          wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (set_merge Temporal.Past S)"
 proof (induct S rule: measure_induct_rule[where f = card])
   case (less S)
   note fin = less.prems(1) and ne = less.prems(2) and conv = less.prems(3)
-   and wfeok = less.prems(4) and nopart = less.prems(5) and cover = less.prems(6)
+   and wfeok = less.prems(4) and nopart = less.prems(5)
   show ?case
   proof (cases "\<exists>x\<in>S. \<exists>e\<in>S. e \<noteq> x \<and> lowest_tp e \<le> lowest_tp x \<and> highest_tp x \<le> highest_tp e")
     case False
@@ -5324,7 +5197,7 @@ proof (induct S rule: measure_induct_rule[where f = card])
               \<or> (lowest_tp b \<le> lowest_tp a \<and> highest_tp a \<le> highest_tp b)" by blast
       thus "highest_tp a < lowest_tp b \<or> highest_tp b < lowest_tp a" using n1 n2 by blast
     qed
-    show ?thesis by (rule cl_inv_cluster_set_merge_wf[OF wfobs fin ne conv wfeok tpdisj cover])
+    show ?thesis by (rule cl_inv_cluster_set_merge_wf[OF wfobs fin ne conv wfeok tpdisj])
   next
     case True
     then obtain x e where xS: "x\<in>S" and eS: "e\<in>S" and ex: "e\<noteq>x"
@@ -5389,26 +5262,8 @@ proof (induct S rule: measure_induct_rule[where f = card])
         case False thus ?thesis using e0S e0p by (auto simp: S'_def)
       qed
     qed
-    have cover': "\<forall>j q. Min (lowest_tp ` S') \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S') \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> B
-                  \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S'. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
-    proof (intro allI impI)
-      fix j q assume j1: "Min (lowest_tp ` S') \<le> j" and j2: "j \<le> Max (highest_tp ` S')"
-         and sq: "(v,q,j) \<in> SEQ proj ooov\<alpha> B" and ir: "tp_qualifies I obs j q"
-      have a: "Min (lowest_tp ` S) \<le> j" using j1 blt by simp
-      have b: "j \<le> Max (highest_tp ` S)" using j2 bht by simp
-      have "\<exists>e0\<in>S. lowest_tp e0 \<le> j \<and> j \<le> highest_tp e0" using cover a b sq ir by blast
-      then obtain e0 where e0S: "e0\<in>S" and e0j: "lowest_tp e0 \<le> j \<and> j \<le> highest_tp e0" by blast
-      show "\<exists>e\<in>S'. lowest_tp e \<le> j \<and> j \<le> highest_tp e"
-      proof (cases "e0 = x")
-        case True
-        have "lowest_tp e \<le> j \<and> j \<le> highest_tp e" using e0j lec hec True by auto
-        thus ?thesis using eS' by blast
-      next
-        case False thus ?thesis using e0S e0j by (auto simp: S'_def)
-      qed
-    qed
     have IH: "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v (set_merge Temporal.Past S')"
-      by (rule less.hyps[OF cardlt fin' ne' conv' wfeok' nopart' cover'])
+      by (rule less.hyps[OF cardlt fin' ne' conv' wfeok' nopart'])
 
     have ge: "seq (set_merge Temporal.Past S') \<le> Max (seq ` S)"
     proof -
@@ -5469,8 +5324,6 @@ lemma cl_inv_endpoint_active_wf_gen:
       and nopart_pts: "\<forall>a\<in>\<Union> (set Css). \<forall>b\<in>\<Union> (set Css). highest_tp a < lowest_tp b \<or> highest_tp b < lowest_tp a
               \<or> (lowest_tp a \<le> lowest_tp b \<and> highest_tp b \<le> highest_tp a)
               \<or> (lowest_tp b \<le> lowest_tp a \<and> highest_tp a \<le> highest_tp b)"
-      and cover: "\<forall>S\<in>set Css. \<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> ooov\<beta>
-                        \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
   shows "(\<forall>s\<in>set (map (set_merge Temporal.Past) Css). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s)
        \<and> sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (set_merge Temporal.Past) Css)
        \<and> \<not> overlap (map (set_merge Temporal.Past) Css) Temporal.Past
@@ -5491,11 +5344,8 @@ proof -
               \<or> (lowest_tp a \<le> lowest_tp b \<and> highest_tp b \<le> highest_tp a)
               \<or> (lowest_tp b \<le> lowest_tp a \<and> highest_tp a \<le> highest_tp b)"
       using nopart_pts Ssub by blast
-    have cov: "\<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> ooov\<beta>
-                     \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
-      using cover S by auto
     have wfm: "wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v (set_merge Temporal.Past S)"
-      by (rule set_merge_wf_general[OF wfobs fin ne conv we np cov])
+      by (rule set_merge_wf_general[OF wfobs fin ne conv we np])
     have eokS: "\<forall>x\<in>S. sat_endpoints_ok Temporal.Past I obs x" using we by simp
     have "sat_endpoints_ok Temporal.Past I obs (set_merge Temporal.Past S)"
       by (rule set_merge_eok_general[OF wfobs fin ne wfm eokS])
@@ -6469,9 +6319,6 @@ lemma fold_preserves_active_wf:
                      highest_tp a < lowest_tp b \<or> highest_tp b < lowest_tp a
                    \<or> (lowest_tp a \<le> lowest_tp b \<and> highest_tp b \<le> highest_tp a)
                    \<or> (lowest_tp b \<le> lowest_tp a \<and> highest_tp a \<le> highest_tp b)"
-      and cover: "\<And>Css'. cl_inv Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v Css' \<Longrightarrow> \<Union> (set Css') = set kept \<union> set updates \<Longrightarrow>
-                    (\<forall>S\<in>set Css'. \<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> ooov\<beta>
-                        \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e))"
   shows "(\<forall>s\<in>set (fst (apply_updates_list Temporal.Past kept updates [])). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s)
        \<and> sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (fst (apply_updates_list Temporal.Past kept updates []))
        \<and> \<not> overlap (fst (apply_updates_list Temporal.Past kept updates [])) Temporal.Past
@@ -6489,14 +6336,11 @@ proof -
             \<or> (lowest_tp a \<le> lowest_tp b \<and> highest_tp b \<le> highest_tp a)
             \<or> (lowest_tp b \<le> lowest_tp a \<and> highest_tp a \<le> highest_tp b)"
     using nopart un'' by simp
-  have cov': "\<forall>S\<in>set Css'. \<forall>j q. Min (lowest_tp ` S) \<le> j \<longrightarrow> j \<le> Max (highest_tp ` S) \<longrightarrow> (v,q,j) \<in> SEQ proj ooov\<alpha> ooov\<beta>
-                  \<longrightarrow> tp_qualifies I obs j q \<longrightarrow> (\<exists>e\<in>S. lowest_tp e \<le> j \<and> j \<le> highest_tp e)"
-    by (rule cover[OF inv' un''])
   have endpt: "(\<forall>s\<in>set (map (set_merge Temporal.Past) Css'). wf_Sat Temporal.Past proj I obs ooov\<alpha> ooov\<beta> v s)
        \<and> sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (map (set_merge Temporal.Past) Css')
        \<and> \<not> overlap (map (set_merge Temporal.Past) Css') Temporal.Past
        \<and> (\<forall>s\<in>set (map (set_merge Temporal.Past) Css'). sat_endpoints_ok Temporal.Past I obs s)"
-    by (rule cl_inv_endpoint_active_wf_gen[OF wfobs inv' npp cov'])
+    by (rule cl_inv_endpoint_active_wf_gen[OF wfobs inv' npp])
   have bridge: "fst (apply_updates_list Temporal.Past kept updates []) = map (set_merge Temporal.Past) Css'"
     using F msingle by (simp add: apply_updates_list_fst)
   show ?thesis using endpt bridge by simp
@@ -7095,17 +6939,9 @@ lemma map_fstfst_clean_eq_filter:
   using assms by (induct \<alpha>s) auto
 
 lemma clean_up_sats_alive_survives:
-  assumes "(\<exists>s\<in>set (active sats). alive_act f_tp I obs s) \<or> (\<exists>s\<in>set (parked sats). alive_park f_tp I obs s)"
-  shows "\<exists>sats'. clean_up_sats Temporal.Past f_tp I obs \<beta> sats = Some (\<beta>, sats')"
-proof -
-  have "filter (\<lambda>sat. let tp = highest_tp sat; (tp_ts, _) = approximate_ts tp obs; (f_ts, _) = approximate_ts f_tp obs
-                      in \<not> (tp < f_tp \<and> enat tp_ts + right I < enat f_ts)) (active sats) \<noteq> []
-      \<or> filter (\<lambda>sat. let tp = beta_tp sat; (tp_ts, _) = approximate_ts tp obs; (f_ts, _) = approximate_ts f_tp obs
-                      in \<not> (tp < f_tp \<and> enat tp_ts + right I < enat f_ts)) (parked sats) \<noteq> []"
-    using assms by (auto simp: filter_empty_conv alive_act_def alive_park_def live_tp_def case_prod_beta Let_def)
-  thus ?thesis by (auto simp: clean_up_sats_def Let_def case_prod_beta)
-qed
-
+  assumes "(\<exists>s\<in>set (active sats). alive_act L s) \<or> (\<exists>s\<in>set (parked sats). alive_park L s)"
+  shows "\<exists>sats'. clean_up_sats L \<beta> sats = Some (\<beta>, sats')"
+  using assms by (auto simp: clean_up_sats_def Let_def filter_empty_conv)
 lemma tp_qualifies_insert_det:
   assumes wf: "wf_obs_seq obs"
     and notlit: "\<And>t. obs ! (find_index_obs tp compare_tp obs) \<noteq> Literal tp t"
@@ -7553,96 +7389,95 @@ lemma insert_time_lookup:
   using a m by (simp add: insert_time_def Let_def map_of_zip_map set_back_index_all_\<alpha> comp_def)
 
 lemma clean_up_sats_subset:
-  assumes "clean_up_sats mode f_tp I obs \<beta> sats = Some (\<beta>', sats')"
+  assumes "clean_up_sats L \<beta> sats = Some (\<beta>', sats')"
   shows "set (active sats') \<subseteq> set (active sats) \<and> set (parked sats') \<subseteq> set (parked sats) \<and> \<beta>' = \<beta>"
   using assms unfolding clean_up_sats_def
   by (auto simp: Let_def split: if_splits prod.splits)
 
 lemma clean_up_inner_mapping_lookup_some:
-  assumes cu: "clean_up_inner_mapping mode f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
+  assumes cu: "clean_up_inner_mapping L \<beta>s mapping = (\<beta>s', inner')"
       and lk: "inner' b' = Some sats'"
-  shows "\<exists>sat0. mapping b' = Some sat0 \<and> clean_up_sats mode f_tp I obs b' sat0 = Some (b', sats')"
+  shows "\<exists>sat0. mapping b' = Some sat0 \<and> clean_up_sats L b' sat0 = Some (b', sats')"
 proof -
-  have inner'_eq: "inner' = map_of (map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) \<beta>s)))"
+  have inner'_eq: "inner' = map_of (map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L b sats) \<beta>s)))"
     using cu by (simp add: clean_up_inner_mapping_def Let_def)
-  from lk inner'_eq have "map_of (map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) \<beta>s))) b' = Some sats'" by simp
+  from lk inner'_eq have "map_of (map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L b sats) \<beta>s))) b' = Some sats'" by simp
   from map_of_clean_lookup[OF this] obtain b where
-    someb: "(case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) = Some (b', sats')" by auto
+    someb: "(case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L b sats) = Some (b', sats')" by auto
   show ?thesis
   proof (cases "mapping b")
     case None with someb show ?thesis by simp
   next
     case (Some sats)
-    with someb have cs: "clean_up_sats mode f_tp I obs b sats = Some (b', sats')" by simp
+    with someb have cs: "clean_up_sats L b sats = Some (b', sats')" by simp
     have bb: "b' = b" using clean_up_sats_subset[OF cs] by simp
     show ?thesis using Some cs bb by auto
   qed
 qed
 
 lemma clean_up_inner_mapping_dom_eq:
-  assumes "clean_up_inner_mapping mode f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
+  assumes "clean_up_inner_mapping L \<beta>s mapping = (\<beta>s', inner')"
   shows "dom inner' = set \<beta>s'"
 proof -
-  define L where "L = map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None
-              | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) \<beta>s))"
-  have ie: "inner' = map_of L" using assms by (simp add: clean_up_inner_mapping_def Let_def L_def)
-  have be: "\<beta>s' = map fst L" using assms by (simp add: clean_up_inner_mapping_def Let_def L_def split_def)
-  have "dom inner' = fst ` set L" using ie by (simp add: dom_map_of_conv_image_fst)
-  moreover have "set \<beta>s' = fst ` set L" using be by simp
-  ultimately show ?thesis by simp
+  define FL where "FL = map the (filter (\<lambda>i. i \<noteq> None) (map (\<lambda>b. case mapping b of None \<Rightarrow> None
+              | Some sats \<Rightarrow> clean_up_sats L b sats) \<beta>s))"
+  have ie: "inner' = map_of FL" using assms by (simp add: clean_up_inner_mapping_def Let_def FL_def)
+  have be: "\<beta>s' = map fst FL" using assms by (simp add: clean_up_inner_mapping_def Let_def FL_def split_def)
+  have "dom inner' = fst ` set FL" using ie by (simp add: dom_map_of_conv_image_fst)
+  moreover have "set \<beta>s' = fst ` set FL" using be by simp  ultimately show ?thesis by simp
 qed
 
 
 lemma clean_up_inner_mapping_dom:
-  assumes cu: "clean_up_inner_mapping mode f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
+  assumes cu: "clean_up_inner_mapping L \<beta>s mapping = (\<beta>s', inner')"
       and lk: "inner' b' = Some sats'"
   shows "\<exists>sats. mapping b' = Some sats"
 proof -
   have inner'_eq: "inner' = map_of (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) \<beta>s)))"
+       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L b sats) \<beta>s)))"
     using cu by (simp add: clean_up_inner_mapping_def Let_def)
   from lk inner'_eq have "map_of (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) \<beta>s))) b' = Some sats'"
+       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L b sats) \<beta>s))) b' = Some sats'"
     by simp
   from map_of_clean_lookup[OF this] obtain b where
-    someb: "(case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs b sats) = Some (b', sats')"
+    someb: "(case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L b sats) = Some (b', sats')"
     by auto
   show ?thesis
   proof (cases "mapping b")
     case None with someb show ?thesis by simp
   next
     case (Some sats)
-    with someb have cs: "clean_up_sats mode f_tp I obs b sats = Some (b', sats')" by simp
+    with someb have cs: "clean_up_sats L b sats = Some (b', sats')" by simp
     have "b' = b" using clean_up_sats_subset[OF cs] by simp
     with Some show ?thesis by auto
   qed
 qed
 
 lemma clean_up_inner_mapping_betas_subset:
-  assumes "clean_up_inner_mapping mode f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
+  assumes "clean_up_inner_mapping L \<beta>s mapping = (\<beta>s', inner')"
   shows "set \<beta>s' \<subseteq> set \<beta>s"
 proof
   fix x assume xin: "x \<in> set \<beta>s'"
   have bs': "\<beta>s' = map (\<lambda>(\<beta>,_). \<beta>) (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs \<beta> sats) \<beta>s)))"
+       (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L \<beta> sats) \<beta>s)))"
     using assms by (simp add: clean_up_inner_mapping_def Let_def)
   from xin have "x \<in> set (map (\<lambda>(\<beta>,_). \<beta>) (map the (filter (\<lambda>i. i \<noteq> None)
-       (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs \<beta> sats) \<beta>s))))"
+       (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L \<beta> sats) \<beta>s))))"
     using bs' by simp
   from map_clean_fst_some[OF this] obtain e where
-    someE: "Some e \<in> set (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs \<beta> sats) \<beta>s)"
+    someE: "Some e \<in> set (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L \<beta> sats) \<beta>s)"
     and xe: "x = fst e" by blast
-  from someE have "Some e \<in> (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs \<beta> sats) ` set \<beta>s" by simp
+  from someE have "Some e \<in> (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L \<beta> sats) ` set \<beta>s" by simp
   then obtain \<beta>0 where \<beta>0: "\<beta>0 \<in> set \<beta>s"
-    and ev: "(case mapping \<beta>0 of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats mode f_tp I obs \<beta>0 sats) = Some e" by force
+    and ev: "(case mapping \<beta>0 of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L \<beta>0 sats) = Some e" by force
   show "x \<in> set \<beta>s"
   proof (cases "mapping \<beta>0")
     case None with ev show ?thesis by simp
   next
     case (Some sats)
-    with ev have cs0: "clean_up_sats mode f_tp I obs \<beta>0 sats = Some e" by simp
+    with ev have cs0: "clean_up_sats L \<beta>0 sats = Some e" by simp
     obtain b s where bs: "e = (b, s)" by (cases e)
-    with cs0 have "clean_up_sats mode f_tp I obs \<beta>0 sats = Some (b, s)" by simp
+    with cs0 have "clean_up_sats L \<beta>0 sats = Some (b, s)" by simp
     from clean_up_sats_subset[OF this] have "b = \<beta>0" by simp
     with bs xe \<beta>0 show ?thesis by simp
   qed
@@ -7650,15 +7485,15 @@ qed
 
 
 lemma clean_up_inner_mapping_survivor:
-  assumes cu: "clean_up_inner_mapping mode f_tp I obs \<beta>s mapping = (\<beta>s', inner')"
+  assumes cu: "clean_up_inner_mapping L \<beta>s mapping = (\<beta>s', inner')"
       and bin: "b \<in> set \<beta>s"
       and mb:  "mapping b = Some sats"
-      and cs:  "clean_up_sats mode f_tp I obs b sats = Some (b, sats')"
+      and cs:  "clean_up_sats L b sats = Some (b, sats')"
   shows "b \<in> set \<beta>s' \<and> inner' b \<noteq> None"
 proof -
   let ?fm = "map the (filter (\<lambda>i. i \<noteq> None)
-      (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some s \<Rightarrow> clean_up_sats mode f_tp I obs \<beta> s) \<beta>s))"
-  have inSome: "Some (b, sats') \<in> set (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some s \<Rightarrow> clean_up_sats mode f_tp I obs \<beta> s) \<beta>s)"
+      (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some s \<Rightarrow> clean_up_sats L \<beta> s) \<beta>s))"
+  have inSome: "Some (b, sats') \<in> set (map (\<lambda>\<beta>. case mapping \<beta> of None \<Rightarrow> None | Some s \<Rightarrow> clean_up_sats L \<beta> s) \<beta>s)"
     using bin mb cs by force
   hence fm: "(b, sats') \<in> set ?fm" by (metis (mono_tags, lifting) image_eqI list.set_map mem_Collect_eq
         option.distinct(1) option.sel set_filter)

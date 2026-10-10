@@ -1436,9 +1436,8 @@ text \<open>Code setup so that \<^const>\<open>steps\<close> over \<^const>\<ope
   \<^const>\<open>tp_fails\<close> quantifies over two unbounded timestamps; the quantifier is
   equivalent to endpoint arithmetic on the two boxes, which is \<open>box_fails_iff\<close>, and
   on top of it \<^const>\<open>since_ok\<close>'s window is bounded by its anchor,
-  \<^const>\<open>since_set\<close> is filtered through its finite superset, and the two bounded
-  quantifiers hiding in \<^const>\<open>newly_special\<close> and
-  \<^const>\<open>clean_up_pseq_fut_pos\<close> are rewritten over explicit enumerations.
+  \<^const>\<open>since_set\<close> is filtered through its finite superset, and the bounded
+  quantifier hiding in \<^const>\<open>newly_special\<close> is rewritten over an explicit enumeration.
   Third, \<^const>\<open>until_ok\<close>'s window quantifier ranges over an INFINITE set of
   future candidates; it is closed at the observation horizon: beyond the largest
   \<^const>\<open>obs_end\<close> every time-point shares one covering piece, so a single test
@@ -1941,6 +1940,357 @@ lemma until_set_code [code]:
   using until_set_subset[of dn obs I]
   unfolding until_set_def by auto
 
+text \<open>\<^bold>\<open>The closed-pair liveness, executed.\<close>  \<^const>\<open>live_pt\<close> and
+  \<^const>\<open>keep_wit\<close> quantify over all pairs.  Beyond a bound \<open>B\<close> above every settled
+  time-point, every breaker and every observed piece, all time-points look alike: they are
+  unsettled, no breaker, and share one covering piece.  An open pair reaching beyond \<open>B\<close>
+  can therefore be pulled back to one ending at \<open>B\<close> or just above it, so the search is
+  bounded.\<close>
+
+definition liv_bound :: "obs_seq \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> nat" where
+  "liv_bound obs xs p = Suc (fold max (map obs_end obs) (fold max xs p))"
+
+lemma liv_bound_gt:
+  shows "p < liv_bound obs xs p"
+    and "x \<in> set xs \<Longrightarrow> x < liv_bound obs xs p"
+    and "liv_bound obs xs p \<le> k \<Longrightarrow> \<forall>ob \<in> set obs. obs_end ob < k"
+proof -
+  have a: "fold max xs p \<le> fold max (map obs_end obs) (fold max xs p)"
+    using fold_max_le_iff[of "map obs_end obs" "fold max xs p"] by blast
+  have b: "p \<le> fold max xs p \<and> (\<forall>x\<in>set xs. x \<le> fold max xs p)"
+    using fold_max_le_iff[of xs p "fold max xs p"] by simp
+  have c: "\<forall>ob \<in> set obs. obs_end ob \<le> fold max (map obs_end obs) (fold max xs p)"
+    using fold_max_le_iff[of "map obs_end obs" "fold max xs p" "fold max (map obs_end obs) (fold max xs p)"] by simp
+  show "p < liv_bound obs xs p" using a b unfolding liv_bound_def by simp
+  show "x \<in> set xs \<Longrightarrow> x < liv_bound obs xs p" using a b unfolding liv_bound_def by fastforce
+  show "liv_bound obs xs p \<le> k \<Longrightarrow> \<forall>ob \<in> set obs. obs_end ob < k" using c unfolding liv_bound_def by fastforce
+qed
+
+lemma tp_fails_same_boxes:
+  assumes "approximate_ts i obs = approximate_ts i' obs" and "approximate_ts j obs = approximate_ts j' obs"
+      and "i = j \<longleftrightarrow> i' = j'"
+  shows "tp_fails I obs j i = tp_fails I obs j' i'"
+  using assms unfolding tp_fails_def by simp
+
+lemma pair_chain_code [code]:
+  "pair_chain mode j i = set (if mode = Temporal.Past then [Suc j ..< Suc i] else [i ..< j])"
+  unfolding pair_chain_def by auto
+
+text \<open>A pair beyond the bound is no harder to keep open than the one ending at the bound, or
+  just above it: the chain only shrinks, the endpoint stays unsettled, and the interval test sees
+  the same covering pieces.\<close>
+
+lemma pair_open_clamp:
+  assumes op: "pair_open mode I obs S1 S2 Bk j i"
+      and ch: "pair_chain mode j' i' \<subseteq> pair_chain mode j i"
+      and cand: "pair_cand mode I obs j i \<Longrightarrow> pair_cand mode I obs j' i'"
+      and open': "(if mode = Temporal.Past then i' else j') \<notin> S1 \<union> S2"
+  shows "pair_open mode I obs S1 S2 Bk j' i'"
+proof -
+  have "pair_chain mode j' i' \<inter> Bk = {}" using op ch unfolding pair_open_def by blast
+  moreover have "\<not> pair_closed mode S1 S2 j' i'"
+    using open' unfolding pair_closed_def by (cases mode) auto
+  ultimately show ?thesis using op cand unfolding pair_open_def by blast
+qed
+
+lemma live_pt_bounded:
+  "live_pt mode I obs (set xs) (set ys) (set zs) p =
+     (let B = liv_bound obs (xs @ ys @ zs) p in
+      if mode = Temporal.Past
+      then (\<exists>j \<in> set [0 ..< p]. \<exists>i \<in> set [p ..< Suc B].
+              pair_open mode I obs (set xs) (set ys) (set zs) j i)
+      else (\<exists>i \<in> set [0 ..< Suc p]. \<exists>j \<in> set [Suc p ..< Suc B].
+              pair_open mode I obs (set xs) (set ys) (set zs) j i))"
+proof -
+  define B where "B = liv_bound obs (xs @ ys @ zs) p"
+  have pB: "p < B" using liv_bound_gt(1) unfolding B_def .
+  have sB: "x < B" if "x \<in> set xs \<union> set ys \<union> set zs" for x
+    using liv_bound_gt(2)[of x "xs @ ys @ zs" obs p] that unfolding B_def by auto
+  have far: "approximate_ts k obs = approximate_ts k' obs" if "B \<le> k" "B \<le> k'" for k k'
+    by (rule approximate_ts_beyond[OF liv_bound_gt(3) liv_bound_gt(3)])
+       (use that in \<open>simp_all add: B_def\<close>)
+  have unset: "B \<notin> set xs \<union> set ys" using sB by blast
+  let ?op = "pair_open mode I obs (set xs) (set ys) (set zs)"
+  show ?thesis
+  proof (cases mode)
+    case Past
+    have "live_pt mode I obs (set xs) (set ys) (set zs) p
+        \<longleftrightarrow> (\<exists>j \<in> set [0 ..< p]. \<exists>i \<in> set [p ..< Suc B]. ?op j i)"
+    proof
+      assume "live_pt mode I obs (set xs) (set ys) (set zs) p"
+      then obtain j i where pc: "p \<in> pair_chain mode j i" and op: "?op j i"
+        unfolding live_pt_def by blast
+      have jp: "j < p" and pi: "p \<le> i" using pc Past unfolding pair_chain_def by auto
+      obtain i' where i': "i' \<in> set [p ..< Suc B]" and op': "?op j i'"
+      proof (cases "i \<le> B")
+        case True
+        have "i \<in> set [p ..< Suc B]" using pi True by (simp; linarith)
+        thus thesis using that op by blast
+      next
+        case False
+        have tf: "tp_fails I obs j B = tp_fails I obs j i"
+          by (rule tp_fails_same_boxes) (use far[of B i] False jp pB in auto)
+        have "?op j B"
+        proof (rule pair_open_clamp[OF op])
+          show "pair_chain mode j B \<subseteq> pair_chain mode j i" using Past False unfolding pair_chain_def by auto
+          show "pair_cand mode I obs j i \<Longrightarrow> pair_cand mode I obs j B"
+            using Past tf jp pB unfolding pair_cand_def by auto
+          show "(if mode = Temporal.Past then B else j) \<notin> set xs \<union> set ys" using Past unset by simp
+        qed
+        thus thesis using that[of B] pB by auto
+      qed
+      have "j \<in> set [0 ..< p]" using jp by simp
+      thus "\<exists>j \<in> set [0 ..< p]. \<exists>i \<in> set [p ..< Suc B]. ?op j i" using i' op' by blast
+    next
+      assume "\<exists>j \<in> set [0 ..< p]. \<exists>i \<in> set [p ..< Suc B]. ?op j i"
+      then obtain j i where "j < p" "p \<le> i" "?op j i" by auto
+      moreover have "p \<in> pair_chain mode j i" using calculation Past unfolding pair_chain_def by simp
+      ultimately show "live_pt mode I obs (set xs) (set ys) (set zs) p" unfolding live_pt_def by blast
+    qed
+    thus ?thesis using Past by (simp add: Let_def B_def)
+  next
+    case Future
+    have "live_pt mode I obs (set xs) (set ys) (set zs) p
+        \<longleftrightarrow> (\<exists>i \<in> set [0 ..< Suc p]. \<exists>j \<in> set [Suc p ..< Suc B]. ?op j i)"
+    proof
+      assume "live_pt mode I obs (set xs) (set ys) (set zs) p"
+      then obtain j i where pc: "p \<in> pair_chain mode j i" and op: "?op j i"
+        unfolding live_pt_def by blast
+      have ip: "i \<le> p" and pj: "p < j" using pc Future unfolding pair_chain_def by auto
+      obtain j' where j': "j' \<in> set [Suc p ..< Suc B]" and op': "?op j' i"
+      proof (cases "j \<le> B")
+        case True
+        have "j \<in> set [Suc p ..< Suc B]" using pj True by (simp; linarith)
+        thus thesis using that op by blast
+      next
+        case False
+        have tf: "tp_fails I obs i B = tp_fails I obs i j"
+          by (rule tp_fails_same_boxes) (use far[of B j] False ip pB in auto)
+        have "?op B i"
+        proof (rule pair_open_clamp[OF op])
+          show "pair_chain mode B i \<subseteq> pair_chain mode j i" using Future False unfolding pair_chain_def by auto
+          show "pair_cand mode I obs j i \<Longrightarrow> pair_cand mode I obs B i"
+            using Future tf ip pB unfolding pair_cand_def by auto
+          show "(if mode = Temporal.Past then i else B) \<notin> set xs \<union> set ys" using Future unset by simp
+        qed
+        thus thesis using that[of B] pB by auto
+      qed
+      have "i \<in> set [0 ..< Suc p]" using ip by (simp; linarith)
+      thus "\<exists>i \<in> set [0 ..< Suc p]. \<exists>j \<in> set [Suc p ..< Suc B]. ?op j i" using j' op' by blast
+    next
+      assume "\<exists>i \<in> set [0 ..< Suc p]. \<exists>j \<in> set [Suc p ..< Suc B]. ?op j i"
+      then obtain i j where m: "i \<in> set [0 ..< Suc p]" "j \<in> set [Suc p ..< Suc B]" and o: "?op j i" by blast
+      have "i \<le> p" using m(1) by (simp; linarith)
+      moreover have "p < j" using m(2) by (simp; linarith)
+      ultimately have "i \<le> p" "p < j" by simp_all
+      note calculation = this o
+      moreover have "p \<in> pair_chain mode j i" using calculation Future unfolding pair_chain_def by simp
+      ultimately show "live_pt mode I obs (set xs) (set ys) (set zs) p" unfolding live_pt_def by blast
+    qed
+    thus ?thesis using Future by (simp add: Let_def B_def)
+  qed
+qed
+
+lemma keep_wit_bounded:
+  "keep_wit mode I obs (set xs) (set ys) (set zs) j =
+     (let B = liv_bound obs (xs @ ys @ zs) j in
+      if mode = Temporal.Past
+      then (\<exists>i \<in> set [j ..< Suc (Suc B)]. pair_cand mode I obs j i \<and>
+              (\<exists>j' \<in> set [0 ..< Suc i]. pair_open mode I obs (set xs) (set ys) (set zs) j' i))
+      else (\<exists>i \<in> set [0 ..< Suc j]. pair_cand mode I obs j i \<and>
+              (\<exists>j' \<in> set [i ..< Suc B]. pair_open mode I obs (set xs) (set ys) (set zs) j' i)))"
+proof -
+  define B where "B = liv_bound obs (xs @ ys @ zs) j"
+  have jB: "j < B" using liv_bound_gt(1) unfolding B_def .
+  have sB: "x < B" if "x \<in> set xs \<union> set ys \<union> set zs" for x
+    using liv_bound_gt(2)[of x "xs @ ys @ zs" obs j] that unfolding B_def by auto
+  have far: "approximate_ts k obs = approximate_ts k' obs" if "B \<le> k" "B \<le> k'" for k k'
+    by (rule approximate_ts_beyond[OF liv_bound_gt(3) liv_bound_gt(3)])
+       (use that in \<open>simp_all add: B_def\<close>)
+  have unset: "k \<notin> set xs \<union> set ys" "k \<notin> set zs" if "B \<le> k" for k
+    using sB that by fastforce+
+  let ?op = "pair_open mode I obs (set xs) (set ys) (set zs)"
+  have ko: "keep_wit mode I obs (set xs) (set ys) (set zs) j \<longleftrightarrow>
+      (\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i))"
+    unfolding keep_wit_def live_out_def ..
+  show ?thesis
+  proof (cases mode)
+    case Past
+    have "(\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i))
+        \<longleftrightarrow> (\<exists>i \<in> set [j ..< Suc (Suc B)]. pair_cand mode I obs j i \<and> (\<exists>j' \<in> set [0 ..< Suc i]. ?op j' i))"
+    proof
+      assume "\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i)"
+      then obtain i j' where cd: "pair_cand mode I obs j i" and op: "?op j' i" by blast
+      have ji: "j \<le> i" using cd Past unfolding pair_cand_def by simp
+      have j'i: "j' \<le> i" using op Past unfolding pair_open_def pair_cand_def by simp
+      show "\<exists>i \<in> set [j ..< Suc (Suc B)]. pair_cand mode I obs j i \<and> (\<exists>j' \<in> set [0 ..< Suc i]. ?op j' i)"
+      proof (cases "i \<le> Suc B")
+        case True
+        have "i \<in> set [j ..< Suc (Suc B)]" "j' \<in> set [0 ..< Suc i]" using ji j'i True by (simp_all; linarith)+
+        thus ?thesis using cd op by blast
+      next
+        case False
+        let ?i = "Suc B"
+        have cd': "pair_cand mode I obs j ?i"
+        proof -
+          have "tp_fails I obs j ?i = tp_fails I obs j i"
+            by (rule tp_fails_same_boxes) (use far[of ?i i] False jB in auto)
+          thus ?thesis using cd Past jB unfolding pair_cand_def by auto
+        qed
+        obtain j'' where j'': "j'' \<le> ?i" and op': "?op j'' ?i"
+        proof (cases "j' \<le> B")
+          case True
+          have tf: "tp_fails I obs j' ?i = tp_fails I obs j' i"
+            by (rule tp_fails_same_boxes) (use far[of ?i i] False True in auto)
+          have "?op j' ?i"
+          proof (rule pair_open_clamp[OF op])
+            show "pair_chain mode j' ?i \<subseteq> pair_chain mode j' i" using Past False unfolding pair_chain_def by auto
+            show "pair_cand mode I obs j' i \<Longrightarrow> pair_cand mode I obs j' ?i"
+              using Past tf True unfolding pair_cand_def by auto
+            show "(if mode = Temporal.Past then ?i else j') \<notin> set xs \<union> set ys" using Past unset(1)[of ?i] by simp
+          qed
+          thus thesis by (rule that[rotated]) (use True in simp)
+        next
+          case j'B: False
+          show thesis
+          proof (cases "j' = i")
+            case True
+            have tf: "tp_fails I obs ?i ?i = tp_fails I obs i i"
+              by (rule tp_fails_same_boxes) (use far[of ?i i] False in auto)
+            have "?op ?i ?i"
+            proof (rule pair_open_clamp[OF op])
+              show "pair_chain mode ?i ?i \<subseteq> pair_chain mode j' i" using Past unfolding pair_chain_def by auto
+              show "pair_cand mode I obs j' i \<Longrightarrow> pair_cand mode I obs ?i ?i"
+                using Past tf True unfolding pair_cand_def by auto
+              show "(if mode = Temporal.Past then ?i else ?i) \<notin> set xs \<union> set ys" using unset(1)[of ?i] by simp
+            qed
+            thus thesis by (rule that[rotated]) simp
+          next
+            case False
+            have tf: "tp_fails I obs B ?i = tp_fails I obs j' i"
+              by (rule tp_fails_same_boxes) (use far[of ?i i] far[of B j'] \<open>\<not> i \<le> Suc B\<close> j'B False in auto)
+            have "?op B ?i"
+              unfolding pair_open_def
+            proof (intro conjI)
+              show "pair_cand mode I obs B ?i"
+                using op Past tf unfolding pair_open_def pair_cand_def by auto
+              show "pair_chain mode B ?i \<inter> set zs = {}" using Past sB unfolding pair_chain_def by fastforce
+              show "\<not> pair_closed mode (set xs) (set ys) B ?i" using unset(1)[of ?i] unfolding pair_closed_def by auto
+            qed
+            thus thesis by (rule that[rotated]) simp
+          qed
+        qed
+        have "?i \<in> set [j ..< Suc (Suc B)]" "j'' \<in> set [0 ..< Suc ?i]" using jB j'' by (simp_all; linarith)+
+        thus ?thesis using cd' op' by blast
+      qed
+    next
+      assume "\<exists>i \<in> set [j ..< Suc (Suc B)]. pair_cand mode I obs j i \<and> (\<exists>j' \<in> set [0 ..< Suc i]. ?op j' i)"
+      thus "\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i)" by blast
+    qed
+    thus ?thesis unfolding ko using Past by (simp add: Let_def B_def)
+  next
+    case Future
+    have "(\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i))
+        \<longleftrightarrow> (\<exists>i \<in> set [0 ..< Suc j]. pair_cand mode I obs j i \<and> (\<exists>j' \<in> set [i ..< Suc B]. ?op j' i))"
+    proof
+      assume "\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i)"
+      then obtain i j' where cd: "pair_cand mode I obs j i" and op: "?op j' i" by blast
+      have ij: "i \<le> j" using cd Future unfolding pair_cand_def by simp
+      have ij': "i \<le> j'" using op Future unfolding pair_open_def pair_cand_def by simp
+      obtain j'' where j'': "j'' \<in> set [i ..< Suc B]" and op': "?op j'' i"
+      proof (cases "j' \<le> B")
+        case True
+        have "j' \<in> set [i ..< Suc B]" using ij' True by (simp; linarith)
+        thus thesis using that op by blast
+      next
+        case False
+        have tf: "tp_fails I obs i B = tp_fails I obs i j'"
+          by (rule tp_fails_same_boxes) (use far[of B j'] False ij jB in auto)
+        have "?op B i"
+        proof (rule pair_open_clamp[OF op])
+          show "pair_chain mode B i \<subseteq> pair_chain mode j' i" using Future False unfolding pair_chain_def by auto
+          show "pair_cand mode I obs j' i \<Longrightarrow> pair_cand mode I obs B i"
+            using Future tf ij jB unfolding pair_cand_def by auto
+          show "(if mode = Temporal.Past then i else B) \<notin> set xs \<union> set ys" using Future unset(1)[of B] by simp
+        qed
+        moreover have "B \<in> set [i ..< Suc B]" using ij jB by (simp; linarith)
+        ultimately show thesis using that by blast
+      qed
+      have "i \<in> set [0 ..< Suc j]" using ij by (simp; linarith)
+      thus "\<exists>i \<in> set [0 ..< Suc j]. pair_cand mode I obs j i \<and> (\<exists>j' \<in> set [i ..< Suc B]. ?op j' i)"
+        using cd j'' op' by blast
+    next
+      assume "\<exists>i \<in> set [0 ..< Suc j]. pair_cand mode I obs j i \<and> (\<exists>j' \<in> set [i ..< Suc B]. ?op j' i)"
+      thus "\<exists>i. pair_cand mode I obs j i \<and> (\<exists>j'. ?op j' i)" by blast
+    qed
+    thus ?thesis unfolding ko using Future by (simp add: Let_def B_def)
+  qed
+qed
+
+text \<open>The sets are given as lists, which is how the operators hold them: a completed set, its
+  stored alpha verdicts, and the breakers formed from the two.\<close>
+
+definition live_pt_l :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> tp \<Rightarrow> bool" where
+  "live_pt_l mode I obs xs ys zs = live_pt mode I obs (set xs) (set ys) (set zs)"
+
+definition keep_wit_l :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> nat list \<Rightarrow> tp \<Rightarrow> bool" where
+  "keep_wit_l mode I obs xs ys zs = keep_wit mode I obs (set xs) (set ys) (set zs)"
+
+lemma live_pt_l_code [code]:
+  "live_pt_l mode I obs xs ys zs p =
+     (let B = liv_bound obs (xs @ ys @ zs) p in
+      if mode = Temporal.Past
+      then (\<exists>j \<in> set [0 ..< p]. \<exists>i \<in> set [p ..< Suc B].
+              pair_open mode I obs (set xs) (set ys) (set zs) j i)
+      else (\<exists>i \<in> set [0 ..< Suc p]. \<exists>j \<in> set [Suc p ..< Suc B].
+              pair_open mode I obs (set xs) (set ys) (set zs) j i))"
+  unfolding live_pt_l_def by (rule live_pt_bounded)
+
+lemma keep_wit_l_code [code]:
+  "keep_wit_l mode I obs xs ys zs j =
+     (let B = liv_bound obs (xs @ ys @ zs) j in
+      if mode = Temporal.Past
+      then (\<exists>i \<in> set [j ..< Suc (Suc B)]. pair_cand mode I obs j i \<and>
+              (\<exists>j' \<in> set [0 ..< Suc i]. pair_open mode I obs (set xs) (set ys) (set zs) j' i))
+      else (\<exists>i \<in> set [0 ..< Suc j]. pair_cand mode I obs j i \<and>
+              (\<exists>j' \<in> set [i ..< Suc B]. pair_open mode I obs (set xs) (set ys) (set zs) j' i)))"
+  unfolding keep_wit_l_def by (rule keep_wit_bounded)
+
+lemma op_LA_code [code]:
+  "op_LA I dn obs sats a = live_pt_l Temporal.Past I obs (tps_list (dn 1)) (tps_list (dn 2))
+     (filter (\<lambda>k. k \<notin> stored_alphas sats a) (tps_list (dn 1)))"
+  unfolding op_LA_def live_pt_l_def set_tps_list set_filter by (simp add: set_diff_eq)
+
+lemma op_LB_code [code]:
+  "op_LB I dn obs sats a = keep_wit_l Temporal.Past I obs (tps_list (dn 1)) (tps_list (dn 2))
+     (filter (\<lambda>k. k \<notin> stored_alphas sats a) (tps_list (dn 1)))"
+  unfolding op_LB_def keep_wit_l_def set_tps_list set_filter by (simp add: set_diff_eq)
+
+lemma op_LA_fut_code [code]:
+  "op_LA_fut I dn obs sats a = live_pt_l Temporal.Future I obs (tps_list (dn 1)) (tps_list (dn 2))
+     (filter (\<lambda>k. k \<notin> stored_alphas sats a) (tps_list (dn 1)))"
+  unfolding op_LA_fut_def live_pt_l_def set_tps_list set_filter by (simp add: set_diff_eq)
+
+lemma op_LB_fut_code [code]:
+  "op_LB_fut I dn obs sats a = keep_wit_l Temporal.Future I obs (tps_list (dn 1)) (tps_list (dn 2))
+     (filter (\<lambda>k. k \<notin> stored_alphas sats a) (tps_list (dn 1)))"
+  unfolding op_LB_fut_def keep_wit_l_def set_tps_list set_filter by (simp add: set_diff_eq)
+
+lemma op_LB_neg_code [code]:
+  "op_LB_neg mode I dn obs sats a = keep_wit_l mode I obs (tps_list (dn 1)) (tps_list (dn 2))
+     (filter (\<lambda>k. k \<in> stored_alphas sats a) (tps_list (dn 1)))"
+  unfolding op_LB_neg_def keep_wit_l_def set_tps_list set_filter by (simp add: Int_def)
+
+lemma neg_LP_code [code]:
+  "neg_LP mode I dn obs p = live_pt_l mode I obs (tps_list (dn 1)) (tps_list (dn 2)) [] p"
+  unfolding neg_LP_def live_pt_l_def set_tps_list by simp
+
+lemma neg_run_code [code]:
+  "neg_run mode I dn obs P t = filter (\<lambda>k. k \<notin> set P \<and>
+     live_pt_l mode I obs (tps_list (dn 1)) (tps_list (dn 2)) (filter (\<lambda>k. k \<in> set P) (tps_list (dn 1))) k)
+     (tps_list t)"
+  unfolding neg_run_def live_pt_l_def set_tps_list set_filter by (simp add: Int_def)
+
 text \<open>The band computations hide their comprehensions under a case and a let, out of reach
   of the preprocessor's comprehension translation, so both get explicit filter equations.\<close>
 
@@ -2090,15 +2440,6 @@ lemma newly_special_code [code]:
        (set [c - 1 ..< Suc (Suc c)])"
   using newly_special_bound[of past c t]
   unfolding newly_special_def by (auto simp: atLeastLessThanSuc_atLeastAtMost)
-lemma clean_up_pseq_fut_pos_code [code]:
-  "clean_up_pseq_fut_pos f_tp pseq =
-     filter (\<lambda>n. f_tp \<le> n \<or> (\<forall>k \<in> set [Suc n ..< f_tp]. k \<in> set pseq)) pseq"
-proof -
-  have "\<And>n. (f_tp \<le> n \<or> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq))
-          = (f_tp \<le> n \<or> (\<forall>k \<in> set [Suc n ..< f_tp]. k \<in> set pseq))"
-    by (auto simp: Suc_le_eq)
-  thus ?thesis unfolding clean_up_pseq_fut_pos_def by simp
-qed
 
 section \<open>The monitor, executed\<close>
 

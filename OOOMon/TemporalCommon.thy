@@ -320,6 +320,209 @@ next
   qed
 qed
 
+section \<open>Closed pairs: what the collectors may forget\<close>
+
+text \<open>The settledness of a temporal formula and the garbage collection of its operator rest on
+  ONE notion.  A candidate pair is a witness \<open>j\<close> and a time-point \<open>i\<close> in the operator's
+  direction whose interval test is not yet determined to fail; its chain is the stretch of
+  alpha time-points between them.  It is CLOSED when every time-point it involves is settled for
+  the subformula that decides it: the witness for beta, the chain for alpha, the time-point itself
+  for either.  A time-point is settled for the temporal formula when every candidate pair ending
+  there is closed (\<^const>\<open>compl_set\<close>); a stored item may be forgotten when every candidate pair
+  passing through it is closed.  A closed pair involves only settled, hence dated, time-points, so
+  its verdict can no longer change (Theorem 1, frozen half) and has already been emitted.
+
+  Pairs whose chain is definitely broken for the item's key do not count: the breakers \<open>Bk\<close>
+  are the settled alpha holes of the key for Since and Until, and the alpha time-points of the
+  key for the negated operators, whose chains must avoid alpha.\<close>
+
+definition pair_chain :: "Temporal \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> tp set" where
+  "pair_chain mode j i = (if mode = Temporal.Past then {j<..i} else {i..<j})"
+
+definition pair_cand :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
+  "pair_cand mode I obs j i \<longleftrightarrow>
+     (if mode = Temporal.Past then j \<le> i \<and> \<not> tp_fails I obs j i else i \<le> j \<and> \<not> tp_fails I obs i j)"
+
+definition pair_closed :: "Temporal \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
+  "pair_closed mode S1 S2 j i \<longleftrightarrow> j \<in> S2 \<and> pair_chain mode j i \<subseteq> S1 \<and> i \<in> S1 \<union> S2"
+
+definition pair_open :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
+  "pair_open mode I obs S1 S2 Bk j i \<longleftrightarrow>
+     pair_cand mode I obs j i \<and> pair_chain mode j i \<inter> Bk = {} \<and> \<not> pair_closed mode S1 S2 j i"
+
+text \<open>A witness is live while some candidate pair FROM it is open; an alpha time-point is live
+  while some candidate pair THROUGH it is open.\<close>
+
+definition live_wit :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> bool" where
+  "live_wit mode I obs S1 S2 Bk j \<longleftrightarrow> (\<exists>i. pair_open mode I obs S1 S2 Bk j i)"
+
+definition live_pt :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> bool" where
+  "live_pt mode I obs S1 S2 Bk p \<longleftrightarrow> (\<exists>j i. p \<in> pair_chain mode j i \<and> pair_open mode I obs S1 S2 Bk j i)"
+
+text \<open>The breakers of a key for the positive operators: the settled time-points where the key
+  has no alpha verdict.\<close>
+
+definition holes :: "nat set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> 'a list \<Rightarrow> nat set" where
+  "holes S1 A a = S1 - {k. (a, k) \<in> A}"
+
+lemma pair_open_live_wit: "pair_open mode I obs S1 S2 Bk j i \<Longrightarrow> live_wit mode I obs S1 S2 Bk j"
+  unfolding live_wit_def by blast
+
+lemma pair_open_live_pt:
+  "pair_open mode I obs S1 S2 Bk j i \<Longrightarrow> p \<in> pair_chain mode j i \<Longrightarrow> live_pt mode I obs S1 S2 Bk p"
+  unfolding live_pt_def by blast
+
+text \<open>\<^bold>\<open>Dead stays dead.\<close>  Settling more time-points, narrowing timestamps, and adding
+  breakers each only remove open pairs.\<close>
+
+lemma pair_open_mono:
+  assumes nar: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs') \<and>
+                    snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and S1: "S1 \<subseteq> S1'" and S2: "S2 \<subseteq> S2'" and Bk: "Bk \<subseteq> Bk'"
+      and op: "pair_open mode I obs' S1' S2' Bk' j i"
+  shows "pair_open mode I obs S1 S2 Bk j i"
+proof -
+  have nf: "\<not> tp_fails I obs' a b \<Longrightarrow> \<not> tp_fails I obs a b" for a b
+    using tp_fails_mono_obs[OF nar] by blast
+  show ?thesis
+    using op S1 S2 Bk nf unfolding pair_open_def pair_cand_def pair_closed_def
+    by (auto split: if_splits)
+qed
+
+lemma live_wit_mono:
+  assumes "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs') \<and>
+                snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and "S1 \<subseteq> S1'" "S2 \<subseteq> S2'" "Bk \<subseteq> Bk'"
+      and "live_wit mode I obs' S1' S2' Bk' j"
+  shows "live_wit mode I obs S1 S2 Bk j"
+  using assms pair_open_mono unfolding live_wit_def by blast
+
+lemma live_pt_mono:
+  assumes "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs') \<and>
+                snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and "S1 \<subseteq> S1'" "S2 \<subseteq> S2'" "Bk \<subseteq> Bk'"
+      and "live_pt mode I obs' S1' S2' Bk' p"
+  shows "live_pt mode I obs S1 S2 Bk p"
+  using assms pair_open_mono unfolding live_pt_def by blast
+
+text \<open>\<^bold>\<open>What a witness is kept for.\<close>  A verdict is still open while some pair ending there is
+  open.  A witness is kept while it is a candidate witness of a verdict that is still open: its record
+  remembers whether that verdict was already emitted, and forgetting it would let a later derivation
+  of the same verdict be emitted twice.  A witness with an open pair of its own is a special case.\<close>
+
+definition live_out :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> bool" where
+  "live_out mode I obs S1 S2 Bk i \<longleftrightarrow> (\<exists>j. pair_open mode I obs S1 S2 Bk j i)"
+
+definition keep_wit :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> bool" where
+  "keep_wit mode I obs S1 S2 Bk j \<longleftrightarrow> (\<exists>i. pair_cand mode I obs j i \<and> live_out mode I obs S1 S2 Bk i)"
+
+lemma pair_open_keep_wit: "pair_open mode I obs S1 S2 Bk j i \<Longrightarrow> keep_wit mode I obs S1 S2 Bk j"
+  unfolding keep_wit_def live_out_def pair_open_def by blast
+
+lemma pair_open_live_out: "pair_open mode I obs S1 S2 Bk j i \<Longrightarrow> live_out mode I obs S1 S2 Bk i"
+  unfolding live_out_def by blast
+
+lemma live_out_keep_wit:
+  "pair_cand mode I obs j i \<Longrightarrow> live_out mode I obs S1 S2 Bk i \<Longrightarrow> keep_wit mode I obs S1 S2 Bk j"
+  unfolding keep_wit_def by blast
+
+lemma pair_cand_mono:
+  assumes nar: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs') \<and>
+                    snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and c: "pair_cand mode I obs' j i"
+  shows "pair_cand mode I obs j i"
+  using c tp_fails_mono_obs[OF nar] unfolding pair_cand_def by (auto split: if_splits)
+
+lemma live_out_mono:
+  assumes "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs') \<and>
+                snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and "S1 \<subseteq> S1'" "S2 \<subseteq> S2'" "Bk \<subseteq> Bk'"
+      and "live_out mode I obs' S1' S2' Bk' i"
+  shows "live_out mode I obs S1 S2 Bk i"
+  using assms pair_open_mono unfolding live_out_def by blast
+
+lemma keep_wit_mono:
+  assumes nar: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs') \<and>
+                    snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
+      and "S1 \<subseteq> S1'" "S2 \<subseteq> S2'" "Bk \<subseteq> Bk'"
+      and "keep_wit mode I obs' S1' S2' Bk' j"
+  shows "keep_wit mode I obs S1 S2 Bk j"
+proof -
+  from assms(5) obtain i where c: "pair_cand mode I obs' j i" and o: "live_out mode I obs' S1' S2' Bk' i"
+    unfolding keep_wit_def by blast
+  have "pair_cand mode I obs j i" by (rule pair_cand_mono[OF nar c])
+  moreover have "live_out mode I obs S1 S2 Bk i" by (rule live_out_mono[OF nar assms(2-4) o])
+  ultimately show ?thesis unfolding keep_wit_def by blast
+qed
+
+text \<open>\<^bold>\<open>Dead breakers do not matter.\<close>  Counting as breakers extra time-points that no open
+  pair passes through changes no pair's openness.  This is what lets an operator read the breakers
+  of a key off its own state, the settled time-points it holds no live alpha verdict for, instead of
+  the settled holes of the key, which it has forgotten in part.\<close>
+
+lemma pair_open_extra_breakers:
+  assumes sub: "Bk \<subseteq> Bk'"
+      and dead: "\<forall>k \<in> Bk' - Bk. \<not> live_pt mode I obs S1 S2 Bk k"
+  shows "pair_open mode I obs S1 S2 Bk' = pair_open mode I obs S1 S2 Bk"
+proof (intro ext iffI)
+  fix j i
+  assume "pair_open mode I obs S1 S2 Bk' j i"
+  thus "pair_open mode I obs S1 S2 Bk j i" using sub unfolding pair_open_def by blast
+next
+  fix j i
+  assume op: "pair_open mode I obs S1 S2 Bk j i"
+  have "pair_chain mode j i \<inter> Bk' = {}"
+  proof (rule ccontr)
+    assume "pair_chain mode j i \<inter> Bk' \<noteq> {}"
+    then obtain k where kc: "k \<in> pair_chain mode j i" and kb: "k \<in> Bk'" by blast
+    have "k \<notin> Bk" using op kc unfolding pair_open_def by blast
+    hence "\<not> live_pt mode I obs S1 S2 Bk k" using dead kb by blast
+    thus False using pair_open_live_pt[OF op kc] by blast
+  qed
+  thus "pair_open mode I obs S1 S2 Bk' j i" using op unfolding pair_open_def by blast
+qed
+
+lemma live_extra_breakers:
+  assumes "Bk \<subseteq> Bk'" and "\<forall>k \<in> Bk' - Bk. \<not> live_pt mode I obs S1 S2 Bk k"
+  shows "live_pt mode I obs S1 S2 Bk' = live_pt mode I obs S1 S2 Bk"
+    and "live_out mode I obs S1 S2 Bk' = live_out mode I obs S1 S2 Bk"
+    and "keep_wit mode I obs S1 S2 Bk' = keep_wit mode I obs S1 S2 Bk"
+  unfolding live_pt_def live_out_def keep_wit_def pair_open_extra_breakers[OF assms] by simp_all
+
+text \<open>\<^bold>\<open>A pair through a fresh time-point is open.\<close>  A time-point that is not yet
+  settled makes every pair involving it unclosed, so a candidate pair through it that is not broken
+  is open.  This is what keeps the stored runs complete exactly where they still matter: a new
+  verdict always arises from a pair through the event that produced it.\<close>
+
+lemma pair_open_fresh_chain:
+  "pair_cand mode I obs j i \<Longrightarrow> pair_chain mode j i \<inter> Bk = {} \<Longrightarrow> p \<in> pair_chain mode j i \<Longrightarrow> p \<notin> S1 \<Longrightarrow>
+   pair_open mode I obs S1 S2 Bk j i"
+  unfolding pair_open_def pair_closed_def by blast
+
+lemma pair_open_fresh_wit:
+  "pair_cand mode I obs j i \<Longrightarrow> pair_chain mode j i \<inter> Bk = {} \<Longrightarrow> j \<notin> S2 \<Longrightarrow>
+   pair_open mode I obs S1 S2 Bk j i"
+  unfolding pair_open_def pair_closed_def by blast
+
+lemma pair_open_fresh_end:
+  "pair_cand mode I obs j i \<Longrightarrow> pair_chain mode j i \<inter> Bk = {} \<Longrightarrow> i \<notin> S1 \<union> S2 \<Longrightarrow>
+   pair_open mode I obs S1 S2 Bk j i"
+  unfolding pair_open_def pair_closed_def by blast
+
+text \<open>\<^bold>\<open>A closed pair is decided.\<close>  All its time-points are settled, hence pinned, so its
+  interval test can no longer move: if it is a candidate it qualifies.\<close>
+
+lemma pair_closed_decided:
+  assumes pin: "\<forall>p \<in> S1 \<union> S2. pinned obs p"
+      and cl: "pair_closed mode S1 S2 j i" and cd: "pair_cand mode I obs j i"
+  shows "if mode = Temporal.Past then tp_qualifies I obs j i else tp_qualifies I obs i j"
+proof -
+  have pj: "pinned obs j" and pi: "pinned obs i" using cl pin unfolding pair_closed_def by blast+
+  show ?thesis
+    using cd tp_pinned_decided[OF pj pi] tp_pinned_decided[OF pi pj]
+    unfolding pair_cand_def by (auto split: if_splits)
+qed
+
 section \<open>Range-wire scaffolding for the batch statement\<close>
 
 text \<open>The two facts about the \<open>output\<close> token algebra that the batch statement needs,
@@ -601,14 +804,13 @@ lemma conj_cong_cells:
 section \<open>The GC core the two positive temporal invariants share\<close>
 
 text \<open>\<open>wf_since\<close> and \<open>wf_until\<close> keep the same state, the retained alpha time-points per
-  alpha key and the satisfaction records per beta key, and their invariants on it differ in exactly
-  three places.  Those are the places \<open>mode\<close> dispatches on: the mode handed to
-  \<^const>\<open>wf_Sats\<close>; which alpha time-points the frontier retains (the live ones in the past,
-  the ones that can still reach the frontier in the future); and which beta verdicts must own a
-  record (the live ones in the past, the ones at or above the frontier in the future).  The negated
-  operators' core \<open>rwf_negi_gc\<close> dispatches on its mode in the same way.\<close>
+  alpha key and the satisfaction records per beta key.  The invariant is parametric in two
+  liveness predicates, both read for an alpha key: \<open>LB\<close> on witnesses (which records must exist
+  and may exist) and \<open>LA\<close> on alpha time-points (which ones are retained).  The operators
+  instantiate them with the closed-pair criterion (\<^const>\<open>live_wit\<close>, \<^const>\<open>live_pt\<close>), so
+  the state is exactly the live part of the children's verdicts.\<close>
 
-definition "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+definition "wf_temporal_gc mode LB LA ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
@@ -617,18 +819,13 @@ definition "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and>
-                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+                    wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              (if mode = Temporal.Past
-               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) \<and>
-  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
+      \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i} = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> LB (proj b) j \<longrightarrow>
      (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
 
 text \<open>The definition leaves out \<open>\<alpha>_key = proj \<beta>_key\<close> in each cell: it follows from the
@@ -637,7 +834,7 @@ text \<open>The definition leaves out \<open>\<alpha>_key = proj \<beta>_key\<cl
   it see every cell's projection as a fact.\<close>
 
 lemma wf_temporal_gc_unfold:
-  "wf_temporal_gc mode m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
+  "wf_temporal_gc mode LB LA ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
   proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
   attrs (1 :: 2) = fv_tra \<alpha> \<and>
   attrs (2 :: 2) = fv_tra \<beta> \<and>
@@ -646,47 +843,33 @@ lemma wf_temporal_gc_unfold:
   (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+                    wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              (if mode = Temporal.Past
-               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) \<and>
-  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> (if mode = Temporal.Future then m \<le> j else live_tp m I obs j) \<longrightarrow>
+      \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i} = {}) \<and>
+  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> LB (proj b) j \<longrightarrow>
      (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
 proof -
   have cell: "(case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and>
-                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+                    wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              (if mode = Temporal.Past
-               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) = (case sats_seqs \<alpha>_key of
+      \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i} = {}) =
+    (case sats_seqs \<alpha>_key of
     Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
         Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+                    wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
       | None \<Rightarrow> True)
       \<and> \<alpha>_key \<in> fst ` set back_index
       \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              (if mode = Temporal.Past
-               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {})"
+      \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}
+    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i} = {})"
     if bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b" for \<alpha>_key \<beta>_key
   proof (cases "sats_seqs \<alpha>_key")
     case None
@@ -705,87 +888,59 @@ proof -
       show ?thesis by (simp only: sq Some option.case prod.case) (use pr in blast)
     qed
   qed
-  have cells: "(\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and>
-                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
-      | None \<Rightarrow> True)
-      \<and> \<alpha>_key \<in> fst ` set back_index
-      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              (if mode = Temporal.Past
-               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {}) = (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats mode m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
-      | None \<Rightarrow> True)
-      \<and> \<alpha>_key \<in> fst ` set back_index
-      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = (if mode = Temporal.Past
-                       then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-                       else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}))
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              (if mode = Temporal.Past
-               then {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp m I obs i}
-               else {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))}) = {})"
-    if bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b"
-    by (simp only: cell[OF bi])
-  show ?thesis unfolding wf_temporal_gc_def by (rule conj_cong_cells[OF cells])
+  show ?thesis unfolding wf_temporal_gc_def using cell by (intro conj_cong refl) blast+
 qed
 
-text \<open>The two literal instances, stated as exactly the bodies the Past and Future preservation
-  developments were written against, so their proof texts read the core unchanged.\<close>
+text \<open>The two literal instances, kept under their old names: the Past and Future preservation
+  developments read the core through them.\<close>
 
-lemma wf_temporal_gc_Past_unfold:
-  "wf_temporal_gc Temporal.Past fr ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
-  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
-  distinct (back_index_all_\<alpha> back_index) \<and>
-  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key
-                    \<and> wf_Sats Temporal.Past fr proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
-      | None \<Rightarrow> True)
-      \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp fr I obs i})
-  | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> live_tp fr I obs i} = {}) \<and>
-  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> live_tp fr I obs j \<longrightarrow>
-     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
+lemmas wf_temporal_gc_Past_unfold = wf_temporal_gc_unfold[where mode = Temporal.Past]
+lemmas wf_temporal_gc_Future_unfold = wf_temporal_gc_unfold[where mode = Temporal.Future]
+
+text \<open>The operator has forgotten the dead part of the alpha verdicts, so it reads the breakers of a
+  key off its own state: the settled time-points it stores no alpha verdict of the key for.\<close>
+
+definition stored_alphas :: "'a \<alpha>_\<beta>_mapping \<Rightarrow> 'a list \<Rightarrow> tp set" where
+  "stored_alphas sats a = (case sats a of None \<Rightarrow> {} | Some (_, pseq) \<Rightarrow> set pseq)"
+
+lemma stored_alphas_inv:
+  assumes wf: "wf_temporal_gc mode LB LA ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
+  shows "stored_alphas sats_seqs a = {k. (a, k) \<in> ooov\<alpha> \<and> LA a k}"
 proof -
-  have c1: "(Temporal.Past = Temporal.Past) = True" by simp
-  have c2: "(Temporal.Past = Temporal.Future) = False" by simp
-  show ?thesis unfolding wf_temporal_gc_unfold c1 c2 if_True if_False by (rule refl)
+  from wf[unfolded wf_temporal_gc_unfold] have PK: "case sats_seqs a of
+      Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner undefined of
+        Some sats \<Rightarrow> undefined \<in> fst ` ooov\<beta> \<and> a = proj undefined
+                    \<and> wf_Sats mode (LB a) proj I obs ooov\<alpha> ooov\<beta> undefined sats
+      | None \<Rightarrow> True) \<and> a \<in> fst ` set back_index
+        \<and> set (back_index_all_\<beta> a back_index) = dom inner
+        \<and> (set pseq = {i. (a, i) \<in> ooov\<alpha> \<and> LA a i})
+    | None \<Rightarrow> a \<notin> fst ` set back_index \<and> {i. (a, i) \<in> ooov\<alpha> \<and> LA a i} = {}"
+    by blast
+  show ?thesis using PK unfolding stored_alphas_def by (auto split: option.splits)
 qed
 
-lemma wf_temporal_gc_Future_unfold:
-  "wf_temporal_gc Temporal.Future m ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs \<longleftrightarrow>
-  proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>) \<and>
-  attrs (1 :: 2) = fv_tra \<alpha> \<and>
-  attrs (2 :: 2) = fv_tra \<beta> \<and>
-  (\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b) \<and>
-  distinct (back_index_all_\<alpha> back_index) \<and>
-  (\<forall>\<alpha>_key \<beta>_key. case sats_seqs \<alpha>_key of
-    Some ((inner, pseq)) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
-        Some (sats) \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and>
-                    wf_Sats Temporal.Future m proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
-      | None \<Rightarrow> True)
-      \<and> \<alpha>_key \<in> fst ` set back_index
-      \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
-      \<and> (set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))})
-    | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and>
-              {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> (m \<le> i \<or> (\<forall>k. i < k \<and> k < m \<longrightarrow> (\<alpha>_key, k) \<in> ooov\<alpha>))} = {}) \<and>
-  (\<forall>b j. (b, j) \<in> ooov\<beta> \<and> m \<le> j \<longrightarrow>
-     (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats))"
-proof -
-  have c1: "(Temporal.Future = Temporal.Past) = False" by simp
-  have c2: "(Temporal.Future = Temporal.Future) = True" by simp
-  show ?thesis unfolding wf_temporal_gc_unfold c1 c2 if_True if_False by (rule refl)
-qed
+text \<open>An arriving alpha verdict lands at an unsettled time-point, which is no hole.\<close>
+
+lemma holes_insert_unsettled: "i \<notin> S1 \<Longrightarrow> holes S1 (insert (v, i) A) = holes S1 A"
+  unfolding holes_def by auto
+
+text \<open>\<^bold>\<open>Unmergeable neighbours are neighbours with an output gap.\<close>  For well-formed records, two
+  are connected exactly when their outputs overlap or touch (\<^const>\<open>is_connected\<close>,
+  \<open>is_connected_eq_output_overlap\<close>).  So the actives are sorted by witnesses and no two
+  consecutive ones are connected iff they are sorted by witnesses and by outputs with a gap.  This
+  holds in both directions.\<close>
+
+lemma sorted_wrt_conj_iff:
+  "sorted_wrt (\<lambda>x y. P x y \<and> Q x y) xs \<longleftrightarrow> sorted_wrt P xs \<and> sorted_wrt Q xs"
+  by (induct xs) auto
+
+lemma active_order_iff_gap:
+  assumes wf: "\<forall>x\<in>set xs. wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v x"
+      and wfobs: "wf_obs_seq obs"
+  shows "(sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) xs \<and> \<not> overlap xs mode)
+     \<longleftrightarrow> sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y \<and> highest_out x + 1 < lowest_out y) xs"
+  unfolding sorted_wrt_conj_iff
+  using active_output_gap[OF wf _ _ wfobs] out_gap_imp_no_overlap[OF wf] by auto
 
 text \<open>The literal coverage below the joint floor, and it is a consequence of the shape alone.
   A point below the floor is covered on the alpha channel, hence lies in that child's completed set,
@@ -870,25 +1025,24 @@ lemma the_filter_Some_mem:
 
 subsection \<open>The collector's structure, once for every pseq cleaner\<close>
 
-text \<open>The collectors of the four window operators are \<^const>\<open>clean_up_temporal_gen\<close> at three
-  pseq cleaners (\<open>clean_up_temporal\<close>, \<open>clean_up_temporal_fut_pos\<close> and
-  \<open>clean_up_temporal_fut_reach\<close> are abbreviations).  The structural facts below read the cleaner
-  only through its result, so they are proved once here.\<close>
+text \<open>All four window operators collect with \<^const>\<open>clean_up_temporal\<close>, at their own liveness
+  predicates.  The structural facts below read the predicates only through the result, so they are
+  proved once here.\<close>
 
 lemma clean_up_temporal_mapping_lookup:
-  assumes cu: "clean_up_temporal_gen cl mode f_tp I obs back_index mapping = (back_index', sats_seqs')"
+  assumes cu: "clean_up_temporal LB LA back_index mapping = (back_index', sats_seqs')"
       and lk: "sats_seqs' \<alpha> = Some (inner', pseq')"
   shows "\<exists>inner pseq \<beta>s'. mapping \<alpha> = Some (inner, pseq)
-         \<and> pseq' = cl pseq
-         \<and> (\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner"
+         \<and> pseq' = filter (LA \<alpha>) pseq
+         \<and> (\<beta>s', inner') = clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inner"
 proof -
   let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = cl ps;
-           (bsC, inC) = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> a back_index) inn
+      (let psC = filter (LA a) ps;
+           (bsC, inC) = clean_up_inner_mapping (LB a) (back_index_all_\<beta> a back_index) inn
        in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
   have ss_eq: "sats_seqs' = map_of (map (\<lambda>((a,_),x). (a, x))
         (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
-    using cu by (simp add: clean_up_temporal_gen_def Let_def)
+    using cu by (simp add: clean_up_temporal_def Let_def)
   from lk ss_eq have "map_of (map (\<lambda>((a,_),x). (a, x))
         (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))) \<alpha> = Some (inner', pseq')" by simp
   from map_of_fst_strip[OF this] obtain \<beta>s' where
@@ -902,50 +1056,50 @@ proof -
   next
     case (Some ip)
     obtain inn ps where ip: "ip = (inn, ps)" by (cases ip)
-    obtain bsC inC where ci: "clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha>0 back_index) inn = (bsC, inC)"
+    obtain bsC inC where ci: "clean_up_inner_mapping (LB \<alpha>0) (back_index_all_\<beta> \<alpha>0 back_index) inn = (bsC, inC)"
       by fastforce
     from Some ip ci ev have
-      "(if bsC = [] \<and> cl ps = [] then None else Some ((\<alpha>0, bsC), (inC, cl ps)))
+      "(if bsC = [] \<and> filter (LA \<alpha>0) ps = [] then None else Some ((\<alpha>0, bsC), (inC, filter (LA \<alpha>0) ps)))
        = Some ((\<alpha>, \<beta>s'), (inner', pseq'))" by (simp add: Let_def)
-    hence "Some ((\<alpha>0, bsC), (inC, cl ps)) = Some ((\<alpha>, \<beta>s'), (inner', pseq'))"
+    hence "Some ((\<alpha>0, bsC), (inC, filter (LA \<alpha>0) ps)) = Some ((\<alpha>, \<beta>s'), (inner', pseq'))"
       by (auto split: if_splits)
-    hence eqs: "\<alpha>0 = \<alpha>" "bsC = \<beta>s'" "inC = inner'" "cl ps = pseq'" by auto
+    hence eqs: "\<alpha>0 = \<alpha>" "bsC = \<beta>s'" "inC = inner'" "filter (LA \<alpha>0) ps = pseq'" by auto
     from Some ip eqs(1) have mp: "mapping \<alpha> = Some (inn, ps)" by simp
-    have "pseq' = cl ps" using eqs(4) by simp
-    moreover have "(\<beta>s', inner') = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inn"
+    have "pseq' = filter (LA \<alpha>0) ps" using eqs(4) by simp
+    moreover have "(\<beta>s', inner') = clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inn"
       using ci eqs(1,2,3) by simp
-    ultimately show ?thesis using mp by blast
+    ultimately show ?thesis using mp eqs(1) by blast
   qed
 qed
 
 lemma clean_up_temporal_back_index_dom:
-  assumes "clean_up_temporal_gen cl mode fr_new I obs back_index mapping = (back_index', sats_seqs')"
+  assumes "clean_up_temporal LB LA back_index mapping = (back_index', sats_seqs')"
   shows "fst ` set back_index' = dom sats_seqs'"
 proof -
   let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = cl ps;
-           (bsC, inC) = clean_up_inner_mapping mode fr_new I obs (back_index_all_\<beta> a back_index) inn
+      (let psC = filter (LA a) ps;
+           (bsC, inC) = clean_up_inner_mapping (LB a) (back_index_all_\<beta> a back_index) inn
        in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
   let ?m3 = "map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))"
   have bi: "back_index' = map fst ?m3"
-    using assms by (simp add: clean_up_temporal_gen_def Let_def)
+    using assms by (simp add: clean_up_temporal_def Let_def)
   have ss: "sats_seqs' = map_of (map (\<lambda>((a,_),x). (a, x)) ?m3)"
-    using assms by (simp add: clean_up_temporal_gen_def Let_def)
+    using assms by (simp add: clean_up_temporal_def Let_def)
   show ?thesis unfolding bi ss by (rule back_index_dom_helper)
 qed
 
 lemma clean_up_temporal_back_index_lookup:
-  assumes cu: "clean_up_temporal_gen cl mode f_tp I obs back_index mapping = (back_index', sats_seqs')"
+  assumes cu: "clean_up_temporal LB LA back_index mapping = (back_index', sats_seqs')"
       and mem: "(a, bs) \<in> set back_index'"
   shows "\<exists>inner pseq inner'. mapping a = Some (inner, pseq)
-         \<and> (bs, inner') = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> a back_index) inner"
+         \<and> (bs, inner') = clean_up_inner_mapping (LB a) (back_index_all_\<beta> a back_index) inner"
 proof -
   let ?per\<alpha> = "\<lambda>\<alpha>. case mapping \<alpha> of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = cl ps;
-           (bsC, inC) = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inn
+      (let psC = filter (LA \<alpha>) ps;
+           (bsC, inC) = clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inn
        in if bsC = [] \<and> psC = [] then None else Some ((\<alpha>, bsC), (inC, psC)))"
   have bi_eq: "back_index' = map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
-    using cu by (simp add: clean_up_temporal_gen_def Let_def)
+    using cu by (simp add: clean_up_temporal_def Let_def)
   from mem have "(a, bs) \<in> set (map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
     using bi_eq by simp
   from fst_map_mem[OF this] obtain e where
@@ -958,11 +1112,11 @@ proof -
   next
     case (Some ip)
     obtain inn ps where ipe: "ip = (inn, ps)" by (cases ip)
-    obtain bsC inC where ci: "clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha>0 back_index) inn = (bsC, inC)"
+    obtain bsC inC where ci: "clean_up_inner_mapping (LB \<alpha>0) (back_index_all_\<beta> \<alpha>0 back_index) inn = (bsC, inC)"
       by fastforce
-    from Some ipe ci ev have "(if bsC = [] \<and> cl ps = [] then None else Some ((\<alpha>0, bsC), (inC, cl ps))) = Some e"
+    from Some ipe ci ev have "(if bsC = [] \<and> filter (LA \<alpha>0) ps = [] then None else Some ((\<alpha>0, bsC), (inC, filter (LA \<alpha>0) ps))) = Some e"
       by (simp add: Let_def)
-    hence "e = ((\<alpha>0, bsC), (inC, cl ps))" by (auto split: if_splits)
+    hence "e = ((\<alpha>0, bsC), (inC, filter (LA \<alpha>0) ps))" by (auto split: if_splits)
     with fe have "(a, bs) = (\<alpha>0, bsC)" by simp
     hence ab: "a = \<alpha>0" "bs = bsC" by auto
     from Some ipe ci ab show ?thesis by auto
@@ -970,27 +1124,27 @@ proof -
 qed
 
 lemma clean_up_temporal_dropped_pseq_empty:
-  assumes cu: "clean_up_temporal_gen cl mode f_tp I obs back_index mapping = (back_index', sats_seqs')"
+  assumes cu: "clean_up_temporal LB LA back_index mapping = (back_index', sats_seqs')"
       and lk: "sats_seqs' \<alpha> = None"
       and in\<alpha>s: "\<alpha> \<in> set (back_index_all_\<alpha> back_index)"
       and mp: "mapping \<alpha> = Some (inner, pseq)"
-  shows "cl pseq = []"
+  shows "filter (LA \<alpha>) pseq = []"
 proof (rule ccontr)
-  assume ne: "cl pseq \<noteq> []"
+  assume ne: "filter (LA \<alpha>) pseq \<noteq> []"
   let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = cl ps;
-           (bsC, inC) = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> a back_index) inn
+      (let psC = filter (LA a) ps;
+           (bsC, inC) = clean_up_inner_mapping (LB a) (back_index_all_\<beta> a back_index) inn
        in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
-  obtain bsC inC where ci: "clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner = (bsC, inC)"
-    by (cases "clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner") auto
-  have per\<alpha>: "?per\<alpha> \<alpha> = Some ((\<alpha>, bsC), (inC, cl pseq))"
+  obtain bsC inC where ci: "clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inner = (bsC, inC)"
+    by (cases "clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inner") auto
+  have per\<alpha>: "?per\<alpha> \<alpha> = Some ((\<alpha>, bsC), (inC, filter (LA \<alpha>) pseq))"
     using mp ci ne by (simp add: Let_def)
   have ss_eq: "sats_seqs' = map_of (map (\<lambda>((a,_),x). (a, x))
         (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))))"
-    using cu by (simp add: clean_up_temporal_gen_def Let_def)
-  have inSome: "Some ((\<alpha>, bsC), (inC, cl pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
+    using cu by (simp add: clean_up_temporal_def Let_def)
+  have inSome: "Some ((\<alpha>, bsC), (inC, filter (LA \<alpha>) pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
     using in\<alpha>s per\<alpha> by (metis (no_types, lifting) image_eqI set_map)
-  have inThe: "((\<alpha>, bsC), (inC, cl pseq))
+  have inThe: "((\<alpha>, bsC), (inC, filter (LA \<alpha>) pseq))
         \<in> set (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
     using inSome by (rule the_filter_Some_mem)
   hence "\<alpha> \<in> fst ` set (map (\<lambda>((a,_),x). (a, x))
@@ -1001,28 +1155,391 @@ proof (rule ccontr)
 qed
 
 lemma clean_up_temporal_key_survives:
-  assumes cu: "clean_up_temporal_gen cl mode f_tp I obs back_index mapping = (back_index', sats_seqs')"
+  assumes cu: "clean_up_temporal LB LA back_index mapping = (back_index', sats_seqs')"
       and ain: "\<alpha> \<in> set (back_index_all_\<alpha> back_index)"
       and mp:  "mapping \<alpha> = Some (inner, pseq)"
-      and ci:  "clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> \<alpha> back_index) inner = (\<beta>s', inner')"
+      and ci:  "clean_up_inner_mapping (LB \<alpha>) (back_index_all_\<beta> \<alpha> back_index) inner = (\<beta>s', inner')"
       and bsne:"\<beta>s' \<noteq> []"
   shows "\<alpha> \<in> fst ` set back_index'"
 proof -
   let ?per\<alpha> = "\<lambda>a. case mapping a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
-      (let psC = cl ps;
-           (bsC, inC) = clean_up_inner_mapping mode f_tp I obs (back_index_all_\<beta> a back_index) inn
+      (let psC = filter (LA a) ps;
+           (bsC, inC) = clean_up_inner_mapping (LB a) (back_index_all_\<beta> a back_index) inn
        in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
   let ?m3 = "map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))"
-  have bi: "back_index' = map fst ?m3" using cu by (simp add: clean_up_temporal_gen_def Let_def)
-  have per: "?per\<alpha> \<alpha> = Some ((\<alpha>, \<beta>s'), (inner', cl pseq))"
+  have bi: "back_index' = map fst ?m3" using cu by (simp add: clean_up_temporal_def Let_def)
+  have per: "?per\<alpha> \<alpha> = Some ((\<alpha>, \<beta>s'), (inner', filter (LA \<alpha>) pseq))"
     using mp ci bsne by (simp add: case_prod_beta)
-  hence "Some ((\<alpha>, \<beta>s'), (inner', cl pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
+  hence "Some ((\<alpha>, \<beta>s'), (inner', filter (LA \<alpha>) pseq)) \<in> set (map ?per\<alpha> (back_index_all_\<alpha> back_index))"
     using ain by force
-  hence inm3: "Some ((\<alpha>, \<beta>s'), (inner', cl pseq)) \<in> set (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))" by simp
-  have "((\<alpha>, \<beta>s'), (inner', cl pseq)) \<in> set ?m3"
+  hence inm3: "Some ((\<alpha>, \<beta>s'), (inner', filter (LA \<alpha>) pseq)) \<in> set (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index)))" by simp
+  have "((\<alpha>, \<beta>s'), (inner', filter (LA \<alpha>) pseq)) \<in> set ?m3"
     using inm3 by (rule the_Some_mem)
   hence "(\<alpha>, \<beta>s') \<in> set (map fst ?m3)" by force
   thus ?thesis using bi by force
+qed
+
+subsection \<open>The collector preserves the invariant\<close>
+
+text \<open>Collecting at a liveness predicate that only shrank keeps every record a live witness
+  needs: a record is dropped only when no witness in it is live any more.  The kept actives stay
+  free of overlap because their outputs are separated by gaps, which survive any filtering.\<close>
+
+lemma clean_up_sats_preserves_wf_Sats:
+  assumes cu: "clean_up_sats L' \<beta> sats = Some (\<beta>', sats')"
+      and wf: "wf_Sats mode L proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and mono: "\<And>j. L' j \<Longrightarrow> L j"
+      and wfobs: "wf_obs_seq obs"
+  shows "wf_Sats mode L' proj I obs ooov\<alpha> ooov\<beta> v sats'"
+proof -
+  have AF: "active sats' = filter (alive_act L') (active sats)" by (rule clean_up_sats_active_list[OF cu])
+  have PF: "parked sats' = filter (alive_park L') (parked sats)" by (rule clean_up_sats_parked_list[OF cu])
+  have Asub: "set (active sats') \<subseteq> set (active sats)" using AF by auto
+  have Psub: "set (parked sats') \<subseteq> set (parked sats)" using PF by auto
+  have wfa: "\<forall>s \<in> set (active sats). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s"
+   and srt: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats)"
+   and nov: "\<not> overlap (active sats) mode"
+   and w4: "\<forall>s \<in> set (active sats). sat_endpoints_ok mode I obs s"
+   and w5: "\<forall>s \<in> set (parked sats).
+     \<forall>k \<in> (if mode = Temporal.Past then {beta_tp s + 1 .. sequence s} else {sequence s ..< beta_tp s}).
+       (proj v, k) \<in> ooov\<alpha>"
+   and w6: "\<forall>s \<in> set (parked sats). (v, beta_tp s) \<in> ooov\<beta>"
+   and w8: "\<forall>s \<in> set (active sats).
+     \<forall>k \<in> (if mode = Temporal.Past then {lowest_tp s + 1 .. lowest_out s} else {highest_out s ..< highest_tp s}).
+       (proj v, k) \<in> ooov\<alpha>"
+    using wf unfolding wf_Sats_def by simp_all
+  have gap: "sorted_wrt (\<lambda>x y. Suc (highest_out x) < lowest_out y) (active sats)"
+    by (rule active_output_gap[OF wfa srt nov wfobs])
+  have gap': "sorted_wrt (\<lambda>x y. highest_out x + 1 < lowest_out y) (active sats')"
+    unfolding AF using sorted_wrt_filter[OF gap] by simp
+  have nov': "\<not> overlap (active sats') mode"
+    by (rule out_gap_imp_no_overlap[OF _ gap']) (use wfa Asub in blast)
+  have keepA: "\<And>s j. s \<in> set (active sats) \<Longrightarrow> j \<in> {lowest_tp s..highest_tp s} \<Longrightarrow> L' j \<Longrightarrow> s \<in> set (active sats')"
+    unfolding AF alive_act_def by auto
+  have keepP: "\<And>s. s \<in> set (parked sats) \<Longrightarrow> L' (beta_tp s) \<Longrightarrow> s \<in> set (parked sats')"
+    unfolding PF alive_park_def by auto
+  have aA: "\<forall>s\<in>set (active sats'). alive_act L' s" using AF by simp
+  have aP: "\<forall>s\<in>set (parked sats'). alive_park L' s" using PF by simp
+  have srt': "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats')"
+    unfolding AF by (rule sorted_wrt_filter[OF srt])
+  have cov': "if mode = Temporal.Past
+   then (\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs j i'
+      then \<exists>s \<in> set (active sats'). j \<in> {lowest_tp s..highest_tp s}
+      else \<exists>s \<in> set (parked sats'). beta_tp s = j))
+   else (\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<longrightarrow>
+     (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs i' j
+      then \<exists>s \<in> set (active sats'). j \<in> {lowest_tp s..highest_tp s}
+      else \<exists>s \<in> set (parked sats'). beta_tp s = j))"
+  proof (cases mode)
+    case Past
+    have cov: "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<longrightarrow>
+      (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs j i'
+       then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+       else \<exists>s \<in> set (parked sats). beta_tp s = j)"
+      by (insert wf[unfolded Past wf_Sats_Past_def], elim conjE, assumption)
+    have "\<forall>i j. (v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<longrightarrow>
+      (if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs j i'
+       then \<exists>s \<in> set (active sats'). j \<in> {lowest_tp s..highest_tp s}
+       else \<exists>s \<in> set (parked sats'). beta_tp s = j)"
+    proof (intro allI impI)
+      fix i j assume S': "(v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>)"
+      have l': "L' j" by (rule SEQ_live_anchor[OF S'])
+      have l: "L j" by (rule mono[OF l'])
+      have S: "(v, i, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>)"
+        using S' l by (auto simp: SEQ_def live_verdicts_def)
+      have br: "(\<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs j i')
+              = (\<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs j i')"
+        using l l' by (auto simp: SEQ_def live_verdicts_def)
+      show "if \<exists>i'. (v, i', j) \<in> SEQ proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs j i'
+            then \<exists>s \<in> set (active sats'). j \<in> {lowest_tp s..highest_tp s}
+            else \<exists>s \<in> set (parked sats'). beta_tp s = j"
+        using cov[rule_format, OF S] keepA[OF _ _ l'] keepP l' unfolding br
+        by (auto split: if_splits)
+    qed
+    thus ?thesis using Past by simp
+  next
+    case Future
+    have cov: "\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<longrightarrow>
+      (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs i' j
+       then \<exists>s \<in> set (active sats). j \<in> {lowest_tp s..highest_tp s}
+       else \<exists>s \<in> set (parked sats). beta_tp s = j)"
+      by (insert wf[unfolded Future wf_Sats_Future_def], elim conjE, assumption)
+    have "\<forall>i j. (v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<longrightarrow>
+      (if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs i' j
+       then \<exists>s \<in> set (active sats'). j \<in> {lowest_tp s..highest_tp s}
+       else \<exists>s \<in> set (parked sats'). beta_tp s = j)"
+    proof (intro allI impI)
+      fix i j assume S': "(v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>)"
+      have l': "L' j" by (rule SEQ_fut_live_anchor[OF S'])
+      have l: "L j" by (rule mono[OF l'])
+      have S: "(v, i, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>)"
+        using S' l by (auto simp: SEQ_fut_def live_verdicts_def)
+      have br: "(\<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs i' j)
+              = (\<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>) \<and> tp_qualifies I obs i' j)"
+        using l l' by (auto simp: SEQ_fut_def live_verdicts_def)
+      show "if \<exists>i'. (v, i', j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L' ooov\<beta>) \<and> tp_qualifies I obs i' j
+            then \<exists>s \<in> set (active sats'). j \<in> {lowest_tp s..highest_tp s}
+            else \<exists>s \<in> set (parked sats'). beta_tp s = j"
+        using cov[rule_format, OF S] keepA[OF _ _ l'] keepP l' unfolding br
+        by (auto split: if_splits)
+    qed
+    thus ?thesis using Future by simp
+  qed
+  show ?thesis unfolding wf_Sats_def
+  proof (intro conjI)
+    show "\<forall>s \<in> set (active sats'). wf_Sat mode proj I obs ooov\<alpha> ooov\<beta> v s" using wfa Asub by blast
+    show "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) (active sats')" by (rule srt')
+    show "\<not> overlap (active sats') mode" by (rule nov')
+    show "\<forall>s \<in> set (active sats'). sat_endpoints_ok mode I obs s" using w4 Asub by blast
+    show "\<forall>s \<in> set (parked sats').
+     \<forall>k \<in> (if mode = Temporal.Past then {beta_tp s + 1 .. sequence s} else {sequence s ..< beta_tp s}).
+       (proj v, k) \<in> ooov\<alpha>" using w5 Psub by blast
+    show "\<forall>s \<in> set (parked sats'). (v, beta_tp s) \<in> ooov\<beta>" using w6 Psub by blast
+    show "\<forall>s \<in> set (active sats').
+     \<forall>k \<in> (if mode = Temporal.Past then {lowest_tp s + 1 .. lowest_out s} else {highest_out s ..< highest_tp s}).
+       (proj v, k) \<in> ooov\<alpha>" using w8 Asub by blast
+    show "\<forall>s \<in> set (active sats'). alive_act L' s" by (rule aA)
+    show "\<forall>s \<in> set (parked sats'). alive_park L' s" by (rule aP)
+  qed (rule cov')
+qed
+lemma clean_up_inner_mapping_preserves_wf_Sats:
+  assumes cu: "clean_up_inner_mapping L' \<beta>s mapping = (\<beta>s', inner')"
+      and wf: "\<And>b sats. mapping b = Some sats \<Longrightarrow> wf_Sats mode L proj I obs ooov\<alpha> ooov\<beta> b sats"
+      and mono: "\<And>j. L' j \<Longrightarrow> L j" and wfobs: "wf_obs_seq obs"
+      and lk: "inner' b' = Some sats'"
+  shows "wf_Sats mode L' proj I obs ooov\<alpha> ooov\<beta> b' sats'"
+proof -
+  have "inner' = map_of (map the (filter (\<lambda>i. i \<noteq> None)
+       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L' b sats) \<beta>s)))"
+    using cu by (simp add: clean_up_inner_mapping_def Let_def)
+  with lk have "map_of (map the (filter (\<lambda>i. i \<noteq> None)
+       (map (\<lambda>b. case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L' b sats) \<beta>s))) b' = Some sats'"
+    by simp
+  from map_of_clean_lookup[OF this] obtain b where
+    someb: "(case mapping b of None \<Rightarrow> None | Some sats \<Rightarrow> clean_up_sats L' b sats) = Some (b', sats')"
+    by auto
+  then obtain sats where mb: "mapping b = Some sats" and cus: "clean_up_sats L' b sats = Some (b', sats')"
+    by (cases "mapping b") auto
+  have bb: "b' = b" using clean_up_sats_subset[OF cus] by simp
+  show ?thesis
+    by (rule clean_up_sats_preserves_wf_Sats[OF cus wf[OF mb, unfolded bb[symmetric]] mono wfobs])
+qed
+
+text \<open>A live witness of a beta key is held by some record of that key.\<close>
+
+lemma wf_Sats_witness_record:
+  assumes wf: "wf_Sats mode L proj I obs ooov\<alpha> ooov\<beta> v sats"
+      and bj: "(v, j) \<in> ooov\<beta>" and lj: "L j"
+  shows "(\<exists>s\<in>set (active sats). j \<in> {lowest_tp s..highest_tp s}) \<or> (\<exists>s\<in>set (parked sats). beta_tp s = j)"
+proof (cases mode)
+  case Past
+  have "(v, j, j) \<in> SEQ proj ooov\<alpha> (live_verdicts L ooov\<beta>)"
+    using bj lj by (auto simp: SEQ_def live_verdicts_def)
+  with wf[unfolded Past wf_Sats_Past_def] show ?thesis by (meson conjunct2)
+next
+  case Future
+  have "(v, j, j) \<in> SEQ_fut proj ooov\<alpha> (live_verdicts L ooov\<beta>)"
+    using bj lj by (auto simp: SEQ_fut_def live_verdicts_def)
+  with wf[unfolded Future wf_Sats_Future_def] show ?thesis by (meson conjunct2)
+qed
+
+lemma clean_up_temporal_preserves_wf_temporal_gc:
+  assumes wf: "wf_temporal_gc mode LB LA ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
+      and cu: "(back_index', sats_seqs') = clean_up_temporal LB' LA' back_index sats_seqs"
+      and monoB: "\<And>a j. LB' a j \<Longrightarrow> LB a j"
+      and monoA: "\<And>a k. LA' a k \<Longrightarrow> LA a k"
+      and wfobs: "wf_obs_seq obs"
+  shows "wf_temporal_gc mode LB' LA' ooov\<alpha> ooov\<beta> \<alpha> \<beta> proj I obs attrs back_index' sats_seqs'"
+proof -
+  note wfd = wf[unfolded wf_temporal_gc_unfold]
+  have cu': "clean_up_temporal LB' LA' back_index sats_seqs = (back_index', sats_seqs')" using cu by simp
+  have bdom: "fst ` set back_index' = dom sats_seqs'" by (rule clean_up_temporal_back_index_dom[OF cu'])
+  have preall: "\<forall>a b. case sats_seqs a of
+      Some (inn, ps) \<Rightarrow> distinct ps \<and> (case inn b of
+          Some s \<Rightarrow> b \<in> fst ` ooov\<beta> \<and> a = proj b \<and> wf_Sats mode (LB a) proj I obs ooov\<alpha> ooov\<beta> b s
+        | None \<Rightarrow> True)
+        \<and> a \<in> fst ` set back_index \<and> set (back_index_all_\<beta> a back_index) = dom inn
+        \<and> set ps = {i. (a, i) \<in> ooov\<alpha> \<and> LA a i}
+    | None \<Rightarrow> a \<notin> fst ` set back_index \<and> {i. (a, i) \<in> ooov\<alpha> \<and> LA a i} = {}"
+    using wfd by blast
+  have dba: "distinct (back_index_all_\<alpha> back_index')"
+  proof -
+    let ?per\<alpha> = "\<lambda>a. case sats_seqs a of None \<Rightarrow> None | Some (inn, ps) \<Rightarrow>
+        (let psC = filter (LA' a) ps;
+             (bsC, inC) = clean_up_inner_mapping (LB' a) (back_index_all_\<beta> a back_index) inn
+         in if bsC = [] \<and> psC = [] then None else Some ((a, bsC), (inC, psC)))"
+    have bi: "back_index' = map fst (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
+      using cu' by (simp add: clean_up_temporal_def Let_def)
+    have cond: "\<And>a. a \<in> set (back_index_all_\<alpha> back_index) \<Longrightarrow> ?per\<alpha> a \<noteq> None \<Longrightarrow> fst (fst (the (?per\<alpha> a))) = a"
+      by (auto split: option.splits prod.splits if_splits simp: Let_def)
+    have "back_index_all_\<alpha> back_index' = map (\<lambda>e. fst (fst e)) (map the (filter (\<lambda>i. i \<noteq> None) (map ?per\<alpha> (back_index_all_\<alpha> back_index))))"
+      unfolding bi by (simp add: back_index_all_\<alpha>_def o_def case_prod_beta)
+    also have "\<dots> = filter (\<lambda>a. ?per\<alpha> a \<noteq> None) (back_index_all_\<alpha> back_index)"
+      by (rule map_fstfst_clean_eq_filter[OF cond])
+    finally have eq: "back_index_all_\<alpha> back_index' = filter (\<lambda>a. ?per\<alpha> a \<noteq> None) (back_index_all_\<alpha> back_index)" .
+    have "distinct (back_index_all_\<alpha> back_index)" using wfd by blast
+    thus ?thesis unfolding eq by (simp add: distinct_filter)
+  qed
+  show ?thesis unfolding wf_temporal_gc_unfold
+  proof (intro conjI)
+    show "proj = perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)" using wfd by blast
+    show "attrs (1::2) = fv_tra \<alpha>" using wfd by blast
+    show "attrs (2::2) = fv_tra \<beta>" using wfd by blast
+    show "\<forall>(a, bs)\<in>set back_index'. \<forall>b\<in>set bs. a = proj b"
+    proof safe
+      fix a bs b assume abm: "(a, bs) \<in> set back_index'" and bm: "b \<in> set bs"
+      from clean_up_temporal_back_index_lookup[OF cu' abm] obtain inner pseq inner' where
+        ci: "(bs, inner') = clean_up_inner_mapping (LB' a) (back_index_all_\<beta> a back_index) inner" by blast
+      from clean_up_inner_mapping_betas_subset[OF ci[symmetric]] bm have "b \<in> set (back_index_all_\<beta> a back_index)" by auto
+      from back_index_all_\<beta>_mem[OF this] obtain vals where abi: "(a, vals) \<in> set back_index" and bvals: "b \<in> set vals" by blast
+      have "\<forall>(x, vs)\<in>set back_index. \<forall>v\<in>set vs. x = proj v" using wfd by blast
+      with abi bvals show "a = proj b" by fastforce
+    qed
+    show "distinct (back_index_all_\<alpha> back_index')" by (rule dba)
+    show "\<forall>\<alpha>_key \<beta>_key. case sats_seqs' \<alpha>_key of
+        Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+            Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats mode (LB' \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+          | None \<Rightarrow> True)
+          \<and> \<alpha>_key \<in> fst ` set back_index' \<and> set (back_index_all_\<beta> \<alpha>_key back_index') = dom inner
+          \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA' \<alpha>_key i}
+      | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index' \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA' \<alpha>_key i} = {}"
+    proof (intro allI)
+      fix \<alpha>_key \<beta>_key
+      show "case sats_seqs' \<alpha>_key of
+          Some (inner, pseq) \<Rightarrow> distinct pseq \<and> (case inner \<beta>_key of
+              Some sats \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats mode (LB' \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key sats
+            | None \<Rightarrow> True)
+            \<and> \<alpha>_key \<in> fst ` set back_index' \<and> set (back_index_all_\<beta> \<alpha>_key back_index') = dom inner
+            \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA' \<alpha>_key i}
+        | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index' \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA' \<alpha>_key i} = {}"
+      proof (cases "sats_seqs' \<alpha>_key")
+        case None
+        note lk = None
+        hence "\<alpha>_key \<notin> dom sats_seqs'" by (simp add: domIff)
+        hence \<alpha>nbi: "\<alpha>_key \<notin> fst ` set back_index'" using bdom by simp
+        have pk: "case sats_seqs \<alpha>_key of
+             Some (inn, ps) \<Rightarrow> distinct ps \<and> (case inn \<beta>_key of
+                 Some s \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key s
+               | None \<Rightarrow> True)
+               \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inn
+               \<and> set ps = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}
+           | None \<Rightarrow> \<alpha>_key \<notin> fst ` set back_index \<and> {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i} = {}"
+          using preall by blast
+        have empty: "{i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA' \<alpha>_key i} = {}"
+        proof (cases "sats_seqs \<alpha>_key")
+          case None
+          hence "{i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i} = {}" using pk by simp
+          thus ?thesis using monoA by blast
+        next
+          case (Some ip)
+          obtain inner pseq where ipe: "ip = (inner, pseq)" by (cases ip)
+          with Some have mp: "sats_seqs \<alpha>_key = Some (inner, pseq)" by simp
+          have inbi: "\<alpha>_key \<in> fst ` set back_index" using pk mp by simp
+          hence in\<alpha>s: "\<alpha>_key \<in> set (back_index_all_\<alpha> back_index)" by (simp add: set_back_index_all_\<alpha>)
+          have setp: "set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}" using pk mp by simp
+          have "filter (LA' \<alpha>_key) pseq = []"
+            by (rule clean_up_temporal_dropped_pseq_empty[OF cu' lk in\<alpha>s mp])
+          thus ?thesis using setp monoA by (auto simp: filter_empty_conv)
+        qed
+        from lk \<alpha>nbi empty show ?thesis by simp
+      next
+        case (Some ip)
+        obtain inner' pseq' where ipe: "ip = (inner', pseq')" by (cases ip)
+        with Some have lk: "sats_seqs' \<alpha>_key = Some (inner', pseq')" by simp
+        from clean_up_temporal_mapping_lookup[OF cu' lk] obtain inner pseq \<beta>s' where
+          mp: "sats_seqs \<alpha>_key = Some (inner, pseq)"
+          and psq: "pseq' = filter (LA' \<alpha>_key) pseq"
+          and ci: "(\<beta>s', inner') = clean_up_inner_mapping (LB' \<alpha>_key) (back_index_all_\<beta> \<alpha>_key back_index) inner"
+          by blast
+        have pre\<alpha>\<beta>: "distinct pseq \<and> (case inner \<beta>_key of
+                Some s \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key s
+              | None \<Rightarrow> True)
+              \<and> \<alpha>_key \<in> fst ` set back_index \<and> set (back_index_all_\<beta> \<alpha>_key back_index) = dom inner
+              \<and> set pseq = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA \<alpha>_key i}"
+          using preall[rule_format, of \<alpha>_key \<beta>_key] mp by simp
+        have wfinner: "\<And>b s. inner b = Some s \<Longrightarrow> wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> b s"
+        proof -
+          fix b s assume B: "inner b = Some s"
+          from preall[rule_format, of \<alpha>_key b] mp B
+          show "wf_Sats mode (LB \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> b s"
+            by (simp only: option.case prod.case) blast
+        qed
+        have dpseq': "distinct pseq'" using psq pre\<alpha>\<beta> by simp
+        have inbi: "\<alpha>_key \<in> fst ` set back_index'" using lk bdom by (auto simp: domIff)
+        have pseqrel: "set pseq' = {i. (\<alpha>_key, i) \<in> ooov\<alpha> \<and> LA' \<alpha>_key i}"
+          using psq pre\<alpha>\<beta> monoA by auto
+        have innercase: "case inner' \<beta>_key of
+              Some s \<Rightarrow> \<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key \<and> wf_Sats mode (LB' \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key s
+            | None \<Rightarrow> True"
+        proof (cases "inner' \<beta>_key")
+          case None thus ?thesis by simp
+        next
+          case (Some s)
+          from clean_up_inner_mapping_dom[OF ci[symmetric] Some] obtain so where iso: "inner \<beta>_key = Some so" by blast
+          have memb: "\<beta>_key \<in> fst ` ooov\<beta> \<and> \<alpha>_key = proj \<beta>_key" using pre\<alpha>\<beta> iso by (simp split: option.splits)
+          have "wf_Sats mode (LB' \<alpha>_key) proj I obs ooov\<alpha> ooov\<beta> \<beta>_key s"
+            by (rule clean_up_inner_mapping_preserves_wf_Sats[OF ci[symmetric] wfinner monoB wfobs Some])
+          with memb Some show ?thesis by simp
+        qed
+        have g1: "set (back_index_all_\<beta> \<alpha>_key back_index') = dom inner'"
+        proof -
+          from inbi obtain bs0 where mem0: "(\<alpha>_key, bs0) \<in> set back_index'" by (auto simp: image_iff)
+          from clean_up_temporal_back_index_lookup[OF cu' mem0] obtain inner0 pseq0 inner'0 where
+            mp0: "sats_seqs \<alpha>_key = Some (inner0, pseq0)"
+            and ci0: "(bs0, inner'0) = clean_up_inner_mapping (LB' \<alpha>_key) (back_index_all_\<beta> \<alpha>_key back_index) inner0" by blast
+          from mp0 mp have ie0: "inner0 = inner" by simp
+          have bbs: "bs0 = \<beta>s'" using ci0 ci ie0 by (metis Pair_inject)
+          have "back_index_all_\<beta> \<alpha>_key back_index' = bs0" by (rule back_index_all_\<beta>_distinct_eq[OF mem0 dba])
+          hence "back_index_all_\<beta> \<alpha>_key back_index' = \<beta>s'" using bbs by simp
+          moreover have "dom inner' = set \<beta>s'" by (rule clean_up_inner_mapping_dom_eq[OF ci[symmetric]])
+          ultimately show ?thesis by simp
+        qed
+        show ?thesis using lk dpseq' innercase inbi pseqrel g1 by (simp split: option.splits)
+      qed
+    qed
+    show "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> LB' (proj b) j \<longrightarrow>
+        (\<exists>inner pseq sats. sats_seqs' (proj b) = Some (inner, pseq) \<and> inner b = Some sats)"
+    proof (intro allI impI, elim conjE)
+      fix b j assume bj: "(b, j) \<in> ooov\<beta>" and aj_new: "LB' (proj b) j"
+      have aj_old: "LB (proj b) j" by (rule monoB[OF aj_new])
+      have OLDdt: "\<forall>b j. (b, j) \<in> ooov\<beta> \<and> LB (proj b) j \<longrightarrow>
+          (\<exists>inner pseq sats. sats_seqs (proj b) = Some (inner, pseq) \<and> inner b = Some sats)" using wfd by blast
+      from OLDdt bj aj_old obtain inner_b pseq_b sats_b where
+        sqb: "sats_seqs (proj b) = Some (inner_b, pseq_b)" and innb: "inner_b b = Some sats_b" by blast
+      have wfsb: "wf_Sats mode (LB (proj b)) proj I obs ooov\<alpha> ooov\<beta> b sats_b"
+        using preall[rule_format, of "proj b" b] sqb innb by (simp split: option.splits)
+      have dompk: "set (back_index_all_\<beta> (proj b) back_index) = dom inner_b"
+        using preall[rule_format, of "proj b" b] sqb by simp
+      have projbi: "proj b \<in> fst ` set back_index"
+        using preall[rule_format, of "proj b" b] sqb by simp
+      have cov: "(\<exists>s\<in>set (active sats_b). j \<in> {lowest_tp s..highest_tp s}) \<or> (\<exists>s\<in>set (parked sats_b). beta_tp s = j)"
+        by (rule wf_Sats_witness_record[OF wfsb bj aj_old])
+      have alive_sat: "(\<exists>s\<in>set (active sats_b). alive_act (LB' (proj b)) s) \<or> (\<exists>s\<in>set (parked sats_b). alive_park (LB' (proj b)) s)"
+        using cov aj_new by (auto simp: alive_act_def alive_park_def)
+      from clean_up_sats_alive_survives[OF alive_sat] obtain sats_b' where
+        cs: "clean_up_sats (LB' (proj b)) b sats_b = Some (b, sats_b')" by blast
+      have bin: "b \<in> set (back_index_all_\<beta> (proj b) back_index)" using innb dompk by auto
+      obtain \<beta>s' inner'_im where ci: "clean_up_inner_mapping (LB' (proj b)) (back_index_all_\<beta> (proj b) back_index) inner_b = (\<beta>s', inner'_im)"
+        by fastforce
+      from clean_up_inner_mapping_survivor[OF ci bin innb cs]
+      have b\<beta>s': "b \<in> set \<beta>s'" and innim: "inner'_im b \<noteq> None" by auto
+      have ain\<alpha>: "proj b \<in> set (back_index_all_\<alpha> back_index)" using projbi by (simp add: set_back_index_all_\<alpha>)
+      have bsne: "\<beta>s' \<noteq> []" using b\<beta>s' by auto
+      have "proj b \<in> fst ` set back_index'"
+        by (rule clean_up_temporal_key_survives[OF cu' ain\<alpha> sqb ci bsne])
+      hence "proj b \<in> dom sats_seqs'" using bdom by simp
+      then obtain inner'' pseq'' where ss': "sats_seqs' (proj b) = Some (inner'', pseq'')" by auto
+      from clean_up_temporal_mapping_lookup[OF cu' ss'] obtain inner2 pseq2 \<beta>s2 where
+        mp2: "sats_seqs (proj b) = Some (inner2, pseq2)"
+        and ci2: "(\<beta>s2, inner'') = clean_up_inner_mapping (LB' (proj b)) (back_index_all_\<beta> (proj b) back_index) inner2" by blast
+      have "inner2 = inner_b" using mp2 sqb by simp
+      with ci2 ci have "inner'' = inner'_im" by (metis Pair_inject)
+      hence "inner'' b \<noteq> None" using innim by simp
+      then obtain sats'' where "inner'' b = Some sats''" by auto
+      thus "\<exists>inner pseq sats. sats_seqs' (proj b) = Some (inner, pseq) \<and> inner b = Some sats" using ss' by blast
+    qed
+  qed
 qed
 
 end

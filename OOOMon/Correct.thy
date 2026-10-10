@@ -240,11 +240,12 @@ lemma steps_ii_since:
    = (case ev of
         pTS i t \<Rightarrow>
           (let obs' = insert_into_obsseq i t obs;
-               (sats', out) = insert_time Temporal.Past i obs' I back_index sats
+               (sats', out) = insert_time Temporal.Past i obs' I back_index sats;
+               (bi', sats'') = clean_up_temporal (op_LB I dn obs' sats') (op_LA I dn obs' sats') back_index sats'
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
                  @ settle (newly_since dn obs dn obs' I),
-               since_op dn proj I obs' attrs back_index sats'))
+               since_op dn proj I obs' attrs bi' sats''))
       | _ \<Rightarrow> ([], since_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons since_op_TS Let_def case_prod_beta)
 
@@ -260,22 +261,19 @@ lemma steps_ii_until:
    = (case ev of
         pTS i t \<Rightarrow>
           (let obs' = insert_into_obsseq i t obs;
-               (sats', out) = insert_time Temporal.Future i obs' I back_index sats
+               (sats', out) = insert_time Temporal.Future i obs' I back_index sats;
+               (bi', sats'') = clean_up_temporal (op_LB_fut I dn obs' sats') (op_LA_fut I dn obs' sats') back_index sats'
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
                  @ settle (newly_until dn obs dn obs' I),
-               until_op dn proj I obs' attrs back_index sats'))
+               until_op dn proj I obs' attrs bi' sats''))
       | _ \<Rightarrow> ([], until_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons until_op_TS Let_def case_prod_beta)
 
-text \<open>\<^const>\<open>neg_since_op\<close> sits in the same position, and for a sharper reason than
-  either positive operator: a timestamp is what settles a window test, and a NEGATED window test is
-  settled by the same timestamp.  The broadcast is therefore not absorbed here either.  Note the
-  call is \<open>rneg_compute_results\<close> at the ALPHA channel's completed set: the operator reads
-  its carrier even on a broadcast, which no positive operator does.  The claim tail is there for
-  the reason it is there on the positive relay, and the ORDER is what is new: the verdict block
-  must precede the claim, because on this operator the very timestamp that retires a candidate can
-  both release a negated verdict at \<open>i\<close> and COMPLETE \<open>i\<close>, and
+text \<open>\<^const>\<open>neg_since_op\<close> sits in the same position: a timestamp settles a negated window
+  test as it settles a positive one.  The claim tail is there for the reason it is there on the
+  positive relay, and the verdict block precedes it: the timestamp that retires a candidate can
+  both release a negated verdict at \<open>i\<close> and complete \<open>i\<close>, and
   \<^const>\<open>valid_outputs\<close> reads the verdict against the pre-claim completed set.\<close>
 
 lemma steps_ii_negsince:
@@ -283,34 +281,30 @@ lemma steps_ii_negsince:
    = (case ev of
         pTS i t \<Rightarrow>
           (let obs' = insert_into_obsseq i t obs;
-               (sats', out) = rneg_compute_results obs' I (dn 1) back_index sats
+               (sats', out) = insert_time Temporal.Past i obs' I back_index sats;
+               (bi', sats'') = clean_up_temporal (op_LB_neg Temporal.Past I dn obs' sats')
+                                 (\<lambda>_. neg_LP Temporal.Past I dn obs') back_index sats'
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
                  @ settle (newly_since dn obs dn obs' I),
-               neg_since_op dn proj I obs' attrs back_index sats'))
+               neg_since_op dn proj I obs' attrs bi' sats''))
       | _ \<Rightarrow> ([], neg_since_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons neg_since_op_TS Let_def case_prod_beta)
 
-text \<open>And \<^const>\<open>neg_until_op\<close>, which is the same relay with one extra dependency: the
-  recomputation runs at the operator's OWN frontier
-  \<open>wm_until_op I obs (min (hull_of (dn 1)) (hull_of (dn 2))) - 1\<close>, so the broadcast reads
-  both completed sets as well as the observation sequence.  That is why the frontier's stability
-  across a timestamp insert has to be proved rather than observed.  The claim tail and its position
-  after the verdict block are as on the Past relay, and for the same reason; only the direction of
-  the retired candidates differs, a suffix \<open>j \<ge> i\<close> rather than a prefix.\<close>
+text \<open>And \<^const>\<open>neg_until_op\<close>, the same relay read forward.\<close>
 
 lemma steps_ii_neguntil:
   "steps (neg_until_op dn proj I obs attrs back_index sats) (ii ev)
    = (case ev of
         pTS i t \<Rightarrow>
           (let obs' = insert_into_obsseq i t obs;
-               (sats', out) = rneg_compute_results_fut
-                 (wm_until_op I obs (min (hull_of (dn 1)) (hull_of (dn 2))) - 1)
-                 obs' I (dn 1) back_index sats
+               (sats', out) = insert_time Temporal.Future i obs' I back_index sats;
+               (bi', sats'') = clean_up_temporal (op_LB_neg Temporal.Future I dn obs' sats')
+                                 (\<lambda>_. neg_LP Temporal.Future I dn obs') back_index sats'
            in (List.maps (\<lambda>(w, is). map (\<lambda>j. oVal j
                    (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) w)) is) out
                  @ settle (newly_until dn obs dn obs' I),
-               neg_until_op dn proj I obs' attrs back_index sats'))
+               neg_until_op dn proj I obs' attrs bi' sats''))
       | _ \<Rightarrow> ([], neg_until_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons neg_until_op_TS Let_def case_prod_beta)
 
@@ -1277,7 +1271,7 @@ next
     by (rule rwf_Since.hyps(1))
   have wf: "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats" by (rule rwf_Since.hyps(6))
   note core = wf_sinceD_core[OF wf]
-  have sm: "sats_maximal proj (oooverdicts \<pi> \<alpha>) sats" by (rule wf_sinceD_sats[OF wf])
+  have sm: "since_cover proj I dn obs (oooverdicts \<pi> \<alpha>) sats" by (rule wf_sinceD_sats[OF wf])
   from core[unfolded wf_temporal_gc_Past_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
@@ -1480,30 +1474,34 @@ next
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
   text \<open>Preservation.  The batch theorem delivers the state, the core invariant at the new
-    frontier and the maximality conjunct in one go; the two channel batches complete the children's
+    completed sets and the cover in one go; the two channel batches complete the children's
     verdict sets, which is what turns its operator-level arguments into specification sets.\<close>
-  note batch = since_op_steps[OF conjI[OF core sm] legal legalts os wf_temporal_shape_compl[OF wf_sinceD_shape[OF wf]] pin
-                               wf_temporal_shape_complS[OF wf_sinceD_shape[OF wf]] wfobs]
+  note batch = since_op_steps[OF conjI[OF core sm] legal legalts os pin wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    and core': "wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
+    and core': "wf_temporal_gc Temporal.Past
+                  (since_LB I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}))
+                  (since_LA I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}))
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
                   \<alpha> \<beta> proj I
                   (obs_after obs ins) attrs bi' ss'"
-    and smf: "sats_maximal proj (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
+    and smf: "since_cover proj I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
     by blast
   have A: "oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha>"
     unfolding merge1 using mono1 by blast
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
-  have core'': "wf_temporal_gc Temporal.Past (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
+  have core'': "wf_temporal_gc Temporal.Past
+                  (since_LB I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>))
+                  (since_LA I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>))
                   (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
                   \<alpha> \<beta> proj I
                   (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
   have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
-  have smf': "sats_maximal proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
+  have smf': "since_cover proj I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>) ss'"
+    using smf unfolding A .
   have wf': "wf_since \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     unfolding wf_since_def wf_temporal_shape_def
     using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_sinceD_shape[OF wf]] obsref' wfobs' smf' by blast
@@ -1522,19 +1520,13 @@ next
     temporal direction the operator reads.  The batch, the three obligations of \<open>key\<close>
     (\<^const>\<open>valid_ts\<close>, \<open>refl'\<close> and \<^const>\<open>pinned_ins\<close>) and the three
     merged-stream side conditions are settled by the identical argument, because all of them speak
-    about the token stream and the completed sets rather than about the window.
-
-    One conjunct of the invariant is new, and it is re-established from the SAME merge equation
-    that turns the operator's verdict arguments into specification sets.  Finiteness of the
-    \<open>\<alpha>\<close>-verdicts survives because a batch is a list, so it contributes finitely many
-    pairs.\<close>
+    about the token stream and the completed sets rather than about the window.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (until_op dn proj I obs attrs back_index sats)"
     by (rule rwf_Until.hyps(1))
   have wf: "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats" by (rule rwf_Until.hyps(6))
   note core = wf_untilD_core[OF wf]
-  have sm: "sats_maximal_fut proj (oooverdicts \<pi> \<alpha>) sats" by (rule wf_untilD_sats[OF wf])
-  have fin: "finite (oooverdicts \<pi> \<alpha>)" by (rule wf_untilD_fin[OF wf])
+  have sm: "until_cover proj I dn obs (oooverdicts \<pi> \<alpha>) sats" by (rule wf_untilD_sats[OF wf])
   from core[unfolded wf_temporal_gc_Future_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
@@ -1726,45 +1718,35 @@ next
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
-  have len\<beta>: "\<forall>(w, j) \<in> oooverdicts \<pi> \<beta>. length w = length (attrs 2)"
-  proof (intro ballI, clarify)
-    fix w j assume "(w, j) \<in> oooverdicts \<pi> \<beta>"
-    hence "length w = length (fv_tra \<beta>)" by (rule oooverdicts_length)
-    thus "length w = length (attrs 2)" unfolding a2 .
-  qed
-  note batch = until_op_steps[OF conjI[OF core sm] legal legalts os
-                                  wf_temporal_shape_compl[OF wf_untilD_shape[OF wf]] len\<beta> fin pin wf_temporal_shape_complS[OF wf_untilD_shape[OF wf]] wfobs]
+  note batch = until_op_steps[OF conjI[OF core sm] legal legalts os pin wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    and core': "wf_temporal_gc Temporal.Future (wm_until_op I (obs_after obs ins)
-                    (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
+    and core': "wf_temporal_gc Temporal.Future
+                  (until_LB I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}))
+                  (until_LA I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}))
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
                   \<alpha> \<beta> proj I
                   (obs_after obs ins) attrs bi' ss'"
-    and smf: "sats_maximal_fut proj (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
+    and smf: "until_cover proj I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins}) ss'"
     by blast
   have A: "oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha>"
     unfolding merge1 using mono1 by blast
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
-  have core'': "wf_temporal_gc Temporal.Future (wm_until_op I (obs_after obs ins)
-                    (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
+  have core'': "wf_temporal_gc Temporal.Future
+                  (until_LB I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>))
+                  (until_LA I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>))
                   (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
                   \<alpha> \<beta> proj I
                   (obs_after obs ins) attrs bi' ss'"
     using core' unfolding A B .
   have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
-  have smf': "sats_maximal_fut proj (oooverdicts \<pi>' \<alpha>) ss'" using smf unfolding A .
-  have fin': "finite (oooverdicts \<pi>' \<alpha>)"
-  proof -
-    have "finite (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})"
-      by (rule finite_UnI[OF fin finite_input_Val_pairs])
-    thus ?thesis unfolding A .
-  qed
+  have smf': "until_cover proj I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>) ss'"
+    using smf unfolding A .
   have wf': "wf_until \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     unfolding wf_until_def wf_temporal_shape_def
-    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_untilD_shape[OF wf]] obsref' wfobs' smf' fin' by blast
+    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_untilD_shape[OF wf]] obsref' wfobs' smf' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (Until \<alpha> I \<beta>)"
@@ -1779,7 +1761,7 @@ next
   text \<open>Structurally the \<open>rwf_Since\<close> case, and deliberately so.  The three places it
     differs all trace back to one fact, that this operator READS its alpha completed set:
 
-    \<^item> the maximality conjunct travels over \<open>absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)\<close>
+    \<^item> the invariant and the cover travel over \<open>absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)\<close>
       rather than over the verdict set, so \<open>fin1\<close> is needed to move it to \<open>\<pi>'\<close>;
     \<^item> \<open>neg_since_op_step_ok\<close> takes \<open>fin1\<close> a SECOND time, as its \<open>mergeC\<close>
       hypothesis, because the completed set appears in the specification of
@@ -1800,9 +1782,9 @@ next
   have wf: "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
     by (rule rwf_NegSince.hyps(6))
   note core = wf_NegSinceD_core[OF wf]
-  have sm: "sats_maximal proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
+  have sm: "since_cover proj I dn obs (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
     by (rule wf_NegSinceD_sats[OF wf])
-  from core[unfolded rwf_negi_gc_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
+  from core[unfolded wf_neg_gc_def] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     using wf_temporal_shapeD_dn[OF wf_NegSinceD_shape[OF wf]] by blast+
@@ -1988,35 +1970,26 @@ next
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
-  note batch = neg_since_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_temporal_shape_compl[OF wf_NegSinceD_shape[OF wf]] pin wf_temporal_shape_complS[OF wf_NegSinceD_shape[OF wf]] wfobs]
+  note batch = neg_since_op_steps[OF wf_NegSince_inv[OF wf] legal legalts os pin wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = neg_since_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    and core': "rwf_negi_gc Temporal.Past
-                  (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
-                  (final_dn dn ins)
+    and inv': "neg_since_inv I (final_dn dn ins) (obs_after obs ins)
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
-                  \<alpha> \<beta> proj I (obs_after obs ins) attrs bi' ss'"
-    and smf: "sats_maximal proj (absent (set_of (final_dn dn ins 1))
-                (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})) ss'"
+                  \<alpha> \<beta> proj attrs bi' ss'"
     by blast
   have A: "oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha>"
     unfolding merge1 using mono1 by blast
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
-  have core'': "rwf_negi_gc Temporal.Past
-                  (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2)) - 1)
-                  (final_dn dn ins) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
-                  \<alpha> \<beta> proj I (obs_after obs ins) attrs bi' ss'"
-    using core' unfolding A B .
+  have inv'': "neg_since_inv I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
+                 \<alpha> \<beta> proj attrs bi' ss'"
+    using inv' unfolding A B .
   have wfobs': "wf_obs_seq (obs_after obs ins)" by (rule wf_obs_seq_obs_after[OF legalts wfobs])
-  have smf': "sats_maximal proj
-                (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
-    using smf unfolding A .
   have wf': "wf_NegSince \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     unfolding wf_NegSince_def wf_temporal_shape_def
-    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_NegSinceD_shape[OF wf]] obsref' wfobs' smf' by blast
+    using inv''[unfolded neg_since_inv_def] fin1 fin2 wf_temporal_shapeD_fv[OF wf_NegSinceD_shape[OF wf]]
+      obsref' wfobs' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (NegSince \<alpha> I \<beta>)"
@@ -2031,24 +2004,14 @@ next
   text \<open>The \<open>wf_NegSince\<close> case with the mode flipped, and the wire does not notice the
     difference: every fact this case assembles -- the two merge equations, the two completion
     equations, the legality of the relayed segment, and the \<open>key\<close> triple -- is a statement
-    about the CARRIER and the OBSERVATION SEQUENCE, and the frontier a Future operator derives from
-    them appears only inside the operator's own invariant.  So the derived frontier costs nothing
-    HERE; it was paid for inside \<open>neg_until_op_steps\<close>, where the timestamp branch had to
-    prove it stable.
-
-    The one textual difference is that facts are extracted through
-    \<open>rwf_negi_gc_Future_unfold\<close> rather than through \<open>rwf_negi_gc_unfold\<close>: at
-    \<^const>\<open>Temporal.Future\<close> the raw definition still carries the mode test, and
-    \<open>blast\<close> does not clear it.\<close>
+    about the CARRIER and the OBSERVATION SEQUENCE.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (neg_until_op dn proj I obs attrs back_index sats)"
     by (rule rwf_NegUntil.hyps(1))
   have wf: "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
     by (rule rwf_NegUntil.hyps(6))
   note core = wf_NegUntilD_core[OF wf]
-  have sm: "sats_maximal_fut proj (absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)) sats"
-    by (rule wf_NegUntilD_sats[OF wf])
-  from core[unfolded rwf_negi_gc_Future_unfold] have a1: "attrs (1::2) = fv_tra \<alpha>"
+  from core[unfolded wf_neg_gc_def] have a1: "attrs (1::2) = fv_tra \<alpha>"
     and a2: "attrs (2::2) = fv_tra \<beta>" by blast+
   have d1: "set_of (dn 1) = compl_set \<pi> \<alpha>" and d2: "set_of (dn 2) = compl_set \<pi> \<beta>"
     using wf_temporal_shapeD_dn[OF wf_NegUntilD_shape[OF wf]] by blast+
@@ -2234,38 +2197,27 @@ next
   have obsref': "obs_reflects \<pi>' (obs_after obs ins)" using key by blast
   have legalts: "valid_ts obs ins" using key by blast
   have pin: "pinned_ins dn obs ins" using key by blast
-  note batch = neg_until_op_steps[OF conjI[OF core sm] legal legalts os
-                 wf_temporal_shape_compl[OF wf_NegUntilD_shape[OF wf]] pin wf_temporal_shape_complS[OF wf_NegUntilD_shape[OF wf]] wfobs]
+  note batch = neg_until_op_steps[OF wf_NegUntil_inv[OF wf] legal legalts os pin wfobs]
   from batch obtain bi' ss' where
         opeq: "op' = neg_until_op (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
-    and core': "rwf_negi_gc Temporal.Future
-                  (wm_until_op I (obs_after obs ins)
-                     (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
-                  (final_dn dn ins)
+    and inv': "neg_until_inv I (final_dn dn ins) (obs_after obs ins)
                   (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})
                   (oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins})
-                  \<alpha> \<beta> proj I (obs_after obs ins) attrs bi' ss'"
-    and smf: "sats_maximal_fut proj (absent (set_of (final_dn dn ins 1))
-                (oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins})) ss'"
+                  \<alpha> \<beta> proj attrs bi' ss'"
     by blast
   have A: "oooverdicts \<pi> \<alpha> \<union> {(v, i). Val (1::2) i v \<in> set ins} = oooverdicts \<pi>' \<alpha>"
     unfolding merge1 using mono1 by blast
   have B: "oooverdicts \<pi> \<beta> \<union> {(v, i). Val (2::2) i v \<in> set ins} = oooverdicts \<pi>' \<beta>"
     unfolding merge2 using mono2 by blast
-  have core'': "rwf_negi_gc Temporal.Future
-                  (wm_until_op I (obs_after obs ins)
-                     (min (hull_of (final_dn dn ins 1)) (hull_of (final_dn dn ins 2))) - 1)
-                  (final_dn dn ins) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
-                  \<alpha> \<beta> proj I (obs_after obs ins) attrs bi' ss'"
-    using core' unfolding A B .
+  have inv'': "neg_until_inv I (final_dn dn ins) (obs_after obs ins) (oooverdicts \<pi>' \<alpha>) (oooverdicts \<pi>' \<beta>)
+                 \<alpha> \<beta> proj attrs bi' ss'"
+    using inv' unfolding A B .
   have wfobs': "wf_obs_seq (obs_after obs ins)"
     by (rule wf_obs_seq_obs_after[OF legalts wfobs])
-  have smf': "sats_maximal_fut proj
-                (absent (set_of (final_dn dn ins 1)) (oooverdicts \<pi>' \<alpha>)) ss'"
-    using smf unfolding A .
   have wf': "wf_NegUntil \<pi>' \<alpha> \<beta> (final_dn dn ins) proj I (obs_after obs ins) attrs bi' ss'"
     unfolding wf_NegUntil_def wf_temporal_shape_def
-    using core'' fin1 fin2 wf_temporal_shapeD_fv[OF wf_NegUntilD_shape[OF wf]] obsref' wfobs' smf' by blast
+    using inv''[unfolded neg_until_inv_def] fin1 fin2 wf_temporal_shapeD_fv[OF wf_NegUntilD_shape[OF wf]]
+      obsref' wfobs' by blast
   show ?case
   proof (intro conjI)
     show "wf_state \<pi>' M' (NegUntil \<alpha> I \<beta>)"

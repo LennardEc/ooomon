@@ -881,38 +881,7 @@ next
   qed
 qed
 
-subsection \<open>clean_up_pseq_fut_pos and get_pseq\<close>
-
-text \<open>The cleaner kept \<open>n\<close> when every point strictly between \<open>n\<close> and the frontier is in
-  the list, which it tested by membership for every \<open>n\<close> and every point.  That is one
-  comparison with the run below the frontier.\<close>
-
-declare clean_up_pseq_fut_pos_code [code del]
-
-lemma clean_up_pseq_fut_pos_code5 [code]:
-  "clean_up_pseq_fut_pos f_tp pseq =
-     (let c = run_len f_tp (filter (\<lambda>n. n < f_tp) (rev (sort pseq)))
-      in filter (\<lambda>n. f_tp \<le> Suc (n + c)) pseq)"
-proof -
-  define d where "d = filter (\<lambda>n. n < f_tp) (rev (sort pseq))"
-  have sd: "sorted (rev d)" unfolding d_def by (simp add: rev_filter)
-  have bd: "\<forall>x \<in> set d. x \<le> f_tp" unfolding d_def by auto
-  have md: "\<And>j. j < f_tp \<Longrightarrow> j \<in> set d \<longleftrightarrow> j \<in> set pseq" unfolding d_def by auto
-  have per: "\<And>n. (f_tp \<le> n \<or> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq))
-               \<longleftrightarrow> f_tp \<le> Suc (n + run_len f_tp d)"
-  proof -
-    fix n
-    have "(\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq) \<longleftrightarrow> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set d)"
-      using md by auto
-    also have "\<dots> \<longleftrightarrow> f_tp \<le> Suc (n + run_len f_tp d)"
-      by (rule run_len_iff[OF sd bd])
-    finally show "(f_tp \<le> n \<or> (\<forall>k. n < k \<and> k < f_tp \<longrightarrow> k \<in> set pseq))
-               \<longleftrightarrow> f_tp \<le> Suc (n + run_len f_tp d)"
-      by auto
-  qed
-  show ?thesis
-    unfolding clean_up_pseq_fut_pos_def Let_def d_def[symmetric] per ..
-qed
+subsection \<open>get_pseq\<close>
 
 text \<open>\<^const>\<open>get_pseq\<close> uses only the length of the run that \<^const>\<open>collect_seq\<close> builds
   with \<open>acc @ [x]\<close>; the run is counted instead.\<close>
@@ -939,11 +908,10 @@ lemma get_pseq_code [code]:
             tp)"
   unfolding get_pseq_def Let_def length_collect_seq by simp
 
-subsection \<open>tps_top and tps_holes\<close>
+subsection \<open>tps_top\<close>
 
-text \<open>Both went through \<^const>\<open>set_of\<close>, which builds a fresh set from the carrier on every
-  call, and \<^const>\<open>tps_holes\<close> did so once per candidate.  On the sorted carrier the top is
-  a fold and the holes are one merge walk.\<close>
+text \<open>\<^const>\<open>tps_top\<close> went through \<^const>\<open>set_of\<close>, which builds a fresh set from the
+  carrier on every call.  On the sorted carrier the top is a fold.\<close>
 
 lemma tps_top_code [code]: "tps_top t = fold max (Rep_tpset t) 0"
 proof -
@@ -990,15 +958,6 @@ next
   have upt: "[k ..< k + Suc n] = k # [Suc k ..< Suc k + n]" by (simp add: upt_conv_Cons)
   show ?case
     unfolding holes_walk.simps Let_def ys_def[symmetric] m tail upt by simp
-qed
-
-lemma tps_holes_code [code]:
-  "tps_holes t = holes_walk (Rep_tpset t) 0 (Suc (tps_top t))"
-proof -
-  have s: "sorted (Rep_tpset t)" using Rep_tpset[of t] by simp
-  have c: "\<forall>j \<ge> 0. j \<in> set (Rep_tpset t) \<longleftrightarrow> j \<in> set_of t" by (simp add: set_of.rep_eq)
-  show ?thesis
-    unfolding tps_holes_def using holes_walk_eq[OF s c, of "Suc (tps_top t)"] by simp
 qed
 
 section \<open>since_ok in one walk\<close>
