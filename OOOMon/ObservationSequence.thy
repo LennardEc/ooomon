@@ -792,4 +792,65 @@ proof -
   qed
 qed
 
+subsection \<open>The update as splitting the observation that contains the time-point\<close>
+
+text \<open>The paper presents \<^const>\<open>insert_into_obsseq\<close> as replacing the unique observation
+  that contains the new time-point by its split; a literal never needs splitting.\<close>
+
+fun split_obs :: "tp \<Rightarrow> ts \<Rightarrow> obs \<Rightarrow> obs_seq" where
+  "split_obs i t (Interval j u k u') =
+     (if j < i then [Interval j u (i - 1) t] else []) @ [Literal i t] @
+     (if i < k then [Interval (i + 1) t k u'] else [])"
+| "split_obs i t (InfInterval j u) =
+     (if j < i then [Interval j u (i - 1) t] else []) @ [Literal i t, InfInterval (i + 1) t]"
+| "split_obs i t (Literal _ _) = [Literal i t]"
+
+lemma find_index_obs_unique:
+  assumes wf: "wf_obs_seq obs" and kl: "k < length obs" and ins: "inside_tp tp (obs ! k)"
+  shows "find_index_obs tp compare_tp obs = k"
+proof -
+  define f where "f = find_index_obs tp compare_tp obs"
+  have fl: "f < length obs" and fins: "inside_tp tp (obs ! f)"
+    using find_index_obs_inside[OF wf, of tp] by (simp_all add: f_def)
+  have "f \<le> k" by (rule cover_idx_mono[OF wf fl fins kl ins order_refl])
+  moreover have "k \<le> f" by (rule cover_idx_mono[OF wf kl ins fl fins order_refl])
+  ultimately show ?thesis by (simp add: f_def)
+qed
+
+lemma insert_into_obsseq_split:
+  assumes wf: "wf_obs_seq (\<omega>1 @ e # \<omega>2)" and ins: "inside_tp tp e"
+    and notlit: "\<And>t. e \<noteq> Literal tp t"
+  shows "insert_into_obsseq tp ts (\<omega>1 @ e # \<omega>2) = \<omega>1 @ split_obs tp ts e @ \<omega>2"
+proof -
+  let ?\<omega> = "\<omega>1 @ e # \<omega>2"
+  have idx: "find_index_obs tp compare_tp ?\<omega> = length \<omega>1"
+    using ins by (intro find_index_obs_unique[OF wf]) auto
+  have wfe: "wf_obs e" using wf by (simp add: wf_obs_seq_def)
+  have zero: "\<omega>1 = []" if tp0: "tp = 0"
+  proof -
+    have wf0: "wf_obs (?\<omega> ! 0)" and st0: "obs_start (?\<omega> ! 0) = 0"
+      using wf by (auto simp: wf_obs_seq_def list_all_length hd_conv_nth)
+    have "inside_tp tp (?\<omega> ! 0)"
+      using obs_start_le_end[OF wf0] st0 tp0 by (cases "?\<omega> ! 0") auto
+    hence "find_index_obs tp compare_tp ?\<omega> = 0"
+      by (intro find_index_obs_unique[OF wf]) simp_all
+    thus ?thesis using idx by simp
+  qed
+  have suffix: "rev (take (length ?\<omega> - length \<omega>1 - 1) (rev ?\<omega>)) = \<omega>2"
+    by (simp add: rev_take)
+  show ?thesis
+  proof (cases "tp = 0")
+    case True
+    with zero have e1: "\<omega>1 = []" by simp
+    have tl: "(if 1 < length ?\<omega> then rev (butlast (rev ?\<omega>)) else []) = \<omega>2"
+      using e1 by auto
+    show ?thesis using True e1 ins notlit wfe tl
+      by (cases e) (auto simp: insert_into_obsseq_def)
+  next
+    case False
+    show ?thesis using False ins notlit wfe idx suffix
+      by (cases e) (auto simp: insert_into_obsseq_def Let_def nth_append)
+  qed
+qed
+
 end
