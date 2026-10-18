@@ -207,12 +207,43 @@ definition pred_verdicts ::
       (p, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i \<and> FV_tra (Pred p ts) \<subseteq> dom v}"
 
 text \<open>The verdicts of a predicate are settledness-free, so this is its @{const ooomon_rt}
-  verdict set at every settledness family alike.\<close>
+  verdict set at every settledness family alike.  The operators read partial maps and the
+  semantics reads valuation lists; a partial map defined on the free variables is read as the
+  list @{const lval}, and a list as the total map @{term "Some \<circ> (!) v"}.\<close>
 
 lemma pred_verdicts_ooomon_rt:
-  "pred_verdicts p ts \<pi> = {(map (the o v) (fv_tra (Pred p ts)), i) | v i.
-      ooomon_rt S \<pi> v i (Pred p ts) \<and> FV_tra (Pred p ts) \<subseteq> dom v}"
-  unfolding pred_verdicts_def by simp
+  "pred_verdicts p ts \<pi> = {(map ((!) v) (fv_tra (Pred p ts)), i) | v i. ooomon_rt S \<pi> v i (Pred p ts)}"
+proof (intro set_eqI iffI)
+  fix x assume "x \<in> pred_verdicts p ts \<pi>"
+  then obtain f i where x: "x = (map (the \<circ> f) (fv_tra (Pred p ts)), i)"
+    and g: "(p, map (eval_trm f) ts) \<in> r\<Gamma> \<pi> i"
+    unfolding pred_verdicts_def by blast
+  define v where "v = lval f (fv_tra (Pred p ts))"
+  have fv: "Formula.fv_trm t \<subseteq> set (fv_tra (Pred p ts))" if "t \<in> set ts" for t
+    using that by (auto simp: List.maps_eq)
+  have e: "map (Formula.eval_trm v) ts = map (eval_trm f) ts"
+  proof (rule map_cong[OF refl])
+    fix t assume "t \<in> set ts"
+    hence "\<forall>x \<in> Formula.fv_trm t. v ! x = the (f x)"
+      using fv unfolding v_def by (blast intro: nth_lval)
+    thus "Formula.eval_trm v t = eval_trm f t" by (rule eval_trm_nth)
+  qed
+  have m: "map ((!) v) (fv_tra (Pred p ts)) = map (the \<circ> f) (fv_tra (Pred p ts))"
+    unfolding v_def by (rule map_nth_lval) simp
+  have "ooomon_rt S \<pi> v i (Pred p ts)" using g by (simp add: e)
+  hence "(map ((!) v) (fv_tra (Pred p ts)), i) \<in>
+         {(map ((!) v) (fv_tra (Pred p ts)), i) | v i. ooomon_rt S \<pi> v i (Pred p ts)}" by blast
+  thus "x \<in> {(map ((!) v) (fv_tra (Pred p ts)), i) | v i. ooomon_rt S \<pi> v i (Pred p ts)}"
+    unfolding x m .
+next
+  fix x assume "x \<in> {(map ((!) v) (fv_tra (Pred p ts)), i) | v i. ooomon_rt S \<pi> v i (Pred p ts)}"
+  then obtain v i where x: "x = (map ((!) v) (fv_tra (Pred p ts)), i)"
+    and g: "(p, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i" by auto
+  have "x = (map (the \<circ> (Some \<circ> (!) v)) (fv_tra (Pred p ts)), i)" using x by (simp add: comp_def)
+  moreover have "(p, map (eval_trm (Some \<circ> (!) v)) ts) \<in> r\<Gamma> \<pi> i" using g by simp
+  moreover have "FV_tra (Pred p ts) \<subseteq> dom (Some \<circ> (!) v)" by auto
+  ultimately show "x \<in> pred_verdicts p ts \<pi>" unfolding pred_verdicts_def by blast
+qed
 
 definition pred_settled ::
   "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow> (event_data list \<times> nat) set" where

@@ -6275,7 +6275,7 @@ corollary gmonitor_complete_wrt_trace_build_c:
       and leg: "extend_rts (map gpin_of ms) rempty = Some \<pi>"
       and run: "steps (gbuild_c \<phi>) ms = (out, M')"
       and emb: "rembed \<pi> \<sigma>"
-      and cov: "(\<lambda>x. Some (v ! x), i) \<in> RSS \<pi> \<phi>"
+      and cov: "(v, i) \<in> RSS \<pi> \<phi>"
       and sat: "ooosat \<sigma> v i \<phi>"
   shows "GoVal i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
 proof -

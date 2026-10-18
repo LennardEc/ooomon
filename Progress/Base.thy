@@ -597,6 +597,51 @@ lemma recon_valuation:
   using assms by (auto simp: map_upds_map_conv restrict_map_def domIff)
 
 
+text \<open>Valuations of the semantics are de Bruijn lists, as in MFODL; the operators keep working
+  with partial maps.  These lemmas pass between the two, as in OOOMon.\<close>
+
+lemma eval_trm_Some_nth[simp]: "eval_trm (Some \<circ> (!) v) = Formula.eval_trm v"
+proof
+  fix t show "eval_trm (Some \<circ> (!) v) t = Formula.eval_trm v t" by (induct t) auto
+qed
+
+lemma eval_trm_nth: "\<forall>x\<in>Formula.fv_trm t. v ! x = the (f x) \<Longrightarrow> Formula.eval_trm v t = eval_trm f t"
+  by (induct t) auto
+
+definition lval :: "(nat \<rightharpoonup> 'a) \<Rightarrow> nat list \<Rightarrow> 'a list" where
+  "lval f xs = map (the \<circ> f) [0..<Suc (Max (insert 0 (set xs)))]"
+
+lemma nth_lval[simp]: "x \<in> set xs \<Longrightarrow> lval f xs ! x = the (f x)"
+proof -
+  assume "x \<in> set xs"
+  then have "x < Suc (Max (insert 0 (set xs)))" by (simp add: less_Suc_eq_le)
+  then show ?thesis unfolding lval_def by (simp del: upt_Suc)
+qed
+
+lemma map_nth_lval[simp]: "set ys \<subseteq> set xs \<Longrightarrow> map ((!) (lval f xs)) ys = map (the \<circ> f) ys"
+  by auto
+
+text \<open>Every tuple over distinct variables is the projection of some valuation list.\<close>
+
+lemma tuple_lval: "distinct xs \<Longrightarrow> length xs = length u \<Longrightarrow> map ((!) (lval [xs [\<mapsto>] u] xs)) xs = u"
+  by (simp add: map_upds_map_same)
+
+text \<open>A tuple projected from a valuation list, read back into an environment, recovers the
+  list on its variables, and evaluates a term over them like the list.\<close>
+
+lemma recon_nth: "a \<in> set xs \<Longrightarrow> (Map.empty(xs [\<mapsto>] map ((!) v) xs)) a = Some (v ! a)"
+  by (auto simp: map_upds_map_conv restrict_map_def)
+
+lemma eval_trm_tuple_nth:
+  assumes "Formula.fv_trm t \<subseteq> set attrs"
+  shows "eval_trm (Map.empty(attrs [\<mapsto>] map ((!) v) attrs)) t = Formula.eval_trm v t"
+proof -
+  have "eval_trm (Map.empty(attrs [\<mapsto>] map ((!) v) attrs)) t = eval_trm (Some \<circ> (!) v) t"
+    using assms by (intro eval_trm_cong) (auto simp: map_upds_map_conv restrict_map_def)
+  then show ?thesis by simp
+qed
+
+
 lemma all_1: "(x :: 1) = 0" by (metis (full_types) num1_eq_iff)
 
 
@@ -642,7 +687,7 @@ lemma c\<tau>_Some_clength: "c\<tau> \<pi> i \<noteq> None \<Longrightarrow> i <
   by transfer (auto split: if_splits)
 
 
-type_synonym 'a settled = "tra \<Rightarrow> ((nat \<rightharpoonup> 'a) \<times> nat) set"
+type_synonym 'a settled = "tra \<Rightarrow> ('a list \<times> nat) set"
 
 
 definition tp_settled :: "(tra \<Rightarrow> nat set) \<Rightarrow> event_data settled" where
@@ -691,15 +736,15 @@ text \<open>The reference semantics of the preceding sections, with two changes.
 
 primrec ooomon_rt ::
   "event_data settled \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow>
-   (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
-  "ooomon_rt S \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
-| "ooomon_rt S \<pi> v i (ExtendEq \<alpha> x t) = (ooomon_rt S \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
-| "ooomon_rt S \<pi> v i (FilterEq \<alpha> neg t1 t2) = (ooomon_rt S \<pi> v i \<alpha> \<and> (if neg then Not else id) (eval_trm v t1 = eval_trm v t2))"
-| "ooomon_rt S \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> eval_trm v t1 = eval_trm v t2)"
+   event_data list \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "ooomon_rt S \<pi> v i (Pred r ts) = ((r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
+| "ooomon_rt S \<pi> v i (ExtendEq \<alpha> x t) = (ooomon_rt S \<pi> v i \<alpha> \<and> v ! x = Formula.eval_trm v t)"
+| "ooomon_rt S \<pi> v i (FilterEq \<alpha> neg t1 t2) = (ooomon_rt S \<pi> v i \<alpha> \<and> (if neg then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2))"
+| "ooomon_rt S \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> Formula.eval_trm v t1 = Formula.eval_trm v t2)"
 | "ooomon_rt S \<pi> v i (Union \<alpha> \<beta>) = (ooomon_rt S \<pi> v i \<alpha> \<or> ooomon_rt S \<pi> v i \<beta>)"
 | "ooomon_rt S \<pi> v i (Join \<alpha> \<beta>) = (ooomon_rt S \<pi> v i \<alpha> \<and> ooomon_rt S \<pi> v i \<beta>)"
 | "ooomon_rt S \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon_rt S \<pi> v i \<alpha> \<and> \<not> ooomon_rt S \<pi> v i \<beta> \<and> (v, i) \<in> S \<beta>)"
-| "ooomon_rt S \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon_rt S \<pi> (case_nat (Some z) v) i \<alpha>)"
+| "ooomon_rt S \<pi> v i (Exists \<alpha>) = (\<exists>z. ooomon_rt S \<pi> (z # v) i \<alpha>)"
 | "ooomon_rt S \<pi> v i (Since \<alpha> I \<beta>) = (\<exists>j\<le>i.
 (\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow> rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem(\<tau> - \<tau>') I) \<and>
  ooomon_rt S \<pi> v j \<beta> \<and> (\<forall>k \<in> {j <.. i}. ooomon_rt S \<pi> v k \<alpha>))"

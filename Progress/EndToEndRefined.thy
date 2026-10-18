@@ -277,7 +277,7 @@ subsection \<open>Soundness and completeness against \<open>ooosat\<close>\<clos
 
 text \<open>The end-to-end statements.  Soundness holds unconditionally: every value the network emits
   is true of every complete trace @{term \<sigma>} the input embeds into.  Completeness holds under the
-  per-key progress condition @{term "(m, i) \<in> RSS \<pi> \<phi>"}, the refinement of the prefix
+  per-key progress condition @{term "(v, i) \<in> RSS \<pi> \<phi>"}, the refinement of the prefix
   watermark \<open>i < wm \<pi> \<phi>\<close>: once THIS valuation at THIS time-point is settled, a true
   verdict is reported.  The scatter relation @{term "\<forall>p < length (fv_tra \<phi>). v ! (fv_tra \<phi> ! p) = t ! p"}
   relates an output tuple (values listed in @{term "fv_tra \<phi>"} order) to a de Bruijn environment.\<close>
@@ -293,20 +293,21 @@ theorem monitor_sound_wrt_trace_r:
 proof -
   have "(t, i) \<in> rverdicts (RSS \<pi>) \<pi> \<phi>"
     using monitor_correct_r[OF wf leg run] o by blast
-  then obtain m where tm: "t = map (the o m) (fv_tra \<phi>)"
-    and mon: "ooomon_rt (RSS \<pi>) \<pi> m i \<phi>" and dm: "FV_tra \<phi> \<subseteq> dom m"
+  then obtain m where tm: "t = map ((!) m) (fv_tra \<phi>)"
+    and mon: "ooomon_rt (RSS \<pi>) \<pi> m i \<phi>"
     unfolding rverdicts_def by blast
-  have ag: "env_agree (FV_tra \<phi>) m v"
-    unfolding env_agree_def
+  have ag: "\<forall>x \<in> FV_tra \<phi>. v ! x = m ! x"
   proof
     fix x assume "x \<in> FV_tra \<phi>"
     then obtain p where p: "p < length (fv_tra \<phi>)" and px: "fv_tra \<phi> ! p = x"
       by (metis in_set_conv_nth)
     have "v ! x = t ! p" using v p px by auto
-    also have "\<dots> = the (m x)" using tm p px by simp
-    finally show "v ! x = the (m x)" .
+    also have "\<dots> = m ! x" using tm p px by simp
+    finally show "v ! x = m ! x" .
   qed
-  show ?thesis using ooomon_rt_sound[OF mon emb coherent_rt_RSS ag] .
+  have "ooomon_rt (RSS \<pi>) \<pi> v i \<phi>"
+    using mon ooomon_rt_cong[OF RSS_fv_settled ag] by simp
+  then show ?thesis by (rule ooomon_rt_sound[OF _ emb coherent_rt_RSS])
 qed
 
 theorem monitor_complete_wrt_trace_r:
@@ -314,18 +315,14 @@ theorem monitor_complete_wrt_trace_r:
       and leg: "extend_rts xs rempty = Some \<pi>"
       and run: "steps M xs = (out, M')"
       and emb: "rembed \<pi> \<sigma>"
-      and cov: "(\<lambda>x. Some (v ! x), i) \<in> RSS \<pi> \<phi>"
+      and cov: "(v, i) \<in> RSS \<pi> \<phi>"
       and sat: "ooosat \<sigma> v i \<phi>"
   shows "routput.Val i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
 proof -
-  let ?m = "\<lambda>x. Some (v ! x)"
-  have ag: "env_agree (FV_tra \<phi>) ?m v" by (simp add: env_agree_def)
-  have dm: "FV_tra \<phi> \<subseteq> dom ?m" by auto
-  have mon: "ooomon_rt (RSS \<pi>) \<pi> ?m i \<phi>"
-    using ooomon_rt_complete[OF sat cov emb coherent_rt_RSS ag] .
-  have "(map (the o ?m) (fv_tra \<phi>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<phi>"
-    unfolding rverdicts_def using mon dm by blast
-  hence "(map (\<lambda>x. v ! x) (fv_tra \<phi>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<phi>" by (simp add: comp_def)
+  have mon: "ooomon_rt (RSS \<pi>) \<pi> v i \<phi>"
+    using ooomon_rt_complete[OF sat cov emb coherent_rt_RSS] .
+  have "(map (\<lambda>x. v ! x) (fv_tra \<phi>), i) \<in> rverdicts (RSS \<pi>) \<pi> \<phi>"
+    unfolding rverdicts_def using mon by blast
   thus ?thesis using monitor_correct_r[OF wf leg run] by blast
 qed
 
@@ -696,7 +693,7 @@ corollary monitor_complete_wrt_trace_build_r:
       and leg: "extend_rts xs rempty = Some \<pi>"
       and run: "steps (build_r \<phi>) xs = (out, M')"
       and emb: "rembed \<pi> \<sigma>"
-      and cov: "(\<lambda>x. Some (v ! x), i) \<in> RSS \<pi> \<phi>"
+      and cov: "(v, i) \<in> RSS \<pi> \<phi>"
       and sat: "ooosat \<sigma> v i \<phi>"
   shows "routput.Val i (map (\<lambda>x. v ! x) (fv_tra \<phi>)) \<in> set out"
 proof -

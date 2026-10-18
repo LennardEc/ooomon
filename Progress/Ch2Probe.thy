@@ -95,10 +95,9 @@ corollary ch2_coherent_rt: "coherent_rt (rt_of_ctrace \<pi>) (tp_settled (compl_
 
 corollary ch2_sound:
   assumes "rembed (rt_of_ctrace \<pi>) \<sigma>"
-      and "ooomon_rt (tp_settled (compl_set \<pi>)) (rt_of_ctrace \<pi>) m i \<alpha>"
-      and "env_agree (FV_tra \<alpha>) m v"
+      and "ooomon_rt (tp_settled (compl_set \<pi>)) (rt_of_ctrace \<pi>) v i \<alpha>"
     shows "ooosat \<sigma> v i \<alpha>"
-  using assms(2) assms(1) ch2_coherent_rt assms(3) by (rule ooomon_rt_sound)
+  using assms(2) assms(1) ch2_coherent_rt by (rule ooomon_rt_sound)
 
 corollary ch2_le_finest: "tp_settled (compl_set \<pi>) \<phi> \<subseteq> finest_rt (rt_of_ctrace \<pi>) \<phi>"
   by (rule coherent_rt_le_finest[OF ch2_coherent_rt])

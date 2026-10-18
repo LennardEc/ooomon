@@ -11,23 +11,22 @@ text \<open>Standalone illustrations of per-key progress, carved from the progre
 section \<open>Per-key progress licenses a correct verdict\<close>
 
 theorem antijoin_verdict_pointwise:
-  assumes present: "(r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i"
-      and absent:  "(r', map (eval_trm m) ts') \<notin> r\<Gamma> \<pi> i"
-      and settled: "(m, i) \<in> S (Pred r' ts')"
-  shows "ooomon_rt S \<pi> m i (AntiJoin (Pred r ts) (Pred r' ts'))"
+  assumes present: "(r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
+      and absent:  "(r', map (Formula.eval_trm v) ts') \<notin> r\<Gamma> \<pi> i"
+      and settled: "(v, i) \<in> S (Pred r' ts')"
+  shows "ooomon_rt S \<pi> v i (AntiJoin (Pred r ts) (Pred r' ts'))"
   using present absent settled by simp
 
 corollary antijoin_verdict_true:
   assumes coh: "coherent_rt \<pi> S" and emb: "rembed \<pi> \<sigma>"
-      and ag: "env_agree (FV_tra (AntiJoin (Pred r ts) (Pred r' ts'))) m v"
-      and present: "(r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i"
-      and absent:  "(r', map (eval_trm m) ts') \<notin> r\<Gamma> \<pi> i"
-      and settled: "(m, i) \<in> S (Pred r' ts')"
+      and present: "(r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
+      and absent:  "(r', map (Formula.eval_trm v) ts') \<notin> r\<Gamma> \<pi> i"
+      and settled: "(v, i) \<in> S (Pred r' ts')"
   shows "ooosat \<sigma> v i (AntiJoin (Pred r ts) (Pred r' ts'))"
 proof -
-  have "ooomon_rt S \<pi> m i (AntiJoin (Pred r ts) (Pred r' ts'))"
+  have "ooomon_rt S \<pi> v i (AntiJoin (Pred r ts) (Pred r' ts'))"
     using present absent settled by (rule antijoin_verdict_pointwise)
-  thus ?thesis using emb coh ag by (rule ooomon_rt_sound)
+  thus ?thesis using emb coh by (rule ooomon_rt_sound)
 qed
 
 text \<open>The examples that follow all instantiate this theorem at one formula, the motivating
@@ -153,14 +152,14 @@ text \<open>The verdict at the gapped time-point.  An @{const AntiJoin} consults
   @{term 2} is irrelevant to it.\<close>
 
 theorem gap_antijoin_verdict:
-  assumes key: "the (m 0) = EInt 0"
-  shows "ooomon_rt (tp_settled D_gap) gap_trace m 3 wit_fml"
+  assumes key: "v ! 0 = EInt 0"
+  shows "ooomon_rt (tp_settled D_gap) gap_trace v 3 wit_fml"
 proof (rule antijoin_verdict_pointwise)
-  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> gap_trace 3"
+  show "(STR ''user'', map (Formula.eval_trm v) [Formula.Var 0]) \<in> r\<Gamma> gap_trace 3"
     using key by (simp add: r\<Gamma>_gap_trace_3)
-  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> gap_trace 3"
+  show "(STR ''server'', map (Formula.eval_trm v) [Formula.Var 0]) \<notin> r\<Gamma> gap_trace 3"
     using key by (simp add: r\<Gamma>_gap_trace_3)
-  show "(m, 3) \<in> tp_settled D_gap (Pred (STR ''server'') [Formula.Var 0])"
+  show "(v, 3) \<in> tp_settled D_gap (Pred (STR ''server'') [Formula.Var 0])"
     by (simp add: tp_settled_def)
 qed
 
@@ -182,10 +181,10 @@ proof
   assume "prefix_shaped (tp_settled D_gap)"
   then obtain n where n: "tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0]) = {(v, i). i < n}"
     unfolding prefix_shaped_def by blast
-  have "(Map.empty, 3) \<in> tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0])"
+  have "([], 3) \<in> tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0])"
     by (simp add: tp_settled_def)
   hence "3 < n" unfolding n by simp
-  hence "(Map.empty, 2) \<in> tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0])"
+  hence "([], 2) \<in> tp_settled D_gap (Pred (STR ''user'') [Formula.Var 0])"
     unfolding n by simp
   thus False by (simp add: tp_settled_def)
 qed
@@ -206,7 +205,7 @@ proof
     unfolding prefix_shaped_def by blast
   from el have "3 < n" unfolding n by simp
   hence m2: "(v, 2) \<in> S (Pred r ts)" unfolding n by simp
-  have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
+  have "((r, map (Formula.eval_trm v) ts), 2) \<in> rsettled gap_trace"
     by (rule coh_Pred_absent[OF coh m2]) simp
   thus False by (simp add: rsettled_gap_trace)
 qed
@@ -222,7 +221,7 @@ proof -
         (v, 2) \<in> S (Pred r ts) \<and> (\<forall>k \<in> {2 <.. 3}. (v, k) \<in> S \<alpha>)"
     using coh mem reach nr by (rule coh_Since_absent)
   hence m2: "(v, 2) \<in> S (Pred r ts)" by simp
-  have "((r, map (eval_trm v) ts), 2) \<in> rsettled gap_trace"
+  have "((r, map (Formula.eval_trm v) ts), 2) \<in> rsettled gap_trace"
     by (rule coh_Pred_absent[OF coh m2]) simp
   thus False by (simp add: rsettled_gap_trace)
 qed
@@ -270,12 +269,12 @@ proof (rule allI)
 qed
 
 corollary gap_verdict_true:
-  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  assumes key: "v ! 0 = EInt 0"
   shows "ooosat gap_sigma v 3 wit_fml"
 proof -
-  have "ooomon_rt (tp_settled D_gap) gap_trace m 3 wit_fml"
+  have "ooomon_rt (tp_settled D_gap) gap_trace v 3 wit_fml"
     using key by (rule gap_antijoin_verdict)
-  thus ?thesis using rembed_gap_sigma coherent_rt_gap ag by (rule ooomon_rt_sound)
+  thus ?thesis using rembed_gap_sigma coherent_rt_gap by (rule ooomon_rt_sound)
 qed
 
 
@@ -316,9 +315,9 @@ text \<open>The witness family.  An atom is settled at time-point @{term 0} for 
   is settled where both its arguments are, which is what coherence asks of it.  Everywhere else
   the family claims nothing.\<close>
 
-primrec wit_S :: "tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+primrec wit_S :: "event_data settled" where
   "wit_S (Pred r ts) =
-     {(v, i). i = 0 \<and> (r = STR ''user'' \<or> r = STR ''server'') \<and> map (eval_trm v) ts = [EInt 0]}"
+     {(v, i). i = 0 \<and> (r = STR ''user'' \<or> r = STR ''server'') \<and> map (Formula.eval_trm v) ts = [EInt 0]}"
 | "wit_S (ExtendEq \<alpha> x t) = {}"
 | "wit_S (FilterEq \<alpha> n t1 t2) = {}"
 | "wit_S (Equality t1 t2) = {}"
@@ -336,7 +335,7 @@ primrec wit_S :: "tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times>
 lemma coherent_rt_wit: "coherent_rt wit_trace wit_S"
   unfolding coherent_rt_def rsettled_wit_trace by auto
 
-lemma wit_S_fml: "wit_S wit_fml = {(v, i). i = 0 \<and> the (v 0) = EInt 0}"
+lemma wit_S_fml: "wit_S wit_fml = {(v, i). i = 0 \<and> v ! 0 = EInt 0}"
   by auto
 
 text \<open>The verdict.  At the one decided key the monitor reports the @{const AntiJoin}: the
@@ -345,14 +344,14 @@ text \<open>The verdict.  At the one decided key the monitor reports the @{const
   a verdict at a time-point no watermark has reached, licensed by a claim about a single key.\<close>
 
 theorem wit_antijoin_verdict:
-  assumes key: "the (m 0) = EInt 0"
-  shows "ooomon_rt wit_S wit_trace m 0 wit_fml"
+  assumes key: "v ! 0 = EInt 0"
+  shows "ooomon_rt wit_S wit_trace v 0 wit_fml"
 proof (rule antijoin_verdict_pointwise)
-  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> wit_trace 0"
+  show "(STR ''user'', map (Formula.eval_trm v) [Formula.Var 0]) \<in> r\<Gamma> wit_trace 0"
     using key by (simp add: r\<Gamma>_wit_trace)
-  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> wit_trace 0"
+  show "(STR ''server'', map (Formula.eval_trm v) [Formula.Var 0]) \<notin> r\<Gamma> wit_trace 0"
     using key by (simp add: r\<Gamma>_wit_trace)
-  show "(m, 0) \<in> wit_S (Pred (STR ''server'') [Formula.Var 0])" using key by simp
+  show "(v, 0) \<in> wit_S (Pred (STR ''server'') [Formula.Var 0])" using key by simp
 qed
 
 text \<open>And the separation, stated at that same formula.  The family holds some valuations at
@@ -366,9 +365,9 @@ proof
   assume "tp_shaped wit_S"
   hence ind: "\<forall>\<alpha> v v' i. (v, i) \<in> wit_S \<alpha> \<longrightarrow> (v', i) \<in> wit_S \<alpha>"
     by (simp add: tp_shaped_iff)
-  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> wit_S wit_fml"
+  have "([EInt 0], 0) \<in> wit_S wit_fml"
     by (simp add: wit_S_fml)
-  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0) \<in> wit_S wit_fml"
+  hence "([EInt 1], 0) \<in> wit_S wit_fml"
     using ind by blast
   thus False by (simp add: wit_S_fml)
 qed
@@ -413,20 +412,19 @@ text \<open>The payoff.  Soundness applies to the witness, so the verdict licens
   correct.\<close>
 
 corollary wit_verdict_true:
-  assumes emb: "rembed wit_trace \<sigma>" and key: "the (m 0) = EInt 0"
-      and ag: "env_agree (FV_tra wit_fml) m v"
+  assumes emb: "rembed wit_trace \<sigma>" and key: "v ! 0 = EInt 0"
   shows "ooosat \<sigma> v 0 wit_fml"
 proof -
-  have "ooomon_rt wit_S wit_trace m 0 wit_fml" using key by (rule wit_antijoin_verdict)
-  thus ?thesis using emb coherent_rt_wit ag by (rule ooomon_rt_sound)
+  have "ooomon_rt wit_S wit_trace v 0 wit_fml" using key by (rule wit_antijoin_verdict)
+  thus ?thesis using emb coherent_rt_wit by (rule ooomon_rt_sound)
 qed
 
 corollary wit_verdict_true_somewhere:
-  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  assumes key: "v ! 0 = EInt 0"
   shows "ooosat wit_sigma v 0 wit_fml"
-  using rembed_wit_sigma key ag by (rule wit_verdict_true)
+  using rembed_wit_sigma key by (rule wit_verdict_true)
 
-text \<open>Completeness is conditional on @{term "(m, i) \<in> S \<alpha>"}, and so far nothing shows that the
+text \<open>Completeness is conditional on @{term "(v, i) \<in> S \<alpha>"}, and so far nothing shows that the
   condition is needed.  It is.  A second completion of the SAME trace holds a second user, which
   @{const rembed} permits because presence is one-directional: a trace never invents a fact, but
   a completion may carry facts the trace has not heard of.  At that second user the formula is
@@ -473,7 +471,7 @@ text \<open>Every event at the one time-point is settled, so the time-point is c
 lemma tp_complete_prefix_trace: "tp_complete prefix_trace 0"
   unfolding tp_complete_def by (simp add: rsettled_prefix_trace)
 
-primrec prefix_S :: "tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+primrec prefix_S :: "event_data settled" where
   "prefix_S (Pred r ts) = {(v, i). i < 1}"
 | "prefix_S (ExtendEq \<alpha> x t) = {}"
 | "prefix_S (FilterEq \<alpha> n t1 t2) = {}"
@@ -505,14 +503,14 @@ text \<open>The verdict the corner earns: at the complete time-point the anti-jo
   the traditional model promises below its bound.\<close>
 
 theorem prefix_verdict:
-  assumes key: "the (m 0) = EInt 0"
-  shows "ooomon_rt prefix_S prefix_trace m 0 wit_fml"
+  assumes key: "v ! 0 = EInt 0"
+  shows "ooomon_rt prefix_S prefix_trace v 0 wit_fml"
 proof (rule antijoin_verdict_pointwise)
-  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> prefix_trace 0"
+  show "(STR ''user'', map (Formula.eval_trm v) [Formula.Var 0]) \<in> r\<Gamma> prefix_trace 0"
     using key by (simp add: r\<Gamma>_prefix_trace_0)
-  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> prefix_trace 0"
+  show "(STR ''server'', map (Formula.eval_trm v) [Formula.Var 0]) \<notin> r\<Gamma> prefix_trace 0"
     using key by (simp add: r\<Gamma>_prefix_trace_0)
-  show "(m, 0) \<in> prefix_S (Pred (STR ''server'') [Formula.Var 0])" by simp
+  show "(v, 0) \<in> prefix_S (Pred (STR ''server'') [Formula.Var 0])" by simp
 qed
 
 text \<open>And the corner is realisable: the completion of the per-key witness completes this trace
@@ -533,12 +531,12 @@ proof (rule allI)
 qed
 
 corollary prefix_verdict_true:
-  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  assumes key: "v ! 0 = EInt 0"
   shows "ooosat wit_sigma v 0 wit_fml"
 proof -
-  have "ooomon_rt prefix_S prefix_trace m 0 wit_fml"
+  have "ooomon_rt prefix_S prefix_trace v 0 wit_fml"
     using key by (rule prefix_verdict)
-  thus ?thesis using rembed_prefix_sigma coherent_rt_prefixS ag by (rule ooomon_rt_sound)
+  thus ?thesis using rembed_prefix_sigma coherent_rt_prefixS by (rule ooomon_rt_sound)
 qed
 
 
@@ -627,14 +625,14 @@ text \<open>The verdict at the alphabet-split time-point: the positive conjunct 
   time-point was ever needed.\<close>
 
 theorem pred_verdict:
-  assumes key: "the (m 0) = EInt 0"
-  shows "ooomon_rt (tp_settled D_pred) pred_trace m 0 wit_fml"
+  assumes key: "v ! 0 = EInt 0"
+  shows "ooomon_rt (tp_settled D_pred) pred_trace v 0 wit_fml"
 proof (rule antijoin_verdict_pointwise)
-  show "(STR ''user'', map (eval_trm m) [Formula.Var 0]) \<in> r\<Gamma> pred_trace 0"
+  show "(STR ''user'', map (Formula.eval_trm v) [Formula.Var 0]) \<in> r\<Gamma> pred_trace 0"
     using key by (simp add: r\<Gamma>_pred_trace_0)
-  show "(STR ''server'', map (eval_trm m) [Formula.Var 0]) \<notin> r\<Gamma> pred_trace 0"
+  show "(STR ''server'', map (Formula.eval_trm v) [Formula.Var 0]) \<notin> r\<Gamma> pred_trace 0"
     using key by (simp add: r\<Gamma>_pred_trace_0)
-  show "(m, 0) \<in> tp_settled D_pred (Pred (STR ''server'') [Formula.Var 0])"
+  show "(v, 0) \<in> tp_settled D_pred (Pred (STR ''server'') [Formula.Var 0])"
     by (simp add: tp_settled_def)
 qed
 
@@ -651,9 +649,9 @@ text \<open>But it is not atom uniform: the @{text server} atom is settled at ti
 theorem pred_not_atom_uniform: "\<not> atom_uniform (tp_settled D_pred)"
 proof
   assume "atom_uniform (tp_settled D_pred)"
-  hence "((Map.empty :: nat \<rightharpoonup> event_data, 0)
+  hence "(([] :: event_data list, 0)
             \<in> tp_settled D_pred (Pred (STR ''server'') [Formula.Var 0]))
-       = ((Map.empty :: nat \<rightharpoonup> event_data, 0)
+       = (([] :: event_data list, 0)
             \<in> tp_settled D_pred (Pred (STR ''user'') [Formula.Var 0]))"
     unfolding atom_uniform_def by blast
   thus False by (simp add: tp_settled_def)
@@ -667,13 +665,13 @@ text \<open>The general form of the block, for an arbitrary trace and family: a 
 lemma atom_uniform_one_gap_blocks:
   assumes coh: "coherent_rt \<pi> S"
       and uni: "atom_uniform S"
-      and gap: "((q, map (eval_trm w) us), i) \<notin> rsettled \<pi>"
-      and ab: "(q, map (eval_trm w) us) \<notin> r\<Gamma> \<pi> i"
+      and gap: "((q, map (Formula.eval_trm w) us), i) \<notin> rsettled \<pi>"
+      and ab: "(q, map (Formula.eval_trm w) us) \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Pred r ts)"
 proof
   assume "(v, i) \<in> S (Pred r ts)"
   hence "(w, i) \<in> S (Pred q us)" using uni unfolding atom_uniform_def by blast
-  hence "((q, map (eval_trm w) us), i) \<in> rsettled \<pi>"
+  hence "((q, map (Formula.eval_trm w) us), i) \<in> rsettled \<pi>"
     by (rule coh_Pred_absent[OF coh _ ab])
   with gap show False by simp
 qed
@@ -687,8 +685,7 @@ theorem atom_uniform_blocked:
       and uni: "atom_uniform S"
   shows "(v, 0) \<notin> S (Pred (STR ''server'') [Formula.Var 0])"
   by (rule atom_uniform_one_gap_blocks[OF coh uni,
-        where q = "STR ''user''" and us = "[Formula.Var 0]"
-          and w = "(\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data"])
+        where q = "STR ''user''" and us = "[Formula.Var 0]" and w = "[EInt 1]"])
      (simp_all add: rsettled_pred_trace r\<Gamma>_pred_trace_0)
 
 text \<open>Hence the verdict above is unreachable for every coherent atom-uniform family: the
@@ -698,10 +695,10 @@ text \<open>Hence the verdict above is unreachable for every coherent atom-unifo
 corollary atom_uniform_no_verdict:
   assumes coh: "coherent_rt pred_trace S"
       and uni: "atom_uniform S"
-  shows "\<not> ooomon_rt S pred_trace m 0 wit_fml"
+  shows "\<not> ooomon_rt S pred_trace v 0 wit_fml"
 proof
-  assume "ooomon_rt S pred_trace m 0 wit_fml"
-  hence "(m, 0) \<in> S (Pred (STR ''server'') [Formula.Var 0])" by simp
+  assume "ooomon_rt S pred_trace v 0 wit_fml"
+  hence "(v, 0) \<in> S (Pred (STR ''server'') [Formula.Var 0])" by simp
   thus False using atom_uniform_blocked[OF coh uni] by blast
 qed
 
@@ -728,12 +725,12 @@ text \<open>The payoff, as before: soundness applies to the per-predicate family
   licensed by settling one atom of the alphabet is true in the exhibited completion.\<close>
 
 corollary pred_verdict_true:
-  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra wit_fml) m v"
+  assumes key: "v ! 0 = EInt 0"
   shows "ooosat wit_sigma v 0 wit_fml"
 proof -
-  have "ooomon_rt (tp_settled D_pred) pred_trace m 0 wit_fml"
+  have "ooomon_rt (tp_settled D_pred) pred_trace v 0 wit_fml"
     using key by (rule pred_verdict)
-  thus ?thesis using rembed_pred_sigma coherent_rt_pred ag by (rule ooomon_rt_sound)
+  thus ?thesis using rembed_pred_sigma coherent_rt_pred by (rule ooomon_rt_sound)
 qed
 
 section \<open>Why the witness range cannot be relativised\<close>
@@ -771,7 +768,7 @@ theorem exists_relativisation_collapses:
   assumes coh: "coherent_rt \<pi> S"
       and emb: "rembed \<pi> \<sigma>"
       and wit: "\<And>\<sigma>' z. rembed \<pi> \<sigma>' \<Longrightarrow> ooosat \<sigma>' (z # vs) i (Pred P [Formula.Var 0]) \<Longrightarrow> z \<in> Z"
-      and rel: "\<And>z. z \<in> Z \<Longrightarrow> (case_nat (Some z) m, i) \<in> S (Pred P [Formula.Var 0])"
+      and rel: "\<And>z. z \<in> Z \<Longrightarrow> (z # m, i) \<in> S (Pred P [Formula.Var 0])"
       and ab: "(P, [z]) \<notin> r\<Gamma> \<pi> i"
   shows "((P, [z]), i) \<in> rsettled \<pi>"
 proof (rule ccontr)
@@ -780,8 +777,8 @@ proof (rule ccontr)
   have sat: "ooosat (add_fact (P, [z]) i \<sigma>) (z # vs) i (Pred P [Formula.Var 0])"
     unfolding ooosat_def by (simp add: \<Gamma>_add_fact)
   have "z \<in> Z" using emb' sat by (rule wit)
-  hence mem2: "(case_nat (Some z) m, i) \<in> S (Pred P [Formula.Var 0])" by (rule rel)
-  have "((P, map (eval_trm (case_nat (Some z) m)) [Formula.Var 0]), i) \<in> rsettled \<pi>"
+  hence mem2: "(z # m, i) \<in> S (Pred P [Formula.Var 0])" by (rule rel)
+  have "((P, map (Formula.eval_trm (z # m)) [Formula.Var 0]), i) \<in> rsettled \<pi>"
     by (rule coh_Pred_absent[OF coh mem2]) (simp add: ab)
   hence "((P, [z]), i) \<in> rsettled \<pi>" by simp
   with ns show False by simp
@@ -803,11 +800,11 @@ text \<open>The witnesses below and above are existence claims, and a witness is
 
 lemma exists_demands_image:
   assumes coh: "coherent_rt \<pi> S" and mem: "(v, i) \<in> S (Exists (Pred r ts))"
-      and ab: "(r, map (eval_trm (case_nat (Some z) v)) ts) \<notin> r\<Gamma> \<pi> i"
+      and ab: "(r, map (Formula.eval_trm (z # v)) ts) \<notin> r\<Gamma> \<pi> i"
       and nr: "\<not> rdec \<pi> v i (Exists (Pred r ts))"
-  shows "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
+  shows "((r, map (Formula.eval_trm (z # v)) ts), i) \<in> rsettled \<pi>"
 proof -
-  have m2: "(case_nat (Some z) v, i) \<in> S (Pred r ts)"
+  have m2: "(z # v, i) \<in> S (Pred r ts)"
     by (rule coh_Exists_absent[OF coh mem nr])
   show ?thesis by (rule coh_Pred_absent[OF coh m2 ab])
 qed
@@ -819,13 +816,13 @@ text \<open>Contrapositively, one gap in that image is enough to block the exist
 
 theorem exists_needs_full_range:
   assumes coh: "coherent_rt \<pi> S"
-      and miss: "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<notin> rsettled \<pi>"
-      and ab: "(r, map (eval_trm (case_nat (Some z) v)) ts) \<notin> r\<Gamma> \<pi> i"
+      and miss: "((r, map (Formula.eval_trm (z # v)) ts), i) \<notin> rsettled \<pi>"
+      and ab: "(r, map (Formula.eval_trm (z # v)) ts) \<notin> r\<Gamma> \<pi> i"
       and nr: "\<not> rdec \<pi> v i (Exists (Pred r ts))"
   shows "(v, i) \<notin> S (Exists (Pred r ts))"
 proof
   assume m: "(v, i) \<in> S (Exists (Pred r ts))"
-  have "((r, map (eval_trm (case_nat (Some z) v)) ts), i) \<in> rsettled \<pi>"
+  have "((r, map (Formula.eval_trm (z # v)) ts), i) \<in> rsettled \<pi>"
     by (rule exists_demands_image[OF coh m ab nr])
   with miss show False by simp
 qed
@@ -843,12 +840,12 @@ theorem unsettled_absent_blocks_completeness:
       and ab: "(r, [z]) \<notin> r\<Gamma> \<pi> i"
   shows "rembed \<pi> (add_fact (r, [z]) i \<sigma>)"
     and "ooosat (add_fact (r, [z]) i \<sigma>) (z # vs) i (Pred r [Formula.Var 0])"
-    and "\<not> ooomon_rt S \<pi> (case_nat (Some z) m) i (Pred r [Formula.Var 0])"
+    and "\<not> ooomon_rt S \<pi> (z # m) i (Pred r [Formula.Var 0])"
 proof -
   show "rembed \<pi> (add_fact (r, [z]) i \<sigma>)" using emb ns by (rule rembed_add_fact)
   show "ooosat (add_fact (r, [z]) i \<sigma>) (z # vs) i (Pred r [Formula.Var 0])"
     unfolding ooosat_def by (simp add: \<Gamma>_add_fact)
-  show "\<not> ooomon_rt S \<pi> (case_nat (Some z) m) i (Pred r [Formula.Var 0])"
+  show "\<not> ooomon_rt S \<pi> (z # m) i (Pred r [Formula.Var 0])"
     using ab by simp
 qed
 
@@ -858,23 +855,22 @@ text \<open>The same, one constructor further out, which is the shape the motiva
 
 theorem exists_antijoin_needs_full_range:
   assumes coh: "coherent_rt \<pi> S"
-      and miss: "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<notin> rsettled \<pi>"
-      and ab: "(r', map (eval_trm (case_nat (Some z) v)) ts') \<notin> r\<Gamma> \<pi> i"
+      and miss: "((r', map (Formula.eval_trm (z # v)) ts'), i) \<notin> rsettled \<pi>"
+      and ab: "(r', map (Formula.eval_trm (z # v)) ts') \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
 proof
   assume m: "(v, i) \<in> S (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
   have nr: "\<not> rdec \<pi> v i (Exists (AntiJoin (Pred r ts) (Pred r' ts')))"
     by (simp add: rdec_def)
-  have m1: "(case_nat (Some z) v, i) \<in> S (AntiJoin (Pred r ts) (Pred r' ts'))"
+  have m1: "(z # v, i) \<in> S (AntiJoin (Pred r ts) (Pred r' ts'))"
     by (rule coh_Exists_absent[OF coh m nr])
-  have m2: "(case_nat (Some z) v, i) \<in> S (Pred r' ts')"
+  have m2: "(z # v, i) \<in> S (Pred r' ts')"
   proof -
-    have "(case_nat (Some z) v, i) \<in> S (Pred r ts) \<and>
-          (case_nat (Some z) v, i) \<in> S (Pred r' ts')"
+    have "(z # v, i) \<in> S (Pred r ts) \<and> (z # v, i) \<in> S (Pred r' ts')"
       by (rule coh_AntiJoin_absent[OF coh m1]) (simp add: ab)
     thus ?thesis by simp
   qed
-  have "((r', map (eval_trm (case_nat (Some z) v)) ts'), i) \<in> rsettled \<pi>"
+  have "((r', map (Formula.eval_trm (z # v)) ts'), i) \<in> rsettled \<pi>"
     by (rule coh_Pred_absent[OF coh m2 ab])
   with miss show False by simp
 qed
@@ -934,17 +930,17 @@ text \<open>The family.  Only three cases carry anything: an atom is settled whe
   @{const AntiJoin} where both sides are.  The last two are the coherence conditions read as
   definitions, so those conjuncts hold by construction.\<close>
 
-primrec slice_S :: "tra \<Rightarrow> ((nat \<rightharpoonup> event_data) \<times> nat) set" where
+primrec slice_S :: "event_data settled" where
   "slice_S (Pred r ts) =
-     {(v, i). i = 0 \<and> ((r = STR ''user'' \<and> map (eval_trm v) ts = [EInt 0]) \<or>
-                       (r = STR ''server'' \<and> (\<exists>z. map (eval_trm v) ts = [EInt 0, z])))}"
+     {(v, i). i = 0 \<and> ((r = STR ''user'' \<and> map (Formula.eval_trm v) ts = [EInt 0]) \<or>
+                       (r = STR ''server'' \<and> (\<exists>z. map (Formula.eval_trm v) ts = [EInt 0, z])))}"
 | "slice_S (ExtendEq \<alpha> x t) = {}"
 | "slice_S (FilterEq \<alpha> n t1 t2) = {}"
 | "slice_S (Equality t1 t2) = {}"
 | "slice_S (tra.Union \<alpha> \<beta>) = {}"
 | "slice_S (Join \<alpha> \<beta>) = {}"
 | "slice_S (AntiJoin \<alpha> \<beta>) = slice_S \<alpha> \<inter> slice_S \<beta>"
-| "slice_S (Exists \<alpha>) = {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> slice_S \<alpha>}"
+| "slice_S (Exists \<alpha>) = {(v, i). \<forall>z. (z # v, i) \<in> slice_S \<alpha>}"
 | "slice_S (Next I \<beta>) = {}"
 | "slice_S (Prev I \<beta>) = {}"
 | "slice_S (Since \<alpha> I \<beta>) = {}"
@@ -961,14 +957,14 @@ text \<open>The verdict, and this time the settled slice is what buys it.  The p
   @{const Exists} needs and a single settled key could not supply.\<close>
 
 theorem slice_verdict:
-  assumes key: "the (m 0) = EInt 0"
-  shows "ooomon_rt slice_S slice_trace m 0 slice_fml"
+  assumes key: "v ! 0 = EInt 0"
+  shows "ooomon_rt slice_S slice_trace v 0 slice_fml"
 proof -
-  have pos: "ooomon_rt slice_S slice_trace m 0 slice_present"
+  have pos: "ooomon_rt slice_S slice_trace v 0 slice_present"
     using key by (simp add: r\<Gamma>_slice_trace)
-  have neg: "\<not> ooomon_rt slice_S slice_trace m 0 slice_absent"
+  have neg: "\<not> ooomon_rt slice_S slice_trace v 0 slice_absent"
     using key by (simp add: r\<Gamma>_slice_trace)
-  have gua: "(m, 0) \<in> slice_S slice_absent" using key by simp
+  have gua: "(v, 0) \<in> slice_S slice_absent" using key by simp
   show ?thesis using pos neg gua by simp
 qed
 
@@ -983,8 +979,8 @@ proof
   assume "tp_shaped slice_S"
   hence ind: "\<forall>\<alpha> v v' i. (v, i) \<in> slice_S \<alpha> \<longrightarrow> (v', i) \<in> slice_S \<alpha>"
     by (simp add: tp_shaped_iff)
-  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> slice_S slice_fml" by simp
-  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0) \<in> slice_S slice_fml"
+  have "([EInt 0], 0) \<in> slice_S slice_fml" by simp
+  hence "([EInt 1], 0) \<in> slice_S slice_fml"
     using ind by blast
   thus False by simp
 qed
@@ -1014,9 +1010,9 @@ text \<open>The slice family distinguishes the settled key from the open one at 
 theorem slice_S_not_pred_uniform: "\<not> pred_uniform slice_S"
 proof
   assume "pred_uniform slice_S"
-  hence "(((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+  hence "(([EInt 0, EInt 0], 0)
             \<in> slice_S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]))
-       = (((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0)
+       = (([EInt 1, EInt 1], 0)
             \<in> slice_S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]))"
     unfolding pred_uniform_def by blast
   thus False by simp
@@ -1029,13 +1025,13 @@ text \<open>The general form one rung down: for a predicate-uniform coherent fam
 lemma pred_uniform_one_gap_blocks:
   assumes coh: "coherent_rt \<pi> S"
       and uni: "pred_uniform S"
-      and gap: "((r, map (eval_trm w) ts), i) \<notin> rsettled \<pi>"
-      and ab: "(r, map (eval_trm w) ts) \<notin> r\<Gamma> \<pi> i"
+      and gap: "((r, map (Formula.eval_trm w) ts), i) \<notin> rsettled \<pi>"
+      and ab: "(r, map (Formula.eval_trm w) ts) \<notin> r\<Gamma> \<pi> i"
   shows "(v, i) \<notin> S (Pred r ts)"
 proof
   assume "(v, i) \<in> S (Pred r ts)"
   hence "(w, i) \<in> S (Pred r ts)" using uni unfolding pred_uniform_def by blast
-  hence "((r, map (eval_trm w) ts), i) \<in> rsettled \<pi>"
+  hence "((r, map (Formula.eval_trm w) ts), i) \<in> rsettled \<pi>"
     by (rule coh_Pred_absent[OF coh _ ab])
   with gap show False by simp
 qed
@@ -1048,20 +1044,19 @@ theorem pred_uniform_blocked:
   assumes coh: "coherent_rt slice_trace S"
       and uni: "pred_uniform S"
   shows "(v, 0) \<notin> S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
-  by (rule pred_uniform_one_gap_blocks[OF coh uni,
-        where w = "(\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data"])
+  by (rule pred_uniform_one_gap_blocks[OF coh uni, where w = "[EInt 1, EInt 1]"])
      (simp_all add: rsettled_slice_trace r\<Gamma>_slice_trace)
 
 corollary pred_uniform_no_slice_verdict:
   assumes coh: "coherent_rt slice_trace S"
       and uni: "pred_uniform S"
-  shows "\<not> ooomon_rt S slice_trace m 0 slice_fml"
+  shows "\<not> ooomon_rt S slice_trace v 0 slice_fml"
 proof
-  assume "ooomon_rt S slice_trace m 0 slice_fml"
-  hence "(m, 0) \<in> S slice_absent" by simp
-  moreover have "\<not> rdec slice_trace m 0 slice_absent"
+  assume "ooomon_rt S slice_trace v 0 slice_fml"
+  hence "(v, 0) \<in> S slice_absent" by simp
+  moreover have "\<not> rdec slice_trace v 0 slice_absent"
     by (simp add: rdec_def r\<Gamma>_slice_trace)
-  ultimately have "(case_nat (Some (EInt 0)) m, 0)
+  ultimately have "(EInt 0 # v, 0)
            \<in> S (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0])"
     by (rule coh_Exists_absent[OF coh])
   thus False using pred_uniform_blocked[OF coh uni] by blast
@@ -1086,11 +1081,11 @@ corollary wit_exists_closure_unsettled:
 proof -
   have "(v, i) \<notin> S (Exists wit_fml)" for v i
   proof (rule exists_antijoin_needs_full_range[OF coh, where z = "EInt 1"])
-    show "((STR ''server'', map (eval_trm (case_nat (Some (EInt 1)) v)) [Formula.Var 0]), i)
+    show "((STR ''server'', map (Formula.eval_trm (EInt 1 # v)) [Formula.Var 0]), i)
             \<notin> rsettled wit_trace"
       by (simp add: rsettled_wit_trace)
   next
-    show "(STR ''server'', map (eval_trm (case_nat (Some (EInt 1)) v)) [Formula.Var 0])
+    show "(STR ''server'', map (Formula.eval_trm (EInt 1 # v)) [Formula.Var 0])
             \<notin> r\<Gamma> wit_trace i"
       by (simp add: r\<Gamma>_wit_trace)
   qed
@@ -1112,11 +1107,11 @@ theorem rembed_slice_wit_sigma: "rembed slice_trace wit_sigma"
            split: option.splits if_splits)
 
 corollary slice_verdict_true:
-  assumes key: "the (m 0) = EInt 0" and ag: "env_agree (FV_tra slice_fml) m v"
+  assumes key: "v ! 0 = EInt 0"
   shows "ooosat wit_sigma v 0 slice_fml"
 proof -
-  have "ooomon_rt slice_S slice_trace m 0 slice_fml" using key by (rule slice_verdict)
-  thus ?thesis using rembed_slice_wit_sigma coherent_rt_slice ag by (rule ooomon_rt_sound)
+  have "ooomon_rt slice_S slice_trace v 0 slice_fml" using key by (rule slice_verdict)
+  thus ?thesis using rembed_slice_wit_sigma coherent_rt_slice by (rule ooomon_rt_sound)
 qed
 
 section \<open>The shape classes do not form a chain\<close>
@@ -1130,7 +1125,7 @@ text \<open>Three of the four shape classes are separated by the examples above.
   all of them.\<close>
 
 definition eq_S :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
-  "eq_S \<pi> = (\<lambda>\<phi>. case \<phi> of Equality t1 t2 \<Rightarrow> {(v, i). known \<pi> i \<and> the (v 0) = EInt 0}
+  "eq_S \<pi> = (\<lambda>\<phi>. case \<phi> of Equality t1 t2 \<Rightarrow> {(v, i). known \<pi> i \<and> v ! 0 = EInt 0}
                           | _ \<Rightarrow> {})"
 
 lemma coherent_rt_eq_S: "coherent_rt \<pi> (eq_S \<pi>)"
@@ -1147,11 +1142,10 @@ proof
   assume "tp_shaped (eq_S pred_trace)"
   hence step: "\<And>\<alpha> v v' i. (v, i) \<in> eq_S pred_trace \<alpha> \<Longrightarrow> (v', i) \<in> eq_S pred_trace \<alpha>"
     unfolding tp_shaped_iff by blast
-  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
-          \<in> eq_S pred_trace (Equality (Formula.Var 0) (Formula.Var 0))"
+  have "([EInt 0], 0) \<in> eq_S pred_trace (Equality (Formula.Var 0) (Formula.Var 0))"
     by (simp add: eq_S_def r\<tau>_pred_trace_0)
-  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0)
-          \<in> eq_S pred_trace (Equality (Formula.Var 0) (Formula.Var 0))" by (rule step)
+  hence "([EInt 1], 0) \<in> eq_S pred_trace (Equality (Formula.Var 0) (Formula.Var 0))"
+    by (rule step)
   thus False by (simp add: eq_S_def)
 qed
 
@@ -1179,9 +1173,9 @@ proof
   assume "tp_shaped (finest_rt wit_trace)"
   hence step: "\<And>\<alpha> v v' i. (v, i) \<in> finest_rt wit_trace \<alpha> \<Longrightarrow> (v', i) \<in> finest_rt wit_trace \<alpha>"
     unfolding tp_shaped_iff by blast
-  have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt wit_trace wit_absent"
+  have "([EInt 0], 0) \<in> finest_rt wit_trace wit_absent"
     by (simp add: rsettled_wit_trace)
-  hence "((\<lambda>_. Some (EInt 1)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt wit_trace wit_absent"
+  hence "([EInt 1], 0) \<in> finest_rt wit_trace wit_absent"
     by (rule step)
   thus False by (simp add: rsettled_wit_trace r\<Gamma>_wit_trace)
 qed
@@ -1265,10 +1259,10 @@ abbreviation gap_since :: "Interval.\<I> \<Rightarrow> tra" where
 
 theorem RSS_Since_window_closed:
   assumes I: "right I = 0"
-  shows "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since I)"
+  shows "([EInt 0], 3) \<in> RSS gap_trace (gap_since I)"
 proof -
   have sub: "nreach_past gap_trace I 3 \<subseteq> {3}" by (rule nreach_past_gap_tight[OF I])
-  have s3: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace wit_absent"
+  have s3: "([EInt 0], 3) \<in> RSS gap_trace wit_absent"
     by (simp add: rsettled_gap_trace)
   show ?thesis using sub s3 by fastforce
 qed
@@ -1276,7 +1270,7 @@ qed
 text \<open>And the tight interval exists, so the closure is not conditional.\<close>
 
 corollary RSS_Since_window_closed_point:
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (gap_since (point 0))"
+  "([EInt 0], 3) \<in> RSS gap_trace (gap_since (point 0))"
   by (rule RSS_Since_window_closed) (simp add: zero_enat_def)
 
 section \<open>Every coherence condition is needed\<close>
@@ -1304,7 +1298,7 @@ definition coherent_rt_drop_Pred ::
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
         (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
@@ -1334,14 +1328,14 @@ lemma coherent_rt_drop_PredI: "coherent_rt \<pi> S \<Longrightarrow> coherent_rt
 definition coherent_rt_drop_AntiJoin ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_AntiJoin \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (tra.Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
@@ -1371,8 +1365,8 @@ lemma coherent_rt_drop_AntiJoinI: "coherent_rt \<pi> S \<Longrightarrow> coheren
 definition coherent_rt_drop_Exists ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_Exists \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
@@ -1409,8 +1403,8 @@ lemma coherent_rt_drop_ExistsI: "coherent_rt \<pi> S \<Longrightarrow> coherent_
 definition coherent_rt_drop_Since ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt_drop_Since \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
@@ -1418,7 +1412,7 @@ definition coherent_rt_drop_Since ::
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq>
         (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
@@ -1486,31 +1480,20 @@ text \<open>The over-claiming family, parameterised by the one node it lies abou
 definition point_S :: "tra \<Rightarrow> event_data settled" where
   "point_S \<phi>0 = (\<lambda>\<phi>. if \<phi> = \<phi>0 then UNIV else {})"
 
-lemma FV_wit_fml [simp]: "FV_tra wit_fml = {0}"
-  by (auto simp: sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
-
-lemma env_agree_nec [simp]:
-  "env_agree {0} ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
-  unfolding env_agree_def by simp
-
 text \<open>Condition one.  A family that calls an atom settled when the trace has not decided it
   licenses an absence verdict that a completion refutes, which is the failure the condition is
   there to prevent.\<close>
 
 theorem coherence_Pred_necessary:
-  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_Pred \<pi> S \<and> rembed \<pi> \<sigma> \<and>
-      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+  "\<exists>\<pi> \<sigma> S \<alpha> v i. coherent_rt_drop_Pred \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      ooomon_rt S \<pi> v i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
 proof (intro exI conjI)
   show "coherent_rt_drop_Pred nec_trace (point_S wit_absent)"
     unfolding coherent_rt_drop_Pred_def point_S_def by auto
 next
   show "rembed nec_trace nec_sigma" by (rule rembed_nec_sigma)
 next
-  show "env_agree (FV_tra wit_fml) ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
-    by simp
-next
-  show "ooomon_rt (point_S wit_absent) nec_trace
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 wit_fml"
+  show "ooomon_rt (point_S wit_absent) nec_trace [EInt 0] 0 wit_fml"
     by (simp add: point_S_def r\<Gamma>_nec_trace)
 next
   show "\<not> ooosat nec_sigma [EInt 0] 0 wit_fml"
@@ -1523,20 +1506,15 @@ text \<open>Condition seven.  An @{const AntiJoin} whose settled set is not cont
   while the monitor reports the outer one.\<close>
 
 theorem coherence_AntiJoin_necessary:
-  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_AntiJoin \<pi> S \<and> rembed \<pi> \<sigma> \<and>
-      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+  "\<exists>\<pi> \<sigma> S \<alpha> v i. coherent_rt_drop_AntiJoin \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      ooomon_rt S \<pi> v i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
 proof (intro exI conjI)
   show "coherent_rt_drop_AntiJoin nec_trace (point_S wit_fml)"
     unfolding coherent_rt_drop_AntiJoin_def point_S_def by auto
 next
   show "rembed nec_trace wit_sigma" by (rule rembed_nec_wit_sigma)
 next
-  show "env_agree (FV_tra (AntiJoin wit_present wit_fml))
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
-    by (auto simp: env_agree_def sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
-next
-  show "ooomon_rt (point_S wit_fml) nec_trace
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (AntiJoin wit_present wit_fml)"
+  show "ooomon_rt (point_S wit_fml) nec_trace [EInt 0] 0 (AntiJoin wit_present wit_fml)"
     by (simp add: point_S_def r\<Gamma>_nec_trace)
 next
   show "\<not> ooosat wit_sigma [EInt 0] 0 (AntiJoin wit_present wit_fml)"
@@ -1548,21 +1526,16 @@ text \<open>Condition eight.  Settling an existential without settling its body 
   step.\<close>
 
 theorem coherence_Exists_necessary:
-  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_Exists \<pi> S \<and> rembed \<pi> \<sigma> \<and>
-      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+  "\<exists>\<pi> \<sigma> S \<alpha> v i. coherent_rt_drop_Exists \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      ooomon_rt S \<pi> v i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
 proof (intro exI conjI)
   show "coherent_rt_drop_Exists nec_trace (point_S (Exists wit_absent))"
     unfolding coherent_rt_drop_Exists_def point_S_def by auto
 next
   show "rembed nec_trace nec_sigma" by (rule rembed_nec_sigma)
 next
-  show "env_agree (FV_tra (AntiJoin wit_present (Exists wit_absent)))
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
-    by (auto simp: env_agree_def sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def
-                   fv_tra_def)
-next
-  show "ooomon_rt (point_S (Exists wit_absent)) nec_trace
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (AntiJoin wit_present (Exists wit_absent))"
+  show "ooomon_rt (point_S (Exists wit_absent)) nec_trace [EInt 0] 0
+          (AntiJoin wit_present (Exists wit_absent))"
     by (simp add: point_S_def r\<Gamma>_nec_trace)
 next
   show "\<not> ooosat nec_sigma [EInt 0] 0 (AntiJoin wit_present (Exists wit_absent))"
@@ -1574,8 +1547,8 @@ text \<open>Condition eleven, the representative of the four window conditions. 
   the interval is the tightest one so that the window is a single time-point.\<close>
 
 theorem coherence_Since_necessary:
-  "\<exists>\<pi> \<sigma> S \<alpha> m v i. coherent_rt_drop_Since \<pi> S \<and> rembed \<pi> \<sigma> \<and>
-      env_agree (FV_tra \<alpha>) m v \<and> ooomon_rt S \<pi> m i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
+  "\<exists>\<pi> \<sigma> S \<alpha> v i. coherent_rt_drop_Since \<pi> S \<and> rembed \<pi> \<sigma> \<and>
+      ooomon_rt S \<pi> v i \<alpha> \<and> \<not> ooosat \<sigma> v i \<alpha>"
 proof (intro exI conjI)
   show "coherent_rt_drop_Since nec_trace
           (point_S (Since wit_absent (point 0) wit_absent))"
@@ -1583,12 +1556,7 @@ proof (intro exI conjI)
 next
   show "rembed nec_trace nec_sigma" by (rule rembed_nec_sigma)
 next
-  show "env_agree (FV_tra (AntiJoin wit_present (Since wit_absent (point 0) wit_absent)))
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) [EInt 0]"
-    by (auto simp: env_agree_def sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
-next
-  show "ooomon_rt (point_S (Since wit_absent (point 0) wit_absent)) nec_trace
-          ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+  show "ooomon_rt (point_S (Since wit_absent (point 0) wit_absent)) nec_trace [EInt 0] 0
           (AntiJoin wit_present (Since wit_absent (point 0) wit_absent))"
     by (simp add: point_S_def r\<Gamma>_nec_trace)
 next
@@ -1642,8 +1610,8 @@ text \<open>The anti-join over an ATOMIC guard is closed.  The licence settles t
   its verdict is a record decision, and the operator claims the derived channel on arrival.\<close>
 
 theorem RSS_AntiJoin_atom_closed:
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace (AntiJoin wit_absent wit_present)"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> RSS nec_trace (AntiJoin wit_absent wit_present)"
+  "([EInt 0], 0) \<in> finest_rt nec_trace (AntiJoin wit_absent wit_present)"
+  "([EInt 0], 0) \<in> RSS nec_trace (AntiJoin wit_absent wit_present)"
   by (simp_all add: r\<Gamma>_nec_trace)
 
 text \<open>What survives is the COMPOUND guard.  The record decides a conjunction of present atoms
@@ -1652,8 +1620,8 @@ text \<open>What survives is the COMPOUND guard.  The record decides a conjuncti
   pair under a compound guard remains the separating witness.\<close>
 
 lemma RSS_strict_AntiJoin_compound:
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<in> finest_rt nec_trace (AntiJoin wit_absent (Join wit_present wit_present))"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0) \<notin> RSS nec_trace (AntiJoin wit_absent (Join wit_present wit_present))"
+  "([EInt 0], 0) \<in> finest_rt nec_trace (AntiJoin wit_absent (Join wit_present wit_present))"
+  "([EInt 0], 0) \<notin> RSS nec_trace (AntiJoin wit_absent (Join wit_present wit_present))"
   by (simp_all add: r\<Gamma>_nec_trace rdec_def)
 
 text \<open>And the claim the emission makes is not a pair but a SLICE.  The escape reads only the
@@ -1664,7 +1632,7 @@ text \<open>And the claim the emission makes is not a pair but a SLICE.  The esc
   atomic-guard operator the network claims the whole cylinder in one token.\<close>
 
 lemma derived_claim_is_a_slice:
-  assumes "the (v 0) = EInt 0"
+  assumes "v ! 0 = EInt 0"
   shows "(v, 0) \<in> finest_rt nec_trace
            (AntiJoin (Pred (STR ''server'') [Formula.Var (Suc 0), Formula.Var 0]) wit_present)"
     and "(v, 0) \<in> RSS nec_trace
@@ -1679,7 +1647,7 @@ text \<open>The negated windows.  On the gapped trace the arrival of @{text "use
   membership.\<close>
 
 lemma killed_past_gap:
-  "killed_past gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present (point (Suc 0))"
+  "killed_past gap_trace [EInt 0] 3 wit_present (point (Suc 0))"
   unfolding killed_past_def
 proof (intro ballI)
   fix j assume "j \<in> nreach_past gap_trace (point (Suc 0)) 3"
@@ -1692,9 +1660,9 @@ proof (intro ballI)
     ultimately show False using nf by simp
   qed
   hence k: "3 \<in> {j <.. 3}" using j3 by auto
-  have "rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 wit_present"
+  have "rdec gap_trace [EInt 0] 3 wit_present"
     by (simp add: r\<Gamma>_gap_trace_3)
-  thus "\<exists>k \<in> {j <.. 3}. rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) k wit_present"
+  thus "\<exists>k \<in> {j <.. 3}. rdec gap_trace [EInt 0] k wit_present"
     using k by blast
 qed
 
@@ -1728,12 +1696,12 @@ proof -
 qed
 
 theorem RSS_NegSince_atom_closed:
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  "([EInt 0], 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  "([EInt 0], 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
 proof -
-  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  show "([EInt 0], 3) \<in> finest_rt gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
     using killed_past_gap by simp
-  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
+  show "([EInt 0], 3) \<in> RSS gap_trace (NegSince wit_present (point (Suc 0)) wit_present)"
     using killed_past_gap by (simp add: killed_past_def)
 qed
 
@@ -1743,8 +1711,7 @@ text \<open>The COMPOUND killer keeps the separation.  The record decides a conj
   window test.\<close>
 
 lemma killed_past_gap_compound:
-  "killed_past gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3
-     (Join wit_present wit_present) (point (Suc 0))"
+  "killed_past gap_trace [EInt 0] 3 (Join wit_present wit_present) (point (Suc 0))"
   unfolding killed_past_def
 proof (intro ballI)
   fix j assume "j \<in> nreach_past gap_trace (point (Suc 0)) 3"
@@ -1757,23 +1724,22 @@ proof (intro ballI)
     ultimately show False using nf by simp
   qed
   hence k: "3 \<in> {j <.. 3}" using j3 by auto
-  have "rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 3 (Join wit_present wit_present)"
+  have "rdec gap_trace [EInt 0] 3 (Join wit_present wit_present)"
     by (simp add: rdec_def r\<Gamma>_gap_trace_3)
-  thus "\<exists>k \<in> {j <.. 3}. rdec gap_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) k
-      (Join wit_present wit_present)"
+  thus "\<exists>k \<in> {j <.. 3}. rdec gap_trace [EInt 0] k (Join wit_present wit_present)"
     using k by blast
 qed
 
 lemma RSS_strict_NegSince_compound:
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+  "([EInt 0], 3) \<in> finest_rt gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+  "([EInt 0], 3) \<notin> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
 proof -
-  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> finest_rt gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+  show "([EInt 0], 3) \<in> finest_rt gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
     using killed_past_gap_compound by simp
-  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<notin> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+  show "([EInt 0], 3) \<notin> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
   proof
-    assume "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 3) \<in> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
-    then have "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 2) \<in> RSS gap_trace wit_present"
+    assume "([EInt 0], 3) \<in> RSS gap_trace (NegSince (Join wit_present wit_present) (point (Suc 0)) wit_present)"
+    then have "([EInt 0], 2) \<in> RSS gap_trace wit_present"
       using gap_two_reaches by auto
     then show False by (simp add: rsettled_gap_trace)
   qed
@@ -1794,8 +1760,8 @@ text \<open>Finally, the witness promised in RefinedTruth.  The derived channels
   core.\<close>
 
 lemma record_decides_beyond_rpos:
-  "ooomon_rt (\<lambda>_. {}) nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
-  "\<not> rpos nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+  "ooomon_rt (\<lambda>_. {}) nec_trace [EInt 0] 0 (Since wit_present (point 0) wit_present)"
+  "\<not> rpos nec_trace [EInt 0] 0 (Since wit_present (point 0) wit_present)"
 proof -
   have len: "0 < rlength nec_trace"
     using r\<tau>_rlength[of nec_trace 0] by (simp add: r\<tau>_nec_trace)
@@ -1811,9 +1777,9 @@ proof -
     ultimately have "\<tau> = 0" "\<tau>' = 0" by simp_all
     thus "mem (\<tau> - \<tau>') (point 0)" by (simp add: zero_enat_def)
   qed
-  show "ooomon_rt (\<lambda>_. {}) nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+  show "ooomon_rt (\<lambda>_. {}) nec_trace [EInt 0] 0 (Since wit_present (point 0) wit_present)"
     using itest by (auto simp: r\<Gamma>_nec_trace intro!: exI[of _ 0])
-  show "\<not> rpos nec_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0 (Since wit_present (point 0) wit_present)"
+  show "\<not> rpos nec_trace [EInt 0] 0 (Since wit_present (point 0) wit_present)"
     by simp
 qed
 section \<open>The semantic frontier, witnessed\<close>
@@ -1828,51 +1794,41 @@ text \<open>Two witnesses place the frontier of RefinedTruth against the licence
   claims.  The frontier bounds the soundness of claims; the child-shaped conditions carry the
   delivery half of the theorem.\<close>
 
-lemma FV_frontier_fmls [simp]:
-  "FV_tra wit_absent = {0}"
-  "FV_tra (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent) = {0}"
-  by (auto simp: sane_union_def sane_remdups_def List.maps_eq fv_trm_list_def)
-
 text \<open>Excluded middle over the server atom, in the fragment: the disjunction of the predicate
   and its negation through an anti-join with a reflexive guard.  On the necessity trace the
   server fact is neither present nor settled at time-point 0, so the two exhibited completions
   disagree on both children, yet no completion can disagree on the node.\<close>
 
 theorem frontier_lem_node:
-  "(m, i) \<in> frontier_rt nec_trace
+  "(v, i) \<in> frontier_rt nec_trace
      (tra.Union wit_absent (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent))"
   unfolding frontier_rt_def by (auto simp: ooosat_def)
 
 theorem frontier_lem_left:
-  assumes key: "the (m 0) = EInt 0"
-  shows "(m, 0) \<notin> frontier_rt nec_trace wit_absent"
+  assumes key: "v ! 0 = EInt 0"
+  shows "(v, 0) \<notin> frontier_rt nec_trace wit_absent"
 proof
-  assume mem: "(m, 0) \<in> frontier_rt nec_trace wit_absent"
-  have ag: "env_agree (FV_tra wit_absent) m [EInt 0]"
-    unfolding env_agree_def by (simp add: key)
-  have "ooosat nec_sigma [EInt 0] 0 wit_absent \<longleftrightarrow> ooosat wit_sigma [EInt 0] 0 wit_absent"
-    using mem rembed_nec_sigma rembed_nec_wit_sigma ag
+  assume mem: "(v, 0) \<in> frontier_rt nec_trace wit_absent"
+  have "ooosat nec_sigma v 0 wit_absent \<longleftrightarrow> ooosat wit_sigma v 0 wit_absent"
+    using mem rembed_nec_sigma rembed_nec_wit_sigma
     unfolding frontier_rt_def by blast
-  thus False by (simp add: ooosat_def \<Gamma>_nec_sigma \<Gamma>_wit_sigma)
+  thus False using key by (simp add: ooosat_def \<Gamma>_nec_sigma \<Gamma>_wit_sigma)
 qed
 
 theorem frontier_lem_right:
-  assumes key: "the (m 0) = EInt 0"
-  shows "(m, 0) \<notin> frontier_rt nec_trace
+  assumes key: "v ! 0 = EInt 0"
+  shows "(v, 0) \<notin> frontier_rt nec_trace
            (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
 proof
-  assume mem: "(m, 0) \<in> frontier_rt nec_trace
+  assume mem: "(v, 0) \<in> frontier_rt nec_trace
                   (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
-  have ag: "env_agree (FV_tra (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent))
-              m [EInt 0]"
-    unfolding env_agree_def by (simp add: key)
-  have "ooosat nec_sigma [EInt 0] 0
+  have "ooosat nec_sigma v 0
           (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent) \<longleftrightarrow>
-        ooosat wit_sigma [EInt 0] 0
+        ooosat wit_sigma v 0
           (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
-    using mem rembed_nec_sigma rembed_nec_wit_sigma ag
+    using mem rembed_nec_sigma rembed_nec_wit_sigma
     unfolding frontier_rt_def by blast
-  thus False by (simp add: ooosat_def \<Gamma>_nec_sigma \<Gamma>_wit_sigma)
+  thus False using key by (simp add: ooosat_def \<Gamma>_nec_sigma \<Gamma>_wit_sigma)
 qed
 
 text \<open>The delivery witness.  On the witness trace the server fact is settled and absent, so
@@ -1885,7 +1841,7 @@ text \<open>The delivery witness.  On the witness trace the server fact is settl
 definition delivery_S :: "event_data settled" where
   "delivery_S \<psi> =
      (if \<psi> = AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent
-      then {((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)} else {})"
+      then {([EInt 0], 0)} else {})"
 
 lemma delivery_verdict_true:
   assumes emb: "rembed wit_trace \<sigma>" and v0: "v ! 0 = EInt 0"
@@ -1907,32 +1863,24 @@ theorem delivery_S_le_frontier: "delivery_S \<psi> \<subseteq> frontier_rt wit_t
 proof (rule subsetI)
   fix p assume "p \<in> delivery_S \<psi>"
   then have psi: "\<psi> = AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent"
-    and p: "p = ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)"
+    and p: "p = ([EInt 0], 0)"
     by (auto simp: delivery_S_def split: if_splits)
-  have agree: "ooosat \<sigma> v 0 \<psi> \<longleftrightarrow> ooosat \<sigma>' v' 0 \<psi>"
-    if e: "rembed wit_trace \<sigma>" and e': "rembed wit_trace \<sigma>'"
-      and a: "env_agree (FV_tra \<psi>) (\<lambda>_. Some (EInt 0)) v"
-      and a': "env_agree (FV_tra \<psi>) (\<lambda>_. Some (EInt 0)) v'"
-    for \<sigma> \<sigma>' v v'
-  proof -
-    from a have "v ! 0 = EInt 0" by (simp add: psi env_agree_def)
-    moreover from a' have "v' ! 0 = EInt 0" by (simp add: psi env_agree_def)
-    ultimately show ?thesis
-      using delivery_verdict_true[OF e] delivery_verdict_true[OF e'] by (simp add: psi)
-  qed
+  have agree: "ooosat \<sigma> [EInt 0] 0 \<psi> \<longleftrightarrow> ooosat \<sigma>' [EInt 0] 0 \<psi>"
+    if e: "rembed wit_trace \<sigma>" and e': "rembed wit_trace \<sigma>'" for \<sigma> \<sigma>'
+    using delivery_verdict_true[OF e] delivery_verdict_true[OF e'] by (simp add: psi)
   show "p \<in> frontier_rt wit_trace \<psi>"
     unfolding p frontier_rt_def using agree by blast
 qed
 
 theorem delivery_undeliverable:
-  "\<not> ooomon_rt delivery_S wit_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+  "\<not> ooomon_rt delivery_S wit_trace [EInt 0] 0
        (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
   by (simp add: delivery_S_def)
 
 theorem delivery_S_incoherent: "\<not> coherent_rt wit_trace delivery_S"
 proof
   assume coh: "coherent_rt wit_trace delivery_S"
-  have mem: "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
+  have mem: "([EInt 0], 0)
        \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
     by (simp add: delivery_S_def)
   show False
@@ -1941,20 +1889,18 @@ qed
 
 corollary frontier_bound_not_sufficient:
   "delivery_S \<psi> \<subseteq> frontier_rt wit_trace \<psi>"
-  "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
-     \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+  "([EInt 0], 0) \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
   "ooosat wit_sigma [EInt 0] 0 (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
-  "\<not> ooomon_rt delivery_S wit_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+  "\<not> ooomon_rt delivery_S wit_trace [EInt 0] 0
        (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
 proof -
   show "delivery_S \<psi> \<subseteq> frontier_rt wit_trace \<psi>" by (rule delivery_S_le_frontier)
-  show "((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data, 0)
-     \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
+  show "([EInt 0], 0) \<in> delivery_S (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
     by (simp add: delivery_S_def)
   show "ooosat wit_sigma [EInt 0] 0
           (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
     by (rule delivery_verdict_true[OF rembed_wit_sigma]) simp
-  show "\<not> ooomon_rt delivery_S wit_trace ((\<lambda>_. Some (EInt 0)) :: nat \<rightharpoonup> event_data) 0
+  show "\<not> ooomon_rt delivery_S wit_trace [EInt 0] 0
        (AntiJoin (Equality (Formula.Var 0) (Formula.Var 0)) wit_absent)"
     by (rule delivery_undeliverable)
 qed

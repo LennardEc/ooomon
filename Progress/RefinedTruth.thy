@@ -2,27 +2,6 @@ theory RefinedTruth
   imports Base
 begin
 
-section \<open>Environment agreement: partial maps versus de Bruijn environments\<close>
-
-text \<open>The refined monitor semantics carries a partial valuation @{typ "nat \<rightharpoonup> event_data"};
-  MFODL @{const Formula.sat} carries a de Bruijn environment @{typ "event_data list"}.  The two
-  are related by agreement on the free variables, which both the @{const Formula.Exists} shift
-  and term evaluation preserve.\<close>
-
-definition env_agree :: "nat set \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> event_data list \<Rightarrow> bool" where
-  "env_agree X m v \<longleftrightarrow> (\<forall>x \<in> X. v ! x = the (m x))"
-
-lemma env_agree_mono: "env_agree Y m v \<Longrightarrow> X \<subseteq> Y \<Longrightarrow> env_agree X m v"
-  unfolding env_agree_def by auto
-
-lemma eval_trm_env_agree:
-  "env_agree (Formula.fv_trm t) m v \<Longrightarrow> eval_trm m t = Formula.eval_trm v t"
-  unfolding env_agree_def by (induct t) auto
-
-lemma env_agree_Exists:
-  "env_agree (FV_tra (Exists \<alpha>)) m v \<Longrightarrow> env_agree (FV_tra \<alpha>) (case_nat (Some z) m) (z # v)"
-  unfolding env_agree_def by (auto simp: fvi_Suc split: nat.splits)
-
 section \<open>Positive evidence\<close>
 
 text \<open>A verdict can be decided by the recorded facts alone.  Presence cannot be withdrawn, so a
@@ -36,16 +15,16 @@ text \<open>A verdict can be decided by the recorded facts alone.  Presence cann
   a lower bound on what presence decides, not a characterisation of it.\<close>
 
 primrec rpos ::
-  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
-  "rpos \<pi> v i (Pred r ts) = ((r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
-| "rpos \<pi> v i (ExtendEq \<alpha> x t) = (rpos \<pi> v i \<alpha> \<and> the (v x) = eval_trm v t)"
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data list \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "rpos \<pi> v i (Pred r ts) = ((r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i)"
+| "rpos \<pi> v i (ExtendEq \<alpha> x t) = (rpos \<pi> v i \<alpha> \<and> v ! x = Formula.eval_trm v t)"
 | "rpos \<pi> v i (FilterEq \<alpha> n t1 t2) =
-     (rpos \<pi> v i \<alpha> \<and> (if n then Not else id) (eval_trm v t1 = eval_trm v t2))"
-| "rpos \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> eval_trm v t1 = eval_trm v t2)"
+     (rpos \<pi> v i \<alpha> \<and> (if n then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2))"
+| "rpos \<pi> v i (Equality t1 t2) = (known \<pi> i \<and> Formula.eval_trm v t1 = Formula.eval_trm v t2)"
 | "rpos \<pi> v i (tra.Union \<alpha> \<beta>) = (rpos \<pi> v i \<alpha> \<or> rpos \<pi> v i \<beta>)"
 | "rpos \<pi> v i (Join \<alpha> \<beta>) = (rpos \<pi> v i \<alpha> \<and> rpos \<pi> v i \<beta>)"
 | "rpos \<pi> v i (AntiJoin \<alpha> \<beta>) = False"
-| "rpos \<pi> v i (Exists \<alpha>) = (\<exists>z. rpos \<pi> (case_nat (Some z) v) i \<alpha>)"
+| "rpos \<pi> v i (Exists \<alpha>) = (\<exists>z. rpos \<pi> (z # v) i \<alpha>)"
 | "rpos \<pi> v i (Prev I \<beta>) = False"
 | "rpos \<pi> v i (Next I \<beta>) = False"
 | "rpos \<pi> v i (Since \<alpha> I \<beta>) = False"
@@ -59,61 +38,35 @@ text \<open>Positive evidence is true in every completion, which is the whole ju
 
 theorem rpos_ooosat:
   assumes emb: "rembed \<pi> \<sigma>"
-  shows "env_agree (FV_tra \<alpha>) m v \<Longrightarrow> rpos \<pi> m i \<alpha> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
-proof (induction \<alpha> arbitrary: m v i)
+  shows "rpos \<pi> v i \<alpha> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+proof (induction \<alpha> arbitrary: v i)
   case (Pred r ts)
-  have eq: "map (eval_trm m) ts = map (Formula.eval_trm v) ts"
-    using Pred.prems(1) by (intro map_cong[OF refl] eval_trm_env_agree) (force simp: env_agree_def)
-  have "(r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i" using Pred.prems(2) by simp
-  hence "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i" using emb by (rule r\<Gamma>_rembed)
-  thus ?case unfolding ooosat_def using eq by simp
+  have "(r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i" using Pred.prems by simp
+  hence "(r, map (Formula.eval_trm v) ts) \<in> \<Gamma> \<sigma> i" using emb by (rule r\<Gamma>_rembed)
+  thus ?case unfolding ooosat_def by simp
 next
   case (ExtendEq \<alpha> x t)
-  have ag: "env_agree (FV_tra \<alpha>) m v"
-    using ExtendEq.prems(1) by (rule env_agree_mono) auto
-  have a: "ooosat \<sigma> v i \<alpha>" using ag ExtendEq.prems(2) by (auto intro: ExtendEq.IH)
-  have "the (m x) = eval_trm m t" using ExtendEq.prems(2) by simp
-  moreover have "v ! x = the (m x)" using ExtendEq.prems(1) by (simp add: env_agree_def)
-  moreover have "eval_trm m t = Formula.eval_trm v t"
-    using ExtendEq.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
-  ultimately show ?case using a unfolding ooosat_def by simp
+  have "ooosat \<sigma> v i \<alpha>" using ExtendEq.prems by (auto intro: ExtendEq.IH)
+  thus ?case using ExtendEq.prems unfolding ooosat_def by simp
 next
   case (FilterEq \<alpha> n t1 t2)
-  have ag: "env_agree (FV_tra \<alpha>) m v"
-    using FilterEq.prems(1) by (rule env_agree_mono) auto
-  have a: "ooosat \<sigma> v i \<alpha>" using ag FilterEq.prems(2) by (auto intro: FilterEq.IH)
-  have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-    using FilterEq.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
-  have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-    using FilterEq.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
-  show ?case using a FilterEq.prems(2) e1 e2 unfolding ooosat_def by (auto split: if_splits)
+  have "ooosat \<sigma> v i \<alpha>" using FilterEq.prems by (auto intro: FilterEq.IH)
+  thus ?case using FilterEq.prems unfolding ooosat_def by (auto split: if_splits)
 next
   case (Equality t1 t2)
-  have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-    using Equality.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
-  have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-    using Equality.prems(1) by (intro eval_trm_env_agree) (force simp: env_agree_def)
-  show ?case using Equality.prems(2) e1 e2 unfolding ooosat_def by simp
+  thus ?case unfolding ooosat_def by simp
 next
   case (Union \<alpha> \<beta>)
-  have a: "env_agree (FV_tra \<alpha>) m v" using Union.prems(1) by (rule env_agree_mono) auto
-  have b: "env_agree (FV_tra \<beta>) m v" using Union.prems(1) by (rule env_agree_mono) auto
-  from Union.prems(2) show ?case
-    unfolding ooosat_def
-    using Union.IH(1)[OF a] Union.IH(2)[OF b] by (auto simp: ooosat_def)
+  from Union.prems show ?case
+    using Union.IH(1)[of v i] Union.IH(2)[of v i] by (auto simp: ooosat_def)
 next
   case (Join \<alpha> \<beta>)
-  have a: "env_agree (FV_tra \<alpha>) m v" using Join.prems(1) by (rule env_agree_mono) auto
-  have b: "env_agree (FV_tra \<beta>) m v" using Join.prems(1) by (rule env_agree_mono) auto
-  from Join.prems(2) show ?case
-    unfolding ooosat_def
-    using Join.IH(1)[OF a] Join.IH(2)[OF b] by (auto simp: ooosat_def)
+  from Join.prems show ?case
+    using Join.IH(1)[of v i] Join.IH(2)[of v i] by (auto simp: ooosat_def)
 next
   case (Exists \<alpha>)
-  from Exists.prems(2) obtain z where z: "rpos \<pi> (case_nat (Some z) m) i \<alpha>" by auto
-  have ag: "env_agree (FV_tra \<alpha>) (case_nat (Some z) m) (z # v)"
-    using Exists.prems(1) by (rule env_agree_Exists)
-  have "ooosat \<sigma> (z # v) i \<alpha>" using ag z by (rule Exists.IH)
+  from Exists.prems obtain z where z: "rpos \<pi> (z # v) i \<alpha>" by auto
+  have "ooosat \<sigma> (z # v) i \<alpha>" using z by (rule Exists.IH)
   thus ?case unfolding ooosat_def by auto
 qed (simp_all)
 
@@ -152,11 +105,11 @@ text \<open>The maximal record fragment.  What the record alone decides is not @
   reports, and it survives growth, so an escape once open stays open.\<close>
 
 definition rdec ::
-  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data list \<Rightarrow> nat \<Rightarrow> tra \<Rightarrow> bool" where
   "rdec \<pi> v i \<alpha> \<longleftrightarrow> ooomon_rt (\<lambda>_. {}) \<pi> v i \<alpha>"
 
 lemma rdec_Pred [simp]:
-  "rdec \<pi> v i (Pred r ts) \<longleftrightarrow> (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
+  "rdec \<pi> v i (Pred r ts) \<longleftrightarrow> (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
   by (simp add: rdec_def)
 
 lemma rpos_rdec: "rpos \<pi> v i \<alpha> \<Longrightarrow> rdec \<pi> v i \<alpha>"
@@ -330,13 +283,13 @@ text \<open>The window form of the same idea.  A negated window operator asks fo
   anti-join the condition mentions the trace only, never the family.\<close>
 
 definition killed_past ::
-  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow>
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data list \<Rightarrow> nat \<Rightarrow>
    tra \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
   "killed_past \<pi> v i \<alpha> I \<longleftrightarrow>
      (\<forall>j \<in> nreach_past \<pi> I i. \<exists>k \<in> {j <.. i}. rdec \<pi> v k \<alpha>)"
 
 definition killed_fut ::
-  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (nat \<rightharpoonup> event_data) \<Rightarrow> nat \<Rightarrow>
+  "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data list \<Rightarrow> nat \<Rightarrow>
    tra \<Rightarrow> Interval.\<I> \<Rightarrow> bool" where
   "killed_fut \<pi> v i \<alpha> I \<longleftrightarrow>
      (\<forall>j \<in> nreach \<pi> I i. \<exists>k \<in> {i ..< j}. rdec \<pi> v k \<alpha>)"
@@ -361,15 +314,15 @@ section \<open>Coherence of a settledness family\<close>
 definition coherent_rt ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled \<Rightarrow> bool" where
   "coherent_rt \<pi> S \<longleftrightarrow>
-     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                             (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
+     (\<forall>r ts. S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                             (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}) \<and>
      (\<forall>t1 t2. S (Equality t1 t2) \<subseteq> {(v, i). known \<pi> i}) \<and>
      (\<forall>\<alpha> x t. S (ExtendEq \<alpha> x t) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> n a b. S (FilterEq \<alpha> n a b) \<subseteq> S \<alpha>) \<and>
      (\<forall>\<alpha> \<beta>. S (Union \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i (tra.Union \<alpha> \<beta>)}) \<and>
      (\<forall>\<alpha> \<beta>. S (Join \<alpha> \<beta>) \<subseteq> S \<alpha> \<inter> S \<beta>) \<and>
      (\<forall>\<alpha> \<beta>. S (AntiJoin \<alpha> \<beta>) \<subseteq> (S \<alpha> \<inter> S \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}) \<and>
-     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
+     (\<forall>\<alpha>. S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}) \<and>
      (\<forall>I \<beta>. S (Prev I \<beta>) \<subseteq>
         {(v, i). r\<tau> \<pi> i \<noteq> None \<and> (\<forall>j. i = Suc j \<longrightarrow> r\<tau> \<pi> j \<noteq> None \<and> (v, j) \<in> S \<beta>)} \<union> {(v, i). rdec \<pi> v i (Prev I \<beta>)}) \<and>
      (\<forall>I \<beta>. S (Next I \<beta>) \<subseteq>
@@ -402,10 +355,10 @@ text \<open>One destruction rule per constructor.  Each is the corresponding con
 
 lemma coh_Pred:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Pred r ts)"
-  shows "((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or> (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
+  shows "((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or> (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
 proof -
-  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                  (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                  (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c unfolding coherent_rt_def by auto
   thus ?thesis using m by auto
 qed
@@ -415,8 +368,8 @@ text \<open>A claim at an atom the trace does not hold must still be backed by t
 
 lemma coh_Pred_absent:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Pred r ts)"
-      and a: "(r, map (eval_trm v) ts) \<notin> r\<Gamma> \<pi> i"
-  shows "((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>"
+      and a: "(r, map (Formula.eval_trm v) ts) \<notin> r\<Gamma> \<pi> i"
+  shows "((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi>"
   using coh_Pred[OF c m] a by blast
 
 lemma coh_Equality:
@@ -487,9 +440,9 @@ lemma coh_AntiJoin_absent:
 
 lemma coh_Exists:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Exists \<alpha>)"
-  shows "(case_nat (Some z) v, i) \<in> S \<alpha> \<or> rdec \<pi> v i (Exists \<alpha>)"
+  shows "(z # v, i) \<in> S \<alpha> \<or> rdec \<pi> v i (Exists \<alpha>)"
 proof -
-  have "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
+  have "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
     using c unfolding coherent_rt_def by auto
   thus ?thesis using m by auto
 qed
@@ -497,7 +450,7 @@ qed
 lemma coh_Exists_absent:
   assumes c: "coherent_rt \<pi> S" and m: "(v, i) \<in> S (Exists \<alpha>)"
       and a: "\<not> rdec \<pi> v i (Exists \<alpha>)"
-  shows "(case_nat (Some z) v, i) \<in> S \<alpha>"
+  shows "(z # v, i) \<in> S \<alpha>"
   using coh_Exists[OF c m] a by blast
 
 lemma coh_Prev:
@@ -701,8 +654,8 @@ proof -
   proof (intro conjI allI)
     fix r :: Formula.name and ts
     have g: "\<And>k. r\<Gamma> \<pi> k \<subseteq> r\<Gamma> \<pi>' k" using e unfolding rextends_def by blast
-    show "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi>' \<or>
-                                    (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi>' i}"
+    show "S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi>' \<or>
+                                    (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi>' i}"
       using coh_Pred[OF c] st g by fastforce
   next
     fix t1 t2
@@ -757,12 +710,12 @@ proof -
     qed
   next
     fix \<alpha> :: tra
-    show "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union>
+    show "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union>
             {(v, i). rdec \<pi>' v i (Exists \<alpha>)}"
     proof (intro subsetI)
       fix p assume p: "p \<in> S (Exists \<alpha>)"
       obtain v i where vi: "p = (v, i)" by (cases p) auto
-      show "p \<in> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union>
+      show "p \<in> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union>
               {(v, i). rdec \<pi>' v i (Exists \<alpha>)}"
       proof (cases "rdec \<pi> v i (Exists \<alpha>)")
         case True thus ?thesis unfolding vi using rdec_rextends[OF e] by auto
@@ -961,7 +914,7 @@ text \<open>The main theorem of the section, and the one that decides whether th
   @{term \<beta>}.
 
   Compare the statement with the prefix development's soundness and completeness theorem.  Soundness is unchanged.
-  In completeness the hypothesis \<open>i < wm \<pi> \<alpha>\<close> has become @{term "(m, i) \<in> S \<alpha>"}: the
+  In completeness the hypothesis \<open>i < wm \<pi> \<alpha>\<close> has become @{term "(v, i) \<in> S \<alpha>"}: the
   monitor is required to report a satisfaction not once the whole prefix below @{term i} has
   settled, but once this valuation at this time-point has.  Everything else in the proof is
   the same argument; what changes is where each case gets its settledness from, and that is
@@ -969,33 +922,27 @@ text \<open>The main theorem of the section, and the one that decides whether th
 
 theorem ooomon_rt_sound_complete:
   assumes emb: "rembed \<pi> \<sigma>" and coh: "coherent_rt \<pi> S"
-  shows "(\<forall>m v i. env_agree (FV_tra \<alpha>) m v \<longrightarrow> ooomon_rt S \<pi> m i \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha>) \<and>
-         (\<forall>m v i. env_agree (FV_tra \<alpha>) m v \<longrightarrow> (m, i) \<in> S \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha> \<longrightarrow>
-                  ooomon_rt S \<pi> m i \<alpha>)"
+  shows "(\<forall>v i. ooomon_rt S \<pi> v i \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha>) \<and>
+         (\<forall>v i. (v, i) \<in> S \<alpha> \<longrightarrow> ooosat \<sigma> v i \<alpha> \<longrightarrow> ooomon_rt S \<pi> v i \<alpha>)"
 proof (induct \<alpha>)
   case (Pred r ts)
-  have eq: "map (eval_trm m) ts = map (Formula.eval_trm v) ts"
-    if "env_agree (FV_tra (Pred r ts)) m v" for m v
-    using that by (intro map_cong[OF refl] eval_trm_env_agree) (force simp: env_agree_def)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Pred r ts)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Pred r ts)"
-    have "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i" using mon emb by (auto dest: r\<Gamma>_rembed)
-    thus "ooosat \<sigma> v i (Pred r ts)" unfolding ooosat_def by (simp add: eq[OF ag])
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Pred r ts)"
+    have "(r, map (Formula.eval_trm v) ts) \<in> \<Gamma> \<sigma> i" using mon emb by (auto dest: r\<Gamma>_rembed)
+    thus "ooosat \<sigma> v i (Pred r ts)" unfolding ooosat_def by simp
   next
-    fix m v i assume ag: "env_agree (FV_tra (Pred r ts)) m v"
-      and s: "(m, i) \<in> S (Pred r ts)" and sat: "ooosat \<sigma> v i (Pred r ts)"
-    have g: "(r, map (eval_trm m) ts) \<in> \<Gamma> \<sigma> i"
-      using sat unfolding ooosat_def by (simp add: eq[OF ag])
-    have "((r, map (eval_trm m) ts), i) \<in> rsettled \<pi> \<or>
-          (r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i" using coh s by (rule coh_Pred)
-    thus "ooomon_rt S \<pi> m i (Pred r ts)"
+    fix v i assume s: "(v, i) \<in> S (Pred r ts)" and sat: "ooosat \<sigma> v i (Pred r ts)"
+    have g: "(r, map (Formula.eval_trm v) ts) \<in> \<Gamma> \<sigma> i"
+      using sat unfolding ooosat_def by simp
+    have "((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+          (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i" using coh s by (rule coh_Pred)
+    thus "ooomon_rt S \<pi> v i (Pred r ts)"
     proof
-      assume st: "((r, map (eval_trm m) ts), i) \<in> rsettled \<pi>"
+      assume st: "((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi>"
       show ?thesis using rsettled_rembed[OF st g emb] by simp
     next
-      assume "(r, map (eval_trm m) ts) \<in> r\<Gamma> \<pi> i"
+      assume "(r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i"
       thus ?thesis by simp
     qed
   qed
@@ -1003,165 +950,110 @@ next
   case (ExtendEq a x t)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (ExtendEq a x t)) m v"
-      and mon: "ooomon_rt S \<pi> m i (ExtendEq a x t)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    have et: "eval_trm m t = Formula.eval_trm v t"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have vx: "v ! x = the (m x)" using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (ExtendEq a x t)"
     show "ooosat \<sigma> v i (ExtendEq a x t)"
-      using ExtendEq mon aga et vx by (auto simp: ooosat_def)
+      using ExtendEq mon by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (ExtendEq a x t)) m v"
-      and s: "(m, i) \<in> S (ExtendEq a x t)" and sat: "ooosat \<sigma> v i (ExtendEq a x t)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    have sa: "(m, i) \<in> S a" using coh s by (rule coh_ExtendEq)
-    have et: "eval_trm m t = Formula.eval_trm v t"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have vx: "v ! x = the (m x)" using ag by (auto simp: env_agree_def)
-    show "ooomon_rt S \<pi> m i (ExtendEq a x t)"
-      using ExtendEq sat sa aga et vx by (auto simp: ooosat_def)
+    fix v i assume s: "(v, i) \<in> S (ExtendEq a x t)" and sat: "ooosat \<sigma> v i (ExtendEq a x t)"
+    have sa: "(v, i) \<in> S a" using coh s by (rule coh_ExtendEq)
+    show "ooomon_rt S \<pi> v i (ExtendEq a x t)"
+      using ExtendEq sat sa by (auto simp: ooosat_def)
   qed
 next
   case (FilterEq a neg t1 t2)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (FilterEq a neg t1 t2)) m v"
-      and mon: "ooomon_rt S \<pi> m i (FilterEq a neg t1 t2)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (FilterEq a neg t1 t2)"
     show "ooosat \<sigma> v i (FilterEq a neg t1 t2)"
-      using FilterEq mon aga e1 e2 by (auto simp: ooosat_def split: if_splits)
+      using FilterEq mon by (auto simp: ooosat_def split: if_splits)
   next
-    fix m v i assume ag: "env_agree (FV_tra (FilterEq a neg t1 t2)) m v"
-      and s: "(m, i) \<in> S (FilterEq a neg t1 t2)" and sat: "ooosat \<sigma> v i (FilterEq a neg t1 t2)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    have sa: "(m, i) \<in> S a" using coh s by (rule coh_FilterEq)
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    show "ooomon_rt S \<pi> m i (FilterEq a neg t1 t2)"
-      using FilterEq sat sa aga e1 e2 by (auto simp: ooosat_def split: if_splits)
+    fix v i assume s: "(v, i) \<in> S (FilterEq a neg t1 t2)" and sat: "ooosat \<sigma> v i (FilterEq a neg t1 t2)"
+    have sa: "(v, i) \<in> S a" using coh s by (rule coh_FilterEq)
+    show "ooomon_rt S \<pi> v i (FilterEq a neg t1 t2)"
+      using FilterEq sat sa by (auto simp: ooosat_def split: if_splits)
   qed
 next
   case (Equality t1 t2)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Equality t1 t2)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Equality t1 t2)"
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    show "ooosat \<sigma> v i (Equality t1 t2)" using mon e1 e2 by (auto simp: ooosat_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Equality t1 t2)"
+    show "ooosat \<sigma> v i (Equality t1 t2)" using mon by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Equality t1 t2)) m v"
-      and s: "(m, i) \<in> S (Equality t1 t2)" and sat: "ooosat \<sigma> v i (Equality t1 t2)"
-    have e1: "eval_trm m t1 = Formula.eval_trm v t1"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
-    have e2: "eval_trm m t2 = Formula.eval_trm v t2"
-      using ag by (intro eval_trm_env_agree) (auto simp: env_agree_def)
+    fix v i assume s: "(v, i) \<in> S (Equality t1 t2)" and sat: "ooosat \<sigma> v i (Equality t1 t2)"
     have "known \<pi> i" using coh s by (rule coh_Equality)
-    thus "ooomon_rt S \<pi> m i (Equality t1 t2)" using sat e1 e2 by (auto simp: ooosat_def)
+    thus "ooomon_rt S \<pi> v i (Equality t1 t2)" using sat by (auto simp: ooosat_def)
   qed
 next
   case (Union a b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (tra.Union a b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (tra.Union a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    thus "ooosat \<sigma> v i (tra.Union a b)" using Union mon by (auto simp: ooosat_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (tra.Union a b)"
+    thus "ooosat \<sigma> v i (tra.Union a b)" using Union by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (tra.Union a b)) m v"
-      and s: "(m, i) \<in> S (tra.Union a b)" and sat: "ooosat \<sigma> v i (tra.Union a b)"
-    have ea: "env_agree (FV_tra a) m v" and eb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    show "ooomon_rt S \<pi> m i (tra.Union a b)"
-    proof (cases "rdec \<pi> m i (tra.Union a b)")
+    fix v i assume s: "(v, i) \<in> S (tra.Union a b)" and sat: "ooosat \<sigma> v i (tra.Union a b)"
+    show "ooomon_rt S \<pi> v i (tra.Union a b)"
+    proof (cases "rdec \<pi> v i (tra.Union a b)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case False
-      have "(m, i) \<in> S a \<and> (m, i) \<in> S b" using coh_Union[OF coh s] False by blast
-      thus ?thesis using Union sat ea eb by (auto simp: ooosat_def)
+      have "(v, i) \<in> S a \<and> (v, i) \<in> S b" using coh_Union[OF coh s] False by blast
+      thus ?thesis using Union sat by (auto simp: ooosat_def)
     qed
   qed
 next
   case (Join a b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Join a b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Join a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    thus "ooosat \<sigma> v i (Join a b)" using Join mon by (auto simp: ooosat_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Join a b)"
+    thus "ooosat \<sigma> v i (Join a b)" using Join by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Join a b)) m v"
-      and s: "(m, i) \<in> S (Join a b)" and sat: "ooosat \<sigma> v i (Join a b)"
-    have "env_agree (FV_tra a) m v" and "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    thus "ooomon_rt S \<pi> m i (Join a b)"
+    fix v i assume s: "(v, i) \<in> S (Join a b)" and sat: "ooosat \<sigma> v i (Join a b)"
+    show "ooomon_rt S \<pi> v i (Join a b)"
       using Join sat coh_Join[OF coh s] by (auto simp: ooosat_def)
   qed
 next
   case (AntiJoin a b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (AntiJoin a b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (AntiJoin a b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    have sb: "(m, i) \<in> S b" using mon by simp
-    have "ooosat \<sigma> v i a" using AntiJoin mon aga by (auto simp: ooosat_def)
-    moreover have "\<not> ooosat \<sigma> v i b" using AntiJoin mon agb sb by auto
+    fix v i assume mon: "ooomon_rt S \<pi> v i (AntiJoin a b)"
+    have sb: "(v, i) \<in> S b" using mon by simp
+    have "ooosat \<sigma> v i a" using AntiJoin mon by (auto simp: ooosat_def)
+    moreover have "\<not> ooosat \<sigma> v i b" using AntiJoin mon sb by auto
     ultimately show "ooosat \<sigma> v i (AntiJoin a b)" by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (AntiJoin a b)) m v"
-      and s: "(m, i) \<in> S (AntiJoin a b)" and sat: "ooosat \<sigma> v i (AntiJoin a b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
-    have nb: "\<not> rdec \<pi> m i b"
+    fix v i assume s: "(v, i) \<in> S (AntiJoin a b)" and sat: "ooosat \<sigma> v i (AntiJoin a b)"
+    have nb: "\<not> rdec \<pi> v i b"
     proof
-      assume "rdec \<pi> m i b"
-      hence "ooomon_rt S \<pi> m i b" unfolding rdec_def by (rule ooomon_rt_bot_le)
-      hence "ooosat \<sigma> v i b" using AntiJoin agb by blast
+      assume "rdec \<pi> v i b"
+      hence "ooomon_rt S \<pi> v i b" unfolding rdec_def by (rule ooomon_rt_bot_le)
+      hence "ooosat \<sigma> v i b" using AntiJoin by blast
       thus False using sat by (auto simp: ooosat_def)
     qed
-    have sa: "(m, i) \<in> S a" and sb: "(m, i) \<in> S b"
+    have sa: "(v, i) \<in> S a" and sb: "(v, i) \<in> S b"
       using coh_AntiJoin_absent[OF coh s nb] by auto
-    have "ooomon_rt S \<pi> m i a" using AntiJoin sat sa aga by (auto simp: ooosat_def)
-    moreover have "\<not> ooomon_rt S \<pi> m i b" using AntiJoin sat agb by (auto simp: ooosat_def)
-    ultimately show "ooomon_rt S \<pi> m i (AntiJoin a b)" using sb by auto
+    have "ooomon_rt S \<pi> v i a" using AntiJoin sat sa by (auto simp: ooosat_def)
+    moreover have "\<not> ooomon_rt S \<pi> v i b" using AntiJoin sat by (auto simp: ooosat_def)
+    ultimately show "ooomon_rt S \<pi> v i (AntiJoin a b)" using sb by auto
   qed
 next
   case (Exists a)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Exists a)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Exists a)"
-    from mon obtain z where z: "ooomon_rt S \<pi> (case_nat (Some z) m) i a" by auto
-    have "env_agree (FV_tra a) (case_nat (Some z) m) (z # v)" using ag by (rule env_agree_Exists)
-    with Exists z have "ooosat \<sigma> (z # v) i a" by auto
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Exists a)"
+    from mon obtain z where z: "ooomon_rt S \<pi> (z # v) i a" by auto
+    with Exists have "ooosat \<sigma> (z # v) i a" by auto
     thus "ooosat \<sigma> v i (Exists a)" by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Exists a)) m v"
-      and s: "(m, i) \<in> S (Exists a)" and sat: "ooosat \<sigma> v i (Exists a)"
+    fix v i assume s: "(v, i) \<in> S (Exists a)" and sat: "ooosat \<sigma> v i (Exists a)"
     from sat obtain z where z: "ooosat \<sigma> (z # v) i a" by (auto simp: ooosat_def)
-    show "ooomon_rt S \<pi> m i (Exists a)"
-    proof (cases "rdec \<pi> m i (Exists a)")
+    show "ooomon_rt S \<pi> v i (Exists a)"
+    proof (cases "rdec \<pi> v i (Exists a)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case False
-      have "env_agree (FV_tra a) (case_nat (Some z) m) (z # v)"
-        using ag by (rule env_agree_Exists)
-      moreover have "(case_nat (Some z) m, i) \<in> S a"
+      have "(z # v, i) \<in> S a"
         by (rule coh_Exists_absent[OF coh s False])
-      ultimately have "ooomon_rt S \<pi> (case_nat (Some z) m) i a" using Exists z by auto
+      hence "ooomon_rt S \<pi> (z # v) i a" using Exists z by auto
       thus ?thesis by auto
     qed
   qed
@@ -1169,26 +1061,22 @@ next
   case (Next Iv a)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Next Iv a)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Next Iv a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Next Iv a)"
     have "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) Iv"
       using mon rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by auto
-    moreover have "ooosat \<sigma> v (Suc i) a" using Next mon aga by auto
+    moreover have "ooosat \<sigma> v (Suc i) a" using Next mon by auto
     ultimately show "ooosat \<sigma> v i (Next Iv a)" by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Next Iv a)) m v"
-      and s: "(m, i) \<in> S (Next Iv a)" and sat: "ooosat \<sigma> v i (Next Iv a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
-    show "ooomon_rt S \<pi> m i (Next Iv a)"
-    proof (cases "rdec \<pi> m i (Next Iv a)")
+    fix v i assume s: "(v, i) \<in> S (Next Iv a)" and sat: "ooosat \<sigma> v i (Next Iv a)"
+    show "ooomon_rt S \<pi> v i (Next Iv a)"
+    proof (cases "rdec \<pi> v i (Next Iv a)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case False
-      have ti: "r\<tau> \<pi> i \<noteq> None" and ts: "r\<tau> \<pi> (Suc i) \<noteq> None" and sa: "(m, Suc i) \<in> S a"
+      have ti: "r\<tau> \<pi> i \<noteq> None" and ts: "r\<tau> \<pi> (Suc i) \<noteq> None" and sa: "(v, Suc i) \<in> S a"
         using coh_Next_absent[OF coh s False] by auto
       have mem: "mem (\<tau> \<sigma> (Suc i) - \<tau> \<sigma> i) Iv" using sat by (auto simp: ooosat_def)
-      have "ooomon_rt S \<pi> m (Suc i) a" using Next sat sa aga by (auto simp: ooosat_def)
+      have "ooomon_rt S \<pi> v (Suc i) a" using Next sat sa by (auto simp: ooosat_def)
       thus ?thesis using rts_cond_collapse_fut[OF ti ts emb mem] by auto
     qed
   qed
@@ -1196,26 +1084,22 @@ next
   case (Prev Iv a)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Prev Iv a)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Prev Iv a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Prev Iv a)"
     show "ooosat \<sigma> v i (Prev Iv a)"
-      using Prev mon aga rembed_rlower_le[OF emb] rembed_le_rupper[OF emb]
+      using Prev mon rembed_rlower_le[OF emb] rembed_le_rupper[OF emb]
       by (auto simp: ooosat_def split: nat.splits)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Prev Iv a)) m v"
-      and s: "(m, i) \<in> S (Prev Iv a)" and sat: "ooosat \<sigma> v i (Prev Iv a)"
-    have aga: "env_agree (FV_tra a) m v" using ag by (auto simp: env_agree_def)
+    fix v i assume s: "(v, i) \<in> S (Prev Iv a)" and sat: "ooosat \<sigma> v i (Prev Iv a)"
     from sat obtain j where ij: "i = Suc j" by (auto simp: ooosat_def split: nat.splits)
-    show "ooomon_rt S \<pi> m i (Prev Iv a)"
-    proof (cases "rdec \<pi> m i (Prev Iv a)")
+    show "ooomon_rt S \<pi> v i (Prev Iv a)"
+    proof (cases "rdec \<pi> v i (Prev Iv a)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case False
-      have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and sa: "(m, j) \<in> S a"
+      have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and sa: "(v, j) \<in> S a"
         using coh_Prev_absent[OF coh s False] ij by auto
       have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv" using sat ij by (auto simp: ooosat_def)
-      have "ooomon_rt S \<pi> m j a" using Prev sat sa ij aga by (auto simp: ooosat_def)
+      have "ooomon_rt S \<pi> v j a" using Prev sat sa ij by (auto simp: ooosat_def)
       thus ?thesis using ij rts_cond_collapse[OF ti tj emb mem] by auto
     qed
   qed
@@ -1223,38 +1107,32 @@ next
   case (Since a Iv b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Since a Iv b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Since a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Since a Iv b)"
     from mon obtain j where ji: "j \<le> i"
       and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv"
-      and mb: "ooomon_rt S \<pi> m j b" and ma: "\<forall>k \<in> {j<..i}. ooomon_rt S \<pi> m k a" by auto
+      and mb: "ooomon_rt S \<pi> v j b" and ma: "\<forall>k \<in> {j<..i}. ooomon_rt S \<pi> v k a" by auto
     have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv"
       using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-    have "ooosat \<sigma> v j b" using Since mb agb by auto
-    moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> ooosat \<sigma> v k a" using Since ma aga by auto
+    have "ooosat \<sigma> v j b" using Since mb by auto
+    moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> ooosat \<sigma> v k a" using Since ma by auto
     ultimately show "ooosat \<sigma> v i (Since a Iv b)" using ji mem by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Since a Iv b)) m v"
-      and s: "(m, i) \<in> S (Since a Iv b)" and sat: "ooosat \<sigma> v i (Since a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume s: "(v, i) \<in> S (Since a Iv b)" and sat: "ooosat \<sigma> v i (Since a Iv b)"
     from sat obtain j where ji: "j \<le> i" and mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {j<..i}. ooosat \<sigma> v k a"
       by (auto simp: ooosat_def)
     have jr: "j \<in> nreach_past \<pi> Iv i" using nreach_past_witness[OF emb ji mem] .
-    show "ooomon_rt S \<pi> m i (Since a Iv b)"
-    proof (cases "rdec \<pi> m i (Since a Iv b)")
+    show "ooomon_rt S \<pi> v i (Since a Iv b)"
+    proof (cases "rdec \<pi> v i (Since a Iv b)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case False
-      have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
-        and csa: "\<forall>k \<in> {j<..i}. (m, k) \<in> S a"
+      have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(v, j) \<in> S b"
+        and csa: "\<forall>k \<in> {j<..i}. (v, k) \<in> S a"
         using coh_Since_absent[OF coh s jr False] by auto
-      have "ooomon_rt S \<pi> m j b" using Since sb agb csb by auto
-      moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> ooomon_rt S \<pi> m k a" using Since sa aga csa by auto
+      have "ooomon_rt S \<pi> v j b" using Since sb csb by auto
+      moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> ooomon_rt S \<pi> v k a" using Since sa csa by auto
       ultimately show ?thesis using ji rts_cond_collapse[OF ti tj emb mem] by auto
     qed
   qed
@@ -1262,38 +1140,32 @@ next
   case (Until a Iv b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (Until a Iv b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (Until a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (Until a Iv b)"
     from mon obtain j where ij: "i \<le> j"
       and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv"
-      and mb: "ooomon_rt S \<pi> m j b" and ma: "\<forall>k \<in> {i..<j}. ooomon_rt S \<pi> m k a" by auto
+      and mb: "ooomon_rt S \<pi> v j b" and ma: "\<forall>k \<in> {i..<j}. ooomon_rt S \<pi> v k a" by auto
     have mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv"
       using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-    have "ooosat \<sigma> v j b" using Until mb agb by auto
-    moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> ooosat \<sigma> v k a" using Until ma aga by auto
+    have "ooosat \<sigma> v j b" using Until mb by auto
+    moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> ooosat \<sigma> v k a" using Until ma by auto
     ultimately show "ooosat \<sigma> v i (Until a Iv b)" using ij mem by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (Until a Iv b)) m v"
-      and s: "(m, i) \<in> S (Until a Iv b)" and sat: "ooosat \<sigma> v i (Until a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume s: "(v, i) \<in> S (Until a Iv b)" and sat: "ooosat \<sigma> v i (Until a Iv b)"
     from sat obtain j where ij: "i \<le> j" and mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {i..<j}. ooosat \<sigma> v k a"
       by (auto simp: ooosat_def)
     have jr: "j \<in> nreach \<pi> Iv i" using nreach_witness[OF emb ij mem] .
-    show "ooomon_rt S \<pi> m i (Until a Iv b)"
-    proof (cases "rdec \<pi> m i (Until a Iv b)")
+    show "ooomon_rt S \<pi> v i (Until a Iv b)"
+    proof (cases "rdec \<pi> v i (Until a Iv b)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case False
-      have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
-        and csa: "\<forall>k \<in> {i..<j}. (m, k) \<in> S a"
+      have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(v, j) \<in> S b"
+        and csa: "\<forall>k \<in> {i..<j}. (v, k) \<in> S a"
         using coh_Until_absent[OF coh s jr False] by auto
-      have "ooomon_rt S \<pi> m j b" using Until sb agb csb by auto
-      moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> ooomon_rt S \<pi> m k a" using Until sa aga csa by auto
+      have "ooomon_rt S \<pi> v j b" using Until sb csb by auto
+      moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> ooomon_rt S \<pi> v k a" using Until sa csa by auto
       ultimately show ?thesis using ij rts_cond_collapse_fut[OF ti tj emb mem] by auto
     qed
   qed
@@ -1301,54 +1173,48 @@ next
   case (NegSince a Iv b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (NegSince a Iv b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (NegSince a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (NegSince a Iv b)"
     from mon obtain j where ji: "j \<le> i"
       and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv"
-      and mb: "ooomon_rt S \<pi> m j b"
-      and ma: "\<forall>k \<in> {j<..i}. (m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a" by auto
+      and mb: "ooomon_rt S \<pi> v j b"
+      and ma: "\<forall>k \<in> {j<..i}. (v, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> v k a" by auto
     have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv"
       using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-    have "ooosat \<sigma> v j b" using NegSince mb agb by auto
-    moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> \<not> ooosat \<sigma> v k a" using NegSince ma aga by blast
+    have "ooosat \<sigma> v j b" using NegSince mb by auto
+    moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> \<not> ooosat \<sigma> v k a" using NegSince ma by blast
     ultimately show "ooosat \<sigma> v i (NegSince a Iv b)" using ji mem by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (NegSince a Iv b)) m v"
-      and s: "(m, i) \<in> S (NegSince a Iv b)" and sat: "ooosat \<sigma> v i (NegSince a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume s: "(v, i) \<in> S (NegSince a Iv b)" and sat: "ooosat \<sigma> v i (NegSince a Iv b)"
     from sat obtain j where ji: "j \<le> i" and mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {j<..i}. \<not> ooosat \<sigma> v k a"
       by (auto simp: ooosat_def)
     have jr: "j \<in> nreach_past \<pi> Iv i" using nreach_past_witness[OF emb ji mem] .
-    show "ooomon_rt S \<pi> m i (NegSince a Iv b)"
-    proof (cases "rdec \<pi> m i (NegSince a Iv b)")
+    show "ooomon_rt S \<pi> v i (NegSince a Iv b)"
+    proof (cases "rdec \<pi> v i (NegSince a Iv b)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case rd: False
-    have nk: "\<not> killed_past \<pi> m i a Iv"
+    have nk: "\<not> killed_past \<pi> v i a Iv"
     proof
-      assume "killed_past \<pi> m i a Iv"
-      then obtain k where k: "k \<in> {j<..i}" and p: "rdec \<pi> m k a"
+      assume "killed_past \<pi> v i a Iv"
+      then obtain k where k: "k \<in> {j<..i}" and p: "rdec \<pi> v k a"
         using jr unfolding killed_past_def by blast
-      have "ooomon_rt S \<pi> m k a" using p unfolding rdec_def by (rule ooomon_rt_bot_le)
-      hence "ooosat \<sigma> v k a" using NegSince aga by blast
+      have "ooomon_rt S \<pi> v k a" using p unfolding rdec_def by (rule ooomon_rt_bot_le)
+      hence "ooosat \<sigma> v k a" using NegSince by blast
       thus False using sa k by auto
     qed
-    have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
-      and csa: "\<forall>k \<in> {j<..i}. (m, k) \<in> S a"
+    have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(v, j) \<in> S b"
+      and csa: "\<forall>k \<in> {j<..i}. (v, k) \<in> S a"
       using coh_NegSince_absent[OF coh s jr nk rd] by auto
-    have "ooomon_rt S \<pi> m j b" using NegSince sb agb csb by auto
-    moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> (m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a"
+    have "ooomon_rt S \<pi> v j b" using NegSince sb csb by auto
+    moreover have "\<And>k. k \<in> {j<..i} \<Longrightarrow> (v, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> v k a"
     proof -
       fix k assume k: "k \<in> {j<..i}"
-      have kwa: "(m, k) \<in> S a" using k csa by auto
+      have kwa: "(v, k) \<in> S a" using k csa by auto
       have nsa: "\<not> ooosat \<sigma> v k a" using sa k by auto
-      have "ooomon_rt S \<pi> m k a \<Longrightarrow> ooosat \<sigma> v k a" using NegSince(1) aga by blast
-      thus "(m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a" using kwa nsa by auto
+      have "ooomon_rt S \<pi> v k a \<Longrightarrow> ooosat \<sigma> v k a" using NegSince(1) by blast
+      thus "(v, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> v k a" using kwa nsa by auto
     qed
     ultimately show ?thesis using ji rts_cond_collapse[OF ti tj emb mem] by auto
     qed
@@ -1357,54 +1223,48 @@ next
   case (NegUntil a Iv b)
   show ?case
   proof (intro conjI allI impI)
-    fix m v i assume ag: "env_agree (FV_tra (NegUntil a Iv b)) m v"
-      and mon: "ooomon_rt S \<pi> m i (NegUntil a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume mon: "ooomon_rt S \<pi> v i (NegUntil a Iv b)"
     from mon obtain j where ij: "i \<le> j"
       and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
                       rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv"
-      and mb: "ooomon_rt S \<pi> m j b"
-      and ma: "\<forall>k \<in> {i..<j}. (m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a" by auto
+      and mb: "ooomon_rt S \<pi> v j b"
+      and ma: "\<forall>k \<in> {i..<j}. (v, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> v k a" by auto
     have mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv"
       using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
-    have "ooosat \<sigma> v j b" using NegUntil mb agb by auto
-    moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> \<not> ooosat \<sigma> v k a" using NegUntil ma aga by blast
+    have "ooosat \<sigma> v j b" using NegUntil mb by auto
+    moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> \<not> ooosat \<sigma> v k a" using NegUntil ma by blast
     ultimately show "ooosat \<sigma> v i (NegUntil a Iv b)" using ij mem by (auto simp: ooosat_def)
   next
-    fix m v i assume ag: "env_agree (FV_tra (NegUntil a Iv b)) m v"
-      and s: "(m, i) \<in> S (NegUntil a Iv b)" and sat: "ooosat \<sigma> v i (NegUntil a Iv b)"
-    have aga: "env_agree (FV_tra a) m v" and agb: "env_agree (FV_tra b) m v"
-      using ag by (auto simp: env_agree_def)
+    fix v i assume s: "(v, i) \<in> S (NegUntil a Iv b)" and sat: "ooosat \<sigma> v i (NegUntil a Iv b)"
     from sat obtain j where ij: "i \<le> j" and mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {i..<j}. \<not> ooosat \<sigma> v k a"
       by (auto simp: ooosat_def)
     have jr: "j \<in> nreach \<pi> Iv i" using nreach_witness[OF emb ij mem] .
-    show "ooomon_rt S \<pi> m i (NegUntil a Iv b)"
-    proof (cases "rdec \<pi> m i (NegUntil a Iv b)")
+    show "ooomon_rt S \<pi> v i (NegUntil a Iv b)"
+    proof (cases "rdec \<pi> v i (NegUntil a Iv b)")
       case True thus ?thesis by (rule rdec_ooomon)
     next
       case rd: False
-    have nk: "\<not> killed_fut \<pi> m i a Iv"
+    have nk: "\<not> killed_fut \<pi> v i a Iv"
     proof
-      assume "killed_fut \<pi> m i a Iv"
-      then obtain k where k: "k \<in> {i..<j}" and p: "rdec \<pi> m k a"
+      assume "killed_fut \<pi> v i a Iv"
+      then obtain k where k: "k \<in> {i..<j}" and p: "rdec \<pi> v k a"
         using jr unfolding killed_fut_def by blast
-      have "ooomon_rt S \<pi> m k a" using p unfolding rdec_def by (rule ooomon_rt_bot_le)
-      hence "ooosat \<sigma> v k a" using NegUntil aga by blast
+      have "ooomon_rt S \<pi> v k a" using p unfolding rdec_def by (rule ooomon_rt_bot_le)
+      hence "ooosat \<sigma> v k a" using NegUntil by blast
       thus False using sa k by auto
     qed
-    have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(m, j) \<in> S b"
-      and csa: "\<forall>k \<in> {i..<j}. (m, k) \<in> S a"
+    have ti: "r\<tau> \<pi> i \<noteq> None" and tj: "r\<tau> \<pi> j \<noteq> None" and csb: "(v, j) \<in> S b"
+      and csa: "\<forall>k \<in> {i..<j}. (v, k) \<in> S a"
       using coh_NegUntil_absent[OF coh s jr nk rd] by auto
-    have "ooomon_rt S \<pi> m j b" using NegUntil sb agb csb by auto
-    moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> (m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a"
+    have "ooomon_rt S \<pi> v j b" using NegUntil sb csb by auto
+    moreover have "\<And>k. k \<in> {i..<j} \<Longrightarrow> (v, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> v k a"
     proof -
       fix k assume k: "k \<in> {i..<j}"
-      have kwa: "(m, k) \<in> S a" using k csa by auto
+      have kwa: "(v, k) \<in> S a" using k csa by auto
       have nsa: "\<not> ooosat \<sigma> v k a" using sa k by auto
-      have "ooomon_rt S \<pi> m k a \<Longrightarrow> ooosat \<sigma> v k a" using NegUntil(1) aga by blast
-      thus "(m, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> m k a" using kwa nsa by auto
+      have "ooomon_rt S \<pi> v k a \<Longrightarrow> ooosat \<sigma> v k a" using NegUntil(1) by blast
+      thus "(v, k) \<in> S a \<and> \<not> ooomon_rt S \<pi> v k a" using kwa nsa by auto
     qed
     ultimately show ?thesis using ij rts_cond_collapse_fut[OF ti tj emb mem] by auto
     qed
@@ -1412,7 +1272,7 @@ next
 qed
 
 text \<open>The two legs, separated.  Soundness does not depend on the verdict being SETTLED: the
-  hypothesis @{term "(m, i) \<in> S \<alpha>"} is absent, so what the monitor reports is true of every
+  hypothesis @{term "(v, i) \<in> S \<alpha>"} is absent, so what the monitor reports is true of every
   completion whether or not the trace has committed to that verdict.
 
   It does still require the family to be COHERENT, and unavoidably so.  The soundness of an
@@ -1426,13 +1286,12 @@ text \<open>The two legs, separated.  Soundness does not depend on the verdict b
   single verdict being claimed rather than about the whole prefix beneath it.\<close>
 
 theorem ooomon_rt_sound:
-  "ooomon_rt S \<pi> m i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> coherent_rt \<pi> S \<Longrightarrow>
-   env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+  "ooomon_rt S \<pi> v i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> coherent_rt \<pi> S \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
   using ooomon_rt_sound_complete by blast
 
 theorem ooomon_rt_complete:
-  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> S \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> coherent_rt \<pi> S \<Longrightarrow>
-   env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooomon_rt S \<pi> m i \<alpha>"
+  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (v, i) \<in> S \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> coherent_rt \<pi> S \<Longrightarrow>
+   ooomon_rt S \<pi> v i \<alpha>"
   using ooomon_rt_sound_complete by blast
 
 section \<open>Verdicts are stable under enlarging the notion\<close>
@@ -1445,27 +1304,26 @@ text \<open>Reading the hierarchy as a scale of how MUCH is decided presupposes 
 
   What holds instead is agreement at settled pairs, and it holds for the reason the two legs
   above hold.  Both families answer the completion there, so they answer each other.  The
-  hypothesis @{term "(m, i) \<in> S \<alpha>"} is exactly the one completeness already needs, and the
+  hypothesis @{term "(v, i) \<in> S \<alpha>"} is exactly the one completeness already needs, and the
   embedding is the one soundness already needs.\<close>
 
 theorem rt_verdict_stable:
   assumes emb: "rembed \<pi> \<sigma>"
       and cS: "coherent_rt \<pi> S" and cS': "coherent_rt \<pi> S'"
       and le: "\<And>\<psi>. S \<psi> \<subseteq> S' \<psi>"
-      and ag: "env_agree (FV_tra \<alpha>) m v"
-      and st: "(m, i) \<in> S \<alpha>"
-    shows "ooomon_rt S \<pi> m i \<alpha> \<longleftrightarrow> ooomon_rt S' \<pi> m i \<alpha>"
+      and st: "(v, i) \<in> S \<alpha>"
+    shows "ooomon_rt S \<pi> v i \<alpha> \<longleftrightarrow> ooomon_rt S' \<pi> v i \<alpha>"
 proof -
-  have st': "(m, i) \<in> S' \<alpha>" using st le by blast
+  have st': "(v, i) \<in> S' \<alpha>" using st le by blast
   show ?thesis
   proof
-    assume "ooomon_rt S \<pi> m i \<alpha>"
-    hence "ooosat \<sigma> v i \<alpha>" using emb cS ag by (rule ooomon_rt_sound)
-    thus "ooomon_rt S' \<pi> m i \<alpha>" using st' emb cS' ag by (rule ooomon_rt_complete)
+    assume "ooomon_rt S \<pi> v i \<alpha>"
+    hence "ooosat \<sigma> v i \<alpha>" using emb cS by (rule ooomon_rt_sound)
+    thus "ooomon_rt S' \<pi> v i \<alpha>" using st' emb cS' by (rule ooomon_rt_complete)
   next
-    assume "ooomon_rt S' \<pi> m i \<alpha>"
-    hence "ooosat \<sigma> v i \<alpha>" using emb cS' ag by (rule ooomon_rt_sound)
-    thus "ooomon_rt S \<pi> m i \<alpha>" using st emb cS ag by (rule ooomon_rt_complete)
+    assume "ooomon_rt S' \<pi> v i \<alpha>"
+    hence "ooosat \<sigma> v i \<alpha>" using emb cS' by (rule ooomon_rt_sound)
+    thus "ooomon_rt S \<pi> v i \<alpha>" using st emb cS by (rule ooomon_rt_complete)
   qed
 qed
 
@@ -1479,8 +1337,8 @@ text \<open>Every condition of @{const coherent_rt} is an upper bound on @{term 
   formula.\<close>
 
 primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
-  "finest_rt \<pi> (Pred r ts) = {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                       (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  "finest_rt \<pi> (Pred r ts) = {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                       (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
 | "finest_rt \<pi> (ExtendEq \<alpha> x t) = finest_rt \<pi> \<alpha>"
 | "finest_rt \<pi> (FilterEq \<alpha> n t1 t2) = finest_rt \<pi> \<alpha>"
 | "finest_rt \<pi> (Equality t1 t2) = {(v, i). known \<pi> i}"
@@ -1490,7 +1348,7 @@ primrec finest_rt :: "(Formula.name \<times> event_data list) rtrace \<Rightarro
 | "finest_rt \<pi> (AntiJoin \<alpha> \<beta>) =
      (finest_rt \<pi> \<alpha> \<inter> finest_rt \<pi> \<beta>) \<union> {(v, i). rdec \<pi> v i \<beta>}"
 | "finest_rt \<pi> (Exists \<alpha>) =
-     {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> finest_rt \<pi> \<alpha>} \<union>
+     {(v, i). \<forall>z. (z # v, i) \<in> finest_rt \<pi> \<alpha>} \<union>
      {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
 | "finest_rt \<pi> (Next I \<beta>) =
      {(v, i). r\<tau> \<pi> i \<noteq> None \<and> r\<tau> \<pi> (Suc i) \<noteq> None \<and> (v, Suc i) \<in> finest_rt \<pi> \<beta>} \<union>
@@ -1542,8 +1400,8 @@ theorem coherent_rt_le_finest:
   shows "S \<phi> \<subseteq> finest_rt \<pi> \<phi>"
 proof (induction \<phi>)
   case (Pred r ts)
-  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-                                  (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  have "S (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+                                  (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c unfolding coherent_rt_def by auto
   thus ?case by simp
 next
@@ -1574,7 +1432,7 @@ next
   with AntiJoin.IH show ?case by auto
 next
   case (Exists \<alpha>)
-  have "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
+  have "S (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
     using c unfolding coherent_rt_def by auto
   with Exists.IH show ?case by auto
 next
@@ -1647,13 +1505,12 @@ corollary finest_rt_rextends:
   using coherent_rt_le_finest[OF coherent_rt_rextends[OF e coherent_rt_finest]] .
 
 corollary ooomon_rt_sound_finest:
-  "ooomon_rt (finest_rt \<pi>) \<pi> m i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow>
-   env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
+  "ooomon_rt (finest_rt \<pi>) \<pi> v i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
   using ooomon_rt_sound coherent_rt_finest by blast
 
 corollary ooomon_rt_complete_finest:
-  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (m, i) \<in> finest_rt \<pi> \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow>
-   env_agree (FV_tra \<alpha>) m v \<Longrightarrow> ooomon_rt (finest_rt \<pi>) \<pi> m i \<alpha>"
+  "ooosat \<sigma> v i \<alpha> \<Longrightarrow> (v, i) \<in> finest_rt \<pi> \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow>
+   ooomon_rt (finest_rt \<pi>) \<pi> v i \<alpha>"
   using ooomon_rt_complete coherent_rt_finest by blast
 
 text \<open>One corner of the licence is empty, and it is empty for every family at once.  A
@@ -1737,11 +1594,11 @@ lemma coherent_rt_sup:
   unfolding coherent_rt_def
 proof (intro conjI allI, goal_cases)
   case (1 r ts)
-  have a: "S1 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  have a: "S1 (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c1 unfolding coherent_rt_def by auto
-  have b: "S2 (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+  have b: "S2 (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1788,9 +1645,9 @@ next
   from a b show ?case by (auto simp: subset_eq)
 next
   case (8 \<alpha>)
-  have a: "S1 (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S1 \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
+  have a: "S1 (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S1 \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
     using c1 unfolding coherent_rt_def by auto
-  have b: "S2 (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S2 \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
+  have b: "S2 (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S2 \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
     using c2 unfolding coherent_rt_def by auto
   from a b show ?case by (auto simp: subset_eq)
 next
@@ -1867,11 +1724,11 @@ proof (intro conjI allI, goal_cases)
   show ?case
   proof (rule UN_least)
     fix q assume q: "q \<in> K"
-    have h: "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+    have h: "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       using assms[OF q] unfolding coherent_rt_def by auto
-    show "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+    show "S q (Pred r ts) \<subseteq> {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -1941,10 +1798,10 @@ next
   show ?case
   proof (rule UN_least)
     fix q assume q: "q \<in> K"
-    have h: "S q (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S q \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
+    have h: "S q (Exists \<alpha>) \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> S q \<alpha>} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
       using assms[OF q] unfolding coherent_rt_def by auto
     show "S q (Exists \<alpha>) \<subseteq>
-            {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> (\<Union>q\<in>K. S q \<alpha>)} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
+            {(v, i). \<forall>z. (z # v, i) \<in> (\<Union>q\<in>K. S q \<alpha>)} \<union> {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
       using h q by (fastforce simp: subset_eq)
   qed
 next
@@ -2051,8 +1908,8 @@ proof -
   proof (intro conjI allI, goal_cases)
     case (1 r ts)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Pred r ts) \<subseteq>
-          {(v, i). ((r, map (eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
-              (r, map (eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
+          {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<or>
+              (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}"
       using h unfolding coherent_rt_def by auto
     show ?case using a q0 by blast
   next
@@ -2108,20 +1965,20 @@ proof -
   next
     case (8 \<alpha>)
     have a: "\<And>q. q \<in> K \<Longrightarrow> S q (Exists \<alpha>) \<subseteq>
-          {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> S q \<alpha>} \<union>
+          {(v, i). \<forall>z. (z # v, i) \<in> S q \<alpha>} \<union>
           {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
       using h unfolding coherent_rt_def by auto
     show ?case
     proof (rule subsetI)
       fix x assume x: "x \<in> (\<Inter>q\<in>K. S q (Exists \<alpha>))"
       obtain v i where vi: "x = (v, i)" by (cases x)
-      show "x \<in> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> (\<Inter>q\<in>K. S q \<alpha>)} \<union>
+      show "x \<in> {(v, i). \<forall>z. (z # v, i) \<in> (\<Inter>q\<in>K. S q \<alpha>)} \<union>
               {(v, i). rdec \<pi> v i (Exists \<alpha>)}"
       proof (cases "rdec \<pi> v i (Exists \<alpha>)")
         case True thus ?thesis unfolding vi by simp
       next
         case False
-        have "\<And>q z. q \<in> K \<Longrightarrow> (case_nat (Some z) v, i) \<in> S q \<alpha>"
+        have "\<And>q z. q \<in> K \<Longrightarrow> (z # v, i) \<in> S q \<alpha>"
           using a x False unfolding vi by blast
         thus ?thesis unfolding vi by blast
       qed
@@ -2503,9 +2360,8 @@ text \<open>The licence is bounded above by a semantic object that none of its c
 definition frontier_rt ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
   "frontier_rt \<pi> \<alpha> =
-     {(m, i). \<forall>\<sigma> \<sigma>' v v'. rembed \<pi> \<sigma> \<longrightarrow> rembed \<pi> \<sigma>' \<longrightarrow>
-        env_agree (FV_tra \<alpha>) m v \<longrightarrow> env_agree (FV_tra \<alpha>) m v' \<longrightarrow>
-        (ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v' i \<alpha>)}"
+     {(v, i). \<forall>\<sigma> \<sigma>'. rembed \<pi> \<sigma> \<longrightarrow> rembed \<pi> \<sigma>' \<longrightarrow>
+        (ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v i \<alpha>)}"
 
 text \<open>Every coherent family lies inside the frontier, and the proof is the correctness theorem
   applied twice.  If any completion satisfies the claimed pair, completeness turns the
@@ -2518,23 +2374,21 @@ theorem coherent_rt_le_frontier:
   shows "S \<alpha> \<subseteq> frontier_rt \<pi> \<alpha>"
 proof (rule subsetI)
   fix p assume p: "p \<in> S \<alpha>"
-  obtain m i where mi: "p = (m, i)" by (cases p) auto
-  have agree: "ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v' i \<alpha>"
-    if e: "rembed \<pi> \<sigma>" and e': "rembed \<pi> \<sigma>'"
-      and a: "env_agree (FV_tra \<alpha>) m v" and a': "env_agree (FV_tra \<alpha>) m v'"
-    for \<sigma> \<sigma>' v v'
+  obtain v i where vi: "p = (v, i)" by (cases p) auto
+  have agree: "ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v i \<alpha>"
+    if e: "rembed \<pi> \<sigma>" and e': "rembed \<pi> \<sigma>'" for \<sigma> \<sigma>'
   proof
     assume "ooosat \<sigma> v i \<alpha>"
-    hence "ooomon_rt S \<pi> m i \<alpha>"
-      using p[unfolded mi] e coh a by (rule ooomon_rt_complete)
-    thus "ooosat \<sigma>' v' i \<alpha>" using e' coh a' by (rule ooomon_rt_sound)
+    hence "ooomon_rt S \<pi> v i \<alpha>"
+      using p[unfolded vi] e coh by (rule ooomon_rt_complete)
+    thus "ooosat \<sigma>' v i \<alpha>" using e' coh by (rule ooomon_rt_sound)
   next
-    assume "ooosat \<sigma>' v' i \<alpha>"
-    hence "ooomon_rt S \<pi> m i \<alpha>"
-      using p[unfolded mi] e' coh a' by (rule ooomon_rt_complete)
-    thus "ooosat \<sigma> v i \<alpha>" using e coh a by (rule ooomon_rt_sound)
+    assume "ooosat \<sigma>' v i \<alpha>"
+    hence "ooomon_rt S \<pi> v i \<alpha>"
+      using p[unfolded vi] e' coh by (rule ooomon_rt_complete)
+    thus "ooosat \<sigma> v i \<alpha>" using e coh by (rule ooomon_rt_sound)
   qed
-  show "p \<in> frontier_rt \<pi> \<alpha>" unfolding mi frontier_rt_def using agree by blast
+  show "p \<in> frontier_rt \<pi> \<alpha>" unfolding vi frontier_rt_def using agree by blast
 qed
 
 corollary finest_rt_le_frontier: "finest_rt \<pi> \<alpha> \<subseteq> frontier_rt \<pi> \<alpha>"
@@ -2549,12 +2403,12 @@ text \<open>The containment is strict, and the separation is finality by logic r
 
 theorem frontier_beyond_finest:
   assumes unheard: "\<not> known \<pi> i"
-  shows "(m, i) \<in> frontier_rt \<pi> (Equality t t)"
-    and "(m, i) \<notin> finest_rt \<pi> (Equality t t)"
+  shows "(v, i) \<in> frontier_rt \<pi> (Equality t t)"
+    and "(v, i) \<notin> finest_rt \<pi> (Equality t t)"
 proof -
-  show "(m, i) \<in> frontier_rt \<pi> (Equality t t)"
+  show "(v, i) \<in> frontier_rt \<pi> (Equality t t)"
     unfolding frontier_rt_def by (simp add: ooosat_def)
-  show "(m, i) \<notin> finest_rt \<pi> (Equality t t)" using unheard by simp
+  show "(v, i) \<notin> finest_rt \<pi> (Equality t t)" using unheard by simp
 qed
 
 end

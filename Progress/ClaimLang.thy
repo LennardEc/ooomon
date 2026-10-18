@@ -503,15 +503,14 @@ text \<open>And the DELTA the protocol forces: completing a time-point against a
 
 subsection \<open>The node layer: the same claims, lifted to valuations\<close>
 
-text \<open>No domain condition.  @{const RSS} treats a partial valuation through @{const eval_trm},
-  which applies @{term the} to @{term None}, so a family demanding totality could never equal
-  @{const RSS}.  The domain condition belongs to @{const rsettled_tuples} and @{const rverdicts},
-  which impose it themselves.\<close>
+text \<open>Valuations are de Bruijn lists, as in @{const RSS}, and a valuation is claimed when the
+  tuple it carries at the columns is.  The entries away from the columns are unconstrained, as in
+  @{const rsettled_tuples} and @{const rverdicts}.\<close>
 
-type_synonym vslice = "((nat \<rightharpoonup> event_data) \<times> nat) set"
+type_synonym vslice = "(event_data list \<times> nat) set"
 
 definition nclaim_slice :: "nat list \<Rightarrow> (asel \<times> region) list \<Rightarrow> vslice" where
-  "nclaim_slice xs c = {(w, i). (map (the \<circ> w) xs, i) \<in> A.claimd c}"
+  "nclaim_slice xs c = {(w, i). (map ((!) w) xs, i) \<in> A.claimd c}"
 
 subsection \<open>The @{const Exists} cylinder\<close>
 
@@ -655,15 +654,15 @@ text \<open>Soundness of the cylinder: every pair the projected claim reports is
 
 theorem acyl_sound:
   assumes p: "(v, i) \<in> nclaim_slice (fv_tra (Exists \<alpha>)) (acyl (fv_tra \<alpha>) c)"
-  shows "(case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c"
+  shows "(z # v, i) \<in> nclaim_slice (fv_tra \<alpha>) c"
 proof -
   let ?xs = "fv_tra \<alpha>"
-  let ?w = "case_nat (Some z) v"
-  let ?ct = "map (the \<circ> ?w) ?xs"
-  have bridge: "cyl_proj ?xs ?ct = map (the \<circ> v) (fv_tra (Exists \<alpha>))"
-    unfolding cyl_proj_def nz_cols_def using exists_tuple[of \<alpha> ?w] by simp
+  let ?w = "z # v"
+  let ?ct = "map ((!) ?w) ?xs"
+  have bridge: "cyl_proj ?xs ?ct = map ((!) v) (fv_tra (Exists \<alpha>))"
+    unfolding cyl_proj_def nz_cols_def using exists_tuple_nth[of \<alpha> ?w] by simp
   from p obtain q where q: "q \<in> set (acyl ?xs c)"
-    and xq: "map (the \<circ> v) (fv_tra (Exists \<alpha>)) \<in> adenot (fst q)" and iq: "i \<in> rdenot (snd q)"
+    and xq: "map ((!) v) (fv_tra (Exists \<alpha>)) \<in> adenot (fst q)" and iq: "i \<in> rdenot (snd q)"
     unfolding nclaim_slice_def A.claimd_def by auto
   from q obtain r where r: "r \<in> set c"
     and qin: "q \<in> set (case fst r of AAny \<Rightarrow> [(AAny, snd r)]
@@ -772,7 +771,7 @@ text \<open>THE RESOLUTION of the cofinality objection.  A cofinal reach set con
 
 corollary acyl_sound_all:
   "nclaim_slice (fv_tra (Exists \<alpha>)) (acyl (fv_tra \<alpha>) c)
-     \<subseteq> {(v, i). \<forall>z. (case_nat (Some z) v, i) \<in> nclaim_slice (fv_tra \<alpha>) c}"
+     \<subseteq> {(v, i). \<forall>z. (z # v, i) \<in> nclaim_slice (fv_tra \<alpha>) c}"
   using acyl_sound by auto
 
 subsection \<open>The exact @{const Exists} cylinder\<close>
