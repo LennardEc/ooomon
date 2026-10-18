@@ -5,3 +5,4 @@ session MinProgress = MFODL_Monitor_Optimized +
     Validity
     Hierarchy
     Watermark
+    Evaluator
