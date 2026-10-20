@@ -110,25 +110,45 @@ qed
 lemma pbox_rext:
   assumes x: "rext \<pi> \<pi>'" and b: "pbox \<pi> I i j"
   shows "pbox \<pi>' I i j"
-  unfolding pbox_def
-proof (intro allI impI)
-  fix t t'
-  assume "rlower \<pi>' i \<le> t" "enat t \<le> rupper \<pi>' i" "rlower \<pi>' j \<le> t'" "enat t' \<le> rupper \<pi>' j"
-  hence "rlower \<pi> i \<le> t" "enat t \<le> rupper \<pi> i" "rlower \<pi> j \<le> t'" "enat t' \<le> rupper \<pi> j"
-    using admissible_rext[OF x] by blast+
-  thus "mem (t - t') I" using b unfolding pbox_def by blast
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis unfolding pbox_def by blast
+next
+  case False
+  hence bb: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') I"
+    using b unfolding pbox_def by blast
+  have "\<forall>t t'. rlower \<pi>' i \<le> t \<longrightarrow> enat t \<le> rupper \<pi>' i \<longrightarrow>
+          rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> mem (t - t') I"
+  proof (intro allI impI)
+    fix t t'
+    assume "rlower \<pi>' i \<le> t" "enat t \<le> rupper \<pi>' i" "rlower \<pi>' j \<le> t'" "enat t' \<le> rupper \<pi>' j"
+    hence "rlower \<pi> i \<le> t" "enat t \<le> rupper \<pi> i" "rlower \<pi> j \<le> t'" "enat t' \<le> rupper \<pi> j"
+      using admissible_rext[OF x] by blast+
+    thus "mem (t - t') I" using bb by blast
+  qed
+  thus ?thesis unfolding pbox_def by blast
 qed
 
 lemma fbox_rext:
   assumes x: "rext \<pi> \<pi>'" and b: "fbox \<pi> I i j"
   shows "fbox \<pi>' I i j"
-  unfolding fbox_def
-proof (intro allI impI)
-  fix t t'
-  assume "rlower \<pi>' i \<le> t" "enat t \<le> rupper \<pi>' i" "rlower \<pi>' j \<le> t'" "enat t' \<le> rupper \<pi>' j"
-  hence "rlower \<pi> i \<le> t" "enat t \<le> rupper \<pi> i" "rlower \<pi> j \<le> t'" "enat t' \<le> rupper \<pi> j"
-    using admissible_rext[OF x] by blast+
-  thus "mem (t' - t) I" using b unfolding fbox_def by blast
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis unfolding fbox_def by blast
+next
+  case False
+  hence bb: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) I"
+    using b unfolding fbox_def by blast
+  have "\<forall>t t'. rlower \<pi>' i \<le> t \<longrightarrow> enat t \<le> rupper \<pi>' i \<longrightarrow>
+          rlower \<pi>' j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi>' j \<longrightarrow> mem (t' - t) I"
+  proof (intro allI impI)
+    fix t t'
+    assume "rlower \<pi>' i \<le> t" "enat t \<le> rupper \<pi>' i" "rlower \<pi>' j \<le> t'" "enat t' \<le> rupper \<pi>' j"
+    hence "rlower \<pi> i \<le> t" "enat t \<le> rupper \<pi> i" "rlower \<pi> j \<le> t'" "enat t' \<le> rupper \<pi> j"
+      using admissible_rext[OF x] by blast+
+    thus "mem (t' - t) I" using bb by blast
+  qed
+  thus ?thesis unfolding fbox_def by blast
 qed
 
 lemma all_gaps_rext:

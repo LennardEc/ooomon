@@ -31,15 +31,16 @@ lemma if3_simps [simp]:
   "(if P then Confirmed else if Q then Refuted else Open) = Open \<longleftrightarrow> \<not> P \<and> \<not> Q"
   by simp_all
 
-text \<open>A window condition is certain when it holds for every pair of admissible time-stamps.  A
-  window refutes when every candidate of its reach fails.\<close>
+text \<open>A window condition is certain when the candidate is the time-point itself and the interval
+  contains 0, or when it holds for every pair of admissible time-stamps.  A window refutes when
+  every candidate of its reach fails.\<close>
 
 definition pbox :: "'a rtrace \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
-  "pbox \<pi> I i j \<longleftrightarrow> (\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+  "pbox \<pi> I i j \<longleftrightarrow> (i = j \<and> mem 0 I) \<or> (\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
       rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I)"
 
 definition fbox :: "'a rtrace \<Rightarrow> \<I> \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
-  "fbox \<pi> I i j \<longleftrightarrow> (\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+  "fbox \<pi> I i j \<longleftrightarrow> (i = j \<and> mem 0 I) \<or> (\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
       rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I)"
 
 primrec eval_rt ::
@@ -199,14 +200,28 @@ section \<open>Windows at known time-stamps\<close>
 lemma pbox_rembed:
   assumes "pbox \<pi> I i j" and "rembed \<pi> \<sigma>"
   shows "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
-  using assms(1) rembed_rlower_le[OF assms(2)] rembed_le_rupper[OF assms(2)]
-  unfolding pbox_def by blast
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by simp
+next
+  case False
+  hence "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+           rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau> - \<tau>') I"
+    using assms(1) unfolding pbox_def by blast
+  thus ?thesis using rembed_rlower_le[OF assms(2)] rembed_le_rupper[OF assms(2)] by blast
+qed
 
 lemma fbox_rembed:
   assumes "fbox \<pi> I i j" and "rembed \<pi> \<sigma>"
   shows "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
-  using assms(1) rembed_rlower_le[OF assms(2)] rembed_le_rupper[OF assms(2)]
-  unfolding fbox_def by blast
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by simp
+next
+  case False
+  hence "\<forall>\<tau> \<tau>'. rlower \<pi> i \<le> \<tau> \<longrightarrow> enat \<tau> \<le> rupper \<pi> i \<longrightarrow>
+           rlower \<pi> j \<le> \<tau>' \<longrightarrow> enat \<tau>' \<le> rupper \<pi> j \<longrightarrow> mem (\<tau>' - \<tau>) I"
+    using assms(1) unfolding fbox_def by blast
+  thus ?thesis using rembed_rlower_le[OF assms(2)] rembed_le_rupper[OF assms(2)] by blast
+qed
 
 lemma pbox_nreach_past:
   assumes "pbox \<pi> I i j" and "j \<le> i"
@@ -284,12 +299,24 @@ qed
 lemma pbox_dated:
   assumes ti: "r\<tau> \<pi> i = Some a" and tj: "r\<tau> \<pi> j = Some b"
   shows "pbox \<pi> I i j \<longleftrightarrow> mem (a - b) I"
-  unfolding pbox_def by (rule dated_box[OF ti tj, where Q = "\<lambda>t t'. mem (t - t') I"])
+proof -
+  have box: "(\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') I) \<longleftrightarrow> mem (a - b) I"
+    by (rule dated_box[OF ti tj, where Q = "\<lambda>t t'. mem (t - t') I"])
+  have ab: "i = j \<Longrightarrow> a = b" using ti tj by simp
+  show ?thesis unfolding pbox_def box using ab by auto
+qed
 
 lemma fbox_dated:
   assumes ti: "r\<tau> \<pi> i = Some a" and tj: "r\<tau> \<pi> j = Some b"
   shows "fbox \<pi> I i j \<longleftrightarrow> mem (b - a) I"
-  unfolding fbox_def by (rule dated_box[OF ti tj, where Q = "\<lambda>t t'. mem (t' - t) I"])
+proof -
+  have box: "(\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+               rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) I) \<longleftrightarrow> mem (b - a) I"
+    by (rule dated_box[OF ti tj, where Q = "\<lambda>t t'. mem (t' - t) I"])
+  have ab: "i = j \<Longrightarrow> a = b" using ti tj by simp
+  show ?thesis unfolding fbox_def box using ab by auto
+qed
 
 lemma nreach_past_dated:
   assumes ti: "r\<tau> \<pi> i = Some a" and tj: "r\<tau> \<pi> j = Some b" and ji: "j \<le> i"

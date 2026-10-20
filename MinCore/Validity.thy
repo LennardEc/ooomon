@@ -35,6 +35,38 @@ lemma valid_rtD:
    ooomon_rt S \<pi> v i \<alpha>"
   unfolding valid_rt_def by (blast intro: complete_atD)
 
+text \<open>A certain window puts its candidate into the interval in every completion.\<close>
+
+lemma cert_past_rembed:
+  assumes c: "(i = j \<and> mem 0 I) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') I)"
+      and emb: "rembed \<pi> \<sigma>"
+  shows "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) I"
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by simp
+next
+  case False
+  hence "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+           rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') I"
+    using c by blast
+  thus ?thesis using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+qed
+
+lemma cert_fut_rembed:
+  assumes c: "(i = j \<and> mem 0 I) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) I)"
+      and emb: "rembed \<pi> \<sigma>"
+  shows "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
+proof (cases "i = j \<and> mem 0 I")
+  case True thus ?thesis by simp
+next
+  case False
+  hence "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+           rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) I"
+    using c by blast
+  thus ?thesis using rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+qed
+
 section \<open>Soundness from validity\<close>
 
 text \<open>The semantics reads a family only at the negated argument of @{const AntiJoin} and in the
@@ -180,11 +212,11 @@ proof -
     proof (intro conjI allI impI ballI)
       fix \<sigma> assume emb: "rembed \<pi> \<sigma>" and m: "ooomon_rt U \<pi> v i (Since a Iv b)"
       from m obtain j where ji: "j \<le> i"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv"
-        and mb: "ooomon_rt U \<pi> v j b" and ma: "\<forall>k \<in> {j<..i}. ooomon_rt U \<pi> v k a" by auto
-      have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv"
-        using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv)"
+        and mb: "ooomon_rt U \<pi> v j b" and ma: "\<forall>k \<in> {j<..i}. ooomon_rt U \<pi> v k a"
+        unfolding ooomon_rt.simps by blast
+      have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv" by (rule cert_past_rembed[OF ts emb])
       have "ooosat \<sigma> v j b" using Since.IH(2)[of v j] emb mb by blast
       moreover have "ooosat \<sigma> v k a" if "k \<in> {j<..i}" for k
         using Since.IH(1)[of v k] emb ma that by blast
@@ -192,10 +224,10 @@ proof -
     next
       fix q assume q: "q \<in> K" and m: "ooomon_rt (S q) \<pi> v i (Since a Iv b)"
       from m obtain j where ji: "j \<le> i"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv"
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv)"
         and mb: "ooomon_rt (S q) \<pi> v j b" and ma: "\<forall>k \<in> {j<..i}. ooomon_rt (S q) \<pi> v k a"
-        by auto
+        unfolding ooomon_rt.simps by blast
       have "ooomon_rt U \<pi> v j b" using Since.IH(2)[of v j] q mb by blast
       moreover have "ooomon_rt U \<pi> v k a" if "k \<in> {j<..i}" for k
         using Since.IH(1)[of v k] q ma that by blast
@@ -207,11 +239,11 @@ proof -
     proof (intro conjI allI impI ballI)
       fix \<sigma> assume emb: "rembed \<pi> \<sigma>" and m: "ooomon_rt U \<pi> v i (Until a Iv b)"
       from m obtain j where ij: "i \<le> j"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv"
-        and mb: "ooomon_rt U \<pi> v j b" and ma: "\<forall>k \<in> {i..<j}. ooomon_rt U \<pi> v k a" by auto
-      have mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv"
-        using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv)"
+        and mb: "ooomon_rt U \<pi> v j b" and ma: "\<forall>k \<in> {i..<j}. ooomon_rt U \<pi> v k a"
+        unfolding ooomon_rt.simps by blast
+      have mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv" by (rule cert_fut_rembed[OF ts emb])
       have "ooosat \<sigma> v j b" using Until.IH(2)[of v j] emb mb by blast
       moreover have "ooosat \<sigma> v k a" if "k \<in> {i..<j}" for k
         using Until.IH(1)[of v k] emb ma that by blast
@@ -219,10 +251,10 @@ proof -
     next
       fix q assume q: "q \<in> K" and m: "ooomon_rt (S q) \<pi> v i (Until a Iv b)"
       from m obtain j where ij: "i \<le> j"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv"
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv)"
         and mb: "ooomon_rt (S q) \<pi> v j b" and ma: "\<forall>k \<in> {i..<j}. ooomon_rt (S q) \<pi> v k a"
-        by auto
+        unfolding ooomon_rt.simps by blast
       have "ooomon_rt U \<pi> v j b" using Until.IH(2)[of v j] q mb by blast
       moreover have "ooomon_rt U \<pi> v k a" if "k \<in> {i..<j}" for k
         using Until.IH(1)[of v k] q ma that by blast
@@ -234,12 +266,12 @@ proof -
     proof (intro conjI allI impI ballI)
       fix \<sigma> assume emb: "rembed \<pi> \<sigma>" and m: "ooomon_rt U \<pi> v i (NegSince a Iv b)"
       from m obtain j where ji: "j \<le> i"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv"
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv)"
         and mb: "ooomon_rt U \<pi> v j b"
-        and ma: "\<forall>k \<in> {j<..i}. (v, k) \<in> U a \<and> \<not> ooomon_rt U \<pi> v k a" by auto
-      have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv"
-        using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+        and ma: "\<forall>k \<in> {j<..i}. (v, k) \<in> U a \<and> \<not> ooomon_rt U \<pi> v k a"
+        unfolding ooomon_rt.simps by blast
+      have mem: "mem (\<tau> \<sigma> i - \<tau> \<sigma> j) Iv" by (rule cert_past_rembed[OF ts emb])
       have "ooosat \<sigma> v j b" using NegSince.IH(2)[of v j] emb mb by blast
       moreover have "\<not> ooosat \<sigma> v k a" if kk: "k \<in> {j<..i}" for k
       proof (rule guard[OF emb])
@@ -252,10 +284,11 @@ proof -
     next
       fix q assume q: "q \<in> K" and m: "ooomon_rt (S q) \<pi> v i (NegSince a Iv b)"
       from m obtain j where ji: "j \<le> i"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv"
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t - t') Iv)"
         and mb: "ooomon_rt (S q) \<pi> v j b"
-        and ma: "\<forall>k \<in> {j<..i}. (v, k) \<in> S q a \<and> \<not> ooomon_rt (S q) \<pi> v k a" by auto
+        and ma: "\<forall>k \<in> {j<..i}. (v, k) \<in> S q a \<and> \<not> ooomon_rt (S q) \<pi> v k a"
+        unfolding ooomon_rt.simps by blast
       have "ooomon_rt U \<pi> v j b" using NegSince.IH(2)[of v j] q mb by blast
       moreover have "(v, k) \<in> U a \<and> \<not> ooomon_rt U \<pi> v k a" if kk: "k \<in> {j<..i}" for k
       proof
@@ -276,12 +309,12 @@ proof -
     proof (intro conjI allI impI ballI)
       fix \<sigma> assume emb: "rembed \<pi> \<sigma>" and m: "ooomon_rt U \<pi> v i (NegUntil a Iv b)"
       from m obtain j where ij: "i \<le> j"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv"
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv)"
         and mb: "ooomon_rt U \<pi> v j b"
-        and ma: "\<forall>k \<in> {i..<j}. (v, k) \<in> U a \<and> \<not> ooomon_rt U \<pi> v k a" by auto
-      have mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv"
-        using ts rembed_rlower_le[OF emb] rembed_le_rupper[OF emb] by blast
+        and ma: "\<forall>k \<in> {i..<j}. (v, k) \<in> U a \<and> \<not> ooomon_rt U \<pi> v k a"
+        unfolding ooomon_rt.simps by blast
+      have mem: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) Iv" by (rule cert_fut_rembed[OF ts emb])
       have "ooosat \<sigma> v j b" using NegUntil.IH(2)[of v j] emb mb by blast
       moreover have "\<not> ooosat \<sigma> v k a" if kk: "k \<in> {i..<j}" for k
       proof (rule guard[OF emb])
@@ -294,10 +327,11 @@ proof -
     next
       fix q assume q: "q \<in> K" and m: "ooomon_rt (S q) \<pi> v i (NegUntil a Iv b)"
       from m obtain j where ij: "i \<le> j"
-        and ts: "\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
-                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv"
+        and ts: "(i = j \<and> mem 0 Iv) \<or> (\<forall>t t'. rlower \<pi> i \<le> t \<longrightarrow> enat t \<le> rupper \<pi> i \<longrightarrow>
+                   rlower \<pi> j \<le> t' \<longrightarrow> enat t' \<le> rupper \<pi> j \<longrightarrow> mem (t' - t) Iv)"
         and mb: "ooomon_rt (S q) \<pi> v j b"
-        and ma: "\<forall>k \<in> {i..<j}. (v, k) \<in> S q a \<and> \<not> ooomon_rt (S q) \<pi> v k a" by auto
+        and ma: "\<forall>k \<in> {i..<j}. (v, k) \<in> S q a \<and> \<not> ooomon_rt (S q) \<pi> v k a"
+        unfolding ooomon_rt.simps by blast
       have "ooomon_rt U \<pi> v j b" using NegUntil.IH(2)[of v j] q mb by blast
       moreover have "(v, k) \<in> U a \<and> \<not> ooomon_rt U \<pi> v k a" if kk: "k \<in> {i..<j}" for k
       proof
