@@ -5,3 +5,4 @@ session MinCore = MFODL_Monitor_Optimized +
     Gain
     Convergence
     Optimality
+    Exactness
