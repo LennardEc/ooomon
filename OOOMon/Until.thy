@@ -1,46 +1,7 @@
-(*  Until on the range wire.
-
-    The Temporal.Future twin of Since, and deliberately written as a twin: the STEP LOGIC is
-    the prefix track's Until state machine unchanged, absorbed into PART I of this theory when the
-    prefix wire was deleted (until_op itself, and everything that spoke the prefix wire's
-    Adv/point/wm, is gone).  It
-    carries over because insert_alpha / insert_beta / insert_time and the collector
-    clean_up_temporal_fut_pos are frontier-parametric -- they take a bare frontier time-point and
-    read time only through approximate_ts on the observation sequence, never a watermark and never
-    an Adv event.  Temporal.thy is in this session, so none of THAT machinery is restated; it is
-    used as it stands.
-
-    Three things differ from the prefix operator, and only three.
-
-    1. THE CHANNEL CARRIER IS A COMPLETED SET, NOT A WATERMARK.  `f :: 2 => tp` becomes
-       `dn :: 2 => tpset`, and the argument the output floor is computed from becomes the PREFIX
-       FLOOR of those sets, `min (hull_of (dn' 1)) (hull_of (dn' 2))`.  The trigger moves from Adv
-       to Stl, since Stl is what advances `dn`.
-
-    2. THE FRONTIER IS DERIVED, NOT THE FLOOR ITSELF.  This is the one genuine difference to
-       Since.  A Past verdict at i rests on time-points at or below i, so the joint floor is
-       already the frontier; a Future verdict at i rests on time-points ABOVE i, and a time-point
-       is only finished once the interval has been left behind, which is what `wm_until_op`
-       computes.  So the collector runs at `wm_until_op I obs (min (hull_of (dn' 1))
-       (hull_of (dn' 2))) - 1`, an Inf over the obs_seq, and it depends on `obs` as well as on the
-       sets.  That dependence is why the timestamp case of the batch theorem has to show the
-       derived frontier is STABLE under an insert below the floor (`stab` below) before it can
-       hand the invariant to the induction hypothesis.
-
-    3. THE COMPLETION CHANNEL IS WINDOW-QUANTIFIED, AND ITS FLOOR TIER IS THE HORIZON.  `compl_set`
-       for Until is the honest window-quantified set (Spec), so the operator announces a real delta
-       on BOTH the Stl branch and the TS branch, exactly as Since does.  What differs is which
-       time-points that delta contains for free: Since's candidates lie below its anchor, so the
-       joint prefix floor finishes them; Until's lie above it, so the free tier is everything below
-       `wm_until_op` of the joint floor -- the tau-adjusted horizon, past which every remaining
-       candidate is determined to fail.  That is the SAME frontier the collector already runs at,
-       so the tier costs nothing new (`until_ok_below_horizon`).  The claim branch still COLLECTS.
-
-    Everything else is shared with Since and is IMPORTED from it rather than restated:
-    `valid_ts` (whose TS clause reads the same joint floor on both wires), `obs_after`, the two
-    oVal output-algebra lemmas, `settle` with its legality lemmas, the `tp_fails` toolkit and
-    the whole `pinned_ins` layer (all stated on two arbitrary time-points, hence read here at the
-    SWAPPED positions), and `inj_on_perm_pair`.
+(*  The Until operator.  until_op runs the step functions insert_alpha, insert_beta and
+    insert_time and the collector clean_up_temporal of Temporal.thy at Temporal.Future, keeps
+    exactly the child verdicts that are live for the children's completed sets, and announces the
+    growth of until_set on the TS and the Stl branch.
 *)
 
 theory Until
@@ -48,10 +9,6 @@ theory Until
 begin
 
 section \<open>PART I: the Until state machine\<close>
-
-text \<open>The Future twin of \<open>Since\<close>'s PART I, verbatim from the prefix-track
-  development that this theory absorbed.  Frontier-parametric throughout; the range operator
-  below calls it.\<close>
 
 definition wm_until_op :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp" where
   "wm_until_op I obs m_in = Inf {i. \<forall>l < m_in. enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts i obs) + right I}"
@@ -1314,8 +1271,8 @@ proof -
   show ?thesis using pre out rs by (rule wf_Sat_pre_imp_wf_fut)
 qed
 
-text \<open>The hypothesis \<open>cover\<close> of the old statement is not needed: a SEQ entry carries its alpha
-  run, so the merged region bound alone puts its verdict into the merged range.\<close>
+text \<open>The hypothesis \<open>cover\<close> is unused: a SEQ entry carries its alpha run, so the merged region
+  bound alone puts its verdict into the merged range.\<close>
 
 lemma chain_merge_wf_cov_fut:
   assumes wf_sat:  "wf_Sat Temporal.Future proj I obs ooov\<alpha> B v sat"
@@ -2216,8 +2173,8 @@ proof -
   thus ?thesis by (simp add: split_active_filter_fut)
 qed
 
-text \<open>The same for a parked witness re-checked against its stored run \<open>[S ..< Suc b]\<close>: the run
-  must carry alpha verdicts and reach every qualifying time-point.\<close>
+text \<open>A parked witness re-checked against its stored run \<open>[S ..< Suc b]\<close> yields a well-formed
+  record, provided the run carries alpha verdicts and reaches every qualifying time-point.\<close>
 
 lemma compute_sat_Inr_wf_Sat_upt_fut:
   assumes cs:   "compute_sat Temporal.Future b I obs [S ..< Suc b] = (Inr lone, ov)"
@@ -2489,7 +2446,6 @@ next
       using srt_xs xs_cons by (metis sorted_wrt.simps(2))
     have hd_bnd: "lowest_tp (hd xs) \<le> highest_tp (hd xs)" using bnd xs_cons by (metis list.set_intros(1) Un_iff set_append)
     have xbnd: "lowest_tp x \<le> highest_tp x" using bnd by simp
-    (* hull-field facts for the merged prefix cc *)
     have cc_lt: "lowest_tp ?cc = fold min (map lowest_tp (tl xs)) (lowest_tp (hd xs))" by (rule chain_merge_lowest_tp)
     have cc_ht: "highest_tp ?cc = fold max (map highest_tp (tl xs)) (highest_tp (hd xs))" by (rule chain_merge_highest_tp)
     have ht_cc_le_hd: "highest_tp ?cc \<le> highest_tp (hd xs)"
@@ -2515,7 +2471,6 @@ next
         unfolding cc_ht using fold_max_ge_base[of "highest_tp (hd xs)" "map highest_tp (tl xs)"] by simp
       finally show ?thesis .
     qed
-    (* IH for the prefix *)
     have conn_xs: "\<forall>i. 0 < i \<longrightarrow> i < length xs \<longrightarrow>
             (\<exists>j. j < i \<and> (is_connected Temporal.Future (xs!i) (xs!j) \<or> is_connected Temporal.Future (xs!j) (xs!i)))"
     proof (intro allI impI)
@@ -4464,7 +4419,7 @@ proof -
     have c8_inl: "\<forall>s\<in>set ?parked'. (v, beta_tp s) \<in> ?\<beta>'"
       using park_beta\<beta>' set_parked'_eq beta_seq by auto
     have c9inl: "\<forall>s\<in>set (active sats). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>" using wf by (simp add: wf_Sats_Future_def)
-    (* c11: the fresh parked cell is the live witness i; the rest carry the assumption *)
+    (* the fresh parked record has the live witness i; the rest carry the assumption *)
     have c11: "\<forall>s\<in>set ?parked'. alive_park L s"
       using bpark set_parked'_eq beta_seq aivi by (auto simp: alive_park_def)
     show ?thesis
@@ -4591,7 +4546,7 @@ proof -
         using eok_act'' eok_lone set_act'_eq by auto
       have c9no: "\<forall>s\<in>set (sort_key highest_tp (active sats @ [lone])). \<forall>k\<in>{highest_out s ..< highest_tp s}. (proj v, k) \<in> ooov\<alpha>"
         using live_act live_lone set_act'_eq by auto
-      (* c10: lone is the live witness i; the rest carry the assumption *)
+      (* lone has the live witness i; the rest carry the assumption *)
       have cc10: "\<forall>s\<in>set (sort_key highest_tp (active sats @ [lone])). alive_act L s"
         using hact set_act'_eq ah_lone by auto
       show ?thesis
@@ -4758,7 +4713,7 @@ proof -
           by (rule chain_merge_run_covered_fut[where proj=proj and v=v, OF live_lone live_mid])
         show ?thesis unfolding meq_h using live_act live_cc pre_sub post_sub by auto
       qed
-      (* c10: the merged cell spans the live lone witness; pre/post carry *)
+      (* the merged record widens lone, which has a live witness; pre/post carry the assumption *)
       have cc10: "\<forall>s\<in>set ?res. alive_act L s"
       proof -
         have cc_ge: "alive_act L ?cc"
@@ -6451,7 +6406,7 @@ proof -
     by (rule wf_temporal_gc_FutureI[OF S3 S5 S6 BI1 DBA PK' NEW'])
 qed
 
-section \<open>PART 0: helpers\<close>
+section \<open>PART 0: verdicts and the outputs of active records\<close>
 
 lemma active_out_imp_seq_gc_fut:
   assumes wf: "wf_Sats Temporal.Future L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -6496,7 +6451,7 @@ proof -
   thus ?thesis using s by auto
 qed
 
-section \<open>PART 1: \<beta>-input OUT leg\<close>
+section \<open>PART 1: the outputs of \<^const>\<open>insert_beta\<close>\<close>
 
 text \<open>\<^bold>\<open>No verdict twice.\<close>  A verdict the new witness produces may already be a verdict of an old
   witness; the old witness is then still live (\<open>dedup\<close>), so its record still holds the verdict
@@ -6675,7 +6630,7 @@ proof -
   qed
 qed
 
-section \<open>PART 2: \<alpha>-input OUT leg\<close>
+section \<open>PART 2: the outputs of \<^const>\<open>insert_alpha\<close>\<close>
 
 lemma update_alpha_out_gc_fut:
   assumes wfobs: "wf_obs_seq obs"
@@ -7006,7 +6961,6 @@ proof -
                           - {m. \<exists>j. (w, m, j) \<in> SEQ_fut proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs m j})"
   have Dchar: "\<And>w. D w = {m. (w, m) \<in> UNTIL I obs attrs ?\<alpha>' ooov\<beta> - UNTIL I obs attrs ooov\<alpha> ooov\<beta>}"
     unfolding D_def using until_seq by auto
-  \<comment> \<open>every novel pair's \<beta>-key has a stored cell\<close>
   have novelcell: "\<And>w m. (w, m) \<in> UNTIL I obs attrs ?\<alpha>' ooov\<beta> - UNTIL I obs attrs ooov\<alpha> ooov\<beta>
       \<Longrightarrow> proj w = v \<and> (\<exists>inner pseq sats. sats_seqs v = Some (inner, pseq) \<and> inner w = Some sats)"
   proof -
@@ -7144,7 +7098,7 @@ proof -
   qed
 qed
 
-section \<open>PART 3: TS-input OUT leg\<close>
+section \<open>PART 3: the outputs of \<^const>\<open>insert_time\<close>\<close>
 
 lemma update_time_out_gc_fut:
   assumes wfobs:  "wf_obs_seq obs"
@@ -7996,20 +7950,14 @@ proof -
   qed
 qed
 
-section \<open>PART II: the range operator\<close>
+section \<open>PART II: the operator \<open>until_op\<close>\<close>
 
 section \<open>The completed set this operator can announce\<close>
 
-text \<open>\<^bold>\<open>The operator-side transcription of the \<^const>\<open>Until\<close> clause of
-  \<^const>\<open>compl_set\<close>\<close>, and the future twin of \<open>since_ok\<close> (Since) in every
-  structural respect: the same two ingredients, both read off state this operator already carries
-  -- the two channels' completed sets through \<^const>\<open>covered\<close>, and the observation
-  sequence through the determined-to-FAIL interval test.
-
-  \<^bold>\<open>The failure test is \<^const>\<open>tp_fails\<close> at SWAPPED arguments, not a new
-  predicate.\<close>  \<open>tp_fails I obs i j\<close> is the Future test
-  \<open>\<not> mem (\<tau> j - \<tau> i) I\<close>, so the whole toolkit on two arbitrary time-points carries
-  across unchanged.\<close>
+text \<open>The operator-side reading of the \<^const>\<open>Until\<close> clause of \<^const>\<open>compl_set\<close>, from the
+  children's completed sets (\<^const>\<open>covered\<close>) and the observation sequence
+  (\<^const>\<open>tp_fails\<close>).  \<open>tp_fails I obs i j\<close> is the Future test \<open>\<not> mem (\<tau> j - \<tau> i) I\<close>,
+  so the \<^const>\<open>tp_fails\<close> lemmas on two arbitrary time-points apply unchanged.\<close>
 
 definition until_ok :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> \<I> \<Rightarrow> tp \<Rightarrow> bool" where
   "until_ok dn obs I i \<longleftrightarrow>
@@ -8019,8 +7967,6 @@ definition until_ok :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarr
 
 definition until_set :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> \<I> \<Rightarrow> nat set" where
   "until_set dn obs I = {i. until_ok dn obs I i}"
-
-text \<open>The delta between two states of the channel map and the observation sequence.\<close>
 
 definition newly_until ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> \<I> \<Rightarrow> nat set" where
@@ -8230,7 +8176,7 @@ lemma until_live_insert_alpha:
   using assms unfolding until_LA_def until_LB_def covered_def
   by (simp_all add: holes_insert_unsettled)
 
-text \<open>\<^bold>\<open>Dead stays dead.\<close>\<close>
+text \<open>Liveness only shrinks as the completed sets grow and the observation sequence narrows.\<close>
 
 lemma until_live_mono:
   assumes nar: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs')
@@ -8819,10 +8765,9 @@ qed
 
 section \<open>The operator\<close>
 
-text \<open>The state is the prefix operator's, with the watermark map replaced by the completed-set
-  map: the projection \<open>proj\<close> from beta-tuples to alpha-keys, the interval, the observation
-  sequence, the attribute lists, the back-index from alpha-keys to the beta-tuples that mention
-  them, and the satisfaction mapping itself.\<close>
+text \<open>The state: the completed sets \<open>dn\<close> of the two children, the projection \<open>proj\<close> from
+  beta-tuples to alpha-keys, the interval, the observation sequence, the attribute lists, the
+  back-index from alpha-keys to the beta-tuples that mention them, and the satisfaction mapping.\<close>
 
 primcorec until_op ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow>
@@ -8861,14 +8806,11 @@ primcorec until_op ::
 
 section \<open>Step equations\<close>
 
-text \<open>Named so that later proofs never unfold the \<open>primcorec\<close> body.  \<^bold>\<open>Two
-  branches emit a completion claim, and exactly two\<close>, the same two as for
-  \<^const>\<open>Since\<close> and for the same reason.  On the timestamp the verdicts come FIRST and the
-  claim last: one timestamp can both release a verdict at a time-point and complete it.
-
-  The two branches that move \<open>dn\<close> or \<open>obs\<close> are the ones that can kill stored verdicts, and they
-  collect after the step.  A \<^const>\<open>Val\<close> kills nothing; it stores the arriving verdict only if
-  it is live.\<close>
+text \<open>Named so that later proofs never unfold the \<open>primcorec\<close> body.  Only the TS and Stl
+  branches emit a completion claim; on TS it follows the verdicts, since one timestamp can both
+  release a verdict at a time-point and complete it.  These two branches move \<open>obs\<close> or \<open>dn\<close>,
+  which can kill stored verdicts, so they collect after the step; a \<^const>\<open>Val\<close> stores the
+  arriving verdict only if it is live.\<close>
 
 lemma until_op_Stl:
   "step (until_op dn proj I obs attrs back_index sats) (Stl k c) =
@@ -8891,14 +8833,10 @@ lemma until_op_TS:
 
 section \<open>The invariant\<close>
 
-text \<open>\<^bold>\<open>The shared invariant at the closed-pair liveness.\<close>
-  \<^const>\<open>wf_temporal_gc\<close> (TemporalCommon.thy) is parametric in the two liveness predicates and
-  takes no channel map at all.  Instantiating it with \<^const>\<open>until_LB\<close> and \<^const>\<open>until_LA\<close>
-  says that the state is exactly the live part of the children's verdicts, live in the sense of
-  the completed sets of the two children.
-
-  On top of it sit the range-specific conjuncts: the two channel couplings that tie the completed
-  sets to the children's specifications, and the observation-sequence coupling.\<close>
+text \<open>\<^const>\<open>wf_temporal_gc\<close>, instantiated with \<^const>\<open>until_LB\<close> and \<^const>\<open>until_LA\<close>, says the
+  state holds exactly the children's verdicts that are live for the children's completed sets;
+  \<^const>\<open>wf_temporal_shape\<close> ties those completed sets to the children's specifications and
+  couples the observation sequence.\<close>
 
 definition wf_until ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow>
@@ -8931,14 +8869,13 @@ lemma wf_untilD_sats:
      until_cover proj I dn obs (oooverdicts \<pi> \<alpha>) sats"
   unfolding wf_until_def by simp
 
-subsection \<open>The record conditions as the paper states them\<close>
+subsection \<open>The record conditions through \<open>reaches_fut\<close>\<close>
 
-text \<open>\<^bold>\<open>A record's output ends are witnessed by its own ends.\<close>  The dual of
-  \<open>wf_Sat_Past_paper_iff\<close> (Since): the first output reaches the lowest witness and the last
-  output the highest one, and the outputs lie in the record's extent.  Being the first and the last
-  qualifying verdict (\<^const>\<open>sat_endpoints_ok\<close>) then follows from the record covering every
-  verdict that reaches its witnesses (\<^const>\<open>region_subsumes_fut\<close>).  As for the pairs, the
-  witness comes first.\<close>
+text \<open>\<^bold>\<open>A record's output ends are witnessed by its own ends.\<close>  The first output reaches the
+  lowest witness and the last output the highest one, and the outputs lie in the record's extent.
+  Being the first and the last qualifying verdict (\<^const>\<open>sat_endpoints_ok\<close>) then follows from
+  the record covering every verdict that reaches its witnesses (\<^const>\<open>region_subsumes_fut\<close>).
+  In \<open>reaches_fut\<close>, as in \<^const>\<open>pair_cand\<close>, the witness comes first.\<close>
 
 definition reaches_fut ::
   "('a list \<Rightarrow> 'a list) \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> 'a list \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
@@ -9162,13 +9099,12 @@ proof -
   qed
 qed
 
-section \<open>The spec bridge: the abstract UNTIL set IS the range specification\<close>
+section \<open>The spec bridge: \<^const>\<open>UNTIL\<close> and \<^const>\<open>oooverdicts\<close>\<close>
 
-text \<open>\<^const>\<open>UNTIL\<close> (Until.thy) is the ABSTRACT set the operator's batch theorem speaks
-  in: it tests the window with \<^const>\<open>tp_qualifies\<close>, i.e. on \<^const>\<open>approximate_ts\<close>
-  BOUNDS.  \<^const>\<open>ooomon\<close> tests it with the \<^const>\<open>lower\<close>/\<^const>\<open>upper\<close> bounds
-  of the trace.  \<open>tp_qualifies_window\<close> (PrevNext) is exactly that conversion, stated for
-  arbitrary time-points, read here at the swapped argument positions.\<close>
+text \<open>\<^const>\<open>UNTIL\<close> tests the window with \<^const>\<open>tp_qualifies\<close> on \<^const>\<open>approximate_ts\<close>
+  bounds, \<^const>\<open>ooomon\<close> with the \<^const>\<open>lower\<close>/\<^const>\<open>upper\<close> bounds of the trace;
+  \<open>tp_qualifies_window\<close> (PrevNext) converts between the two, read at swapped argument
+  positions.\<close>
 
 lemma oooverdicts_Until_qualifies:
   assumes refl: "obs_reflects \<pi> obs"
@@ -9262,10 +9198,6 @@ lemma oooverdicts_Until_UNTIL:
   unfolding oooverdicts_Until_qualifies[OF refl fv] UNTIL_def a1 a2 ..
 
 section \<open>The three per-event step lemmas\<close>
-
-text \<open>Each is the Since lemma of the same name at the swapped time-point positions.  The state
-  arguments are untouched, so every fact about \<open>insert_alpha\<close> / \<open>insert_beta\<close> /
-  \<open>insert_time\<close> / \<open>clean_up_temporal\<close> is cited from PART I.\<close>
 
 lemma until_op_step_Val:
   assumes wf:   "wf_temporal_gc Temporal.Future (until_LB I dn obs A) (until_LA I dn obs A) A B \<alpha> \<beta> proj I obs attrs back_index sats_seqs"
@@ -9575,12 +9507,7 @@ qed
 
 section \<open>The batch theorem\<close>
 
-text \<open>The Future twin of \<open>since_op_steps\<close> (Since.thy), and like it the range twin of the
-  prefix theorem: the channel carrier is threaded by \<^const>\<open>final_dn\<close>, the observation
-  sequence a batch ends with is \<^const>\<open>obs_after\<close>, and the output contract is stated
-  directly: the announced set of the batch is exactly the delta of \<^const>\<open>until_set\<close> across
-  it, and the batch is a legal token stream against the completed set it starts from.
-  \<^const>\<open>pinned_ins\<close> keeps a completed time-point dated, so a timestamp cannot release a
+text \<open>\<^const>\<open>pinned_ins\<close> keeps a completed time-point dated, so a timestamp cannot release a
   verdict inside the set the operator has already announced.\<close>
 
 lemma until_op_steps:
@@ -9929,10 +9856,8 @@ next
       by (simp only: valout_t val_i image_Un)
     finally show ?thesis unfolding un .
   qed
-  text \<open>\<^bold>\<open>A timestamp is a COMPLETION event.\<close>  It narrows every admissible box, so
-    \<^const>\<open>tp_fails\<close> can only become more true and the completed set grows.  The verdicts it
-    releases go out FIRST and the claim last, and their freshness against the OLD completed set is
-    the pinnedness argument.\<close>
+  text \<open>A timestamp narrows every box, so the completed set grows; the verdicts it releases are
+    fresh against the old completed set by pinnedness (\<open>until_ok_frozen_TS\<close>).\<close>
   have narrow: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs')
                    \<and> snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
     unfolding obs'_def by (rule approximate_ts_insert_narrow[OF wfobs notlit tslo tshi])
@@ -10162,8 +10087,9 @@ text \<open>\<^bold>\<open>The obligation, with all three conjuncts carrying con
   \<open>chann1\<close>/\<open>chann2\<close>.
 
   No case split on \<open>right I\<close> is needed: with an unbounded right endpoint
-  \<^const>\<open>compl_set\<close> collapses to \<open>{}\<close> by \<open>compl_set_Until_right_infinite\<close>
-  (Spec) and \<^const>\<open>until_set\<close> collapses with it through the bridge below.\<close>
+  \<^const>\<open>compl_set\<close> is \<open>{}\<close>, since a candidate beyond \<^const>\<open>rlength\<close> may
+  still pass the interval but never lies in the completed set of \<open>\<beta>\<close>, and
+  \<^const>\<open>until_set\<close> collapses with it through the bridge below.\<close>
 
 theorem until_op_step_ok:
   assumes wf:      "wf_until \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
