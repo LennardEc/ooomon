@@ -1,9 +1,8 @@
-(*  NegSince on the range wire.
+(*  NegSince.
 
-    The operator is Since over the absent set of its alpha child (NegTemporal), and so is
-    everything proved here: its records are Since records over absent (set_of (dn 1)) A, its
-    liveness is since_LA / since_LB at that set, and its cover is since_cover.  Each event is cited
-    from Since.thy at that set.  The one event Since does not have is the alpha child settling a
+    The operator is Since over the absent set of its alpha child (NegTemporal): its records are
+    Since records over absent (set_of (dn 1)) A, its liveness is since_LA / since_LB at that set,
+    and its cover is since_cover.  The one event Since does not have is the alpha child settling a
     time-point: it adds an absent point for every key at once, and each key's records take it as
     Since takes an arriving alpha verdict.
 *)
@@ -740,9 +739,6 @@ qed
 
 section \<open>The batch theorem\<close>
 
-text \<open>The state invariant the batch threads: the operator's invariant and the cover, both at the
-  absent set of the alpha child's completed set.\<close>
-
 definition neg_since_inv where
   "neg_since_inv I dn obs A B \<alpha> \<beta> proj attrs back_index sats \<longleftrightarrow>
      wf_neg_gc Temporal.Past (since_LB I dn obs (absent (set_of (dn 1)) A)) (neg_LP Temporal.Past I dn obs)
@@ -1224,9 +1220,9 @@ lemma since_set_compl_set_NegSince:
 
 section \<open>The \<open>step_ok\<close> obligation\<close>
 
-text \<open>One hypothesis more than \<open>since_op_step_ok\<close> needs: the specification of a negated
-  operator reads the alpha child's completed set, so the batch's claims must bring it up to
-  \<open>compl_set \<pi>' \<alpha>\<close> (\<open>mergeC\<close>).\<close>
+text \<open>The specification of a negated operator reads the alpha child's completed set, so the
+  verdict half also needs \<open>mergeC\<close>: the batch's claims bring that set up to
+  \<open>compl_set \<pi>' \<alpha>\<close>.\<close>
 
 theorem neg_since_op_step_ok:
   assumes wf:      "wf_NegSince \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
