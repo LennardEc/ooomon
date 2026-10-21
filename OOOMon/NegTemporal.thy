@@ -1,10 +1,10 @@
-(*  The negated temporal operators on the range wire: the shared layer.
+(*  The shared layer of the negated temporal operators.
 
-    A NegSince (NegUntil) verdict is a Since (Until) verdict over the ABSENT set of the alpha
-    child: the tuples a settled alpha time-point does not carry.  So a negated operator is the
-    positive one run on that set.  It shares the positive record layer and the closed-pair
-    liveness; what differs is only what it stores.  The absent set is never stored: it is read off
-    the alpha child's completed set and the stored alpha verdicts, which are its breakers.
+    A NegSince (NegUntil) verdict is a Since (Until) verdict over the absent set of the alpha
+    child: the tuples a settled alpha time-point does not carry.  A negated operator shares the
+    positive record layer and the closed-pair liveness and differs only in what it stores: the
+    absent set is never stored but read off the alpha child's completed set and the stored alpha
+    verdicts, its breakers.
 *)
 
 theory NegTemporal
@@ -28,18 +28,11 @@ lemma absent_mono_D: "D \<subseteq> D' \<Longrightarrow> absent D A \<subseteq> 
   unfolding absent_def by blast
 
 
-text \<open>\<^bold>\<open>The absent set does not shrink when an alpha verdict arrives.\<close>  A verdict may
-  only land at a time-point its own channel has NOT declared complete
-  (\<^const>\<open>valid_inputs\<close>), so the tuples \<^const>\<open>absent\<close> reads are exactly the
-  ones the arriving verdict cannot touch.  This is what makes the set-gated absence MONOTONE
-  along a run even though absence is an antitone notion, and it is the reason the range wire's
-  freshness obligation is load-bearing rather than bookkeeping.
-
-  \<^bold>\<open>Both hypotheses are needed, and the first is not decoration.\<close>  Freshness alone
-  gives only the left-to-right inclusion: without \<open>A \<subseteq> A'\<close> a tuple could leave
-  the verdict set at a settled time-point and re-open it.  Verdict sets only grow along a run, so
-  the hypothesis is free where it is used, but it is a real side condition and stating the lemma
-  without it makes it FALSE.\<close>
+text \<open>\<^bold>\<open>An arriving alpha verdict leaves the absent set unchanged.\<close>  A verdict lands only
+  at a time-point its channel has not completed (\<^const>\<open>valid_inputs\<close>), so set-gated
+  absence is monotone along a run although absence is antitone in the verdict set.  Freshness
+  alone gives only the left-to-right inclusion: without \<open>A \<subseteq> A'\<close> a tuple could leave
+  the verdict set at a settled time-point and so become absent there.\<close>
 
 lemma absent_stable_fresh:
   assumes sub:   "A \<subseteq> A'"
@@ -69,16 +62,11 @@ definition RNEGUNTIL ::
       (\<forall>k \<in> {i ..< j}. k \<in> D \<and> (perm_tuple (attrs 2) (attrs 1) v, k) \<notin> A) \<and>
       tp_qualifies I obs i j}"
 
-text \<open>\<^bold>\<open>The reduction that makes an implementation conceivable at all.\<close>  A negated
-  operator is the POSITIVE operator run on the absent set: the window test of
-  \<^const>\<open>SINCE\<close> is membership in its alpha argument, and the window test of
-  \<^const>\<open>RNEGSINCE\<close> is membership in \<^const>\<open>absent\<close>.  So every fact the
-  positive development proves about \<^const>\<open>SINCE\<close> as a function of its alpha argument
-  transfers, and the whole difficulty of the negated operators is concentrated in ONE place:
-  representing \<^const>\<open>absent\<close>, which is infinite in the tuple dimension and therefore
-  cannot be fed to \<^const>\<open>since_op\<close> as a stream of verdicts.  The operators below store
-  the live alpha verdicts of a key instead, the breakers of its absent set, and read the absent
-  points off them (\<open>neg_run\<close> below).\<close>
+text \<open>\<^const>\<open>RNEGSINCE\<close> is \<^const>\<open>SINCE\<close> on the alpha set \<^const>\<open>absent\<close>, and dually
+  for \<^const>\<open>RNEGUNTIL\<close>, so every fact about \<^const>\<open>SINCE\<close> as a function of its alpha
+  argument transfers.  \<^const>\<open>absent\<close> is infinite in the tuple dimension and cannot be fed
+  to \<^const>\<open>since_op\<close> as a verdict stream, so the operators store the live alpha verdicts of
+  a key, the breakers of its absent set, and read the absent points off them (\<open>neg_run\<close>).\<close>
 
 lemma RNEGSINCE_eq_SINCE: "RNEGSINCE I obs attrs D A B = SINCE I obs attrs (absent D A) B"
   unfolding RNEGSINCE_def SINCE_def absent_def by simp
@@ -100,19 +88,9 @@ lemma RNEGUNTIL_mono_B: "B \<subseteq> B' \<Longrightarrow> RNEGUNTIL I obs attr
 
 
 
-text \<open>\<^bold>\<open>An alpha verdict at an UNDECIDED point leaves the verdict set alone, in BOTH modes.\<close>
-  The Past pair sits in NegSince only because that is the round it was written in; the argument
-  never mentions the mode, so both belong here beside the monotonicity lemmas.  The content is
-  \<open>absent_stable_fresh\<close> pushed through the structural reduction: a verdict arriving at a
-  point the completed set does not contain cannot change an absence set indexed by that completed
-  set, whichever direction the window runs.
-
-  Note which side condition this needs.  The prefix Future analogue
-  (\<open>NEGUNTIL_insert_\<alpha>_frontier\<close>) asks for a point at or above a WATERMARK; this asks
-  only that the point be undecided, which is exactly what \<^const>\<open>valid_inputs\<close> already
-  guarantees.  That weakening is the same one the Past round found, and it is a property of the
-  carrier rather than of the mode, which is the cleanest evidence yet that the settled-set design
-  pays off identically in both directions.\<close>
+text \<open>An alpha verdict at an undecided point leaves \<^const>\<open>RNEGSINCE\<close> and \<^const>\<open>RNEGUNTIL\<close>
+  unchanged (\<open>absent_stable_fresh\<close>); \<^const>\<open>valid_inputs\<close> guarantees that the point is
+  undecided.\<close>
 
 lemma RNEGSINCE_alpha_fresh_eq:
   assumes nc: "i \<notin> D"
@@ -149,23 +127,12 @@ lemma RNEGUNTIL_alpha_fresh_delta:
   unfolding RNEGUNTIL_alpha_fresh_eq[OF nc] by simp
 
 
-section \<open>The spec bridges\<close>
+section \<open>\<^const>\<open>NegSince\<close> and \<^const>\<open>NegUntil\<close> verdicts as \<^const>\<open>RNEGSINCE\<close> and \<^const>\<open>RNEGUNTIL\<close>\<close>
 
-text \<open>The range twin of \<open>oooverdicts_NegSince_qualifies\<close>, proved exactly like
-  \<open>oooverdicts_Since_qualifies\<close> (Since).  Two of the three conversions are shared:
-  \<open>tp_qualifies_window\<close> (PrevNext) turns the
-  \<^const>\<open>lower\<close>/\<^const>\<open>upper\<close> window test into
-  \<^const>\<open>tp_qualifies\<close>, and \<open>perm_tuple_restrict\<close> reads a beta-shaped tuple
-  back at alpha arity.
-
-  The third is new and runs the OTHER way.  For \<^const>\<open>Since\<close> the window conjunct is
-  a POSITIVE membership, so the forward direction is immediate and the backward direction needs
-  \<open>ooomon_cong\<close> to move from an arbitrary witness valuation to the one at hand.  Here the
-  conjunct is a NON-membership, so the two directions swap: it is the FORWARD direction that
-  needs \<open>ooomon_cong\<close> (a tuple in the child's verdict set would have to come from some
-  valuation, and congruence turns that valuation into this one, contradicting
-  \<open>\<not> ooomon\<close>), and the backward direction is immediate.  The completed-set conjunct
-  passes through untouched in both directions, being a statement about time-points only.\<close>
+text \<open>Proved like \<open>oooverdicts_Since_qualifies\<close>, except that the window conjunct is a
+  non-membership: the forward direction needs \<open>ooomon_cong\<close> (a tuple in the child's verdict
+  set comes from some valuation, which congruence turns into this one, contradicting
+  \<open>\<not> ooomon\<close>) and the backward direction is immediate.\<close>
 
 lemma oooverdicts_NegSince_qualifies:
   assumes refl: "obs_reflects \<pi> obs"
@@ -395,13 +362,6 @@ lemma oooverdicts_NegUntil_RNEGUNTIL:
 
 section \<open>What an operator must produce\<close>
 
-text \<open>Folding the two facts together: the specification a range operator for
-  \<^const>\<open>NegSince\<close> has to meet is the POSITIVE \<^const>\<open>SINCE\<close> specification on the
-  set-gated absent set of its alpha child, and dually for \<^const>\<open>NegUntil\<close>.  That is the
-  statement the batch theorem of \<open>neg_since_op\<close> (NegSince.thy) ends in, and it says
-  exactly which piece had to be redone: not the \<^const>\<open>SINCE\<close> layer, which is reusable as
-  it stands, but the representation of \<^const>\<open>absent\<close>.\<close>
-
 lemma oooverdicts_NegSince_SINCE_absent:
   assumes refl: "obs_reflects \<pi> obs"
       and fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
@@ -446,9 +406,8 @@ qed
 
 section \<open>What a negated operator stores\<close>
 
-text \<open>\<^bold>\<open>The negated operator is the positive one over the absent set.\<close>  Its pairs, their
-  openness, and its records are those of the positive operator at the alpha set
-  \<open>absent S\<^sub>1 A\<close>.  The breakers of a key there are its settled alpha verdicts.\<close>
+text \<open>Over the alpha set \<open>absent S\<^sub>1 A\<close>, the breakers of a key (\<^const>\<open>holes\<close>) are its
+  settled alpha verdicts.\<close>
 
 lemma holes_absent: "holes S1 (absent D A) a = S1 \<inter> {k. (a, k) \<in> A} \<union> (S1 - D)"
   unfolding holes_def by auto
@@ -1086,7 +1045,8 @@ proof -
   qed (use C' in blast)
 qed
 
-text \<open>The stored lists, as the converse direction needs them.\<close>
+text \<open>Destructors of \<^const>\<open>wf_neg_gc\<close>: its domain, its records, and its stored lists in the
+  form the \<open>P\<close> hypothesis of \<open>wf_neg_gc_of_view\<close> takes, for any state storing the same lists.\<close>
 
 lemma wf_neg_gc_dom:
   assumes wf: "wf_neg_gc mode LB LP D A B \<alpha> \<beta> proj I obs attrs back_index sats"
