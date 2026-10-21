@@ -1,17 +1,7 @@
-(*  The reference semantics on the set-progress trace.
-
-    Same shape as the prefix development's reference semantics, with one difference that is
-    the whole point: AntiJoin licenses
-    its negative conclusion by MEMBERSHIP in a completed set rather than by a frontier
-    comparison.  A verdict at time-point i therefore needs only i itself to be complete, not
-    every time-point below it.
-
-    All four temporal constructors carry an honest WINDOW-QUANTIFIED completed set: a time-point is
-    decided once every candidate witness that is not already determined to FAIL the interval test
-    has been decided, plus an ANCHOR conjunct that keeps the containment in dset.  The NegSince and
-    NegUntil clauses are character-identical to the Since and Until ones with only the constructor
-    renamed, because per-candidate decidedness does not depend on the POLARITY with which the
-    window conjunct enters the semantics.
+(*  The reference semantics on observed traces: the completed sets compl_set and the verdicts
+    ooomon.  AntiJoin licenses its negative conjunct by membership of i in the right child's
+    completed set, so a verdict at i needs only i itself to be complete, not every time-point
+    below it.
 *)
 
 theory Spec
@@ -20,19 +10,12 @@ begin
 
 section \<open>The interval test on the timestamp bounds\<close>
 
-text \<open>Every temporal clause asks the same question of the trace: does the distance between the
-  timestamps of an earlier time-point \<open>j\<close> and a later one \<open>i\<close> have some property \<open>P\<close>?  The
-  timestamps need not be known yet, so the question is read off the BOUNDS: it holds when EVERY
-  admissible pair of timestamps has a distance satisfying \<open>P\<close>.  On the diagonal the distance is
-  \<open>0\<close> outright, although the box quantifies the two timestamps independently.
-
-  This one predicate serves both directions and both polarities.  The past operators measure from
-  the witness up to the time-point, the future ones from the time-point up to the witness, so they
-  differ only in which argument is the later one.  The interval test is \<open>P = (\<lambda>d. mem d I)\<close>; the
-  test is DETERMINED TO FAIL when \<open>P = (\<lambda>d. \<not> mem d I)\<close>.  The completion clauses below are
-  guarded on the negation of the second, never on the first: failure survives bound-narrowing
-  (\<open>all_gaps_mono\<close>), so the obligation only ever shrinks under extension, which is the
-  direction monotonicity needs.\<close>
+text \<open>Whether the distance from the timestamp of \<open>j\<close> to that of a later \<open>i\<close> satisfies \<open>P\<close>.
+  Timestamps need not be recorded yet, so the test quantifies over every pair admissible by the
+  bounds; on the diagonal the distance is \<open>0\<close> outright, although the box quantifies the two
+  timestamps independently.  Past operators measure from the witness up to the time-point, future
+  ones the reverse.  The interval test is \<open>P = (\<lambda>d. mem d I)\<close>; \<open>P = (\<lambda>d. \<not> mem d I)\<close> tests
+  for a determined failure.\<close>
 
 definition all_gaps :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> (nat \<Rightarrow> bool) \<Rightarrow> bool" where
   "all_gaps \<pi> i j P \<longleftrightarrow> (i = j \<and> P 0) \<or>
@@ -113,64 +96,23 @@ primrec compl_set :: "(Formula.name \<times> 'a list) rtrace \<Rightarrow> tra \
          (\<forall>j\<ge>i. \<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I) \<longrightarrow>
             j \<in> compl_set \<pi> \<beta> \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha>))}"
 
-text \<open>The \<^const>\<open>Since\<close> clause is WINDOW-QUANTIFIED, and it has two halves.  The second
-  is the window obligation proper: every candidate witness \<open>j \<le> i\<close> that could still
-  satisfy the interval must have been decided by \<open>\<beta>\<close>, and the whole stretch above it
-  decided by \<open>\<alpha>\<close>.  A candidate that is DETERMINED TO FAIL the interval carries no
-  obligation, which is what keeps the clause sparse rather than prefix-shaped: one recorded
-  timestamp can retire an unbounded stretch of candidates at once.  The guard is stated on
-  the failure test \<open>all_gaps \<pi> i j (\<lambda>d. \<not> mem d I)\<close> and never on the interval test because
-  failure is preserved by bound-narrowing, so the obligation only ever shrinks along an extension.
-
-  The first half is the ANCHOR, \<open>i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>\<close>.
-  It is redundant whenever some candidate survives the guard, and it is load-bearing exactly on the
-  vacuous branch where every candidate is determined to fail: without it a time-point with no live
-  candidate would be declared decided while nothing at all had been recorded there, and the
-  containment in \<^const>\<open>dset\<close> below would be REFUTED.  It is also what pins \<open>i\<close>'s
-  own timestamp in both the frozen and the completeness arguments.
-
-  The \<^const>\<open>Until\<close> clause is the future-facing twin, with three deltas and no others:
-  the candidates run \<open>j \<ge> i\<close> rather than \<open>j \<le> i\<close>, the window between them is
-  \<open>{i ..< j}\<close> rather than \<open>{j <.. i}\<close>, and the guard measures from the
-  time-point up to the witness, so the two time-points swap places in it.  The anchor
-  conjunct is character-identical and load-bearing for the same reason.
-
-  Two things about it are worth stating because they are NOT visible in the clause.  First, the
-  candidates lie ABOVE \<open>i\<close>, so a prefix floor completes nothing here by itself; what
-  retires an unbounded stretch of future candidates in one step is a recorded timestamp far enough
-  ABOVE \<open>i\<close> that the interval is already overshot.  Second, there is deliberately no
-  \<open>if\<close> on \<open>right I\<close> in the definition even though an unbounded right endpoint
-  makes the set empty: that collapse is a THEOREM
-  (\<open>compl_set_Until_right_infinite\<close> below), not a definitional case, so the operator's
-  finite/infinite split is licensed rather than assumed.
-
-  \<^const>\<open>NegSince\<close> and \<^const>\<open>NegUntil\<close> carry the SAME two clauses, with
-  only the constructor renamed.  That is not an approximation and not a coincidence: per-candidate
-  decidedness is a statement about the CHILDREN, and it does not depend on the polarity with which
-  the window conjunct enters the semantics.  A window point that \<open>\<alpha>\<close> has decided is
-  frozen in BOTH directions, so it settles a negated window conjunct exactly as it settles a
-  positive one, and the witness obligation on \<open>\<beta>\<close> is untouched by the negation.
-  Consequently \<open>compl_set \<pi> (NegSince \<alpha> I \<beta>) = compl_set \<pi> (Since \<alpha> I \<beta>)\<close>,
-  and likewise for the future pair; nothing below depends on that identity, but the operator layer
-  is free to exploit it.\<close>
+text \<open>The \<^const>\<open>Since\<close> clause has two conjuncts.  The window obligation: every candidate
+  \<open>j \<le> i\<close> not determined to fail the interval must be decided by \<open>\<beta>\<close>, and \<open>{j <.. i}\<close>
+  by \<open>\<alpha>\<close>.  Exempting determined failures lets one recorded timestamp retire an unbounded
+  stretch of candidates.  The anchor \<open>i \<in> compl_set \<pi> \<alpha> \<union> compl_set \<pi> \<beta>\<close> matters when
+  every candidate is determined to fail: without it \<open>i\<close> would be decided outside
+  \<^const>\<open>dset\<close>, refuting \<open>compl_set_subset_dset\<close>.  \<^const>\<open>Until\<close> takes candidates
+  \<open>j \<ge> i\<close> and the window \<open>{i ..< j}\<close>; an unbounded right endpoint makes its completed set
+  empty, so the definition needs no case split on \<open>right I\<close>.  \<^const>\<open>NegSince\<close> and
+  \<^const>\<open>NegUntil\<close> have the same clauses, since decidedness of the children does not depend on
+  the polarity of the window conjunct.\<close>
 
 
-text \<open>\<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> are LOCAL: they read one neighbouring time-point,
-  never a window.  \<^const>\<open>Since\<close> and \<^const>\<open>Until\<close> quantify over a range, but
-  neither falls back to a prefix: the failure guard means a decided time-point can sit arbitrarily
-  far above an undecided one, so the set-valued benefit survives the temporal constructors too.
-
-  Both are phrased on the CHILD's completed set and never on \<^const>\<open>dset\<close> directly, because
-  an internal operator cannot see the trace's completion: the wire broadcasts only timestamps
-  (\<open>ii (pTS i t) = [TS i t]\<close>, everything else \<open>[]\<close>).  Asking for
-  \<open>i \<in> dset \<pi>\<close> would state a claim no operator could ever justify.  Requiring the
-  child at \<open>i\<close> as well as at the neighbour is marginally conservative -- only the
-  timestamp at \<open>i\<close> is really needed -- but it is what the operator can actually compute, and
-  it keeps the containment in \<^const>\<open>dset\<close> that licenses a completion claim.
-
-  Note also that a completed set may only be widened in step with \<open>ooomon\<close> (defined below):
-  a constructor that claims completion while its semantics is still a stub would make the
-  completeness half of \<open>ooomon_sound_complete\<close> FALSE.\<close>
+text \<open>The \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> clauses are stated on the child's completed set
+  rather than on \<^const>\<open>dset\<close>, because an operator receives the trace's timestamps but not its
+  completion claims.  Requiring the child at \<open>i\<close> as well as at the neighbour is stronger than
+  needed (only the timestamp at \<open>i\<close> is), but it is computable and keeps the completed set
+  inside \<^const>\<open>dset\<close>.\<close>
 
 text \<open>Only the trace's own completed set can make a spatial formula decided, so every
   completed set is contained in it.  This is the fact that lets an operator justify a
@@ -179,24 +121,9 @@ text \<open>Only the trace's own completed set can make a spatial formula decide
 lemma compl_set_subset_dset: "compl_set \<pi> \<phi> \<subseteq> dset \<pi>"
   by (induct \<phi>) auto
 
-text \<open>Beyond the recorded prefix the upper bound is vacuous: no recorded timestamp caps a
-  time-point that has not been reached yet.  This is what makes an unbounded
-  \<^const>\<open>Until\<close> hopeless and a bounded one reachable.\<close>
-
-
-
-text \<open>With a right-unbounded interval every time-point beyond the recorded prefix stays a live
-  candidate forever, and every live candidate must be a DECIDED one, which the finite recorded
-  prefix cannot supply.  So the completed set collapses to the empty set on its own; no
-  \<open>if\<close> on the interval is needed in the definition, and the operator's finite/infinite
-  case split is a THEOREM rather than a definitional case.\<close>
-
-
-text \<open>The window clause reads the trace through \<^const>\<open>dset\<close> AND through the two
-  timestamp bounds.  So the honest congruence has three hypotheses, not one: a TIMESTAMP token can
-  collapse an undated candidate's admissible box into a determined failure and thereby UNBLOCK a
-  completion, with \<^const>\<open>dset\<close> untouched.  Only a token that moves neither the completed
-  time-points nor the bounds -- a fact -- leaves every completed set alone.\<close>
+text \<open>Three hypotheses, because the window clauses read the bounds as well as \<^const>\<open>dset\<close>: a
+  timestamp can make an undated candidate a determined failure and so complete a time-point with
+  \<^const>\<open>dset\<close> unchanged.\<close>
 
 lemma compl_set_bounds_cong:
   assumes d: "dset \<pi>' = dset \<pi>"
@@ -258,27 +185,11 @@ primrec ooomon :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> 
      \<and> ooomon \<pi> v j \<beta>
      \<and> (\<forall>k \<in> {i ..< j}. k \<in> compl_set \<pi> \<alpha> \<and> \<not> ooomon \<pi> v k \<alpha>))"
 
-text \<open>\<^bold>\<open>This is what the range token was built for.\<close>  The prefix development gates the
-  negative conjunct on a WATERMARK, \<open>k < wm \<pi> \<alpha>\<close> (Base.thy): absence of an
-  alpha-verdict counts as falsity only below a scalar frontier, so a NegSince verdict waits for the
-  whole PREFIX under \<open>i\<close> to be settled.  Here the gate is POINTWISE MEMBERSHIP,
-  \<open>k \<in> compl_set \<pi> \<alpha>\<close>, which is the \<^const>\<open>AntiJoin\<close> pattern applied
-  at each window point.  A verdict therefore fires as soon as its OWN window \<open>{j<..i}\<close> is
-  alpha-settled, which can be unboundedly earlier than the prefix floor reaching \<open>i\<close>, and is
-  the out-of-order benefit the whole set-valued redesign exists to deliver.
-
-  Soundness of the gate is the \<^const>\<open>AntiJoin\<close> argument per window point: at a settled
-  \<open>k\<close> the COMPLETENESS half of \<open>ooomon_sound_complete\<close> applies to \<open>\<alpha>\<close>,
-  so \<open>\<not> ooomon\<close> there really does mean \<open>\<not> ooosat\<close>.  Monotonicity survives for
-  the same reason the AntiJoin case does: the verdict carries its own licence, so the antitone
-  conjunct is preserved by the CONVERSE induction hypothesis under that licence, and the licence
-  itself is preserved by \<open>compl_set_mono\<close>.
-
-  \<^bold>\<open>The operator consequence is new.\<close>  An alpha CLAIM settles window points, so it is
-  exactly the event that makes NegSince verdicts newly derivable: the negated operator must EMIT
-  verdicts from its alpha-channel \<^const>\<open>Stl\<close> branch.  Every operator built so far only
-  announces or collects on a claim; this is the first whose \<open>oooverdicts\<close> genuinely
-  grows there.\<close>
+text \<open>The negated window conjunct is gated pointwise by \<open>k \<in> compl_set \<pi> \<alpha>\<close>, the
+  \<^const>\<open>AntiJoin\<close> pattern at each window point, so a verdict needs only its own window to be
+  decided by \<open>\<alpha>\<close>, not the whole prefix below \<open>i\<close>.  Hence a completion claim of \<open>\<alpha>\<close> can
+  make new verdicts true, and the negated operators must emit verdicts on an \<open>\<alpha>\<close>-channel
+  \<^const>\<open>Stl\<close>.\<close>
 
 definition oooverdicts :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> (event_data list \<times> nat) set" where
   "oooverdicts \<pi> \<alpha> = {(map (nth v) (fv_tra \<alpha>), i) | v i. ooomon \<pi> v i \<alpha>}"
@@ -286,19 +197,14 @@ definition oooverdicts :: "(Formula.name \<times> event_data list) rtrace \<Righ
 lemma oooverdicts_length: "(w, j) \<in> oooverdicts \<pi> \<beta> \<Longrightarrow> length w = length (fv_tra \<beta>)"
   unfolding oooverdicts_def by auto
 
-(*  The composite correctness statement, written BEFORE the operators.
-
-    The point of putting this first is that it states what an operator owes, so the operator
-    bodies are forced rather than guessed.  Three obligations per step:
+(*  step_ok (below) states the three obligations of one step:
 
       verdicts    the Val outputs are exactly the new verdicts of the formula
       completion  the Stl outputs are exactly the newly decided time-points of the formula
       legality    the output batch is a legal token stream
 
-    The middle one is new: in the prefix development an operator emitted a watermark, a
-    scalar that could only move forward, and "exactly" was the Max algebra.  Here it must
-    announce a SET, and announcing exactly the delta is what makes the claims composable.
-    That single requirement is what dictates every Stl handler below.
+    Announcing exactly the delta of the completed set is what makes completion claims
+    composable.
 *)
 
 section \<open>Operator types\<close>
@@ -310,11 +216,10 @@ type_synonym 'a binary_op = "((2, 'a) input, 'a output) op"
 
 section \<open>What a legal trace extension does\<close>
 
-text \<open>Specified on the accessors rather than as a lifted function: this is all the operator
-  proofs consult, and it keeps the completed set, the facts and the timestamps visibly
-  independent of one another.  Note the third case: a completion claim touches ONLY the
-  completed set.  That is the formal content of "a completion adds no information about
-  facts", and it is what makes a completed time-point frozen.\<close>
+text \<open>Specified on the accessors rather than as a lifted function, keeping the completed set, the
+  facts and the timestamps independent.  A completion claim changes neither facts nor timestamps,
+  and \<^const>\<open>valid\<close> admits the other tokens only at time-points not yet complete, so a
+  completed time-point is frozen.\<close>
 
 definition extends ::
   "'a pinput \<Rightarrow> (Formula.name \<times> 'a list) rtrace \<Rightarrow> (Formula.name \<times> 'a list) rtrace \<Rightarrow> bool" where
@@ -328,10 +233,6 @@ definition extends ::
 
 lemma extends_dset_mono: "extends ev \<pi> \<pi>' \<Longrightarrow> dset \<pi> \<subseteq> dset \<pi>'"
   unfolding extends_def by (cases ev) auto
-
-text \<open>A fact can only newly appear at a time-point that was not complete, and no fact ever
-  disappears.  Both are immediate here, where in the prefix development they needed the
-  representation to be unfolded.\<close>
 
 lemma extends_\<Gamma>_mono: "extends ev \<pi> \<pi>' \<Longrightarrow> r\<Gamma> \<pi> j \<subseteq> r\<Gamma> \<pi>' j"
   unfolding extends_def by (cases ev) (auto split: if_splits)
@@ -417,11 +318,6 @@ definition step_ok ::
      announced out = compl_set \<pi>' \<phi> - compl_set \<pi> \<phi> \<and>
      valid_outputs (compl_set \<pi> \<phi>) (length (fv_tra \<phi>)) out"
 
-text \<open>Immediately: the announced claims of a correct step are a legal valid_Stl batch against
-  the formula's own completed set, so operators compose.\<close>
-
-
-
 section \<open>Announcing a set of newly decided time-points\<close>
 
 text \<open>An operator must announce EXACTLY the set its formula just decided, one token per
@@ -473,22 +369,16 @@ lemma extends_\<tau>_frozen:
   using assms unfolding extends_def by (cases ev) auto
 
 text \<open>Timestamps are never revised: \<^const>\<open>valid\<close> admits a TS token only where none is
-  recorded yet, so a known timestamp survives every extension.  The spatial operators never needed
-  this -- only \<^const>\<open>Equality\<close> reads \<^const>\<open>r\<tau>\<close>, and only at a time-point already
-  frozen -- but \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> read it at a NEIGHBOUR, which need not be
-  frozen, so the general form is needed now.\<close>
+  recorded yet.  Unlike \<open>extends_\<tau>_frozen\<close> this holds at time-points that are not complete,
+  such as the neighbour that \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> read.\<close>
 
 lemma extends_r\<tau>_mono:
   assumes "extends ev \<pi> \<pi>'" and "r\<tau> \<pi> i = Some t"
   shows "r\<tau> \<pi>' i = Some t"
   using assms unfolding extends_def by (cases ev) (auto split: if_splits)
 
-text \<open>A token never RETRACTS the recorded extent.  This was missing: the three cases below pin
-  \<^const>\<open>dset\<close>, \<^const>\<open>r\<Gamma>\<close> and \<^const>\<open>r\<tau>\<close> but said nothing
-  about \<^const>\<open>rlength\<close>, so nothing ruled out a token that shrinks the trace and makes
-  previously recorded time-points read back as empty.  It is needed for the timestamp BOUNDS to
-  narrow: \<^const>\<open>upper\<close> minimises over the known timestamps at indices below
-  \<^const>\<open>rlength\<close>, so a shrinking extent would let that bound grow again.\<close>
+text \<open>A token never shrinks the recorded extent.  The bounds need this to narrow:
+  \<^const>\<open>upper\<close> minimises over the known timestamps at indices below \<^const>\<open>rlength\<close>.\<close>
 
 lemma extends_rlength_mono: "extends ev \<pi> \<pi>' \<Longrightarrow> rlength \<pi> \<le> rlength \<pi>'"
   unfolding extends_def by simp
@@ -591,13 +481,8 @@ lemma all_gaps_frozen_dset:
   "extends ev \<pi> \<pi>' \<Longrightarrow> i \<in> dset \<pi> \<Longrightarrow> j \<in> dset \<pi> \<Longrightarrow> all_gaps \<pi>' i j P \<longleftrightarrow> all_gaps \<pi> i j P"
   using all_gaps_frozen dset_complete_has_ts by fastforce
 
-text \<open>Immediately: a completion claim OR a timestamp moves a completed set, and nothing else
-  does.  The timestamp case is genuinely new with the window clause: a recorded timestamp can
-  collapse a candidate's admissible box into a determined failure and thereby discharge a window
-  obligation, so the earlier claim that only a \<^const>\<open>pStl\<close> matters is FALSE for all four
-  of \<^const>\<open>Since\<close>, \<^const>\<open>Until\<close>, \<^const>\<open>NegSince\<close> and
-  \<^const>\<open>NegUntil\<close>.  A FACT still moves nothing, since it touches neither
-  \<^const>\<open>dset\<close> nor the bounds.\<close>
+text \<open>A fact moves no completed set, since it changes neither \<^const>\<open>dset\<close> nor the bounds.  A
+  timestamp can: it may turn a candidate of a window constructor into a determined failure.\<close>
 
 lemma compl_set_pVal:
   assumes ext: "extends (pVal p i v) \<pi> \<pi>'"
@@ -653,11 +538,8 @@ proof -
   show ?thesis using ji it cvb[OF jb mb'] ka ma' cva by auto
 qed
 
-text \<open>The same extraction at \<^const>\<open>Until\<close>.  Nothing in the argument cares that the
-  witness now lies ABOVE the time-point: the window obligation still fires at it, the anchor still
-  pins the time-point's own timestamp, and the bounds still collapse on both traces.  Only the
-  order of the two time-points in the tests changes, and it changes inside the arguments of
-  \<^const>\<open>all_gaps\<close> rather than in the shape of the proof.\<close>
+text \<open>The same argument at \<^const>\<open>Until\<close>; only the argument order of \<^const>\<open>all_gaps\<close>
+  changes.\<close>
 
 lemma ooomon_Until_frozen:
   assumes ext: "extends ev \<pi> \<pi>'"
@@ -677,19 +559,11 @@ proof -
   show ?thesis using ji it cvb[OF jb mb'] ka ma' cva by auto
 qed
 
-text \<open>The same extraction for the negated pair, and its hypothesis signature is
-  \<^bold>\<open>not\<close> the one above.  The window conjunct is now ANTITONE, and preserving
-  \<open>\<not> ooomon\<close> BACKWARDS along the extension is the contrapositive of FORWARD
-  monotonicity, which needs no completion licence at all.  So the negated child is taken with
-  \<open>mva\<close>, the ungated forward hypothesis, while the positive child keeps the gated converse
-  \<open>cvb\<close>.  Both are conjuncts of the single conjoined induction of
-  \<open>ooomon_mono_rev\<close>, so the crossing costs that induction nothing.
-
-  One detail is worth naming because it is easy to get backwards: the gate
-  \<open>k \<in> compl_set \<pi> \<alpha>\<close> in the CONCLUSION comes from \<open>ka\<close>, the window
-  obligation read at the SMALL trace, and never from the verdict at \<open>\<pi>'\<close>, whose own
-  membership conjunct is at \<open>\<pi>'\<close> and is discarded.  That is why no
-  \<open>compl_set_mono\<close> appears here, unlike in the forward half.\<close>
+text \<open>For the negated pair the window conjunct is antitone, so \<open>\<not> ooomon\<close> transfers backwards
+  by the contrapositive of forward monotonicity: the negated child is taken with the ungated
+  \<open>mva\<close>, the positive child with the gated converse \<open>cvb\<close>.  The gate
+  \<open>k \<in> compl_set \<pi> \<alpha>\<close> in the conclusion comes from the window obligation \<open>ka\<close> at
+  \<open>\<pi>\<close>, so no \<open>compl_set_mono\<close> is needed.\<close>
 
 lemma ooomon_NegSince_frozen:
   assumes ext: "extends ev \<pi> \<pi>'"
@@ -802,14 +676,8 @@ next
   case (Exists \<alpha>) thus ?case by auto
 next
   case (Prev I \<beta>)
-  text \<open>FORWARD: the bounds only ever NARROW as the trace grows, so a condition that held for
-    every timestamp still admissible at \<open>\<pi>\<close> holds a fortiori for the fewer still
-    admissible at \<open>\<pi>'\<close> (\<open>all_gaps_mono\<close>).  This is why the bounds form is monotone at all.
-
-    CONVERSE: narrowing is not reversible in general, so this half genuinely needs the completed
-    set.  It says both time-points are known already at \<open>\<pi>\<close>, and there the bounds are
-    pinched to a point at BOTH traces -- so the two conditions are the same single instance of the
-    test and the implication runs backwards too (\<open>all_gaps_frozen\<close>).\<close>
+  text \<open>Forward by \<open>all_gaps_mono\<close>; converse because the completed set dates both time-points,
+    so \<open>all_gaps_frozen\<close> transfers the test back.\<close>
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Prev I \<beta>)"
@@ -857,18 +725,10 @@ next
   qed
 next
   case (Since a I b)
-  text \<open>Every conjunct of \<^const>\<open>Since\<close> is POSITIVE, so unlike
-    \<^const>\<open>AntiJoin\<close> nothing here needs a completion licence: the forward induction
-    hypothesis carries \<open>b\<close> at the witness and \<open>a\<close> at each window point directly.
-    Only the interval test needs an argument, and it is the same one as
-    \<^const>\<open>Prev\<close>: the bounds NARROW, so a condition holding for every admissible pair at
-    \<open>\<pi>\<close> holds for the fewer that survive at \<open>\<pi>'\<close>.
-
-    The converse half is no longer vacuous: it is \<open>ooomon_Since_frozen\<close> above, whose two
-    assumptions \<open>cva\<close>/\<open>cvb\<close> are exactly the CONVERSE conjuncts of the two induction
-    hypotheses, repackaged.  Note that \<open>arbitrary: v i\<close> on the induction is what makes the
-    repackaging possible: the frozen lemma applies the hypotheses at time-points other than
-    \<open>i\<close>.\<close>
+  text \<open>All conjuncts are positive, so the forward half needs no completion licence.  The
+    converse half is \<open>ooomon_Since_frozen\<close> with the converse induction hypotheses as
+    \<open>cva\<close>/\<open>cvb\<close>; \<open>arbitrary: v i\<close> is needed because it applies them at time-points
+    other than \<open>i\<close>.\<close>
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Since a I b)"
@@ -893,20 +753,8 @@ next
   qed
 next
   case (Until a I b)
-  text \<open>The future-facing twin of the case above, and it is the same argument
-    read in the other direction: the witness is now ABOVE \<open>i\<close> and the window is
-    \<open>{i ..< j}\<close> rather than \<open>{j <.. i}\<close>, but every conjunct is still POSITIVE, so
-    the forward induction hypotheses carry \<open>b\<close> at the witness and \<open>a\<close> at each
-    window point with no completion licence anywhere.  Only the interval test needs an argument, and
-    it is bounds-narrowing again, unchanged except that the difference is taken the other way
-    round.
-
-    The converse half is no longer vacuous either: it is \<open>ooomon_Until_frozen\<close> above, whose
-    two assumptions \<open>cva\<close>/\<open>cvb\<close> are exactly the CONVERSE conjuncts of the two
-    induction hypotheses, repackaged.  As at \<^const>\<open>Since\<close>, \<open>arbitrary: v i\<close> on
-    the induction is what makes the repackaging possible: the frozen lemma applies the hypotheses at
-    time-points other than \<open>i\<close>, here at the witness above it and across the window below
-    that.\<close>
+  text \<open>As for \<^const>\<open>Since\<close>, with the witness above \<open>i\<close>; the converse half is
+    \<open>ooomon_Until_frozen\<close>.\<close>
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (Until a I b)"
@@ -931,17 +779,10 @@ next
   qed
 next
   case (NegSince a I b)
-  text \<open>The payoff case.  The negative conjunct is ANTITONE, so it is saved exactly as in
-    \<^const>\<open>AntiJoin\<close>: the verdict carries its own licence \<open>k \<in> compl_set\<close> at
-    every window point, the CONVERSE induction hypothesis applies under that licence, and the licence
-    itself survives by \<open>compl_set_mono\<close>.  The interval conjunct narrows as for
-    \<^const>\<open>Since\<close>.
-
-    The converse half is \<open>ooomon_NegSince_frozen\<close>, and its hypotheses CROSS relative to
-    \<^const>\<open>Since\<close>: the negated child is taken with the FORWARD conjunct of its
-    induction hypothesis, used contrapositively, and only the positive child keeps the gated
-    converse.  Both conjuncts are available for both children out of the same conjoined
-    induction.\<close>
+  text \<open>The negated window conjunct is antitone and is preserved as at \<^const>\<open>AntiJoin\<close>: the
+    verdict carries the licence \<open>k \<in> compl_set \<pi> a\<close>, under which the converse induction
+    hypothesis applies, and \<open>compl_set_mono\<close> keeps the licence.  The converse half is
+    \<open>ooomon_NegSince_frozen\<close>.\<close>
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (NegSince a I b)"
@@ -969,15 +810,7 @@ next
   qed
 next
   case (NegUntil a I b)
-  text \<open>The payoff case.  The negative conjunct is ANTITONE, so it is saved exactly as in
-    \<^const>\<open>AntiJoin\<close>: the verdict carries its own licence \<open>k \<in> compl_set\<close> at
-    every window point, the CONVERSE induction hypothesis applies under that licence, and the licence
-    itself survives by \<open>compl_set_mono\<close>.  The interval conjunct narrows as for
-    \<^const>\<open>Until\<close>.
-
-    The converse half is \<open>ooomon_NegUntil_frozen\<close>, with the same crossed hypotheses as at
-    \<^const>\<open>NegSince\<close>: FORWARD for the negated child, gated converse for the positive
-    one.\<close>
+  text \<open>As for \<^const>\<open>NegSince\<close>; the converse half is \<open>ooomon_NegUntil_frozen\<close>.\<close>
   show ?case
   proof (intro conjI impI)
     assume m: "ooomon \<pi> v i (NegUntil a I b)"
@@ -1015,11 +848,9 @@ lemma oooverdicts_mono:
 
 section \<open>Composing the obligation over consecutive steps\<close>
 
-text \<open>What makes a batch-of-steps statement possible: the three obligations telescope.  The verdict
-  and completion halves are deltas, so consecutive deltas concatenate; legality threads the
-  announced set, which is why \<^const>\<open>valid_outputs\<close> carries \<open>D\<close> as a parameter rather
-  than fixing it.  Pure algebra of the obligation, so it belongs beside the obligation and not in
-  any operator.\<close>
+text \<open>The three obligations telescope: the verdict and completion halves are deltas, which
+  concatenate, and legality threads the announced set, which is why \<^const>\<open>valid_outputs\<close>
+  takes \<open>D\<close> as a parameter.\<close>
 
 lemma valid_outputs_append:
   assumes "valid_outputs D n os" and "valid_outputs (D \<union> announced os) n os'"
@@ -1043,9 +874,7 @@ next
   qed
 qed
 
-text \<open>A chain of three sets telescopes only when it IS a chain.  The two \<open>by timeout\<close>
-  markers here were pointing at an under-specified lemma rather than a slow tactic: without the
-  SECOND monotonicity step the equation is false (take \<open>A = C = {}\<close>, \<open>B = {x}\<close>).\<close>
+text \<open>Without \<open>B \<subseteq> C\<close> the equation fails: take \<open>A = C = {}\<close>, \<open>B = {x}\<close>.\<close>
 
 lemma diff_chain_Un:
   assumes "A \<subseteq> B" and "B \<subseteq> C"
@@ -1132,31 +961,17 @@ next
   from compl_set_mono[OF e] Cons.hyps[OF es] show ?case by blast
 qed
 
-text \<open>The obligation is trivially met by an empty batch, which is the base case of the batch
-  statement: no verdicts, no announcements, nothing to be legal about.\<close>
-
 lemma step_ok_Nil: "step_ok \<pi> \<pi> [] \<phi>"
   unfolding step_ok_def by simp
 
-(*  What the range specification MEANS: ooomon is sound, and complete where it claims completion.
-
-    This is the layer that makes the range development say something about satisfaction rather
-    than only about itself.  Everything above it (the operators, step_correct) is stated in terms
-    of verdicts; this file is what connects verdicts to Formula.sat via ooosat.
-
-    The range version is SIMPLER than the refined one (Progress/RefinedTruth.thy).  There the
-    settledness family S is a PARAMETER and its coherence has to be assumed (coherent_rt).  Here
-    compl_set is DEFINED structurally from the trace's own dset, so every coherence side
-    condition is a definitional unfolding instead of a hypothesis.
+(*  Connects ooomon to Formula.sat via ooosat: ooomon is sound on every trace the observation
+    embeds in, and complete at the time-points in compl_set.
 *)
 
 section \<open>Embedding a range trace in a full trace\<close>
 
-text \<open>The range trace is a prefix-like observation of a real trace: every fact it carries is real,
-  every timestamp it carries is the real one, and at a time-point it has declared COMPLETE it
-  carries every fact.  The third clause is the range analogue of the refined development's
-  per-fact \<open>rsettled\<close> condition: completion here is per time-point, so the condition is
-  \<^const>\<open>r\<Gamma>\<close>-equality at that time-point rather than membership of a settled pair.\<close>
+text \<open>\<open>\<pi>\<close> is a partial observation of \<open>\<sigma>\<close>: every fact and timestamp it records is real,
+  and at a time-point in \<^const>\<open>dset\<close> it records every fact.\<close>
 
 definition rembed :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow>
                       (Formula.name \<times> event_data list) trace \<Rightarrow> bool" where
@@ -1176,14 +991,8 @@ lemma r\<tau>_rembed: "r\<tau> \<pi> i = Some t \<Longrightarrow> rembed \<pi> \
 
 section \<open>The real timestamp lies inside the recorded bounds\<close>
 
-text \<open>Transferred from the refined development: the proofs read
-  only the \<^const>\<open>r\<tau>\<close> clause of \<^const>\<open>rembed\<close>, which this one has
-  identically.  These bridge the operator's bounds test to the specification, and they hold with no
-  side condition at all: the concrete timestamp always lies inside the recorded bounds, whether or
-  not the trace has recorded it yet.  That is what makes the SOUNDNESS half of the
-  \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> cases below go through without knowing any
-  timestamp.  The converse direction needs the bounds to pinch, which is a different fact and lives
-  with the trace itself (\<open>bounds_collapse\<close>, Base).\<close>
+text \<open>These hold with no side condition, so the soundness half of the temporal cases below needs
+  no known timestamp; the completeness half needs the bounds to pinch (\<open>bounds_collapse\<close>).\<close>
 
 lemma rembed_rlower_le:
   assumes emb: "rembed \<pi> \<sigma>"
@@ -1220,10 +1029,8 @@ proof -
   show ?thesis unfolding upper_def using fin bound by (subst Min_ge_iff) auto
 qed
 
-text \<open>The test collapses THROUGH the embedding: the concrete timestamps are an admissible pair,
-  and on the diagonal the distance is 0 outright.  Where the trace records both timestamps the
-  bounds PINCH to them instead (\<open>all_gaps_dated\<close>), which is what makes the completeness half go
-  through: at a completed time-point the bounds test and the exact test agree.\<close>
+text \<open>The concrete timestamps are an admissible pair, and on the diagonal the distance is \<open>0\<close>
+  outright.\<close>
 
 lemma all_gaps_rembed:
   assumes emb: "rembed \<pi> \<sigma>" and g: "all_gaps \<pi> i j P"
@@ -1249,22 +1056,9 @@ qed
 
 section \<open>The range specification is sound, and complete where it claims completion\<close>
 
-text \<open>One induction proving both halves, because they are mutually dependent: soundness at
-  \<^const>\<open>AntiJoin\<close> needs the NEGATIVE conjunct to be trustworthy, which is completeness of the
-  right child at a time-point that child has completed.  That is precisely the gated form of the
-  second half, and it is why the two cannot be separated.
-
-  Both halves hold for the WHOLE datatype, temporal constructors included.  Soundness is real
-  everywhere.  Completeness is real at \<^const>\<open>Since\<close> and at \<^const>\<open>Until\<close>,
-  where the window clause is what supplies the two things the argument needs and cannot get anywhere
-  else: the witness delivered by the \<^const>\<open>ooosat\<close> satisfaction is not a determined
-  failure -- the concrete timestamps lie inside the recorded bounds -- so the window obligation
-  fires there and hands over both the child's completion licence at the witness and the anchor's
-  licence at \<open>i\<close>.  It is real at \<^const>\<open>NegSince\<close> and
-  \<^const>\<open>NegUntil\<close> too, on the identical window clause, with the hypothesis split
-  CROSSED: the negated child is consumed through the SOUNDNESS half, contrapositively, and only the
-  positive child through the gated completeness half.  Both halves are available for both children
-  out of this one induction, which is the second reason the two cannot be separated.\<close>
+text \<open>One induction proves both halves because they depend on each other: at \<^const>\<open>AntiJoin\<close>
+  and at the negated temporal constructors, soundness needs completeness of the negated child at
+  a time-point it has completed, and completeness needs its soundness, used contrapositively.\<close>
 
 theorem ooomon_sound_complete:
   assumes emb: "rembed \<pi> \<sigma>"
@@ -1349,10 +1143,8 @@ next
   qed
 next
   case (AntiJoin a b)
-  text \<open>The case the whole induction exists for.  Soundness of the negative conjunct is
-    completeness of \<open>b\<close>, available exactly because \<^const>\<open>ooomon\<close> at AntiJoin carries
-    \<open>i \<in> compl_set \<pi> b\<close> as a conjunct -- the range token's membership test is
-    what discharges it, where the prefix development needed a watermark above \<open>i\<close>.\<close>
+  text \<open>Soundness of the negative conjunct is completeness of \<open>b\<close>, available because
+    \<^const>\<open>ooomon\<close> at AntiJoin carries \<open>i \<in> compl_set \<pi> b\<close> as a conjunct.\<close>
   show ?case
   proof (intro conjI allI impI)
     fix v i assume ooomon: "ooomon \<pi> v i (AntiJoin a b)"
@@ -1384,13 +1176,9 @@ next
   qed
 next
   case (Prev I a)
-  text \<open>The first temporal case to carry content, and the two halves use the bounds form from
-    opposite ends.  SOUNDNESS instantiates the \<open>\<forall>\<close> at the concrete
-    \<open>\<tau> \<sigma>\<close>, which is licensed unconditionally by the sandwich
-    \<open>lower \<le> \<tau> \<sigma> \<le> upper\<close>: no timestamp has to be known, which is exactly the
-    early-decision the bounds form was introduced for.  COMPLETENESS goes the other way, and there
-    the completed set does guarantee both timestamps, so \<open>all_gaps_dated\<close> pinches
-    the bounds back to a point and the two forms of the test agree.\<close>
+  text \<open>Soundness instantiates the bounds test at the concrete timestamps, which lie within the
+    bounds, so no timestamp has to be known.  Completeness: the completed set dates both
+    time-points, so \<open>all_gaps_dated\<close> pinches the bounds and the two tests agree.\<close>
   show ?case
   proof (intro conjI allI impI)
     fix v i assume ooomon: "ooomon \<pi> v i (Prev I a)"
@@ -1437,22 +1225,9 @@ next
   qed
 next
   case (Since a I b)
-  text \<open>SOUNDNESS.  The interval test is instantiated at the CONCRETE timestamps, which is
-    licensed with no side condition by the sandwich \<open>lower \<le> \<tau> \<sigma> \<le> upper\<close>:
-    no timestamp has to be known, which is the early decision the bounds form exists for.  The two
-    verdict conjuncts are the induction hypotheses at the witness and at each window point.
-
-    COMPLETENESS, and this is the case the window clause was introduced for.  The satisfaction
-    hands over a witness \<open>j\<close> together with a CONCRETE interval fact at
-    \<open>\<tau> \<sigma>\<close>.  The same sandwich, read the other way, says that witness cannot be a
-    determined failure: the failure test quantifies over every admissible pair and the
-    concrete pair is admissible (\<open>all_gaps_rembed\<close>).  So the window obligation at \<open>j\<close> is live and fires,
-    giving \<open>j \<in> compl_set \<pi> b\<close> and the whole stretch above it in
-    \<open>compl_set \<pi> a\<close>, which is exactly the gate each induction hypothesis needs.  Both
-    endpoints are then dated -- the witness by that obligation, \<open>i\<close> itself by the ANCHOR
-    -- so \<open>all_gaps_dated\<close> pinches both boxes and the concrete interval fact becomes the
-    bounds form the semantics is stated in.  This is the only place \<^const>\<open>rembed\<close> enters
-    the completion argument, and it enters exactly once, to rule the witness in.\<close>
+  text \<open>Soundness instantiates the interval test at the concrete timestamps, which lie within the
+    bounds.  Completeness applies the window obligation at the satisfaction's witness, which cannot
+    be a determined failure.\<close>
   show ?case
   proof (intro conjI allI impI)
     fix v i assume ooomon: "ooomon \<pi> v i (Since a I b)"
@@ -1502,17 +1277,9 @@ next
   qed
 next
   case (Until a I b)
-  text \<open>Both halves, and the same sandwich as \<^const>\<open>Since\<close> in each.  The interval
-    test is instantiated at the CONCRETE timestamps, licensed with no side condition by
-    \<open>lower \<le> \<tau> \<sigma> \<le> upper\<close>; the only difference to the past case is that
-    the witness lies above \<open>i\<close> and the difference is taken the other way round, which the
-    sandwich does not care about because it bounds every time-point independently.
-
-    Completeness is now real here too, on the window clause, and it is the \<^const>\<open>Since\<close>
-    argument read in the other direction with one thing worth naming: the witness the satisfaction
-    supplies may lie beyond the recorded prefix, where no timestamp has been seen.  That costs
-    nothing, because the guard is what decides whether the obligation fires, and a candidate the
-    concrete timestamps satisfy is never a determined failure.\<close>
+  text \<open>As for \<^const>\<open>Since\<close>, with the witness above \<open>i\<close> and the difference taken the
+    other way round.  A witness beyond the recorded prefix needs no extra argument: a candidate
+    the concrete timestamps satisfy is never a determined failure.\<close>
   show ?case
   proof (intro conjI allI impI)
     fix v i assume ooomon: "ooomon \<pi> v i (Until a I b)"
@@ -1540,9 +1307,9 @@ next
     then obtain j where ij: "i \<le> j" and mm: "mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I"
       and sb: "ooosat \<sigma> v j b" and sa: "\<forall>k \<in> {i ..< j}. ooosat \<sigma> v k a" by blast
     text \<open>The witness cannot be a determined failure: the concrete timestamps are an admissible
-      pair, so a determined failure would refute the interval fact the witness comes with.  The
-      sandwich bounds every time-point independently, so it does not care that the witness lies
-      above \<open>i\<close> rather than below it.\<close>
+      pair, so a determined failure would refute the interval fact the witness comes with.  That
+      the witness lies above \<open>i\<close> does not matter, as the real timestamp lies within the bounds
+      at every time-point.\<close>
     have nf: "\<not> all_gaps \<pi> j i (\<lambda>d. \<not> mem d I)"
       using all_gaps_rembed[OF emb, of j i "\<lambda>d. \<not> mem d I"] mm by blast
     from ic ij nf have jb: "j \<in> compl_set \<pi> b"
@@ -1556,10 +1323,7 @@ next
       show "ooomon \<pi> v k a" using Until(1) kc ks by blast
     qed
     text \<open>Both endpoints are dated: the witness by the window clause, the time-point itself by
-      the ANCHOR.  Note the witness may sit beyond the recorded prefix, and nothing extra is needed
-      for that -- the window obligation fires there just the same, and what it hands over is
-      exactly the fact that makes the witness dated.  So both boxes pinch and the concrete interval
-      fact becomes the bounds form.\<close>
+      the anchor.  So both boxes pinch and the concrete interval fact becomes the bounds form.\<close>
     have "i \<in> dset \<pi>" "j \<in> dset \<pi>" using ic jb compl_set_subset_dset by auto
     hence it: "all_gaps \<pi> j i (\<lambda>d. mem d I)" using all_gaps_rembed_dset[OF emb] mm by blast
     show "ooomon \<pi> v i (Until a I b)"
@@ -1567,10 +1331,9 @@ next
   qed
 next
   case (NegSince a I b)
-  text \<open>Soundness of the NEGATIVE conjunct is completeness of \<open>a\<close>, available at each
-    window point precisely because the verdict carries \<open>k \<in> compl_set \<pi> a\<close> there.
-    This is the \<^const>\<open>AntiJoin\<close> step applied pointwise, and it is where the prefix
-    development instead needs a watermark above the whole window.\<close>
+  text \<open>Soundness of the negative conjunct is completeness of \<open>a\<close>, available at each
+    window point because the verdict carries \<open>k \<in> compl_set \<pi> a\<close> there: the
+    \<^const>\<open>AntiJoin\<close> step applied pointwise.\<close>
   show ?case
   proof (intro conjI allI impI)
     fix v i assume ooomon: "ooomon \<pi> v i (NegSince a I b)"
@@ -1628,10 +1391,8 @@ next
   qed
 next
   case (NegUntil a I b)
-  text \<open>Soundness of the NEGATIVE conjunct is completeness of \<open>a\<close>, available at each
-    window point precisely because the verdict carries \<open>k \<in> compl_set \<pi> a\<close> there.
-    This is the \<^const>\<open>AntiJoin\<close> step applied pointwise, and it is where the prefix
-    development instead needs a watermark above the whole window.\<close>
+  text \<open>As at \<^const>\<open>NegSince\<close>, soundness of the negative conjunct is the
+    \<^const>\<open>AntiJoin\<close> step applied at each window point.\<close>
   show ?case
   proof (intro conjI allI impI)
     fix v i assume ooomon: "ooomon \<pi> v i (NegUntil a I b)"
@@ -1654,10 +1415,7 @@ next
   next
     fix v i assume ic: "i \<in> compl_set \<pi> (NegUntil a I b)"
       and sat: "ooosat \<sigma> v i (NegUntil a I b)"
-    text \<open>The future-facing twin, with the same crossed split.  That the witness may lie beyond
-      the recorded prefix costs nothing here either: the guard is what decides whether the
-      obligation fires, and a candidate the concrete timestamps satisfy is never a determined
-      failure.\<close>
+    text \<open>The same crossed split as at \<^const>\<open>NegSince\<close>.\<close>
     from sat have "\<exists>j. i \<le> j \<and> mem (\<tau> \<sigma> j - \<tau> \<sigma> i) I \<and> ooosat \<sigma> v j b
                       \<and> (\<forall>k \<in> {i ..< j}. \<not> ooosat \<sigma> v k a)"
       by (simp add: ooosat_def)
@@ -1686,8 +1444,6 @@ next
       using ij it mb ma by auto
   qed
 qed
-
-text \<open>The two halves, in the form the assembly uses them.\<close>
 
 theorem ooomon_sound: "ooomon \<pi> v i \<alpha> \<Longrightarrow> rembed \<pi> \<sigma> \<Longrightarrow> ooosat \<sigma> v i \<alpha>"
   using ooomon_sound_complete by blast
