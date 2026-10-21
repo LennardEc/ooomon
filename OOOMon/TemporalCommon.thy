@@ -1,10 +1,6 @@
-(*  The polarity-free window-completion toolkit shared by the binary temporal range
-    operators.  Everything in this theory is generic over the binary temporal wire:
-    a channel map \<open>dn :: 2 \<Rightarrow> tpset\<close>, an observation sequence, the range
-    token types and an interval.  Nothing here mentions either operator's semantics.
-    Hoisted verbatim out of \<open>Since.thy\<close> so that \<open>Since\<close> and
-    \<open>Until\<close> import it as siblings, matching the ancestor design in which
-    \<open>Until\<close> did not depend on \<open>Since\<close>.
+(*  Facts shared by the binary temporal operators, generic over a channel map
+    \<open>dn :: 2 \<Rightarrow> tpset\<close>, an observation sequence, the token types and an interval.  Nothing
+    here mentions an operator's semantics.
 *)
 
 theory TemporalCommon
@@ -13,9 +9,8 @@ begin
 
 section \<open>The shared completion toolkit of the binary temporal operators\<close>
 
-text \<open>Each item below is stated on two arbitrary time-points of the wire and is read by
-  \<open>Since\<close> and \<open>Until\<close> at their own positions.  The statements and proofs
-  are verbatim relocations; only the home changed.\<close>
+text \<open>Each item is stated on two arbitrary time-points, which \<open>Since\<close> and \<open>Until\<close> read
+  at their own positions.\<close>
 
 lemma approximate_ts_lo_le_hi:
   assumes wf: "wf_obs_seq obs"
@@ -63,10 +58,9 @@ proof -
   show ?thesis unfolding tp_fails_def all_gaps_def ats by auto
 qed
 
-text \<open>A timestamp narrows the admissible boxes, so \<^const>\<open>tp_fails\<close> -- a universal
-  statement over those boxes -- only ever becomes MORE true, the live-candidate set shrinks, and the
-  completed set grows again.  This is the \<open>compl_set_pTS\<close> casualty realised in the
-  operator: a timestamp is a completion event here, not a neutral one.\<close>
+text \<open>A timestamp narrows the admissible bounds, so \<^const>\<open>tp_fails\<close>, a universal statement over
+  them, stays true.  The live-candidate set shrinks and the completed set grows, so a timestamp
+  can complete time-points.\<close>
 
 lemma tp_fails_mono_obs:
   assumes narrow: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs')
@@ -232,15 +226,10 @@ qed
 
 section \<open>Pinnedness along a batch\<close>
 
-text \<open>The one thing the completion channel needs that the wire does not already carry: the
-  time-points a channel has DECIDED are dated.  It is true in the real system for the same reason
-  \<open>wf_temporal_shape_compl\<close> is -- a completed time-point lies in \<^const>\<open>dset\<close>, hence
-  carries a timestamp, hence is a \<^const>\<open>Literal\<close> in an observation sequence that
-  reflects the trace -- but neither \<^const>\<open>valid_inputs\<close> nor
-  \<open>valid_ts\<close> says it, because a claim may land above a gap and
-  \<open>valid_ts\<close> only demands literals below the floor the claim produces.  So it
-  travels as its own hypothesis, threaded through the batch exactly as
-  \<open>valid_ts\<close> is, and is discharged from the invariant at the call site.\<close>
+text \<open>The time-points a channel has decided are dated.  This follows from the completed sets lying
+  in \<^const>\<open>dset\<close> and from \<^const>\<open>obs_reflects\<close> (\<open>pinned_dn_dset\<close>), not from
+  \<^const>\<open>valid_inputs\<close> or \<open>valid_ts\<close>, so \<open>pinned_ins\<close> threads it through a batch as a
+  separate hypothesis, discharged from the invariant at the call site.\<close>
 
 definition pinned_dn :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> bool" where
   "pinned_dn dn obs \<longleftrightarrow> (\<forall>p \<in> set_of (dn 1) \<union> set_of (dn 2). pinned obs p)"
@@ -323,18 +312,18 @@ qed
 section \<open>Closed pairs: what the collectors may forget\<close>
 
 text \<open>The settledness of a temporal formula and the garbage collection of its operator rest on
-  ONE notion.  A candidate pair is a witness \<open>j\<close> and a time-point \<open>i\<close> in the operator's
+  one notion.  A candidate pair is a witness \<open>j\<close> and a time-point \<open>i\<close> in the operator's
   direction whose interval test is not yet determined to fail; its chain is the stretch of
-  alpha time-points between them.  It is CLOSED when every time-point it involves is settled for
+  alpha time-points between them.  It is closed when every time-point it involves is settled for
   the subformula that decides it: the witness for beta, the chain for alpha, the time-point itself
   for either.  A time-point is settled for the temporal formula when every candidate pair ending
   there is closed (\<^const>\<open>compl_set\<close>); a stored item may be forgotten when every candidate pair
   passing through it is closed.  A closed pair involves only settled, hence dated, time-points, so
-  its verdict can no longer change (Theorem 1, frozen half) and has already been emitted.
+  its verdict can no longer change and has already been emitted.
 
-  Pairs whose chain is definitely broken for the item's key do not count: the breakers \<open>Bk\<close>
-  are the settled alpha holes of the key for Since and Until, and the alpha time-points of the
-  key for the negated operators, whose chains must avoid alpha.\<close>
+  Pairs whose chain is broken for the item's key do not count: the breakers \<open>Bk\<close> are the
+  settled alpha holes of the key for Since and Until, and the alpha time-points of the key for the
+  negated operators, whose chains must avoid alpha.\<close>
 
 definition pair_chain :: "Temporal \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> tp set" where
   "pair_chain mode j i = (if mode = Temporal.Past then {j<..i} else {i..<j})"
@@ -349,9 +338,6 @@ definition pair_closed :: "Temporal \<Rightarrow> nat set \<Rightarrow> nat set 
 definition pair_open :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> tp \<Rightarrow> bool" where
   "pair_open mode I obs S1 S2 Bk j i \<longleftrightarrow>
      pair_cand mode I obs j i \<and> pair_chain mode j i \<inter> Bk = {} \<and> \<not> pair_closed mode S1 S2 j i"
-
-text \<open>A witness is live while some candidate pair FROM it is open; an alpha time-point is live
-  while some candidate pair THROUGH it is open.\<close>
 
 definition live_wit :: "Temporal \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> tp \<Rightarrow> bool" where
   "live_wit mode I obs S1 S2 Bk j \<longleftrightarrow> (\<exists>i. pair_open mode I obs S1 S2 Bk j i)"
@@ -523,12 +509,7 @@ proof -
     unfolding pair_cand_def by (auto split: if_splits)
 qed
 
-section \<open>Range-wire scaffolding for the batch statement\<close>
-
-text \<open>The two facts about the \<open>output\<close> token algebra that the batch statement needs,
-  and the only ones it needs about the token type: the emission is a \<open>List.maps\<close> of
-  \<^const>\<open>oVal\<close>s, so its SET is the image of the flattened pair set, and that image
-  determines the pair set because the constructor is injective.\<close>
+section \<open>Token-stream facts for the batch theorems\<close>
 
 lemma maps_oVal_set:
   "set (List.maps (\<lambda>(v, is). map (\<lambda>i. oVal i (g v)) is) xs)
@@ -543,13 +524,6 @@ proof -
   thus ?thesis by (rule inj_on_Un_image_eq_iff)
 qed
 
-text \<open>A batch that consists of \<^const>\<open>oVal\<close> tokens only is legal against the EMPTY
-  announced set, and announces nothing.  Neither is enough for this operator any more -- it emits
-  claims, and its completed set is not empty -- but both remain exactly right for the operators
-  whose completed set still is (\<open>Until\<close>, \<open>NegSince\<close>, \<open>NegUntil\<close>), which
-  is why they stay here.\<close>
-
-
 lemma announced_oVal_shape:
   assumes "\<forall>x \<in> set os. \<exists>j w. x = oVal j (g w)"
   shows "announced os = {}"
@@ -562,12 +536,6 @@ next
   have "announced xs = {}" using Cons by simp
   thus ?case unfolding xeq by simp
 qed
-
-text \<open>The observation sequence a batch leaves behind.  Same fold as \<open>obs_after\<close>
-  (Temporal.thy) on the range token type: only an \<^const>\<open>TS\<close> contributes, and a claim
-  never does -- a completion carries no timestamp, which is exactly why a temporal operator has
-  to route "there is a Literal below the floor" through its completed set AND
-  \<^const>\<open>obs_reflects\<close> rather than off the token stream.\<close>
 
 definition obs_after :: "obs_seq \<Rightarrow> ('k, 'a) input list \<Rightarrow> obs_seq" where
   "obs_after obs ins =
@@ -582,19 +550,8 @@ lemma obs_after_Cons [simp]:
   "obs_after obs (Stl k c # ins) = obs_after obs ins"
   by (simp_all add: obs_after_def)
 
-text \<open>\<^bold>\<open>Timestamp legality on the range wire.\<close>  The twin of \<open>valid_ts\<close>
-  (Temporal.thy), with the two frontier reads replaced by the completed sets' prefix floor.  The
-  \<^const>\<open>TS\<close> clause is unchanged apart from that: a timestamp may only land at a
-  time-point at or above the floor, may not overwrite a \<^const>\<open>Literal\<close>, and must lie
-  inside the bounds already known for that point.
-
-  The \<^const>\<open>Stl\<close> clause is where the two wires differ.  \<open>valid_ts\<close> demands
-  literals below the point an \<open>Adv\<close> moves to; here the claim may land ABOVE a gap and
-  move the floor by an unbounded amount or not at all, so the demand is stated on the floor the
-  claim actually produces, \<open>hull_of\<close> of the widened set.  This is the hypothesis the
-  garbage collector consumes, and it is exactly the "two enforcement points" obligation: a caller
-  discharges it from \<open>set_of (dn k) = compl_set \<pi> child\<close> together with
-  \<^const>\<open>obs_reflects\<close>, never from the token stream alone.\<close>
+text \<open>\<^bold>\<open>Timestamp legality of a batch.\<close>  A claim carries no timestamp, so the
+  \<^const>\<open>Stl\<close> clause cannot be discharged from the token stream alone.\<close>
 
 fun valid_ts :: "obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" where
   "valid_ts obs [] = True"
@@ -608,20 +565,9 @@ fun valid_ts :: "obs_seq \<Rightarrow> (2, 'a) input list \<Rightarrow> bool" wh
      ((\<forall>p \<in> {c}. \<exists>t. find (inside_tp p) obs = Some (Literal p t)) \<and>
       valid_ts obs is)"
 
-text \<open>\<^bold>\<open>Discharging the two obligations for a RELAYED batch.\<close>  The wire hands this
-  operator its own broadcast first and the children's batches after, and a relayed batch never
-  carries an \<^const>\<open>TS\<close> -- \<^const>\<open>oi\<close> tags verdicts and claims only.  So the whole
-  of \<^const>\<open>valid_ts\<close> on that segment reduces to the \<^const>\<open>Stl\<close> clause, and the
-  two lemmas below say what a caller must supply for it.
-
-  The first is bookkeeping: a batch with no timestamp leaves the observation sequence where it
-  was.  The second is the real content, and it is the "two enforcement points" argument in its
-  reusable form.  Every time-point a claim in the batch can push below the floor is one of the
-  trace's DECIDED time-points, either because it was already in a completed set or because the
-  claim announces it; a decided time-point carries a timestamp, and
-  \<^const>\<open>obs_reflects\<close> turns that timestamp into the \<^const>\<open>Literal\<close> the
-  collector's precondition asks for.  Neither hypothesis gives it alone, which is why both the
-  completed-set containments and the reflection appear.\<close>
+text \<open>A relayed batch carries no \<^const>\<open>TS\<close> (\<^const>\<open>oi\<close> tags verdicts and claims only),
+  so \<^const>\<open>valid_ts\<close> on it reduces to the \<^const>\<open>Stl\<close> clause: a claimed time-point in
+  \<^const>\<open>dset\<close> is dated, and \<^const>\<open>obs_reflects\<close> turns its timestamp into the required \<^const>\<open>Literal\<close>.\<close>
 
 lemma obs_after_no_TS:
   "\<forall>y \<in> set ins. \<not> is_TS y \<Longrightarrow> obs_after obs ins = obs"
@@ -636,10 +582,8 @@ next
   show ?case using nx ih by (cases x) simp_all
 qed
 
-text \<open>The observation sequence stays well formed across a whole batch: \<^const>\<open>valid_ts\<close>
-  hands the insertion lemma its three side conditions at every \<^const>\<open>TS\<close>, and the other
-  input forms do not move \<open>obs\<close>.  This is the wire's replacement for reading
-  well-formedness out of the operator invariants, which no longer carry it.\<close>
+text \<open>\<^const>\<open>valid_ts\<close> hands \<open>wf_obs_seq_insert_into_obsseq\<close> its three side conditions at
+  every \<^const>\<open>TS\<close>, and the other input forms do not move \<open>obs\<close>.\<close>
 
 lemma wf_obs_seq_obs_after:
   "valid_ts obs ins \<Longrightarrow> wf_obs_seq obs \<Longrightarrow> wf_obs_seq (obs_after obs ins)"
@@ -748,14 +692,6 @@ qed
 
 section \<open>The shape the four binary temporal invariants share\<close>
 
-text \<open>\<open>wf_since\<close>, \<open>wf_until\<close>, \<open>wf_NegSince\<close> and
-  \<open>wf_NegUntil\<close> each carry the same five conjuncts beside their own core and their own
-  maximality conjunct.  Two couple the channel map to the children's completed sets, one is the
-  free-variable inclusion every binary temporal formula is built with, and two say the observation
-  sequence is well formed and reflects the trace.  Not one of them mentions the operator, its
-  polarity or its mode, which is exactly why they factor: they describe the CARRIER the four
-  operators share, not anything a particular operator computes.\<close>
-
 definition wf_temporal_shape ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
    (2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> bool" where
@@ -779,10 +715,6 @@ lemma wf_temporal_shapeD_obs:
   "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs \<Longrightarrow>
      obs_reflects \<pi> obs \<and> wf_obs_seq obs"
   unfolding wf_temporal_shape_def by blast
-
-text \<open>Two helpers for the GC cores.  A beta key stored in an alpha key's cell projects onto that alpha
-  key, by the back index; and a conjunction whose conjuncts agree except one, which agrees under
-  another conjunct, is unchanged.\<close>
 
 lemma back_index_cell_proj:
   assumes bi: "\<forall>(a, bs) \<in> set back_index. \<forall>b \<in> set bs. a = proj b"
@@ -891,9 +823,6 @@ proof -
   show ?thesis unfolding wf_temporal_gc_def using cell by (intro conj_cong refl) blast+
 qed
 
-text \<open>The two literal instances, kept under their old names: the Past and Future preservation
-  developments read the core through them.\<close>
-
 lemmas wf_temporal_gc_Past_unfold = wf_temporal_gc_unfold[where mode = Temporal.Past]
 lemmas wf_temporal_gc_Future_unfold = wf_temporal_gc_unfold[where mode = Temporal.Future]
 
@@ -926,9 +855,7 @@ lemma holes_insert_unsettled: "i \<notin> S1 \<Longrightarrow> holes S1 (insert 
 
 text \<open>\<^bold>\<open>Unmergeable neighbours are neighbours with an output gap.\<close>  For well-formed records, two
   are connected exactly when their outputs overlap or touch (\<^const>\<open>is_connected\<close>,
-  \<open>is_connected_eq_output_overlap\<close>).  So the actives are sorted by witnesses and no two
-  consecutive ones are connected iff they are sorted by witnesses and by outputs with a gap.  This
-  holds in both directions.\<close>
+  \<open>is_connected_eq_output_overlap\<close>).\<close>
 
 lemma sorted_wrt_conj_iff:
   "sorted_wrt (\<lambda>x y. P x y \<and> Q x y) xs \<longleftrightarrow> sorted_wrt P xs \<and> sorted_wrt Q xs"
@@ -942,12 +869,9 @@ lemma active_order_iff_gap:
   unfolding sorted_wrt_conj_iff
   using active_output_gap[OF wf _ _ wfobs] out_gap_imp_no_overlap[OF wf] by auto
 
-text \<open>The literal coverage below the joint floor, and it is a consequence of the shape alone.
-  A point below the floor is covered on the alpha channel, hence lies in that child's completed set,
-  hence in \<^const>\<open>dset\<close>, hence carries a timestamp, which
-  \<^const>\<open>obs_reflects\<close> turns into the \<^const>\<open>Literal\<close> the collector
-  asks for.  The four operators used to prove this separately, with only the two destructors
-  renamed.\<close>
+text \<open>A point below \<open>min (hull_of (dn 1)) (hull_of (dn 2))\<close> is covered on the alpha channel,
+  hence in that child's completed set and in \<^const>\<open>dset\<close>, hence dated, and
+  \<^const>\<open>obs_reflects\<close> turns its timestamp into a \<^const>\<open>Literal\<close>.\<close>
 
 lemma wf_temporal_shape_compl:
   assumes wf: "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
@@ -986,11 +910,8 @@ proof
   thus "\<exists>t. find (inside_tp p) obs = Some (Literal p t)" by blast
 qed
 
-text \<open>\<^bold>\<open>And the pinnedness hypothesis, derived the same way.\<close>  Same three steps,
-  with \<^const>\<open>obs_reflects\<close> read on the BOUNDS clause rather than on the
-  \<^const>\<open>Literal\<close> clauses.  This is the fact \<open>valid_ts\<close> does NOT carry: it
-  demands literals only below the floor a claim produces, and a claim landing above a gap dates
-  nothing there.\<close>
+text \<open>The pinnedness hypothesis, derived the same way, with \<^const>\<open>obs_reflects\<close> read on its
+  bounds clause rather than on its \<^const>\<open>Literal\<close> clauses.\<close>
 
 lemma wf_temporal_shape_pinned:
   assumes wf: "wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
@@ -1011,9 +932,8 @@ proof (rule pinned_dn_dset)
   qed
 qed
 
-text \<open>A pure list fact about the \<open>map the o filter (\<noteq> None)\<close> idiom the
-  clean-up functions are written in.  \<open>Since\<close>, \<open>Until\<close> and the negated pair
-  each rebuilt it inline, which is why the same one-line justification appeared three times.\<close>
+text \<open>A list fact about the \<open>map the o filter (\<noteq> None)\<close> idiom the clean-up functions
+  are written in.\<close>
 
 lemma the_Some_mem:
   "Some y \<in> set zs \<Longrightarrow> y \<in> set (map the zs)"
@@ -1023,7 +943,7 @@ lemma the_filter_Some_mem:
   "Some y \<in> set xs \<Longrightarrow> y \<in> set (map the (filter (\<lambda>i. i \<noteq> None) xs))"
   by (rule the_Some_mem) simp
 
-subsection \<open>The collector's structure, once for every pseq cleaner\<close>
+subsection \<open>The structure of \<^const>\<open>clean_up_temporal\<close>\<close>
 
 text \<open>All four window operators collect with \<^const>\<open>clean_up_temporal\<close>, at their own liveness
   predicates.  The structural facts below read the predicates only through the result, so they are
