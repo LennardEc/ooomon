@@ -4,8 +4,8 @@ begin
 
 section \<open>The abstract UNION set\<close>
 
-text \<open>The set the operator's batch theorem speaks in, with the four congruences that let a
-  step be read off one incoming tuple at a time.  All four are \<open>[simp]\<close>.\<close>
+text \<open>The set in which both the operator's batch verdicts (\<open>union_op_verdict_steps\<close>) and
+  the specification's verdicts (\<open>oooverdicts_Union\<close>) are stated.\<close>
 
 definition "UNION attrs A B = A \<union> map_prod (perm_tuple (attrs 2) (attrs 1)) id ` B"
 
@@ -254,8 +254,8 @@ qed
 section \<open>Completion over a whole batch: the announcements telescope\<close>
 
 text \<open>Per token the operator announces the newly jointly decided set; over a batch those sum to
-  the delta of the intersection.  Stated additively, so it needs no freshness hypothesis, and the
-  subtractive form of the obligation follows at the assembly site.\<close>
+  the delta of the intersection.  Stated additively, so it needs no freshness hypothesis;
+  \<open>union_op_step_ok\<close> derives the subtractive form.\<close>
 
 lemma union_op_announced_steps:
   "steps (union_op dn attrs X) is = (out, M) \<Longrightarrow>
@@ -354,9 +354,8 @@ next
       using s1 Stl by (simp_all add: dn'_def Let_def)
     from Cons.hyps[OF vo leq s2[unfolded M1]]
     have ih: "valid_outputs (set_of (dn' 1) \<inter> set_of (dn' 2)) (length (attrs 1)) o2" .
-    text \<open>The claims this token emits are exactly the newly joint points, which are fresh against
-      the old intersection and grow it to the new one; that is the \<^const>\<open>settle\<close>
-      legality obligation, and it is where the point-split form earns its keep.\<close>
+    text \<open>The claims of this token, \<^const>\<open>newly_joint_dn\<close>, are fresh against the old
+      intersection and grow it to the new one, as \<open>settle_legal\<close> requires.\<close>
     have jfresh: "newly_joint_dn k c dn \<inter> (set_of (dn 1) \<inter> set_of (dn 2)) = {}"
       using dj exhaust_2'[of k] unfolding newly_joint_dn_def other_def covered_def by auto
     have jgrow: "set_of (dn' 1) \<inter> set_of (dn' 2)
@@ -369,15 +368,7 @@ next
   qed
 qed
 
-section \<open>The invariant a binary operator carries, and the assembly\<close>
-
-text \<open>A binary operator's state has to relate to BOTH children, so its invariant names three
-  things: the per-channel completed sets, and the dedup history cut at the jointly settled time-points.  This is the
-  \<open>wf_state\<close> content for Union, in the smallest form the obligations actually need.\<close>
-
-text \<open>Well-formedness in the prefix development's shape (\<open>wf_union\<close>): ONE predicate holding
-  the per-channel completed sets, the attribute agreements, the shared-free-variable condition, and
-  the dedup history cut at the jointly settled time-points.\<close>
+section \<open>Well-formedness of the Union state, and step correctness\<close>
 
 definition wf_union ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
@@ -388,12 +379,8 @@ definition wf_union ::
      FV_tra \<alpha> = FV_tra \<beta> \<and>
      emitted X = {(w, j) \<in> oooverdicts \<pi> (tra.Union \<alpha> \<beta>).
                      j \<notin> compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>}"
-text \<open>The assembly.  The merged input stream is described by what it carries per channel: the
-  channel-\<open>k\<close> verdicts are that child's delta, and the channel-\<open>k\<close> claims move that
-  child's completed set to its new value.  Those are exactly the two halves of each child's
-  \<^const>\<open>step_ok\<close>, re-expressed on the merged stream, and nothing else about the interleaving
-  matters: the operator is insensitive to the ORDER in which the two channels' tokens arrive,
-  which is the property that makes it usable in an out-of-order dataflow.\<close>
+text \<open>The merged input is constrained only per channel, by the verdict and completion halves
+  of each child's \<^const>\<open>step_ok\<close>; nothing is assumed about how the two channels interleave.\<close>
 
 theorem union_op_step_ok:
   assumes wf: "wf_union \<pi> \<alpha> \<beta> dn attrs X"
@@ -413,9 +400,6 @@ proof -
                               j \<notin> compl_set \<pi> \<alpha> \<inter> compl_set \<pi> \<beta>}"
     unfolding wf_union_def by auto
   have widths: "length (attrs 1) = length (attrs 2)" using attrs1 attrs2 fvab by simp
-  text \<open>The two specification instances used below are NOT hypotheses: they are
-    \<open>oooverdicts_Union\<close>, proven in this file.  Taking them as assumptions was an artefact of
-    building this proof before the top-level statement existed.\<close>
   have attrsE: "(\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
   proof (rule ext)
     fix k :: 2
@@ -493,12 +477,9 @@ qed
 
 section \<open>The state a batch leaves behind\<close>
 
-text \<open>The companion to the verdict lemma, in the shape \<open>exists_op_state_steps\<close> established:
-  the verdict lemma only says the final state IS a \<^const>\<open>union_op\<close>, which is useless for
-  preservation.  The completed sets evolve exactly as \<^const>\<open>final_dn\<close> describes, and the dedup
-  history gains the batch's tuples, minus the time-points that are jointly settled at the END of
-  the batch.  As there, the incoming history must already be cut -- otherwise the empty-batch
-  case is false.\<close>
+text \<open>The final state of a batch, needed for preservation since \<open>union_op_verdict_steps\<close>
+  leaves its parameters open.  The incoming history must already avoid the jointly settled
+  time-points; otherwise the empty batch is a counterexample.\<close>
 
 lemma union_op_state_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
