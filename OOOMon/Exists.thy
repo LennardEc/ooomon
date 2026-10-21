@@ -4,10 +4,6 @@ begin
 
 section \<open>The abstract EXISTS set and the variable shift\<close>
 
-text \<open>Projection of variable 0, and the \<open>shift_fvs\<close> arithmetic that says what it does
-  to a free-variable list.  Pure list combinatorics; most of the block is \<open>[simp]\<close> and is
-  used by \<open>auto\<close> rather than cited by name.\<close>
-
 definition "EXISTS attrs A = map_prod (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs)) id ` A"
 
 lemma EXISTS_Un: "EXISTS attrs (A \<union> B) = EXISTS attrs A \<union> EXISTS attrs B"
@@ -71,9 +67,6 @@ lemma shift_fvs_sane_union[simp]:
   "shift_fvs (sane_union xs ys) = sane_union (shift_fvs xs) (shift_fvs ys)"
   by (simp add: sane_union_def)
 
-text \<open>The shift is injective on the entries it keeps, which is exactly the side condition
-  \<^const>\<open>remdups\<close> commutation asks for, so the step is one \<open>map_remdups_inj\<close>.\<close>
-
 lemma shift_fvs_remdups: "shift_fvs (remdups xs) = remdups (shift_fvs xs)"
 proof -
   have inj: "inj_on (\<lambda>x. x - 1) (set (filter (\<lambda>x. 0 < x) xs))"
@@ -120,11 +113,9 @@ qed
 section \<open>The operator, with per-time-point GC\<close>
 
 text \<open>Exists projects out variable 0 and suppresses duplicate witnesses with a per-time-point
-  buffer.  Because \<^const>\<open>EXISTS\<close> is a projection, and projections are not injective, two
-  distinct child verdicts can collapse to the same output tuple, so unlike the other relays it
-  cannot simply pass tuples through: the buffer is what makes the output a SET.  Once the child
-  has settled \<open>c\<close>, no further witness can arrive there and the dedup entry at \<open>c\<close> is dead, so
-  it is dropped on the claim itself.\<close>
+  buffer: projection is not injective, so distinct child verdicts can yield the same output tuple.
+  Once the child settles \<open>c\<close>, no witness can arrive at \<open>c\<close>, so the buffer entry at \<open>c\<close> is
+  dropped on the claim.\<close>
 
 primcorec exists_op ::
   "nat list \<Rightarrow> tpset \<Rightarrow> (tp \<rightharpoonup> event_data list set) \<Rightarrow> event_data unary_op" where
@@ -155,16 +146,10 @@ lemma exists_op_completion:
 
 section \<open>The dedup step\<close>
 
-text \<open>Exists is different in kind from the other relays, and the difference is forced by the
-  mathematics rather than chosen: the operator must subtract what it has already emitted, which
-  is exactly what \<^const>\<open>emitted\<close> records.\<close>
-
 lemma exists_op_verdict_step:
   "{(w, j). oVal j w \<in> set (fst (step (exists_op attrs dn bufs) (Val k i v)))}
    = EXISTS attrs {(v, i)} - emitted bufs"
 proof -
-  text \<open>EXISTS of a singleton is a singleton: the projection is applied to the one tuple.  Naming
-    that first keeps the two branches to pure set-difference reasoning.\<close>
   have E: "EXISTS attrs {(v, i)} = {(perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v, i)}" by (simp add: EXISTS_def)
   show ?thesis
   proof (cases "perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v \<in> (case bufs i of Some s \<Rightarrow> s | None \<Rightarrow> {})")
@@ -204,10 +189,8 @@ proof (cases "perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v \<in>
   show ?thesis unfolding nx o by simp
 next
   case False
-  text \<open>Operator and helper now write the buffer update in the SAME form
-    (\<^const>\<open>insert\<close> over the read-out set), so no folding step is needed and
-    \<open>emitted_upd\<close> matches syntactically.  The earlier two-branch form only matched
-    branchwise, and simp's normalisation of the filter predicate made even that fragile.\<close>
+  text \<open>\<^const>\<open>exists_next_bufs\<close> writes the buffer update in the form \<^const>\<open>exists_op\<close> uses,
+    an \<^const>\<open>insert\<close> into the read-out set, so \<open>emitted_upd\<close> matches syntactically.\<close>
   have nx: "exists_next_bufs attrs bufs i v
           = bufs(i \<mapsto> insert (perm_tuple attrs (filter (\<lambda>x. x \<noteq> 0) attrs) v)
                         (case bufs i of Some s \<Rightarrow> s | None \<Rightarrow> {}))"
@@ -278,11 +261,9 @@ next
       and val2: "{(v, i). oVal i v \<in> set o2}
                = EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted (bufs(c := None))"
       and ann2: "announced o2 = announced outs" by blast
-    text \<open>GC neutrality: the collected dedup entries sit at \<open>c\<close>, which the child has just
-      settled, and every remaining child verdict avoids it by the freshness half of
-      \<^const>\<open>valid_outputs\<close>, so subtracting the GC'd history is the same as subtracting the
-      full one.  This is exactly the obligation that motivated adding freshness to the output
-      contract: without it the equation is false.\<close>
+    text \<open>The collected entries sit at \<open>c\<close>, which the child has just settled, and by the
+      freshness half of \<^const>\<open>valid_outputs\<close> no remaining child verdict lies at \<open>c\<close>, so
+      subtracting the buffer after GC equals subtracting the full one.\<close>
     have gc: "EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted (bufs(c := None))
             = EXISTS attrs {(v, i). oVal i v \<in> set outs} - emitted bufs"
       using valid_outputs_Val_fresh[OF vo]
@@ -340,21 +321,15 @@ qed
 
 section \<open>The buffer invariant, and why Exists needs one\<close>
 
-text \<open>FilterEq and ExtendEq assemble from a \<open>_Diff\<close> law: their transforms commute with set
-  difference, so the child's DELTA maps to the composite's delta and no state is consulted.
-  \<^const>\<open>EXISTS\<close> has no such law, and the failure is not an accident of the proof: projection
-  is not injective, so two distinct child verdicts can carry the same projected tuple.  Only the
-  inclusion
-    \<open>EXISTS A - EXISTS B \<subseteq> EXISTS (A - B)\<close>
-  holds, and it is strict exactly when a fresh child verdict projects onto an already-emitted
-  tuple.  The buffer is what closes the gap, so the assembly cannot avoid naming what the buffer
-  contains.  With GC in the picture the invariant is the natural one CUT AT THE SETTLED SET: the
-  operator remembers precisely the composite verdicts it still could re-derive.\<close>
+text \<open>\<^const>\<open>EXISTS\<close> does not commute with set difference: only
+  \<open>EXISTS A - EXISTS B \<subseteq> EXISTS (A - B)\<close> holds, and it is strict exactly when a fresh child
+  verdict projects onto an already-emitted tuple.  So the invariant must state the buffer
+  contents: the composite verdicts at time-points the child has not completed, exactly those the
+  operator could still re-derive.\<close>
 
-text \<open>Well-formedness in the shape the prefix development uses (\<open>wf_exists\<close>): ONE predicate
-  per operator, bundling the parameter agreements AND the state invariant, so a caller supplies a
-  single hypothesis.  The old version cuts the buffer at the watermark; here it is cut at the
-  completed set itself, which is exactly what the GC collects.\<close>
+text \<open>One predicate bundles the parameter agreements and the buffer invariant, so a caller supplies
+  a single hypothesis.  The buffer is cut at the completed set, which is exactly what the GC
+  collects.\<close>
 
 definition wf_exists ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> nat list \<Rightarrow> tpset \<Rightarrow>
@@ -433,10 +408,8 @@ proof -
     differ: \<^const>\<open>fv_tra\<close> at Exists also SHIFTS the surviving indices down.\<close>
   have fvE: "length (fv_tra (Exists \<alpha>)) = length (filter (\<lambda>x. x \<noteq> 0) attrs)"
     unfolding attrs by (simp add: fv_tra_Exists_shift)
-  text \<open>The heart of the assembly.  The operator emits the projection of the child's delta minus
-    its history; the specification wants the difference of the two projections.  These agree
-    because the history IS the earlier projection, cut at the settled time-points, and by
-    freshness nothing in the child's delta lies at a settled time-point.\<close>
+  text \<open>The two sides agree because the buffer holds the earlier projection cut at the settled
+    time-points, and by freshness nothing in the child's delta lies at a settled time-point.\<close>
   have vd: "EXISTS attrs (oooverdicts \<pi>' \<alpha> - oooverdicts \<pi> \<alpha>) - emitted bufs
           = oooverdicts \<pi>' (Exists \<alpha>) - oooverdicts \<pi> (Exists \<alpha>)"
   proof (intro equalityI subsetI)
@@ -480,14 +453,9 @@ qed
 
 section \<open>The state a batch leaves behind\<close>
 
-text \<open>The verdict batch lemma only says the final state IS an \<^const>\<open>exists_op\<close>; preservation
-  needs to know WHICH one.  Two facts: the completed set gains exactly what the batch announced, and
-  the buffer is the old history plus the batch's projections, minus the time-points that are
-  settled at the END of the batch.
-
-  Each claim drops the entry at the time-point it settles, and the statement can use the final
-  completed set throughout, because that set only grows.  And a verdict token never lands at a
-  settled time-point (freshness), so nothing is added that an earlier drop should have removed.\<close>
+text \<open>Each claim drops the buffer entry at the time-point it settles.  The statement may cut at the
+  final completed set throughout, because that set only grows and, by freshness, no verdict lands
+  at a settled time-point, so nothing is added that an earlier drop should have removed.\<close>
 
 lemma exists_op_state_steps:
   "valid_outputs D n outs \<Longrightarrow> set_of dnc = D \<Longrightarrow>
