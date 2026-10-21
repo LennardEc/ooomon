@@ -1,20 +1,10 @@
-(*  AntiJoin on set progress: the operator whose behaviour actually changes.
+(*  AntiJoin.
 
-    Everything else in the non-temporal fragment relays progress.  AntiJoin CONSUMES it: it
-    may only report that no beta matches an alpha-tuple at time-point i once i is known to be
-    decided for beta.  In the prefix development that test was "i < f 2", so a single missing
-    time-point below i withheld the verdict at i.  Here it is membership, so the verdict is
-    available as soon as i itself is complete.
-
-    Two obligations from step_ok (Spec.thy) dictate the two halves of the state:
-
-      the verdict obligation  needs a buffer of alpha-tuples still awaiting a decision,
-                              which is bufs, exactly as before;
-      the completion obligation needs the operator to know which time-points its OWN formula
-                              has decided, which is compl_set pi alpha INTER compl_set pi beta,
-                              hence one completed set per channel: dn.
-
-    So dn is not an implementation convenience, it is what the completion obligation forces.
+    Unlike the other non-temporal operators, AntiJoin consumes progress: it may report that no
+    beta matches an alpha-tuple at time-point i once beta has decided i, whatever the other
+    time-points.  The verdict obligation of step_ok needs the buffer bufs of alpha-tuples
+    awaiting a decision; the completion obligation needs the time-points AntiJoin has decided,
+    compl_set pi alpha INTER compl_set pi beta, hence one completed set per channel, dn.
 *)
 
 theory AntiJoin
@@ -22,9 +12,6 @@ theory AntiJoin
 begin
 
 section \<open>The abstract ANTIJOIN set\<close>
-
-text \<open>The anti-join set, its two \<open>[simp]\<close> congruences, and the point-free
-  reformulation \<open>ANTIJOIN_alt\<close> that the batch proof works with.\<close>
 
 definition "ANTIJOIN proj A B = {(v,i). (v,i) \<in> A \<and> (\<forall>w. (w,i) \<in> B \<longrightarrow> w \<noteq> proj v)}"
 
@@ -40,20 +27,9 @@ lemma ANTIJOIN_alt: "ANTIJOIN proj A B = {(v,i). (v,i) \<in> A \<and> (proj v, i
 
 section \<open>The operator\<close>
 
-text \<open>The Stl branch is the whole design in miniature.  A claim on channel 2 that \<open>c\<close> is
-  decided does three things, and the obligations say which:
-
-    \<^item> RELEASE the pending alpha-tuples at \<open>c\<close>, because their verdicts are now
-      determined.  This is the per-time-point analogue of the prefix release over
-      \<open>[f 2 ..< f' 2]\<close>, with the time-point coming from the token instead of from a frontier
-      difference.
-    \<^item> RECORD the claim in \<open>dn 2\<close>, since the guard for later alpha-tuples reads it.
-    \<^item> ANNOUNCE \<open>c\<close> if it is now decided for the CONJUNCTION, which by
-      \<^const>\<open>compl_set\<close> at AntiJoin is the intersection.  Announcing the incoming time-point
-      unconditionally would over-claim: alpha may not have decided it yet.
-
-  The third point is the one a hand-written operator gets wrong, and the completion
-  obligation catches it.\<close>
+text \<open>A claim on channel 2 releases the pending alpha-tuples at \<open>c\<close> and records \<open>c\<close> in
+  \<open>dn 2\<close> for the guard of later alpha-tuples.  Any claim announces \<open>c\<close> only once both
+  channels have decided it, since \<^const>\<open>compl_set\<close> at AntiJoin is the intersection.\<close>
 
 primcorec antijoin_op ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> 'a bufs \<Rightarrow> 'a binary_op" where
@@ -88,18 +64,15 @@ lemma antijoin_op_Val_beta:
              (1 := (bufs 1)(i \<mapsto> [v' \<leftarrow> buf_at bufs 1 i. proj v' \<noteq> v]))))"
   by simp
 
-text \<open>An alpha-tuple at a decided time-point is answered at once, which is the payoff: no
-  reference to any other time-point appears in this equation.\<close>
-
 lemma antijoin_op_Val_alpha_decided:
   assumes "covered (dn 2) i"
   shows "step (antijoin_op dn proj bufs) (Val 1 i v) =
      ((if proj v \<in> set (buf_at bufs 2 i) then [] else [oVal i v]), antijoin_op dn proj bufs)"
   using assms by simp
 
-text \<open>A pending alpha is filtered against the betas already seen before it is buffered, exactly
-  as in the prefix development.  Without this check an alpha arriving AFTER its matching beta would
-  sit in the buffer forever, and the pending set would no longer be an \<^const>\<open>ANTIJOIN\<close>.\<close>
+text \<open>A pending alpha is buffered only if no beta seen so far matches it; otherwise an alpha
+  arriving after its matching beta would stay buffered forever, and the pending set would not be
+  an \<^const>\<open>ANTIJOIN\<close>.\<close>
 
 lemma antijoin_op_Val_alpha_pending:
   assumes "\<not> covered (dn 2) i"
@@ -109,17 +82,10 @@ lemma antijoin_op_Val_alpha_pending:
   using assms by simp
 
 
-text \<open>The release-time GC is \<^const>\<open>buf_clear\<close> (\<open>buf_at_clear\<close>, \<open>buf_set_clear\<close>
-  in OpsCommon).  The verdict statement is about the tuples the operator is holding back, so it is
-  phrased on \<^const>\<open>buf_set\<close>: channel 1 holds the alphas still awaiting a decision, channel 2
-  the betas seen so far.\<close>
+text \<open>The verdict lemmas are phrased on \<^const>\<open>buf_set\<close>, the tuples the operator holds back:
+  the alphas awaiting a decision on channel 1, the betas on channel 2.\<close>
 
 section \<open>One alpha-tuple at a decided time-point\<close>
-
-text \<open>The payoff, as a verdict equation rather than an output equation: when beta has decided
-  \<open>i\<close>, the arriving alpha-tuple is answered immediately and the answer is exactly the
-  ANTIJOIN of that single tuple against the betas at \<open>i\<close>.  No other time-point occurs
-  anywhere in the statement, which is what the prefix guard could not achieve.\<close>
 
 lemma antijoin_out_alpha_decided:
   assumes dec: "covered (dn 2) i"
@@ -142,10 +108,8 @@ lemma antijoin_out_TS:
 
 section \<open>The release batch on a beta completion\<close>
 
-text \<open>A claim that \<open>c\<close> is decided for beta releases every pending alpha there whose
-  projection has no beta match, which is the ANTIJOIN of the pending alphas at \<open>c\<close> against the
-  betas.  This is the one place the operator emits more than one verdict at a time, and the
-  released set is exactly what the pending set loses.\<close>
+text \<open>The only step that emits more than one verdict; the released set is exactly what the
+  pending set loses.\<close>
 
 lemma antijoin_out_Stl_beta:
   "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Stl 2 c)))}
@@ -155,7 +119,7 @@ lemma antijoin_out_Stl_beta:
 lemma antijoin_out_Stl_alpha:
   "{(u, j). oVal j u \<in> set (fst (step (antijoin_op dn proj bufs) (Stl 1 c)))} = {}"
   by (simp add: Let_def)
-section \<open>Completion, and the payoff step equations\<close>
+section \<open>Completion of a claim, and immediate verdicts\<close>
 
 lemma antijoin_op_announced_Stl:
   "announced (fst (step (antijoin_op dn proj bufs) (Stl k c))) = newly_joint_dn k c dn"
@@ -215,10 +179,6 @@ next
 qed
 
 section \<open>Completion over a whole batch: the announcements telescope\<close>
-
-text \<open>Same as Union's and Join's: \<^const>\<open>compl_set\<close> is the intersection at AntiJoin too, so
-  the completion side does not distinguish the three binary operators.  What is special about
-  AntiJoin is entirely on the verdict side, where the completed set is CONSUMED.\<close>
 
 lemma antijoin_op_announced_steps:
   "steps (antijoin_op dn proj bufs) is = (out, M) \<Longrightarrow>
@@ -281,11 +241,9 @@ text \<open>An AntiJoin verdict is an alpha-tuple relayed unchanged, so it has c
   completed.  Both facts come from \<^const>\<open>valid_inputs\<close>, and the released batch needs the
   buffer-content bound: a buffered alpha also arrived at an uncompleted time-point.\<close>
 
-text \<open>The invariant the buffer really maintains is sharper than legality needs, and stating the
-  sharp form is what makes the proof go: a PENDING alpha-tuple sits at a time-point BETA has not
-  decided.  That is immediate from the operator, which buffers an alpha only when the guard fails
-  and releases exactly the claimed range when beta decides it.  Legality then follows, since a
-  time-point outside beta's set is outside the intersection.\<close>
+text \<open>The proof carries a sharper bound than legality needs: a pending alpha-tuple sits at a
+  time-point beta has not decided.  The operator buffers an alpha only when the guard fails and
+  clears \<open>c\<close> on channel 1 when beta claims it.\<close>
 
 lemma antijoin_op_legal_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
@@ -425,18 +383,9 @@ qed
 
 section \<open>The verdict over a whole batch, and the assembly\<close>
 
-text \<open>AntiJoin is the one operator whose verdict is not a function of the two children's verdict
-  sets alone: it also reads the completed set, because a negative conclusion at a time-point is
-  only licensed once beta has DECIDED that time-point.  \<^const>\<open>compl_set\<close> at AntiJoin is
-  therefore consumed rather than relayed, and the specification says so:
-  \<open>ooomon \<pi> v i (AntiJoin \<alpha> \<beta>) = (ooomon \<pi> v i \<alpha> \<and> \<not> ooomon \<pi> v i \<beta>
-  \<and> i \<in> compl_set \<pi> \<beta>)\<close>.
-
-  The batch statement below is the exact operational counterpart: the tuples emitted are the
-  ANTIJOIN of all alphas seen (buffered or arriving) against all betas, RESTRICTED to the
-  time-points beta has decided by the end of the batch, minus those already licensed at the
-  start.  The restriction is where the range token pays off: it is membership, so a single decided
-  time-point is enough, where the prefix guard needed every time-point below it.\<close>
+text \<open>The specification of AntiJoin reads beta's completed set, so a batch emits the
+  \<^const>\<open>ANTIJOIN\<close> of the buffered and arriving alphas against the buffered and arriving
+  betas, restricted to the time-points beta has decided by the end of the batch.\<close>
 
 text \<open>Two set equations that read off the two buffers after a beta FACT.  Channel 1 is rebuilt
   from the ORIGINAL buffer in the operator, so it does not matter whether the beta itself was
@@ -473,8 +422,6 @@ next
              = {(u, j). oVal j u \<in> set o1} \<union> {(u, j). oVal j u \<in> set o2}"
     unfolding outM by auto
   note H2 = Cons.prems(2) and H4 = Cons.prems(3)
-  text \<open>The anti-join invariant in the form the case analysis consumes it: no buffered alpha is
-    killed by a buffered beta.\<close>
   have h4D: "(u, j) \<in> buf_set bufs 1 \<Longrightarrow> (proj u, j) \<notin> buf_set bufs 2" for u j
     using H4 unfolding ANTIJOIN_alt by blast
   show ?case
@@ -515,8 +462,6 @@ next
           using nobeta cov' by (auto simp: ANTIJOIN_alt)
       next
         case False
-        text \<open>Beta has not decided the time-point, so nothing is emitted and the tuple is
-          buffered unless a beta already kills it.\<close>
         define bufs1 where
           "bufs1 = (if proj v \<in> set (buf_at bufs 2 i) then bufs else buf_add 1 i v bufs)"
         have M1: "M1 = antijoin_op dn proj bufs1"
@@ -657,18 +602,10 @@ qed
 
 section \<open>The buffers after a batch\<close>
 
-text \<open>The batch counterpart of the buffer equations, and the last piece the assembly needs: after
-  a batch the operator is again an \<^const>\<open>antijoin_op\<close> over the completed sets the batch leaves
-  behind, its ALPHA buffer is the anti-join of everything seen against everything seen, cut to the
-  time-points beta has still not decided, and its BETA buffer is everything seen, cut to the
-  time-points ALPHA has still not decided.  The two cuts are exactly what the two collections
-  achieve, and the three hypotheses on the incoming buffers say they already hold -- which is what
-  \<open>wf_antijoin\<close> supplies.
-
-  The anti-join on the right is over the WHOLE batch, while the operator filters an arriving alpha
-  against only the betas seen SO FAR.  The two agree because a beta arriving later removes the
-  alpha when it arrives, and a beta that arrived earlier but was collected sat at an alpha-complete
-  time-point, where freshness forbids any alpha from arriving at all.\<close>
+text \<open>The alpha buffer below is an anti-join over the whole batch, while the operator filters an
+  arriving alpha only against the betas seen so far.  They agree because a later beta removes the
+  alpha when it arrives, and a collected beta sat at an alpha-complete time-point, where freshness
+  forbids any alpha.\<close>
 
 lemma antijoin_op_state_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
@@ -699,8 +636,6 @@ next
   obtain o2 M2 where s2: "steps M1 is = (o2, M2)" by fastforce
   from Cons.prems(5) s1 s2 have MM: "M = M2" by (simp add: steps_Cons)
   note H2 = Cons.prems(2) and H3 = Cons.prems(3) and H4 = Cons.prems(4)
-  text \<open>The anti-join invariant in the form the case analysis consumes it: no buffered alpha is
-    killed by a buffered beta.\<close>
   have h4D: "(u, j) \<in> buf_set bufs 1 \<Longrightarrow> (proj u, j) \<notin> buf_set bufs 2" for u j
     using H4 unfolding ANTIJOIN_alt by blast
   show ?case
@@ -806,8 +741,6 @@ next
         and E2: "buf_set bufs' 2
                = {(u, j) \<in> buf_set bufs1 2 \<union> {(u, j). Val 2 j u \<in> set is}.
                     \<not> covered (final_dn dn is 1) j}" by blast
-      text \<open>The one place freshness is needed: if the beta was dropped because alpha is decided
-        at its time-point, then no alpha arrives there later in the batch either.\<close>
       have noalpha: "covered (dn 1) i \<Longrightarrow> (u, i) \<notin> {(u, j). Val (1::2) j u \<in> set is}" for u
         using valid_inputs_Val_uncovered[OF vo, of 1 i u] by auto
       have cov1: "covered (dn 1) i \<Longrightarrow> covered (final_dn dn is 1) i"
@@ -889,12 +822,8 @@ next
   qed
 qed
 
-text \<open>Well-formedness in the prefix development's shape (\<open>wf_antijoin\<close>): the per-channel
-  completed sets, the projection agreement, the free-variable containment, and both buffer contents.
-  The alpha buffer is the PENDING set (tuples at time-points beta has not decided), and the beta
-  buffer holds the betas at time-points alpha has not decided; both are exactly what the range GC
-  leaves behind.  The channel arities are not state: \<^const>\<open>antijoin_op\<close> never reads
-  them, so the step theorem states its input legality over the subformulas' free variables.\<close>
+text \<open>The channel arities are not part of the state, since \<^const>\<open>antijoin_op\<close> never reads
+  them; the step theorem states input legality over the subformulas' free variables.\<close>
 
 definition wf_antijoin ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow>
@@ -908,27 +837,14 @@ definition wf_antijoin ::
                           i \<notin> compl_set \<pi> \<beta>} \<and>
      buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
 
-text \<open>Two immediate consequences of the invariant, in the form the assembly consumes them: the
-  pending alphas are the undecided ones, and the released set at a decided time-point is the
-  ANTIJOIN there.  Together with \<open>ANTIJOIN_alt\<close> they say the operator withholds a verdict
-  for exactly one reason, namely that beta has not decided the time-point yet.\<close>
-
-
-text \<open>The beta buffer is collected as well: once alpha is decided at a time-point no further
-  alpha can arrive there, so the betas at that time-point can never be needed again.  This is the
-  range-track form of the prefix development's \<open>\<not> (\<forall>w. (w, tp) \<in> dn\<^sub>\<alpha>)\<close>
-  guard.  At a time-point alpha has NOT decided -- which is the only kind an arriving alpha can
-  carry, by freshness -- the buffer still holds every beta.\<close>
+text \<open>Betas at time-points alpha has decided are collected, since no alpha can arrive there; at
+  the other time-points, the only ones an arriving alpha can carry by freshness, the buffer holds
+  every beta.\<close>
 
 lemma wf_antijoin_beta:
   assumes "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs"
   shows "buf_set bufs 2 = {(v, i) \<in> oooverdicts \<pi> \<beta>. i \<notin> compl_set \<pi> \<alpha>}"
   using assms unfolding wf_antijoin_def by simp
-
-
-text \<open>The specification's verdict set at AntiJoin, in ANTIJOIN form.  This is the spec-level law
-  \<open>oooverdicts_AntiJoin\<close> restated so the operator's output can be compared with it directly:
-  the licensed tuples are the anti-join RESTRICTED to beta's completed set.\<close>
 
 lemma oooverdicts_AntiJoin_restrict:
   assumes "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
@@ -937,12 +853,8 @@ lemma oooverdicts_AntiJoin_restrict:
             i \<in> compl_set \<pi> \<beta>}"
   by (rule oooverdicts_AntiJoin[OF assms])
 
-text \<open>The payoff, as the assembled statement: an alpha-tuple is licensed as soon as its OWN
-  time-point is decided for beta.  Read against \<open>oooverdicts_AntiJoin_restrict\<close>, the
-  operator's guard \<^const>\<open>covered\<close> is precisely the specification's membership condition, so the
-  two agree time-point by time-point with no reference to any other time-point.  Under the prefix
-  guard the same equation held only with \<open>i < min (wm \<alpha>) (wm \<beta>)\<close> on the right,
-  which is what forced a straggler to block every later verdict.\<close>
+text \<open>An alpha-tuple is licensed as soon as beta has decided its own time-point: the operator's
+  guard \<^const>\<open>covered\<close> is the membership condition of \<open>oooverdicts_AntiJoin_restrict\<close>.\<close>
 
 theorem antijoin_op_licenses_pointwise:
   assumes inv: "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs"
@@ -979,9 +891,8 @@ proof -
   show ?thesis unfolding out rhs ANTIJOIN_alt using alpha icompl by auto
 qed
 
-text \<open>And the withheld case, which is the other half of the payoff: a verdict is withheld ONLY
-  because beta has not decided that very time-point.  So the operator's latency is exactly the
-  latency of the specification, per time-point.\<close>
+text \<open>Together with \<open>antijoin_op_licenses_pointwise\<close>: a verdict is withheld only when beta has
+  not decided its time-point.\<close>
 
 theorem antijoin_op_withholds_only_undecided:
   assumes "\<not> covered (dn 2) i"
@@ -990,12 +901,8 @@ theorem antijoin_op_withholds_only_undecided:
           and i = i and v = v, OF assms])
 
 
-text \<open>The assembly, in the same shape as \<open>join_op_step_ok\<close>.  The verdict half is where
-  AntiJoin differs from every other operator: the emitted set is compared against a specification
-  that itself mentions \<^const>\<open>compl_set\<close>, so the batch's final completed set for beta is what
-  licenses the delta.  Two freshness facts carry the argument: no beta may arrive at a time-point
-  beta has completed, and no alpha verdict may appear at a time-point alpha has completed, which is
-  what makes the collected beta buffer as good as the full verdict set.\<close>
+text \<open>The specification of AntiJoin mentions \<^const>\<open>compl_set\<close>, so beta's completed set at
+  the end of the batch (\<open>fin2\<close>) licenses the verdict delta.\<close>
 
 theorem antijoin_op_step_ok:
   assumes wf: "wf_antijoin \<pi> \<alpha> \<beta> dn proj bufs"
