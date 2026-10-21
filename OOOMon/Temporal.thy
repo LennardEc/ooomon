@@ -160,10 +160,9 @@ lemma sat_endpoints_ok_Future_def:
         highest_out s = b2)"
   by (simp add: sat_endpoints_ok_def)
 
-text \<open>Liveness is a PARAMETER of the record invariant: a predicate on witness time-points, read for
-  the alpha key of the records at hand.  The operators instantiate it with the closed-pair
-  criterion (TemporalCommon): a witness is live while some candidate pair from it is still open.
-  Nothing in this theory depends on which predicate it is.\<close>
+text \<open>Liveness \<open>L\<close> is a parameter of the record invariant: a predicate on witness time-points,
+  read for the alpha key of the records at hand.  Nothing in this theory depends on which
+  predicate it is.\<close>
 
 definition live_verdicts :: "(tp \<Rightarrow> bool) \<Rightarrow> ('a list \<times> tp) set \<Rightarrow> ('a list \<times> tp) set" where
   "live_verdicts L V = {(v, tp) \<in> V. L tp}"
@@ -198,9 +197,7 @@ definition "wf_Sats mode L proj I obs ooov\<alpha> ooov\<beta> v sats \<longleft
        (proj v, k) \<in> ooov\<alpha>) \<and>
   (\<forall>s \<in> set (active sats). alive_act L s) \<and>
   (\<forall>s \<in> set (parked sats). alive_park L s)"
-text \<open>Reduced forms at the two mode literals.  The right-hand sides are, verbatim, the bodies the
-  two hand-mirrored twins used to carry; every proof that used to unfold a twin's definition now
-  cites the corresponding reduction below and sees exactly the goal it saw before the merge.\<close>
+text \<open>Reduced forms at the two mode literals.\<close>
 
 lemma wf_Sat_Future_def:
   "wf_Sat Temporal.Future proj I obs ooov\<alpha> ooov\<beta> v s \<longleftrightarrow>
@@ -532,10 +529,6 @@ definition insert_alpha :: "Temporal \<Rightarrow> 'a list \<Rightarrow> tp \<Ri
     in
      (mapping(\<alpha>_key \<mapsto> (map_of satss, pseq')), output)
    | None \<Rightarrow> (mapping(\<alpha>_key \<mapsto> (Map.empty , [tp])), []))"
-
-text \<open>The cleaners are parametric in the liveness predicates, exactly like the invariant: a record
-  survives while it is alive (\<^const>\<open>alive_act\<close>, \<^const>\<open>alive_park\<close>), an alpha time-point
-  while \<open>LA\<close> holds of it.  The operators pass the closed-pair predicates (TemporalCommon).\<close>
 
 definition clean_up_sats :: "(tp \<Rightarrow> bool) \<Rightarrow> 'a list \<Rightarrow> Sats \<Rightarrow> ('a list \<times> Sats) option" where
   "clean_up_sats L \<beta> sats = (
@@ -4882,8 +4875,8 @@ proof -
   show ?thesis using pre out rs by (rule wf_Sat_pre_imp_wf)
 qed
 
-text \<open>The hypothesis \<open>cover\<close> of the old statement is not needed: a SEQ entry carries its alpha
-  run, so the merged region bound alone puts its verdict into the merged range.\<close>
+text \<open>The hypothesis \<open>cover\<close> is unused: a SEQ entry carries its alpha run, so the merged region
+  bound alone puts its verdict into the merged range.\<close>
 
 lemma chain_merge_wf_cov:
   assumes wf_sat:  "wf_Sat Temporal.Past proj I obs ooov\<alpha> B v sat"
@@ -7013,7 +7006,7 @@ next
   qed
 qed
 
-subsection \<open>Mode-generic lemmas hoisted from Since/Until (dedup wave 2, 2026-07-08)\<close>
+subsection \<open>Record computation, splitting, time insertion and clean-up\<close>
 
 lemma compute_sat_Inr_shape_fut:
   assumes "compute_sat Temporal.Future i I obs pseq = (Inr sat, r)"
@@ -7504,26 +7497,13 @@ proof -
   ultimately show ?thesis by blast
 qed
 
-(*  The observation-sequence COVER family, relocated from Progress/ObsToolkit.thy.
-
-    These twelve lemmas are the only part of that toolkit the range track is missing:
-    OOOMon/Temporal.thy already carries every DEFINITION (obs_cover, tp_qualifies) and the
-    general lemmas (approximation_obs_mono, approximate_ts_insert_exact/_narrow,
-    approximation_subsume, insert_into_obsseq_mem_preserve, insert_preserves_lit_cover,
-    obs_cover_mem_inside, approximate_ts_cover, wf_obs_seq_find), so nothing here is a
-    duplicate constant.
-
-    They say how obs_cover moves under insert_into_obsseq: the inserted point becomes its own
-    Literal cover (insert_cover_at), points outside the split observation keep their cover
+(*  How obs_cover moves under insert_into_obsseq: the inserted point becomes its own Literal
+    cover (insert_cover_at), points outside the split observation keep their cover
     (insert_cover_preserve), and points inside it fall to the lower or upper fragment
-    (insert_cover_inside_lt / insert_cover_inside_gt).  That case split is exactly what the
-    approximate_ts conjunct of obs_reflects needs, and it is why that conjunct cannot be
-    replaced by a static "bounds are determined by the Literals" lemma: wf_obs_seq says NOTHING
-    about Literal entries existing at all, so [InfInterval 0 5] is well formed, has
-    approximate_ts k = (5, infinity) everywhere, and contains no Literal.
-
-    Copied VERBATIM rather than re-proved.  The original stays where it is; this is a
-    relocation into the OOOMonitor session, which does not include the Progress session.
+    (insert_cover_inside_lt / insert_cover_inside_gt).  Tracking approximate_ts needs this case
+    split, since the bounds cannot be read off the Literal entries: wf_obs_seq requires none, so
+    [InfInterval 0 5] is well formed, has approximate_ts k = (5, infinity) for every k, and
+    contains no Literal.
 *)
 
 lemma find_index_obs_cover:
