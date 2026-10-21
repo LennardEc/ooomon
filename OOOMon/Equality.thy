@@ -4,8 +4,8 @@ begin
 
 section \<open>The constant-equality test\<close>
 
-text \<open>The two-constant test the operator branches on, the witness it emits in the
-  one-free-variable case, and the free-variable arithmetic for both cases.\<close>
+text \<open>\<open>get_val\<close> is the value of the constant side, emitted as the witness when the other
+  side is a variable.\<close>
 
 definition "eq_ok t1 t2 = (case t1 of (Formula.Const x) \<Rightarrow> (case t2 of (Formula.Const y) \<Rightarrow> x = y | _ \<Rightarrow> False ) | _ \<Rightarrow> False)"
 
