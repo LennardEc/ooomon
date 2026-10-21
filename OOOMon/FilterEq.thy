@@ -4,9 +4,6 @@ begin
 
 section \<open>The abstract FILTER set\<close>
 
-text \<open>Selection by an equality test, with the union and difference laws.  Both are immediate
-  because selection commutes with every Boolean set operation.\<close>
-
 definition "FILTER neg t1 t2 attrs A =
   {(v, i) \<in> A. (if neg then Not else id)
      (eval_trm (Map.empty(attrs [\<mapsto>] v)) t1 = eval_trm (Map.empty(attrs [\<mapsto>] v)) t2)}"
@@ -143,21 +140,9 @@ qed
 
 section \<open>Assembly: the composite obligation from the child's\<close>
 
-text \<open>This is the compositional statement the whole development is for: if the child's output
-  batch discharges \<^const>\<open>step_ok\<close> for \<open>\<alpha>\<close>, then feeding that batch through the
-  operator discharges \<^const>\<open>step_ok\<close> for \<open>FilterEq \<alpha> neg t1 t2\<close>.  Each of
-  the three conjuncts comes from one fact and nothing else:
-
-    \<^item> verdicts:   the batch lemma gives \<open>FILTER\<close> of the child's delta, and
-                    \<open>FILTER_Diff\<close> turns a filtered difference into a difference of filters,
-                    which the spec law \<open>oooverdicts_FilterEq\<close> identifies with the composite's;
-    \<^item> completion: the batch relays \<^const>\<open>announced\<close> unchanged, and
-                    \<^const>\<open>compl_set\<close> at FilterEq IS the child's set;
-    \<^item> legality:   the batch preserves \<^const>\<open>valid_outputs\<close>, and the tuple width is
-                    unchanged because FilterEq has the same free variables as its child.
-
-  Note that no property of \<open>\<pi>\<close>, \<open>\<pi>'\<close> or the trace appears: a relay is
-  correct for reasons entirely internal to the operator.\<close>
+text \<open>No conjunct of \<^const>\<open>step_ok\<close> needs a property of the trace: the verdicts follow by
+  \<open>FILTER_Diff\<close> and \<open>oooverdicts_FilterEq\<close>, completion because \<^const>\<open>compl_set\<close> at
+  FilterEq is the child's set, and legality because FilterEq has its child's free variables.\<close>
 
 theorem filtereq_op_step_ok:
   assumes child: "step_ok \<pi> \<pi>' outs \<alpha>"
