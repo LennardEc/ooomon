@@ -1,9 +1,5 @@
-(*  Shared operator infrastructure for the range-token correctness proofs.
-
-    Everything here is used by more than one operator: the announced-set lemmas, the completion
-    predicate, the ooomon congruence behind every spec-level verdict law, and the buffer/JOIN
-    helpers behind the two binary operators.  Each operator then lives in its own theory
-    (FilterEq, ExtendEq, ..., Join, AntiJoin) importing this one.
+(*  Lemmas shared by several operators: the announced-set lemmas, the completion predicate, the
+    ooomon congruence, and the buffer and JOIN lemmas of the binary operators.
 *)
 
 theory OpsCommon
@@ -12,15 +8,10 @@ begin
 
 section \<open>The completion obligation and the announced-set lemmas\<close>
 
-section \<open>The obligation, split out\<close>
-
 definition completion_ok ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> (Formula.name \<times> event_data list) rtrace \<Rightarrow>
    event_data output list \<Rightarrow> tra \<Rightarrow> bool" where
   "completion_ok \<pi> \<pi>' out \<phi> \<longleftrightarrow> announced out = compl_set \<pi>' \<phi> - compl_set \<pi> \<phi>"
-
-
-text \<open>Verdict outputs announce nothing: a fact decides no time-point.\<close>
 
 lemma announced_map_Val [simp]: "announced (map (oVal i) xs) = {}"
   by (induct xs) auto
@@ -33,7 +24,7 @@ lemma announced_concat_map_Val [simp]:
   "announced (concat (map (\<lambda>i. map (oVal i) (f i)) is)) = {}"
   by (induct "is") auto
 
-section \<open>The ooomon congruence (behind every spec-level verdict law)\<close>
+section \<open>Congruence of \<^const>\<open>ooomon\<close> in the free variables\<close>
 
 lemma ooomon_cong: 
   "\<forall>x \<in> FV_tra \<alpha>. v ! x = v' ! x \<Longrightarrow>
@@ -168,7 +159,7 @@ section \<open>A settling claim announces no verdicts\<close>
 lemma no_oVal_settle_set: "{(u, j). oVal j u \<in> set (settle J)} = {}"
   by simp
 
-section \<open>State\<close>
+section \<open>Per-channel tuple buffers of the binary operators\<close>
 
 text \<open>\<^item> \<open>dn k\<close> the time-points channel \<open>k\<close> has declared decided,
       \<^item> \<open>bufs k\<close> the tuples seen on channel \<open>k\<close>, per time-point.
@@ -203,9 +194,8 @@ lemma buf_set_add_same: "buf_set (buf_add k i v bufs) k = insert (v, i) (buf_set
 lemma buf_set_add_other: "k \<noteq> k' \<Longrightarrow> buf_set (buf_add k i v bufs) k' = buf_set bufs k'"
   by (auto simp: buf_set_def buf_add_def buf_at_def)
 
-text \<open>Clearing a time-point drops exactly the entries there and touches nothing else.  This is
-  the collection step of the binary operators: a channel's entries at a time-point are dropped
-  once the OTHER channel has settled it, since nothing can pair with them any more.\<close>
+text \<open>The binary operators clear a channel's entries at a time-point once the other channel has
+  settled it, since nothing can pair with them any more.\<close>
 
 lemma buf_at_clear:
   "buf_at (buf_clear k i bufs) k' j = (if k = k' \<and> i = j then [] else buf_at bufs k' j)"
@@ -216,10 +206,8 @@ lemma buf_set_clear:
    = (if k = k' then {(v, i) \<in> buf_set bufs k'. i \<notin> {c}} else buf_set bufs k')"
   by (auto simp: buf_set_def buf_at_clear)
 
-text \<open>Adding one tuple to one time-point's dedup entry adds exactly that pair to the emitted
-  history.  Proved once, deterministically, because the naive route (\<open>auto\<close> with both
-  \<open>option.splits\<close> and \<open>if_splits\<close> over a set comprehension on an option-valued map)
-  does not terminate: the two split rules feed each other.\<close>
+text \<open>Proved by hand: \<open>auto\<close> with both \<open>option.splits\<close> and \<open>if_splits\<close> does not
+  terminate here, since the two split rules feed each other.\<close>
 
 lemma emitted_upd:
   "emitted (X(i \<mapsto> insert w (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {})))
@@ -265,12 +253,6 @@ lemma emitted_mem: "((u, j) \<in> emitted X) = (u \<in> (case X j of Some s \<Ri
   unfolding emitted_def by simp
 
 section \<open>The abstract JOIN set and the tuple-level join\<close>
-
-text \<open>The set-level join, the tuple-level join that computes it, and the buffer wrappers the
-  operator runs.  All of it is pure combinatorics on attribute lists: no trace, no progress notion,
-  no wire.  It lives here rather than in \<open>Join.thy\<close> because \<open>JOIN_single_L\<close>
-  and \<open>JOIN_single_R\<close> below are proved from \<open>join_tuple_Some\<close>, and AntiJoin needs
-  \<open>JOIN\<close> too.\<close>
 
 fun join_keys where "join_keys kvs (x, c) s = (case_option None (\<lambda>v.
             case kvs x of None \<Rightarrow> Some (c # v) | Some d \<Rightarrow> if c = d then Some v else None) s)"
@@ -657,9 +639,8 @@ qed
 
 section \<open>The completed sets a binary operator ends a batch with\<close>
 
-text \<open>A binary operator's completion behaviour over a whole batch is a TELESCOPING statement: each
-  claim announces the time-points that just became jointly decided, and the announcements sum to
-  the delta of the intersection.  To state that, name the per-channel sets the batch ends with.\<close>
+text \<open>Each claim announces the time-points that just became jointly decided, so over a batch the
+  announcements telescope to the growth of the intersection of the per-channel completed sets.\<close>
 
 primrec final_dn :: "(2 \<Rightarrow> tpset) \<Rightarrow> (2, 'a) input list \<Rightarrow> (2 \<Rightarrow> tpset)" where
   "final_dn dn [] = dn"
@@ -690,10 +671,8 @@ qed
 lemma covered_final_dn: "covered (dn k) j \<Longrightarrow> covered (final_dn dn is k) j"
   using final_dn_mono unfolding covered_def by blast
 
-text \<open>The intersection delta a batch of claims produces, in the additive form that telescopes:
-  what was already jointly decided, plus what the batch announced, is what is jointly decided at
-  the end.  Stated additively so no freshness hypothesis is needed; the subtractive form follows
-  from \<^const>\<open>valid_inputs\<close> where a proof needs it.\<close>
+text \<open>Stated additively, so that no freshness hypothesis is needed; the subtractive form follows
+  from \<^const>\<open>valid_inputs\<close>.\<close>
 
 lemma newly_joint_dn_step:
   "newly_joint_dn k c dn
@@ -717,9 +696,8 @@ qed
 
 section \<open>A settling claim batch is legal\<close>
 
-text \<open>The batch has to be legal token by token: each \<^const>\<open>oStl\<close> must be fresh against
-  everything announced before it.  Listing the set in SORTED order is what makes that true, since
-  a sorted distinct list never repeats a point.\<close>
+text \<open>Each \<^const>\<open>oStl\<close> must be fresh against everything announced before it, which holds
+  because \<^const>\<open>settle\<close> lists the set without repetition.\<close>
 
 lemma valid_outputs_points:
   "distinct xs \<Longrightarrow> set xs \<inter> D = {} \<Longrightarrow> valid_outputs (D \<union> set xs) n os \<Longrightarrow>
@@ -746,9 +724,6 @@ proof -
   have s: "set (sorted_list_of_set J) = J" using fin by simp
   show ?thesis unfolding settle_def using valid_outputs_points[OF d] fresh rest s by simp
 qed
-text \<open>A block of verdict tokens in front of a legal tail is legal, provided each has the right
-  width and sits outside the announced set.  Verdicts do not change that set, so the tail's
-  obligation is untouched.  Used by every operator that emits several verdicts for one input.\<close>
 
 lemma valid_outputs_Val_block:
   assumes tail: "valid_outputs D n os"
@@ -772,11 +747,6 @@ next
     with Cons.prems(2) show ?thesis by auto
   qed
 qed
-
-text \<open>The bridge between a child's ANNOUNCED set and the parent's per-channel completed set: the
-  parent learns exactly what the child announced, on that child's channel, and nothing on the
-  other.  This is what turns the children's completion obligations into the binary operators'
-  \<open>fin1\<close>/\<open>fin2\<close> side conditions.\<close>
 
 lemma set_of_final_dn_map_oi_same:
   "set_of (final_dn dn (map (oi k) os) k) = set_of (dn k) \<union> announced os"
@@ -814,20 +784,14 @@ next
   qed
 qed
 
-text \<open>Appending token lists composes the per-channel completed sets, which is what lets a
-  binary case treat the wire's three separate \<open>steps\<close> calls as one.\<close>
-
 lemma final_dn_append:
   "final_dn dn (xs @ ys) = final_dn (final_dn dn xs) ys"
   by (induct xs arbitrary: dn) (auto split: input.splits)
 
 section \<open>A child's legal OUTPUT batch is a legal INPUT batch on its channel\<close>
 
-text \<open>The last piece a binary case needs.  The two contracts are deliberately mirror images
-  (\<^const>\<open>valid_outputs\<close> threads a set, \<^const>\<open>valid_inputs\<close> threads the per-channel
-  \<open>dn\<close>), so relaying a child's batch onto its channel preserves legality.  Freshness on the
-  verdict side is exactly what makes the \<^const>\<open>Val\<close> case go through, which is the second
-  place the strengthened output contract earns its keep.\<close>
+text \<open>\<^const>\<open>valid_outputs\<close> threads a set and \<^const>\<open>valid_inputs\<close> the per-channel
+  \<open>dn\<close> in the same way, so relaying a child's batch onto its channel preserves legality.\<close>
 
 lemma valid_inputs_map_oi:
   "valid_outputs (set_of (dn k)) (length (attrs k)) os \<Longrightarrow>
@@ -854,10 +818,6 @@ next
   qed
 qed
 
-text \<open>And legality composes along an append, provided the second part is read against the sets the
-  first part has already grown.  Together with \<open>final_dn_append\<close> this is what makes the
-  three-call wire unfolding usable as a single batch.\<close>
-
 lemma valid_inputs_append:
   "valid_inputs dn attrs xs \<Longrightarrow> valid_inputs (final_dn dn xs) attrs ys \<Longrightarrow>
    valid_inputs dn attrs (xs @ ys)"
@@ -874,10 +834,9 @@ next
     case (Stl k c)
     from Cons.prems(1) Stl have dj: "c \<notin> set_of (dn k)"
       and rest: "valid_inputs (dn(k := tps_insert c (dn k))) attrs xs" by simp_all
-    text \<open>State the conclusion with the update written as \<^const>\<open>fun_upd\<close>: simp
-      eta-expands it to a lambda on the way in and will not fold it back, so an implicit
-      \<open>?thesis\<close> here fails on a purely syntactic difference.  The tail fact is NAMED rather
-      than left as \<open>this\<close>, because an intervening prose block clears \<open>this\<close>.\<close>
+    text \<open>The conclusion is stated with the update written as \<^const>\<open>fun_upd\<close>: simp
+      eta-expands it to a lambda and does not fold it back, so an implicit \<open>?thesis\<close> fails
+      on a syntactic difference.\<close>
     from Cons.prems(2) Stl
     have tail: "valid_inputs (final_dn (dn(k := tps_insert c (dn k))) xs) attrs ys"
       by simp
@@ -889,11 +848,10 @@ qed
 
 section \<open>A join against garbage-collected entries loses nothing\<close>
 
-text \<open>The fact that makes a CUT buffer invariant workable.  A JOIN pairs tuples at the SAME
-  time-point, so entries of one side at time-points the other side never mentions are invisible to
-  it: the entries the GC removed sit at time-points the other channel has settled, and every tuple
-  still arriving on that channel avoids them (freshness).  Without this the cut invariant would be
-  incompatible with the verdict equation; with it the two are equivalent.\<close>
+text \<open>\<^const>\<open>JOIN\<close> pairs tuples at the same time-point, so entries of one side at time-points
+  absent from the other side do not affect it.  The binary operators collect only such entries:
+  they sit at time-points the other channel has settled, which every later tuple on that channel
+  avoids by freshness.\<close>
 lemma JOIN_restrict_R:
   assumes "\<And>u j. (u, j) \<in> X \<Longrightarrow> P j"
   shows "JOIN attrs X {(v, i) \<in> Y. P i} = JOIN attrs X Y"
@@ -913,15 +871,6 @@ lemma JOIN_insert_R_disj:
   assumes "\<And>u j. (u, j) \<in> X \<Longrightarrow> j \<noteq> i"
   shows "JOIN attrs X (insert (v, i) Y) = JOIN attrs X Y"
   using assms unfolding JOIN_def by blast
-
-text \<open>What \<^const>\<open>oi\<close> writes: a relayed batch contributes tokens on ITS channel only, and the
-  verdicts among them are exactly the batch's verdicts.  This is what lets a binary case read the
-  merged stream's per-channel content straight off the two children's batches.\<close>
-
-text \<open>Both orientations: a rewrite rule only fires on the equation as WRITTEN, and the goals
-  produced by \<open>auto\<close> put the constructor on either side depending on where the membership
-  came from.\<close>
-
 
 lemma Val_eq_roi [simp]: "(Val k i v = oi k' x) = (k' = k \<and> x = oVal i v)"
   by (cases x) auto
