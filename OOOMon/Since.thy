@@ -1,17 +1,15 @@
-(*  Since on the range wire.
+(*  Since.
 
-    The STEP LOGIC is the prefix track's Since state machine.  It lives in PART I of this
-    theory, absorbed when the prefix wire was deleted.  The insert_alpha / insert_beta /
-    insert_time plumbing and the clean_up_temporal garbage collector are parametric in two
-    liveness predicates, one on witnesses and one on alpha time-points, and read time only
-    through approximate_ts on the observation sequence, never a watermark and never an Adv event.
+    PART I proves the invariants and outputs of the Since state machine defined in Temporal
+    (insert_alpha / insert_beta / insert_time and the collector clean_up_temporal).  The
+    invariants are parametric in a liveness predicate on witnesses and one on alpha time-points,
+    and the machine reads time only through approximate_ts on the observation sequence.
 
-    PART II is the range operator.  Its channel carrier is the pair of completed sets
-    `dn :: 2 => tpset`, and it collects by CLOSED PAIRS, the notion settledness is defined by:
-    a stored verdict is kept while some candidate pair through it is open, that is, not yet made
-    of settled time-points only (since_LA, since_LB).  The operator reads this liveness off its
-    own state (op_LA, op_LB); the two readings agree (op_live_eq).  It collects after every
-    timestamp and every claim, and stores an arriving verdict only if it is live.
+    PART II is the operator on the completed sets `dn :: 2 => tpset`.  It keeps a stored verdict
+    while some candidate pair through it is open, that is, not made of settled time-points only
+    (since_LA, since_LB), and reads this liveness off its own state (op_LA, op_LB; they agree by
+    op_live_eq).  It collects after every timestamp and every claim, and stores an arriving
+    verdict only if it is live.
 *)
 
 theory Since
@@ -20,10 +18,8 @@ begin
 
 section \<open>PART I: the Since state machine\<close>
 
-text \<open>The buffers, the satisfaction records and their invariants, verbatim from the
-  prefix-track development that this theory absorbed.  Nothing here mentions a wire: the
-  machinery is frontier-parametric, it reads time only through \<^const>\<open>approximate_ts\<close>
-  on the observation sequence, and it is what the range operator below calls.\<close>
+text \<open>The buffers, the satisfaction records and their invariants.  They read time only through
+  \<^const>\<open>approximate_ts\<close> on the observation sequence.\<close>
 
 definition SINCE :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow>  ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set \<Rightarrow> ('a list \<times> nat) set" where
 "SINCE I obs attrs A B = 
@@ -1968,8 +1964,7 @@ qed
 
 
 text \<open>The guarded reading of the record invariant at \<open>Temporal.Past\<close>: filtering the
-  beta-verdicts by liveness is the same as guarding the classification premise.  This is the
-  shape the range development's proofs speak, so they can keep speaking it.\<close>
+  beta-verdicts by liveness is the same as guarding the classification premise.\<close>
 
 lemma wf_Sats_Past_iff_guarded:
   "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats \<longleftrightarrow>
@@ -4094,7 +4089,6 @@ proof -
 qed
 
 lemma active_out_imp_seq_gc:
-  \<comment> \<open>\<Longrightarrow> direction from the live tier (uses only the FULL range\<subseteq>reachable conjunct of wf_Sat, via wf_Sat_range_reachable).\<close>
   assumes wf: "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
       and s:  "s \<in> set (active sats)"
       and m1: "lowest_out s \<le> m" and m2: "m \<le> highest_out s"
@@ -4593,7 +4587,7 @@ proof (intro allI impI)
     using sc' pn' by blast
 qed
 
-section \<open>PART 0: helpers\<close>
+section \<open>PART 0: the outputs of active records and of record updates\<close>
 
 lemma seq_imp_active_out_gc:
   assumes wf:  "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -4645,7 +4639,7 @@ next
   qed
 qed
 
-section \<open>PART 1: \<beta>-input OUT leg\<close>
+section \<open>PART 1: the verdicts emitted on a \<beta> input\<close>
 lemma compute_sat_Inr_newreach_alive:
   assumes cs:   "compute_sat Temporal.Past i I obs pseq = (Inr lone, ov)"
       and wfobs: "wf_obs_seq obs"
@@ -4853,7 +4847,7 @@ proof -
   qed
 qed
 
-section \<open>PART 2: \<alpha>-input OUT leg\<close>
+section \<open>PART 2: the verdicts emitted on an \<alpha> input\<close>
 lemma update_alpha_emit_anchored:
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -5166,7 +5160,8 @@ proof -
         and m1: "lowest_out s \<le> m" and m2: "m \<le> highest_out s" by auto
       from active_out_imp_seq_gc[OF wf s m1 m2] mold show False by blast
     qed
-    \<comment> \<open>claimA: new reach \<subseteq> old reach \<union> emitted, via the ' kept/updates machinery\<close>
+    \<comment> \<open>The output ranges of the new active records lie within those of the old ones and the
+      emitted verdicts.\<close>
     have kc: "\<forall>a\<in>set kept. wf_Sat Temporal.Past proj I obs ooov\<alpha>' ooov\<beta> v a"
      and kc2: "sorted_wrt (\<lambda>x y. highest_tp x < lowest_tp y) kept"
      and kc4: "\<not> overlap kept Temporal.Past"
@@ -5301,7 +5296,6 @@ proof -
                           - {m. \<exists>j. (w, m, j) \<in> SEQ proj ooov\<alpha> ooov\<beta> \<and> tp_qualifies I obs j m})"
   have Dchar: "\<And>w. D w = {m. (w, m) \<in> SINCE I obs attrs ?\<alpha>' ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>}"
     unfolding D_def using since_seq by auto
-  \<comment> \<open>every novel pair's \<beta>-key has a stored cell — the GC replacement of the base's cov\<close>
   have novelcell: "\<And>w m. (w, m) \<in> SINCE I obs attrs ?\<alpha>' ooov\<beta> - SINCE I obs attrs ooov\<alpha> ooov\<beta>
       \<Longrightarrow> proj w = v \<and> (\<exists>inner pseq sats. sats_seqs v = Some (inner, pseq) \<and> inner w = Some sats)"
   proof -
@@ -5439,7 +5433,7 @@ proof -
   qed
 qed
 
-section \<open>PART 3: TS-input OUT leg\<close>
+section \<open>PART 3: the verdicts emitted on a timestamp\<close>
 lemma update_time_emit_anchored:
   assumes wfobs:  "wf_obs_seq obs"
       and wf:     "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -5577,7 +5571,7 @@ proof -
     show ?thesis
       using cases
     proof (elim disjE exE conjE)
-      \<comment> \<open>LOWER side: anchored at lowest_tp s0; its deadness is excluded by the freeze.\<close>
+      \<comment> \<open>LOWER side: anchored at lowest_tp s0, which satisfies L by newts.\<close>
       fix aa bb assume prE: "qual_band I obs' (lowest_tp s0) (Ranges.Range (lowest_tp s0) (seq s0)) = Ranges.Range aa bb"
         and aam: "aa \<le> m" and mlo: "m < lowest_out s0"
       have bandmono: "aa \<le> a1 \<and> b1 \<le> bb"
@@ -6438,24 +6432,15 @@ proof -
 qed
 
 
-section \<open>PART II: the range operator\<close>
+section \<open>PART II: the Since operator\<close>
 
 section \<open>The completed set this operator can announce\<close>
 
-text \<open>\<^bold>\<open>The operator-side transcription of the \<^const>\<open>Since\<close> clause of
-  \<^const>\<open>compl_set\<close>.\<close>  Two ingredients, and both are read off state this operator
-  already carries: the two channels' completed sets, through \<^const>\<open>covered\<close>, and the
-  observation sequence, through the determined-to-FAIL interval test below.  There is deliberately
-  no new carrier: a stored \<open>dnout\<close> would assert an equality between a value in the state
-  and a value COMPUTABLE from the rest of the state, buying a preservation obligation at every
-  branch and a desynchronisation failure mode for nothing.  \<^const>\<open>special_ok\<close>
-  (PrevNext) is the same decision one operator earlier.
-
-  \<open>tp_fails\<close> is the mirror of \<^const>\<open>tp_qualifies\<close>, and it is stated in
-  the BOUNDS form rather than in a closed endpoint form on purpose: in that shape the bridge to
-  the failure test \<^const>\<open>all_gaps\<close> is a rewrite by \<^const>\<open>obs_reflects\<close>'s third clause, and
-  monotonicity under a narrowing observation sequence is the monotonicity of a universal
-  quantifier over a shrinking box.  Both would be endpoint arithmetic in the closed form.\<close>
+text \<open>\<open>since_ok\<close> transcribes the \<^const>\<open>Since\<close> clause of \<^const>\<open>compl_set\<close> onto state the
+  operator already carries: the channels' completed sets via \<^const>\<open>covered\<close> and the
+  observation sequence via \<^const>\<open>tp_fails\<close>, so no stored completed set has to be kept in sync.
+  Under \<^const>\<open>obs_reflects\<close>, \<^const>\<open>tp_fails\<close> is the failure test \<^const>\<open>all_gaps\<close>,
+  and it is monotone under a narrowing observation sequence.\<close>
 
 definition since_ok :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> \<I> \<Rightarrow> tp \<Rightarrow> bool" where
   "since_ok dn obs I i \<longleftrightarrow>
@@ -6466,20 +6451,17 @@ definition since_ok :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarr
 definition since_set :: "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> \<I> \<Rightarrow> nat set" where
   "since_set dn obs I = {i. since_ok dn obs I i}"
 
-text \<open>The delta between two states of the channel map and the observation sequence.  Both move
-  the set, and in the same direction: a claim ADDS covered time-points, a timestamp NARROWS the
-  boxes and so RETIRES obligations, and either can newly decide a time-point.\<close>
+text \<open>Both events only grow the completed set: a claim adds covered time-points, and a timestamp
+  narrows the boxes and so retires obligations.\<close>
 
 definition newly_since ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow> obs_seq \<Rightarrow> \<I> \<Rightarrow> nat set" where
   "newly_since dn obs dn' obs' I = since_set dn' obs' I - since_set dn obs I"
 
-text \<open>\<^bold>\<open>The ANCHOR conjunct is what makes the announcement expressible at all.\<close>  It
-  bounds the completed set by the two channels' sets, which are finite because a
-  \<^typ>\<open>tpset\<close> is a list; a batch of tokens can only ever announce a finite set.  Note
-  the contrast with \<open>newly_special\<close> (PrevNext), which is bounded ABOVE by the incoming
-  claim: here a claim that fills a hole in \<open>\<alpha>\<close> can decide a time-point arbitrarily
-  far above the claimed range, so that bound is unavailable and this one is the only one.\<close>
+text \<open>The anchor conjunct of \<^const>\<open>since_ok\<close> bounds the completed set by the two channels'
+  sets, which are finite, so a batch announces a finite set.  The set is not bounded by the
+  incoming claim: a claim that fills a hole in \<open>\<alpha>\<close> can decide time-points arbitrarily far
+  above it.\<close>
 
 lemma since_set_subset: "since_set dn obs I \<subseteq> set_of (dn 1) \<union> set_of (dn 2)"
   unfolding since_set_def since_ok_def covered_def by blast
@@ -6513,9 +6495,6 @@ proof -
   show ?thesis unfolding since_ok_def using anchor wnd by blast
 qed
 
-text \<open>The three set-level forms the batch theorem consumes: the delta is exactly the difference,
-  so announcing it and adding it to the old set reproduces the new one.\<close>
-
 lemma since_set_mono_dn:
   assumes s1: "set_of (dn 1) \<subseteq> set_of (dn' 1)"
       and s2: "set_of (dn 2) \<subseteq> set_of (dn' 2)"
@@ -6538,22 +6517,13 @@ lemma newly_since_fresh: "newly_since dn obs dn' obs' I \<inter> since_set dn ob
 
 section \<open>Freezing a completed time-point against the batch's verdicts\<close>
 
-text \<open>\<^bold>\<open>The freshness leg of \<^const>\<open>valid_outputs\<close>, and it is load-bearing,
-  not hygiene.\<close>  A batch threads its announced set, so a verdict emitted at a time-point this
-  batch has already claimed is ILLEGAL.  The three lemmas below say the situation cannot arise: at
-  a time-point the operator's own completed set already contains, no NEW cell of the abstract
-  \<^const>\<open>SINCE\<close> set exists, whichever of the three events produced it.
-
-  The two fact cases run off \<^const>\<open>valid_inputs\<close>: a new cell must USE the arriving
-  tuple, either at its witness (beta) or inside its window (alpha), and both positions are
-  \<^const>\<open>covered\<close> at a completed time-point, whereas a legal
-  \<^const>\<open>Val\<close> lands only where the channel is UNCOVERED.  Note the actual witness of the
-  new cell is used, so no minimum over the live set and no contiguity argument is needed -- this is
-  cheaper than the corresponding spec-level argument, not a transcription of it.
-
-  The timestamp case runs off PINNEDNESS instead: at a completed time-point both the point and
-  every live candidate are dated, so the interval test was already decided and the cell was already
-  there.\<close>
+text \<open>A verdict at a time-point the batch has already announced would violate
+  \<^const>\<open>valid_outputs\<close>; the three lemmas below show that no new \<^const>\<open>SINCE\<close> cell arises
+  at a time-point in the operator's completed set.  For a fact, the new cell uses the arriving
+  tuple at its witness (beta) or inside its window (alpha), both \<^const>\<open>covered\<close> at a completed
+  time-point, whereas by \<^const>\<open>valid_inputs\<close> a \<^const>\<open>Val\<close> lands only where its channel is
+  uncovered.  For a timestamp, \<^const>\<open>pinned_dn\<close> dates a completed time-point and all its live
+  candidates, so the interval test was already decided.\<close>
 
 lemma since_ok_frozen_alpha:
   assumes wfobs: "wf_obs_seq obs"
@@ -7296,10 +7266,9 @@ qed
 
 section \<open>The operator\<close>
 
-text \<open>The state is the prefix operator's, with the watermark map replaced by the completed-set
-  map: the projection \<open>proj\<close> from beta-tuples to alpha-keys, the interval, the observation
-  sequence, the attribute lists, the back-index from alpha-keys to the beta-tuples that mention
-  them, and the satisfaction mapping itself.\<close>
+text \<open>The state: the completed-set map \<open>dn\<close>, the projection \<open>proj\<close> from beta-tuples to
+  alpha-keys, the interval, the observation sequence, the attribute lists, the back-index from
+  alpha-keys to the beta-tuples that mention them, and the satisfaction mapping.\<close>
 
 primcorec since_op ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> ('a list \<Rightarrow> 'a list) \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow>
@@ -7338,23 +7307,12 @@ primcorec since_op ::
 
 section \<open>Step equations\<close>
 
-text \<open>Named so that later proofs never unfold the \<open>primcorec\<close> body.  \<^bold>\<open>Two
-  branches emit a completion claim, and exactly two.\<close>  A \<^const>\<open>Stl\<close> grows one
-  channel's completed set and so DISCHARGES window obligations; a \<^const>\<open>TS\<close> narrows the
-  admissible boxes and so RETIRES live candidates.  A \<^const>\<open>Val\<close> touches neither
-  \<open>dn\<close> nor \<open>obs\<close> -- it is threaded through both recursive calls unchanged -- so
-  \<^const>\<open>since_ok\<close> is literally the same function before and after, and the branch
-  announces nothing.  The split is forced by the state threading, not chosen.
-
-  On the timestamp the verdicts come FIRST and the claim last.  That order is load-bearing: one
-  timestamp can simultaneously release a verdict at a time-point (by making a pair
-  \<^const>\<open>tp_qualifies\<close>) and complete it (by making a competing candidate
-  \<^const>\<open>tp_fails\<close>), and \<^const>\<open>valid_outputs\<close> threads the announced set
-  through the batch, so a claim in front of its own verdict would be illegal.
-
-  The two branches that move \<open>dn\<close> or \<open>obs\<close> are the ones that can kill stored verdicts, and they
-  collect after the step.  A \<^const>\<open>Val\<close> kills nothing; it stores the arriving verdict only if
-  it is live.\<close>
+text \<open>Named so that later proofs never unfold the \<open>primcorec\<close> body.  Only \<^const>\<open>Stl\<close> and
+  \<^const>\<open>TS\<close> move \<open>dn\<close> or \<open>obs\<close>, so only they announce time-points and collect; a
+  \<^const>\<open>Val\<close> announces nothing and stores the arriving verdict only if it is live.  On a
+  timestamp the verdicts precede the claim: one timestamp can release a verdict at a time-point
+  and complete it, and \<^const>\<open>valid_outputs\<close> forbids a verdict at an already announced
+  time-point.\<close>
 
 lemma since_op_Stl:
   "step (since_op dn proj I obs attrs back_index sats) (Stl k c) =
@@ -7377,14 +7335,10 @@ lemma since_op_TS:
 
 section \<open>The invariant\<close>
 
-text \<open>\<^bold>\<open>The shared invariant at the closed-pair liveness.\<close>
-  \<^const>\<open>wf_temporal_gc\<close> (TemporalCommon.thy) is parametric in the two liveness predicates and
-  takes no channel map at all.  Instantiating it with \<^const>\<open>since_LB\<close> and \<^const>\<open>since_LA\<close>
-  says that the state is exactly the live part of the children's verdicts, live in the sense of
-  the completed sets of the two children.
-
-  On top of it sit the range-specific conjuncts: the two channel couplings that tie the completed
-  sets to the children's specifications, and the observation-sequence coupling.\<close>
+text \<open>\<^const>\<open>wf_temporal_gc\<close> instantiated with \<^const>\<open>since_LB\<close> and \<^const>\<open>since_LA\<close>
+  says that the state is exactly the part of the children's verdicts that is live with respect to
+  their completed sets.  \<^const>\<open>wf_temporal_shape\<close> ties the completed sets to the children's
+  specifications and couples the observation sequence.\<close>
 
 definition wf_since ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow> (2 \<Rightarrow> tpset) \<Rightarrow>
@@ -7409,17 +7363,16 @@ lemma wf_sinceD_shape:
      wf_temporal_shape \<pi> \<alpha> \<beta> dn obs"
   unfolding wf_since_def by blast
 
-text \<open>\<^bold>\<open>The cover conjunct.\<close>  Every open pair from a record's witnesses ends inside the record's
-  region, and a parked witness has no qualifying verdict yet.  It has to live here: \<open>wf_state\<close>
-  carries \<^const>\<open>wf_since\<close> as a SINGLE hypothesis, so anything the step obligation consumes must
-  be derivable from it.\<close>
+text \<open>The cover conjunct: every open pair from a record's witnesses ends inside the record's
+  region, and a parked witness has no qualifying verdict yet.  It is part of
+  \<^const>\<open>wf_since\<close> so that the state invariant alone supplies it to the step theorem.\<close>
 
 lemma wf_sinceD_sats:
   "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      since_cover proj I dn obs (oooverdicts \<pi> \<alpha>) sats"
   unfolding wf_since_def by simp
 
-subsection \<open>The record conditions as the paper states them\<close>
+subsection \<open>Equivalent short forms of the record conditions\<close>
 
 text \<open>\<^bold>\<open>The order of a record's fields is implied.\<close>  A record's output ends are the first and
   last qualifying verdicts of its lowest and highest witness within its region, so they lie between
@@ -7684,24 +7637,13 @@ proof -
   qed
 qed
 
-section \<open>The spec bridge: the abstract SINCE set IS the range specification\<close>
+section \<open>The \<^const>\<open>Since\<close> verdicts in terms of \<open>SINCE\<close>\<close>
 
-text \<open>\<open>SINCE\<close> (Since.thy) is the ABSTRACT set the operator's batch theorem speaks in: it
-  is phrased on two verdict sets, an interval, an \<open>obs_seq\<close> and the attribute lists, and it
-  tests the window with \<^const>\<open>tp_qualifies\<close>, i.e. on \<^const>\<open>approximate_ts\<close>
-  BOUNDS.  \<^const>\<open>ooomon\<close> tests it with the \<^const>\<open>lower\<close>/\<^const>\<open>upper\<close>
-  bounds of the trace.  \<open>tp_qualifies_window\<close> (PrevNext) is exactly that conversion,
-  and it is stated for ARBITRARY time-points, so it applies to a window pair \<open>j \<le> i\<close>
-  and not only to the neighbour pairs Prev/Next use it for.
-
-  The statement is the range twin of \<open>oooverdicts_Since_SINCE\<close> and takes the same three
-  side conditions: the observation sequence must reflect the trace (here
-  \<^const>\<open>obs_reflects\<close> rather than \<open>obs_reflects_trace\<close>, which is the same
-  predicate with the two \<^const>\<open>Literal\<close> clauses read off \<^const>\<open>r\<tau>\<close>), the
-  free variables of \<open>\<alpha>\<close> must be covered by those of \<open>\<beta>\<close> -- a
-  \<open>wf_tra\<close> consequence, needed because a \<^const>\<open>Since\<close> verdict is stored as a
-  \<open>\<beta>\<close>-shaped tuple and read back at \<open>\<alpha>\<close> arity -- and the two attribute
-  lists must be the children's variable lists.\<close>
+text \<open>\<open>SINCE\<close> tests the window with \<^const>\<open>tp_qualifies\<close> on \<^const>\<open>approximate_ts\<close>
+  bounds, \<^const>\<open>ooomon\<close> with the \<^const>\<open>lower\<close>/\<^const>\<open>upper\<close> bounds of the trace;
+  \<open>tp_qualifies_window\<close> converts between them for arbitrary time-points.
+  \<open>FV_tra \<alpha> \<subseteq> FV_tra \<beta>\<close> is needed because a \<^const>\<open>Since\<close> verdict is stored as a
+  \<open>\<beta>\<close>-shaped tuple and read back at \<open>\<alpha>\<close> arity.\<close>
 
 lemma oooverdicts_Since_qualifies:
   assumes refl: "obs_reflects \<pi> obs"
@@ -7796,16 +7738,6 @@ lemma oooverdicts_Since_SINCE:
 
 
 section \<open>The three per-event step lemmas\<close>
-
-text \<open>Each is the prefix lemma of the same name with the token constructors swapped and the
-  channel carrier changed.  The STATE arguments are untouched, so every fact about
-  \<open>insert_alpha\<close> / \<open>insert_beta\<close> / \<open>insert_time\<close> /
-  \<open>clean_up_temporal\<close> is cited directly from \<open>Since.thy\<close>; nothing about the
-  operator's bookkeeping is re-derived here.\<close>
-
-text \<open>\<^bold>\<open>What an insertion emits.\<close>  The two \<open>_gc\<close> lemmas above state it as a
-  raw set of emitted (valuation, time-point) pairs, which is exactly the carrier the range
-  track speaks; there is no wire tag to strip.\<close>
 
 lemma wf_temporal_gc_distinct:
   assumes wf: "wf_temporal_gc mode LB LA A B \<alpha> \<beta> proj I obs attrs back_index ss"
@@ -8125,28 +8057,11 @@ qed
 
 section \<open>The batch theorem\<close>
 
-text \<open>The range twin of \<open>since_op_steps\<close> (Since.thy).  Three differences to the
-  template, all forced by the wire:
-
-  \<^item> the channel carrier is threaded by \<^const>\<open>final_dn\<close> instead of by a
-    \<open>Max\<close> over the \<open>Adv\<close> indices, and the collector reads liveness off the completed sets;
-  \<^item> the observation sequence a batch ends with is \<^const>\<open>obs_after\<close>, the same fold
-    as \<open>obs_after\<close> restricted to \<^const>\<open>TS\<close>;
-  \<^item> the \<open>valid_Adv\<close> conjunct is GONE, replaced by the two halves of the output
-    contract stated directly: the ANNOUNCED set of the batch is exactly the delta of
-    \<^const>\<open>since_set\<close> across it, and the batch is a legal token stream against the
-    completed set it starts from.  The emission SHAPE that used to stand in for both dies with the
-    completion channel, since the operator now really does emit \<^const>\<open>oStl\<close>.
-
-  \<^bold>\<open>The one new hypothesis is \<^const>\<open>pinned_ins\<close>\<close>, and it is a
-  strengthening, not a convenience: without it a completed time-point could be undated, its window
-  test would still be open, and a timestamp could release a verdict INSIDE the set the operator has
-  already announced.  That configuration is unreachable in the real system -- a completed
-  time-point lies in \<^const>\<open>dset\<close> and is therefore dated -- but nothing in
-  \<^const>\<open>valid_inputs\<close> or \<^const>\<open>valid_ts\<close> excludes it, because a claim may
-  land above a gap and \<^const>\<open>valid_ts\<close> only demands literals below the floor the claim
-  produces.  It is discharged at the single call site by \<open>pinned_ins_no_TS\<close>, whose
-  hypotheses are exactly those of \<open>valid_ts_no_TS\<close>, already established there.\<close>
+text \<open>The hypothesis \<^const>\<open>pinned_ins\<close> is needed: without it a completed time-point could be
+  undated, and a timestamp could release a verdict inside the announced set.
+  \<^const>\<open>valid_inputs\<close> and \<^const>\<open>valid_ts\<close> do not exclude this, since a claim may land
+  above a gap and \<^const>\<open>valid_ts\<close> only demands literals below the floor the claim produces;
+  \<open>pinned_ins_no_TS\<close> discharges it for a batch without timestamps.\<close>
 
 lemma since_op_steps:
   "wf_temporal_gc Temporal.Past (since_LB I dn obs ooov\<alpha>) (since_LA I dn obs ooov\<alpha>)
@@ -8296,21 +8211,17 @@ next
       by (simp only: valout_v val_i image_Un)
     finally show ?thesis unfolding un .
   qed
-  text \<open>The \<^bold>\<open>only\<close> place this proof may not use \<open>simp\<close>.  The verdict sets here
-    still carry the channel test \<open>if k = 1 then \<dots> else \<dots>\<close> in FOUR argument
-    positions of \<^const>\<open>SINCE\<close> and \<open>wf_temporal_gc Temporal.Past\<close>; the simplifier splits every one
-    of them, duplicating the whole term each time, and does not come back.  The cure is not a
-    better tactic but removing the search: reduce the goal ONCE with the two union equations, and
-    then hand over facts that already match it exactly, by \<open>rule\<close>.\<close>
+  text \<open>The final goal is closed without \<open>simp\<close>: the channel test \<open>if k = 1 then \<dots> else \<dots>\<close>
+    occurs in four argument positions of \<^const>\<open>SINCE\<close> and
+    \<open>wf_temporal_gc Temporal.Past\<close>, and the simplifier splits each, duplicating the term,
+    without terminating.  The goal is reduced once with the two union equations and closed by
+    \<open>rule\<close> with exactly matching facts.\<close>
   have dnfin: "final_dn dn (Val k i v # is) = final_dn dn is" by simp
   have obsaf: "obs_after obs (Val k i v # is) = obs_after obs is" by simp
-  text \<open>\<^bold>\<open>The fact branch announces nothing and freezes nothing out.\<close>  Neither
-    \<open>dn\<close> nor \<open>obs\<close> moves, so \<^const>\<open>since_set\<close> is unchanged and the
-    whole completion obligation is the tail's.  What the branch does owe is FRESHNESS: a verdict it
-    releases may not land inside the set already announced.  It cannot, because a new
-    \<^const>\<open>SINCE\<close> cell must use the arriving tuple at its witness or inside its window,
-    and both positions are \<^const>\<open>covered\<close> at a completed time-point while a legal
-    \<^const>\<open>Val\<close> lands only where the channel is uncovered.\<close>
+  text \<open>Neither \<open>dn\<close> nor \<open>obs\<close> moves, so \<^const>\<open>since_set\<close> is unchanged.  The released
+    verdicts are fresh because a new \<^const>\<open>SINCE\<close> cell uses the arriving tuple at its witness
+    or inside its window, positions \<^const>\<open>covered\<close> at a completed time-point, while a legal
+    \<^const>\<open>Val\<close> lands only where its channel is uncovered.\<close>
   have wfobs2: "wf_obs_seq obs" by (rule "2.prems"(6))
   have annv: "announced out_v = {}" by (rule announced_oVal_shape[OF allv_v])
   have freshv: "j \<notin> since_set dn obs I" if oj: "oVal j u \<in> set out_v" for j u
@@ -8498,12 +8409,10 @@ next
       by (simp only: valout_t val_i image_Un)
     finally show ?thesis unfolding un .
   qed
-  text \<open>\<^bold>\<open>A timestamp is a COMPLETION event.\<close>  It narrows every admissible box, so
-    \<^const>\<open>tp_fails\<close> can only become more true, live candidates are retired and the
-    completed set grows.  The verdicts it releases go out FIRST and the claim last, and the
-    freshness of those verdicts against the OLD completed set is the pinnedness argument: at an
-    already completed time-point both the point and each of its live candidates are dated, so the
-    window test was decided before the timestamp arrived and the cell was already there.\<close>
+  text \<open>A timestamp narrows every box, so \<^const>\<open>tp_fails\<close> only becomes more true and
+    \<^const>\<open>since_set\<close> grows.  Its verdicts are fresh against the old completed set by
+    pinnedness: there the point and its live candidates are dated, so the window test was already
+    decided.\<close>
   have narrow: "\<And>p. fst (approximate_ts p obs) \<le> fst (approximate_ts p obs')
                    \<and> snd (approximate_ts p obs') \<le> snd (approximate_ts p obs)"
     unfolding obs'_def by (rule approximate_ts_insert_narrow[OF wfobs notlit tslo tshi])
@@ -8728,31 +8637,11 @@ text \<open>Every tuple a \<^const>\<open>SINCE\<close> cell carries comes from 
 lemma SINCE_fst_in_B: "(w, m) \<in> SINCE I obs attrs A B \<Longrightarrow> \<exists>j. (w, j) \<in> B"
   by (auto simp: SINCE_def)
 
-text \<open>\<^bold>\<open>The obligation, with all three conjuncts carrying content.\<close>  The verdict
-  conjunct is unchanged: the batch gives the image of a difference of \<^const>\<open>SINCE\<close>
-  sets, the spec bridge turns each into a \<^const>\<open>oooverdicts\<close> set, and injectivity of the
-  output permutation moves the image inside the difference.  \<^const>\<open>announced\<close> tokens do
-  not disturb it, since a claim carries no \<^const>\<open>oVal\<close>.
-
-  The other two are the completion channel.  Both read \<^const>\<open>since_set\<close> as the
-  operator-side name of \<^const>\<open>compl_set\<close>, at \<open>\<pi>\<close> through the invariant's
-  channel couplings and at \<open>\<pi>'\<close> through \<open>chann1\<close>/\<open>chann2\<close>.
-
-  \<^bold>\<open>Two hypotheses are new and both are honest additions, not weakenings.\<close>
-  \<open>chann1\<close>/\<open>chann2\<close> are needed because \<open>merge1\<close>/\<open>merge2\<close>
-  speak only about VERDICTS: nothing in \<^const>\<open>valid_inputs\<close> relates an incoming claim
-  range to a child's specification, so where the children's completed sets ended up has to be said.
-  \<^const>\<open>pinned_ins\<close> is the datedness of the decided time-points, discussed at the batch
-  theorem.  Both are already established at the single call site, the former as the
-  \<open>fin1\<close>/\<open>fin2\<close> pair that rebuilds the invariant at \<open>\<pi>'\<close>, the
-  latter by \<open>pinned_ins_no_TS\<close> from the same facts \<open>valid_ts_no_TS\<close> consumes.
-
-  The merged-stream side conditions are the same two every binary range operator takes
-  (\<open>merge1\<close>/\<open>merge2\<close>), plus child monotonicity, exactly as
-  \<open>join_op_step_ok\<close>.  \<open>refl'\<close> is the temporal addition: the spec at
-  \<open>\<pi>'\<close> is read on the observation sequence the batch ENDS with, so that sequence has to
-  reflect \<open>\<pi>'\<close> -- which it does, because the wire hands this operator an
-  \<^const>\<open>TS\<close> for exactly the timestamps the trace records.\<close>
+text \<open>The verdict conjunct follows from the batch theorem, \<open>oooverdicts_Since_SINCE\<close> and
+  injectivity of the output permutation.  \<open>chann1\<close>/\<open>chann2\<close> state where the children's
+  completed sets end up, which neither \<open>merge1\<close>/\<open>merge2\<close> (verdicts only) nor
+  \<^const>\<open>valid_inputs\<close> determines.  \<open>refl'\<close> is needed because the specification at
+  \<open>\<pi>'\<close> is read on the observation sequence the batch ends with.\<close>
 
 theorem since_op_step_ok:
   assumes wf:      "wf_since \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
@@ -8833,12 +8722,9 @@ proof -
     by (rule oooverdicts_Since_SINCE[OF refl fvS a1 a2])
   have fvSince: "fv_tra (Since \<alpha> I \<beta>) = sane_union (attrs 1) (attrs 2)"
     unfolding a1 a2 by (simp add: fv_tra_def)
-  text \<open>\<^bold>\<open>The completion half, now with content.\<close>  The two ends of the step are read
-    through the same bridge: at \<open>\<pi>\<close> from the invariant's channel couplings, at
-    \<open>\<pi>'\<close> from \<open>chann1\<close>/\<open>chann2\<close>, which is what those two hypotheses
-    exist for -- the merge hypotheses speak only about VERDICTS and say nothing about where the
-    children's completed sets ended up.  The batch delivers the UNION equation; legality delivers
-    the disjointness that turns a union into a difference, so it has to be in hand first.\<close>
+  text \<open>\<^const>\<open>since_set\<close> is \<^const>\<open>compl_set\<close> at \<open>\<pi>\<close> by the invariant's channel
+    couplings and at \<open>\<pi>'\<close> by \<open>chann1\<close>/\<open>chann2\<close>.  The batch gives the union
+    equation, and legality the disjointness that turns it into a difference.\<close>
   have S0: "since_set dn obs I = compl_set \<pi> (Since \<alpha> I \<beta>)"
     by (rule since_ok_compl_set[OF refl dn1 dn2])
   have S1: "since_set (final_dn dn is) ?obs' I = compl_set \<pi>' (Since \<alpha> I \<beta>)"
