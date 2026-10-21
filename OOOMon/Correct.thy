@@ -1,15 +1,8 @@
-(*  The TOP of the range-token development: what a whole monitor owes.
+(*  Whole-monitor correctness.
 
-    This is the statement the operator files should be read against, and writing it is what makes
-    the per-operator obligations legible.  Three layers, in this order:
-
-      comp_op    how a parent operator is wired to its children  (the wire)
-      wf_state   which monitor states are legitimate for a formula  (the invariant)
-      step_correct  one step of a well-formed monitor discharges step_ok  (the obligation)
-
-    The middle layer is the one the per-operator files needed and did not have: each constructor
-    of wf_state bundles the side conditions and the state invariant that operator's own
-    correctness theorem consumes, so a caller supplies ONE hypothesis instead of a dozen.
+    comp_op wires a parent operator to its children, each wf_state constructor bundles the side
+    conditions and state invariant that operator's correctness theorem assumes, and step_correct
+    says one step of a well-formed monitor discharges step_ok.
 *)
 
 theory Correct
@@ -20,9 +13,9 @@ begin
 
 section \<open>The wire: composing a parent operator with its children\<close>
 
-text \<open>Exactly the prefix development's \<open>comp_op\<close> shape, on the range tokens: a parent input is offered to the
-  children, each child's output batch is relayed into the parent operator tagged with that child's
-  channel, and timestamps are passed to the parent directly since no child produces them.\<close>
+text \<open>A parent input is offered to the children, each child's output batch is relayed into the
+  parent operator tagged with that child's channel, and timestamps are passed to the parent
+  directly since no child produces them.\<close>
 
 fun ii :: "'a pinput \<Rightarrow> ('k, 'a) input list" where
   "ii (pTS i t) = [TS i t]"
@@ -38,11 +31,9 @@ primcorec comp_op :: "('k :: enum \<Rightarrow> 'a poperator) \<Rightarrow> ('k,
 
 section \<open>Which monitor states are legitimate for a formula\<close>
 
-text \<open>One constructor per non-temporal formula shape.  Each says: the state is the wire applied to
-  well-formed children and this operator, the operator's PARAMETERS agree with the formula (the
-  attribute lists), and the operator's STATE satisfies that operator's invariant against the
-  current trace.  Reading the constructors against the per-operator theorems shows the design
-  requirement directly: a constructor carries exactly what that theorem assumes.\<close>
+text \<open>One constructor per formula shape, carrying exactly what that operator's correctness theorem
+  assumes: the operator's parameters (the attribute lists) agree with the formula, and its state
+  satisfies the operator's invariant against the current trace.\<close>
 
 inductive wf_state ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data poperator \<Rightarrow> tra \<Rightarrow> bool" where
@@ -118,23 +109,9 @@ inductive wf_state ::
      wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats \<Longrightarrow>
      wf_state \<pi> M (NegUntil \<alpha> I \<beta>)"
 
-text \<open>The two temporal constructors are the same relay shape as \<open>rwf_Exists\<close>, and the mode
-  flag is the ONLY difference between them: \<^const>\<open>special_op\<close> and
-  \<^const>\<open>wf_special\<close> are both parametric in it.  What is not the same is the wire, and that
-  is the reason these two could not simply be added alongside the spatial eight: every spatial
-  operator absorbs the broadcast timestamp with \<open>([], same)\<close>, while
-  \<open>steps_ii_special\<close> below shows \<^const>\<open>special_op\<close> RELEASES pending verdicts on
-  it.  So the parent's emission is \<open>o\<^sub>1 @ o'\<close> rather than \<open>o'\<close>, and the step
-  argument has to dispatch on the event kind.\<close>
-
 section \<open>Unfolding the wire: one parent step in terms of its children\<close>
 
-text \<open>Every composite case of the step theorem needs this: the parent's output for one input is the
-  parent operator run over the children's outputs.  For a UNARY parent there is one channel, so the
-  shape is a single relay.  Note the \<^const>\<open>ii\<close> term does not vanish in general: a timestamp is
-  offered to the parent operator directly, and only operators that emit nothing on
-  \<^const>\<open>TS\<close> may drop it.  The prefix development's \<open>step_comp_op_1\<close> is stated per
-  operator and silently relies on that; keeping it here makes the lemma usable for any parent.\<close>
+text \<open>The \<^const>\<open>ii\<close> part vanishes only for operators that emit nothing on \<^const>\<open>TS\<close>.\<close>
 
 lemma step_rcomp_op_1:
   "step (comp_op (\<lambda>_ :: 1. N) op) ev =
@@ -144,16 +121,10 @@ lemma step_rcomp_op_1:
     in (vsi @ vs', comp_op (\<lambda>_. Nk) op'))"
   by (cases ev) (simp_all add: fun_upd_1 enum_1 steps_Cons Let_def split_beta)
 
-text \<open>For a BINARY parent the order matters and is not the obvious one: \<open>Enum.enum\<close> on the
-  two-element index type is \<open>[2, 1]\<close>, so the fold offers the input to channel 2 first and the
-  parent sees channel 2's batch before channel 1's.  Any operator whose two channels are not
-  symmetric (AntiJoin above all) is affected by this, so it is stated explicitly rather than left
-  implicit in a fold.\<close>
+text \<open>\<open>Enum.enum\<close> on the two-element index type is \<open>[2, 1]\<close>, so the parent sees channel 2's
+  batch before channel 1's; this matters for operators with asymmetric channels such as AntiJoin.\<close>
 
-text \<open>The missing analogue of \<open>fun_upd_1\<close>: Base has one for the singleton index type but
-  none for the two-element one, and the binary fold needs it.  After the fold has updated both
-  channels the state function is a double update of the original, which is the plain two-branch
-  function only by extensionality over the index type.\<close>
+text \<open>The two-element analogue of \<open>fun_upd_1\<close>, needed by the binary fold.\<close>
 
 lemma fun_upd_2:
   "((\<lambda>k. if k = (1 :: 2) then a else b)(2 := b'))(1 := a')
@@ -180,11 +151,10 @@ lemma step_comp_op_2:
         comp_op (\<lambda>k. if k = 1 then N\<^sub>1' else N\<^sub>2') op\<^sub>1))"
   by (cases ev) (simp_all add: enum_2' steps_Cons Let_def split_beta fun_upd_2 fun_upd_2_read)
 
-section \<open>Wire transparency: a timestamp reaches the parent and is absorbed\<close>
+section \<open>What each operator does with the broadcast timestamp\<close>
 
 text \<open>Every non-temporal operator emits nothing for a timestamp, so the parent's
-  \<open>ii\<close> contribution is empty and its state is unchanged.  One lemma per operator, because
-  each is a separate \<open>primcorec\<close>; all six are one \<open>cases\<close> each.\<close>
+  \<open>ii\<close> contribution is empty and its state is unchanged.\<close>
 
 lemma steps_ii_filtereq: "steps (filtereq_op attrs neg t1 t2) (ii ev)
                          = ([], filtereq_op attrs neg t1 t2)"
@@ -204,11 +174,8 @@ lemma steps_ii_union: "steps (union_op dn attrs X) (ii ev) = ([], union_op dn at
 lemma steps_ii_join: "steps (join_op dn attrs bufs) (ii ev) = ([], join_op dn attrs bufs)"
   by (cases ev) (simp_all add: steps_Cons)
 
-text \<open>\<^bold>\<open>The asymmetric relay.\<close>  Every spatial operator ignores the broadcast
-  entirely -- \<open>ii ev\<close> is either empty or a timestamp it has no use for, so the step is
-  \<open>([], same)\<close>.  \<^const>\<open>special_op\<close> is the exception and this is the whole
-  reason Prev/Next need separate treatment at the wire: a timestamp is precisely the event it acts
-  on, releasing pending verdicts whose interval test has just become decidable.\<close>
+text \<open>\<^const>\<open>special_op\<close> does not absorb the broadcast: a timestamp is the event it acts on,
+  releasing pending verdicts whose interval test has just become decidable.\<close>
 
 lemma steps_ii_special:
   "steps (special_op past I dnc obs pend) (ii ev)
@@ -225,15 +192,9 @@ lemma steps_ii_antijoin: "steps (antijoin_op dn proj bufs) (ii ev)
                          = ([], antijoin_op dn proj bufs)"
   by (cases ev) (simp_all add: steps_Cons)
 
-text \<open>\<^bold>\<open>And the second asymmetric relay.\<close>  \<^const>\<open>since_op\<close> is in the same
-  position as \<^const>\<open>special_op\<close> and for the same reason, so it is stated the same way
-  rather than alongside the spatial five: a timestamp is exactly the event it acts on
-  (\<open>insert_time\<close>), releasing the window tests that have just become decidable.  The
-  parent's emission is therefore \<open>o\<^sub>1 @ o'\<close> and not \<open>o'\<close>, and the state it
-  carries forward is the one with the NEW observation sequence.  Since the window clause of
-  \<^const>\<open>compl_set\<close> went from empty to the honest quantified set, that first block is
-  itself \<open>oooverdicts @ claim\<close>: the same timestamp that releases a verdict can also retire
-  the last live candidate at a time-point and so COMPLETE it.\<close>
+text \<open>Like \<^const>\<open>special_op\<close>, \<^const>\<open>since_op\<close> acts on a timestamp (\<open>insert_time\<close>).
+  Its output is the released verdicts followed by claims: the timestamp that releases a verdict can
+  also retire the last live candidate at a time-point and so complete it.\<close>
 
 lemma steps_ii_since:
   "steps (since_op dn proj I obs attrs back_index sats) (ii ev)
@@ -249,11 +210,7 @@ lemma steps_ii_since:
       | _ \<Rightarrow> ([], since_op dn proj I obs attrs back_index sats))"
   by (cases ev) (simp_all add: steps_Cons since_op_TS Let_def case_prod_beta)
 
-text \<open>\<^const>\<open>until_op\<close> is in exactly the same position, and the mode argument is the only
-  difference: a timestamp is what makes a Future window test decidable just as it does a Past one,
-  so the broadcast is not absorbed here either.  The claim tail is there for the same reason as in
-  the Past relay: a timestamp narrows the admissible boxes and so can RETIRE the last live candidate
-  at a time-point, completing it.  What differs is only which candidates it retires, a suffix
+text \<open>As \<^const>\<open>since_op\<close>, in the Future mode: the candidates a timestamp retires are a suffix
   \<open>j \<ge> i\<close> rather than a prefix.\<close>
 
 lemma steps_ii_until:
@@ -310,12 +267,8 @@ lemma steps_ii_neguntil:
 
 section \<open>What the broadcast segment contributes to the batch\<close>
 
-text \<open>\<^const>\<open>Since\<close> is the first BINARY operator whose \<^const>\<open>ii\<close> segment does
-  not vanish, so the four facts a binary case used to get for free from
-  \<open>steps_ii_<op>\<close> have to be stated separately: the broadcast carries no verdict and no
-  claim, it is legal on any completed sets, and it moves none of them.  All four are one
-  \<open>cases\<close>, and together they let the composite batch \<open>ii ev @ relay\<close> be read
-  exactly like the pure relay the spatial operators see.\<close>
+text \<open>The broadcast segment carries no verdict and no claim, is legal on any completed sets and
+  moves none of them, so a batch \<open>ii ev @ relay\<close> reads like a pure relay.\<close>
 
 lemma ii_no_Val: "Val k i v \<notin> set (ii ev)"
   by (cases ev) auto
@@ -330,9 +283,8 @@ lemma final_dn_ii: "final_dn dn (ii ev) = dn"
   by (cases ev) simp_all
 
 text \<open>The relayed segment, dually: \<^const>\<open>oi\<close> writes a verdict or a claim and never a
-  timestamp, and a claim it writes covers exactly what the child announced.  The second is the
-  \<^const>\<open>Stl\<close> counterpart of \<open>Val_in_map_roi\<close>, which the range track had only in
-  the verdict direction.\<close>
+  timestamp, and a claim it writes covers exactly what the child announced (the
+  \<^const>\<open>Stl\<close> counterpart of \<open>Val_in_map_roi\<close>).\<close>
 
 text \<open>Stated on the SINGLE relayed token rather than on the batch: \<open>auto\<close> pushes a
   bounded quantifier through \<open>set (map f xs)\<close> before any batch-shaped rule can fire, so a
@@ -349,8 +301,7 @@ proof -
   have yc: "y = oStl c" using r by (cases y) auto
   show ?thesis using announced_oStl y unfolding yc by simp
 qed
-text \<open>The leaves are stateless: whatever the input, the operator that comes back is the same one.
-  This is what makes their preservation obligation trivial.\<close>
+text \<open>\<^const>\<open>pred_op\<close> is stateless, and \<^const>\<open>equality_op\<close> only advances its high-water mark.\<close>
 
 lemma pred_op_state: "snd (step (pred_op p ts) ev) = pred_op p ts"
   by (cases ev) simp_all
@@ -361,86 +312,16 @@ lemma equality_op_state:
                                 | pTS i t \<Rightarrow> max n (Suc i))"
   by (cases ev) simp_all
 
-(*  The step theorem of the range development, and the batch theorem derived from it.
-
-    ONE induction over wf_state covers all eight non-temporal constructors; steps_correct
-    follows from it by step_ok_trans rather than by a second induction.
-
-    Everything it depends on is proven:
-      the wire            comp_op, step_rcomp_op_1, step_comp_op_2   (Correct)
-      the invariant       wf_state, 8 constructors                      (Correct)
-      the obligation      step_ok, step_ok_trans, step_ok_Nil         (Spec.thy)
-      monotonicity        oooverdicts_mono(_list), compl_set_mono(_list)  (Spec.thy)
-      per operator        <op>_op_step_ok / _state_steps                (per-operator theories)
-*)
-
 section \<open>The step theorem, by induction over wf_state\<close>
 
-section \<open>The step theorem: ONE statement, by induction over wf_state\<close>
-
-text \<open>The obligation of the whole development, in the shape the prefix track uses
-  (\<open>Correct.step_correct\<close>): a well-formed monitor takes one legal input to a monitor that is
-  still well-formed, and its output discharges \<^const>\<open>step_ok\<close>.  The first conjunct is what
-  makes the second usable over a run, and it is also the PRESERVATION statement for every
-  operator's invariant, so there is no separate maintenance lemma to write.
-
-  Per constructor the remaining work is exactly this:
-
-    \<^item> \<open>rwf_Pred\<close>, \<open>rwf_Equality\<close>  the per-operator theorem is already the
-        conclusion; preservation is trivial because the leaves hold no state.
-    \<^item> \<open>rwf_FilterEq\<close>, \<open>rwf_ExtendEq\<close>  relay the child's batch through
-        \<open>step_rcomp_op_1\<close>, then apply the operator's own \<open>_step_ok\<close>; preservation is
-        again trivial (no state).
-    \<^item> \<open>rwf_Exists\<close>  as above, plus re-establishing \<open>wf_exists\<close>: the buffer
-        gains exactly the emitted tuples and the completed set gains the announced range.
-    \<^item> \<open>rwf_Union\<close>, \<open>rwf_Join\<close>, \<open>rwf_AntiJoin\<close>  use
-        \<open>step_comp_op_2\<close> (channel 2 FIRST), discharge the merged-stream side conditions
-        (\<open>merge1\<close>/\<open>merge2\<close>/\<open>fin1\<close>/\<open>fin2\<close>) from the two children's
-        conclusions, and re-establish \<open>wf_union\<close> / \<open>wf_join\<close> /
-        \<open>wf_antijoin\<close>.
-
-  Stated here and left open deliberately: it is the single obligation the operator layer was built
-  to discharge, and every hypothesis it needs is now in place.\<close>
-
-
-text \<open>The case skeleton, with the fact to cite in each.  Every lemma named here is PROVEN and in
-  the session; only the four invariant-preservation arguments are new work.
-
-  \<^item> \<open>rwf_Pred\<close>      \<open>pred_op_state\<close> gives \<open>M' = M\<close>, so preservation is
-      \<open>rwf_Pred\<close> again with the same \<open>vars\<close>; the obligation is
-      \<open>pred_op_step_ok\<close>.
-  \<^item> \<open>rwf_Equality\<close>  \<open>equality_op_state\<close> and \<open>equality_op_step_ok\<close>,
-      likewise.
-  \<^item> \<open>rwf_FilterEq\<close>  \<open>step_rcomp_op_1\<close> unfolds the wire;
-      \<open>steps_ii_filtereq\<close> kills the timestamp contribution, leaving the child relay;
-      \<open>filtereq_op_step_ok\<close> is the obligation with the IH supplying its \<open>child\<close>
-      premise; preservation is \<open>rwf_FilterEq\<close> with the IH's \<open>wf_state \<pi>' M\<^sub>\<alpha>' \<alpha>\<close>
-      and the same three side conditions, none of which mention the trace.
-  \<^item> \<open>rwf_ExtendEq\<close>  identical, with \<open>steps_ii_extendeq\<close> and
-      \<open>extendeq_op_step_ok\<close>.
-  \<^item> \<open>rwf_Exists\<close>    as above with \<open>steps_ii_exists\<close> and
-      \<open>exists_op_step_ok\<close>, PLUS re-establishing \<open>wf_exists\<close>: the completed set
-      grows by the child's announced range (\<open>set_of_final_dn_map_oi_same\<close> at arity one)
-      and the buffer grows by exactly the emitted tuples (\<open>exists_op_emitted_step\<close>).
-  \<^item> \<open>rwf_Union\<close>, \<open>rwf_Join\<close>, \<open>rwf_AntiJoin\<close>
-      \<open>step_comp_op_2\<close> unfolds the wire, CHANNEL 2 FIRST, so the parent's input list is
-      \<open>ii ev @ map (oi 2) out\<^sub>\<beta> @ map (oi 1) out\<^sub>\<alpha>\<close>; \<open>steps_ii_*\<close> drops the
-      first part and \<open>steps_append\<close> merges the rest into one batch.  Then:
-        \<open>legal\<close>              \<open>valid_inputs_map_oi\<close> + \<open>valid_inputs_append\<close>
-        \<open>merge1\<close>/\<open>merge2\<close>  the two children's verdict conjuncts, since \<open>oi k\<close>
-                                  tags exactly channel \<open>k\<close>
-        \<open>fin1\<close>/\<open>fin2\<close>      \<open>set_of_final_dn_map_oi_same\<close>/\<open>_other\<close> plus
-                                  \<open>final_dn_append\<close> and the children's completion conjuncts
-      and the operator's \<open>_step_ok\<close> closes the obligation.  Preservation re-establishes
-      \<open>wf_union\<close> / \<open>wf_join\<close> / \<open>wf_antijoin\<close> from the same facts.\<close>
+text \<open>The first conjunct, preservation of \<^const>\<open>wf_state\<close>, makes the second usable over a run;
+  it is also the preservation statement of every operator's invariant.\<close>
 
 theorem step_correct:
   "wf_state \<pi> M \<phi> \<Longrightarrow> extends ev \<pi> \<pi>' \<Longrightarrow> step M ev = (out, M') \<Longrightarrow>
    wf_state \<pi>' M' \<phi> \<and> step_ok \<pi> \<pi>' out \<phi>"
 proof (induct \<pi> M \<phi> arbitrary: ev \<pi>' out M' rule: wf_state.induct)
   case (rwf_Pred M p ts \<pi>)
-  text \<open>The leaf holds no state, so the operator that comes back is the one that went in and
-    preservation is the same constructor with the same side condition.\<close>
   have Meq: "M = pred_op p ts" by (rule rwf_Pred.hyps(1))
   have vars: "\<forall>t \<in> set ts. Formula.is_Var t \<or> Formula.is_Const t" by (rule rwf_Pred.hyps(2))
   have M'eq: "M' = pred_op p ts"
@@ -492,10 +373,8 @@ next
   qed
 next
   case (rwf_FilterEq M M\<^sub>\<alpha> attrs neg t1 t2 \<pi> \<alpha>)
-  text \<open>A relay.  The wire unfolding splits the parent's output into the timestamp contribution,
-    which \<open>steps_ii_filtereq\<close> shows is empty, and the child relay, which the operator's own
-    batch theorem handles.  Preservation is the same constructor: the operator is stateless and the
-    three side conditions do not mention the trace.\<close>
+  text \<open>Preservation is the same constructor: \<^const>\<open>filtereq_op\<close> is stateless and the three
+    side conditions do not mention the trace.\<close>
   have Meq: "M = comp_op (\<lambda>_ :: 1. M\<^sub>\<alpha>) (filtereq_op attrs neg t1 t2)" by (rule rwf_FilterEq.hyps(1))
   have attrs: "attrs = fv_tra \<alpha>" by (rule rwf_FilterEq.hyps(4))
   have fvt1: "Formula.fv_trm t1 \<subseteq> FV_tra \<alpha>" by (rule rwf_FilterEq.hyps(5))
@@ -639,11 +518,6 @@ next
   qed
 next
   case (rwf_Union M M\<^sub>\<alpha> M\<^sub>\<beta> dn attrs X \<pi> \<alpha> \<beta>)
-  text \<open>The binary shape.  \<open>step_comp_op_2\<close> unfolds the wire CHANNEL 2 FIRST, so the parent's
-    input list is \<open>map (oi 2) outs\<^sub>\<beta> @ map (oi 1) outs\<^sub>\<alpha>\<close> once
-    \<open>steps_ii_union\<close> has dropped the timestamp part, and \<open>steps_append\<close> merges the two
-    relays into one batch.  Every side condition of the operator's theorem is then discharged from
-    the two children's conclusions by the bridge lemmas.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>) (union_op dn attrs X)"
     by (rule rwf_Union.hyps(1))
   have wf: "wf_union \<pi> \<alpha> \<beta> dn attrs X" by (rule rwf_Union.hyps(6))
@@ -1012,14 +886,10 @@ next
   qed
 next
   case (rwf_Prev M M\<^sub>\<beta> I dnc obs pend \<pi> \<beta>)
-  text \<open>The relay shape once more, but this is the first case where the parent's own
-    \<open>ii\<close> contribution is NOT empty.  A timestamp is exactly the event
-    \<^const>\<open>special_op\<close> acts on, so the batch is \<open>ii ev @ map (oi 0) outs\<close> and
-    the emission is the whole of it; \<open>steps_append\<close> keeps that a single batch, which is the
-    form all three step-obligation lemmas are stated in.  Everything then dispatches on the event
-    kind, because the three lemmas differ in which set moves: a fact moves nothing, a claim moves
-    the completed set, and a timestamp moves the observation sequence AND relays whatever the child
-    announced, so it moves the completed set too.\<close>
+  text \<open>The broadcast does not drop out here: a timestamp is the event \<^const>\<open>special_op\<close>
+    acts on, so the batch is \<open>ii ev @ map (oi 0) outs\<close>.  The proof dispatches on the event
+    kind: a fact moves nothing, a claim moves the completed set, and a timestamp moves the
+    observation sequence and, through the relayed announcements, the completed set.\<close>
   have Meq: "M = comp_op (\<lambda>_ :: 1. M\<^sub>\<beta>) (special_op True I dnc obs pend)"
     by (rule rwf_Prev.hyps(1))
   have wf: "wf_special \<pi> True I \<beta> dnc obs pend" by (rule rwf_Prev.hyps(4))
@@ -1133,14 +1003,7 @@ next
   qed
 next
   case (rwf_Next M M\<^sub>\<beta> I dnc obs pend \<pi> \<beta>)
-  text \<open>The relay shape once more, but this is the first case where the parent's own
-    \<open>ii\<close> contribution is NOT empty.  A timestamp is exactly the event
-    \<^const>\<open>special_op\<close> acts on, so the batch is \<open>ii ev @ map (oi 0) outs\<close> and
-    the emission is the whole of it; \<open>steps_append\<close> keeps that a single batch, which is the
-    form all three step-obligation lemmas are stated in.  Everything then dispatches on the event
-    kind, because the three lemmas differ in which set moves: a fact moves nothing, a claim moves
-    the completed set, and a timestamp moves the observation sequence AND relays whatever the child
-    announced, so it moves the completed set too.\<close>
+  text \<open>As the \<open>rwf_Prev\<close> case, with mode flag \<open>False\<close>.\<close>
   have Meq: "M = comp_op (\<lambda>_ :: 1. M\<^sub>\<beta>) (special_op False I dnc obs pend)"
     by (rule rwf_Next.hyps(1))
   have wf: "wf_special \<pi> False I \<beta> dnc obs pend" by (rule rwf_Next.hyps(4))
@@ -1168,8 +1031,6 @@ next
     unfolding cv[symmetric] by (auto simp: Val_in_map_roi Val_in_roi_image)
   have leg: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. fv_tra \<beta>) (map (oi (0::1)) outs)"
     by (rule valid_inputs_map_oi) (use cl dn in simp)
-  text \<open>\<^const>\<open>oi\<close> tags a verdict or a claim and never a timestamp, so the relay segment
-    carries none and the broadcast one is the only one in the batch.\<close>
   have ntsi: "\<And>j u. TS j u \<notin> set (map (oi (0::1)) outs)"
   proof -
     fix j u
@@ -1187,8 +1048,6 @@ next
     have inse: "ins = map (oi (0::1)) outs" unfolding ins_def pVal by simp
     have osv: "steps (special_op False I dnc obs pend) (map (oi (0::1)) outs) = (o', op')"
       using os unfolding inse .
-    text \<open>A fact moves no completed set, so the child announced nothing and every claim token it
-      relayed covers an empty range.\<close>
     have deg: "\<forall>k' c. Stl k' c \<notin> set (map (oi (0::1)) outs)"
     proof (rule oi_no_Stl)
       show "announced outs = {}" using cc compl_set_pVal[OF ext'] by simp
@@ -1214,10 +1073,6 @@ next
       using os unfolding inse .
     have legTS: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. fv_tra \<beta>)
                    (TS i t # map (oi (0::1)) outs)" using leg by simp
-    text \<open>The relay segment of a timestamp event is NOT claim-free: the child's own completion
-      delta rides on it, so this branch passes \<open>cc\<close> and \<open>mono\<close> through exactly
-      as the claim branch does, and the completed set the batch ends with is
-      \<^const>\<open>final_dnc\<close> rather than \<open>dnc\<close>.\<close>
     from wf_special_step[OF wf ext' vnone ntsi leg ost child cc mono]
     obtain pend' where
       opeq: "op' = special_op False I (final_dnc dnc (map (oi (0::1)) outs))
@@ -1254,18 +1109,10 @@ next
   qed
 next
   case (rwf_Since M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
-  text \<open>The binary shape of \<open>rwf_Join\<close> and the asymmetric relay of \<open>rwf_Prev\<close> at
-    the same time, which is what makes this the first case that is not a variant of one already
-    done: the wire unfolding is \<open>step_comp_op_2\<close> (CHANNEL 2 FIRST) so the batch is
-    \<open>ii ev @ map (oi 2) outs\<^sub>\<beta> @ map (oi 1) outs\<^sub>\<alpha>\<close>, and the leading
-    broadcast does NOT drop out, because a timestamp is exactly the event this operator acts on.
-
-    Two obligations are new here and neither has an analogue in the eight spatial cases.
-    \<^const>\<open>valid_ts\<close> demands a literal cover below the floor every claim in the batch
-    produces, and \<open>refl'\<close> demands that the observation sequence the batch ENDS with reflect
-    the new trace.  Both are settled once, by \<open>key\<close> below, and both dispatch on the event
-    kind for the same reason the Prev/Next cases do: only a timestamp moves the observation
-    sequence, and only a claim moves a completed set.\<close>
+  text \<open>The binary wire of \<open>rwf_Join\<close> with the non-vanishing broadcast of \<open>rwf_Prev\<close>:
+    the batch is \<open>ii ev @ map (oi 2) outs\<^sub>\<beta> @ map (oi 1) outs\<^sub>\<alpha>\<close>.  Unlike the spatial
+    cases, it must satisfy \<^const>\<open>valid_ts\<close> and \<^const>\<open>pinned_ins\<close>, and the observation
+    sequence it ends with must reflect \<open>\<pi>'\<close>; \<open>key\<close> proves all three by cases on the event.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (since_op dn proj I obs attrs back_index sats)"
     by (rule rwf_Since.hyps(1))
@@ -1352,10 +1199,9 @@ next
     ultimately show ?thesis unfolding fsplit
       using d2 cc2 compl_set_mono[OF rwf_Since.prems(1), of \<beta>] by blast
   qed
-  text \<open>Everything the relayed segment can push below a floor is a DECIDED time-point of the new
-    trace: it either already sat in a completed set, which is contained in
-    \<^const>\<open>dset\<close>, or the child just announced it, and an announcement is a completion
-    delta.  That containment is the whole hypothesis \<open>valid_ts_no_TS\<close> needs.\<close>
+  text \<open>Every completed and every relayed-claimed time-point is decided in \<open>\<pi>'\<close>: a completed
+    set is contained in \<^const>\<open>dset\<close>, and an announcement is a completion delta.  These are the
+    hypotheses of \<open>valid_ts_no_TS\<close> and \<open>pinned_ins_no_TS\<close>.\<close>
   have dsub: "dset \<pi> \<subseteq> dset \<pi>'" by (rule extends_dset_mono[OF rwf_Since.prems(1)])
   have dnsub: "set_of (dn k) \<subseteq> dset \<pi>'" for k :: 2
   proof (cases "k = 1")
@@ -1388,15 +1234,10 @@ next
       thus ?thesis using ann1 by blast
     qed
   qed
-  text \<open>\<^bold>\<open>The three new obligations, together.\<close>  They travel as a group because
-    they depend on the same case split, and because the observation sequence the first two speak
-    about is the one the first has to be read against: on a timestamp the batch ends with the
-    INSERTED sequence, and it is that sequence which must reflect \<open>\<pi>'\<close> and carry the
-    literals the relayed claims demand.  \<^const>\<open>pinned_ins\<close> is the third, and it is the
-    one \<^const>\<open>valid_ts\<close> does NOT imply: a completed time-point must be DATED, or a
-    later timestamp could release a verdict inside a set this operator has already announced.  It
-    is discharged from exactly the same facts, plus \<open>wf_temporal_shape_pinned\<close> for the head of a
-    timestamp batch.\<close>
+  text \<open>On a timestamp the batch ends with the inserted observation sequence, which must reflect
+    \<open>\<pi>'\<close>.  \<^const>\<open>pinned_ins\<close> does not follow from \<^const>\<open>valid_ts\<close>: a completed
+    time-point must be dated, or a later timestamp could release a verdict inside a set this
+    operator has already announced.\<close>
   have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
@@ -1430,8 +1271,8 @@ next
     have inse: "ins = TS i t # rel" unfolding ins_def pTS by simp
     have oaf: "obs_after obs ins = insert_into_obsseq i t obs"
       unfolding inse by (simp add: obs_after_no_TS[OF nts])
-    text \<open>The timestamp lands at or above the joint floor, because it lands at a time-point the
-      trace has not decided and the floor is below every decided one.\<close>
+    text \<open>The timestamp lands at a time-point the trace has not decided, hence one the alpha
+      channel has not completed.\<close>
     have notd: "i \<notin> dset \<pi>"
     proof
       assume "i \<in> dset \<pi>"
@@ -1516,11 +1357,7 @@ next
   qed
 next
   case (rwf_Until M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
-  text \<open>Line for line the case above, and deliberately so: nothing in the WIRE knows which
-    temporal direction the operator reads.  The batch, the three obligations of \<open>key\<close>
-    (\<^const>\<open>valid_ts\<close>, \<open>refl'\<close> and \<^const>\<open>pinned_ins\<close>) and the three
-    merged-stream side conditions are settled by the identical argument, because all of them speak
-    about the token stream and the completed sets rather than about the window.\<close>
+  text \<open>As the \<open>rwf_Since\<close> case: none of the facts assembled here depends on the window direction.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (until_op dn proj I obs attrs back_index sats)"
     by (rule rwf_Until.hyps(1))
@@ -1637,13 +1474,6 @@ next
       thus ?thesis using ann1 by blast
     qed
   qed
-  text \<open>\<^bold>\<open>The same three obligations as the Past case, and by the same argument.\<close>
-    \<^const>\<open>pinned_ins\<close> is the one the Future batch theorem newly asks for, and neither the
-    direction of the window nor the shape of the claim enters its proof: it says a DECIDED
-    time-point is DATED, which is a statement about the completed sets and the observation
-    sequence.  So the two no-timestamp branches are \<open>pinned_ins_no_TS\<close> off the facts
-    \<open>valid_ts_no_TS\<close> already consumes, and the timestamp branch is
-    \<open>wf_temporal_shape_pinned\<close> for the head plus the relayed tail.\<close>
   have key: "obs_reflects \<pi>' (obs_after obs ins) \<and> valid_ts obs ins
            \<and> pinned_ins dn obs ins"
   proof (cases ev)
@@ -1758,24 +1588,8 @@ next
   qed
 next
   case (rwf_NegSince M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
-  text \<open>Structurally the \<open>rwf_Since\<close> case, and deliberately so.  The three places it
-    differs all trace back to one fact, that this operator READS its alpha completed set:
-
-    \<^item> the invariant and the cover travel over \<open>absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)\<close>
-      rather than over the verdict set, so \<open>fin1\<close> is needed to move it to \<open>\<pi>'\<close>;
-    \<^item> \<open>neg_since_op_step_ok\<close> takes \<open>fin1\<close> a SECOND time, as its \<open>mergeC\<close>
-      hypothesis, because the completed set appears in the specification of
-      \<^const>\<open>NegSince\<close> through \<^const>\<open>absent\<close>;
-    \<^item> nothing else.  In particular \<open>key\<close> -- the three obligations that made the
-      \<open>rwf_Since\<close> case the first non-variant -- is word for word the same, because it is a
-      statement about the OBSERVATION sequence and the completed sets, and neither the negation nor
-      the emitting claim branch touches that argument.
-
-    What the window clause DID change is which facts leave this case.  The operator now announces,
-    so \<^const>\<open>pinned_ins\<close> travels to the batch theorem and \<open>fin2\<close> travels a
-    second time as \<open>chann2\<close>: the completion channel reads BOTH children's completed sets,
-    whereas the negated verdict channel reads only the alpha one.  Neither is a new burden on the
-    wire.  Both were already assembled here for other purposes.\<close>
+  text \<open>As the \<open>rwf_Since\<close> case, with the invariant and the cover read at
+    \<open>absent (set_of (dn 1)) (oooverdicts \<pi> \<alpha>)\<close>; \<open>key\<close> is unchanged.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (neg_since_op dn proj I obs attrs back_index sats)"
     by (rule rwf_NegSince.hyps(1))
@@ -2001,10 +1815,7 @@ next
   qed
 next
   case (rwf_NegUntil M M\<^sub>\<alpha> M\<^sub>\<beta> dn proj I obs attrs back_index sats \<pi> \<alpha> \<beta>)
-  text \<open>The \<open>wf_NegSince\<close> case with the mode flipped, and the wire does not notice the
-    difference: every fact this case assembles -- the two merge equations, the two completion
-    equations, the legality of the relayed segment, and the \<open>key\<close> triple -- is a statement
-    about the CARRIER and the OBSERVATION SEQUENCE.\<close>
+  text \<open>As the \<open>rwf_NegSince\<close> case, with the mode flipped.\<close>
   have Meq: "M = comp_op (\<lambda>k. if k = (1 :: 2) then M\<^sub>\<alpha> else M\<^sub>\<beta>)
                    (neg_until_op dn proj I obs attrs back_index sats)"
     by (rule rwf_NegUntil.hyps(1))
@@ -2231,10 +2042,8 @@ qed
 
 section \<open>The batch theorem, DERIVED from the step theorem\<close>
 
-text \<open>No new content: the step theorem plus \<open>step_ok_trans\<close> and list-level
-  monotonicity give the batch statement by plain list induction, exactly as
-  \<open>Correct.steps_correct\<close> does.  This is what \<open>step_ok_trans\<close> was for, and it is
-  why the obligation had to be phrased as a DELTA in the first place: deltas concatenate.\<close>
+text \<open>\<^const>\<open>step_ok\<close> is phrased as a delta so that \<open>step_ok_trans\<close> concatenates steps;
+  the batch theorem then follows by list induction.\<close>
 
 theorem steps_correct:
   "wf_state \<pi> M \<phi> \<Longrightarrow> extends_list evs \<pi> \<pi>' \<Longrightarrow> steps M evs = (out, M') \<Longrightarrow>
