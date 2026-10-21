@@ -4,14 +4,10 @@ begin
 
 section \<open>The operator, with per-time-point GC\<close>
 
-text \<open>Join emits the matches of an incoming tuple against the OTHER channel's buffer at the same
-  time-point and files the tuple away (channel 1 as the left operand, channel 2 as the right).  A
-  joined pair is produced once, when the second of its two tuples arrives, so no dedup history is
-  needed on the verdict side.  A tuple is only worth keeping while the other channel can still
-  send a partner at its time-point: once the other channel has settled \<open>i\<close>, no partner will
-  come.  So a tuple arriving at a time-point the other channel has already settled is not filed at
-  all, and when channel \<open>k\<close> settles \<open>c\<close> the other channel's entries at \<open>c\<close> are dropped.
-  This is AntiJoin's collection discipline, and it never waits for a gap below \<open>c\<close> to close.\<close>
+text \<open>A joined pair is produced once, when the second of its two tuples arrives, so no dedup
+  history is needed.  A tuple is kept only while the other channel can still send a partner at its
+  time-point: it is not filed if the other channel has settled that time-point, and it is dropped
+  when the other channel does.\<close>
 
 primcorec join_op ::
   "(2 \<Rightarrow> tpset) \<Rightarrow> (2 \<Rightarrow> nat list) \<Rightarrow> 'a bufs \<Rightarrow> 'a binary_op" where
@@ -69,7 +65,7 @@ lemma join_op_Val2:
   "step (join_op dn attrs bufs) (Val 2 i v)
    = (map (oVal i) (join_with_buffer_lhs (attrs 1) (buf_at bufs 1 i) (attrs 2) v),
       join_op dn attrs (if covered (dn 1) i then bufs else buf_add 2 i v bufs))"
-  by (simp add: Let_def other_def)text \<open>An incoming channel-1 tuple emits exactly its join with the channel-2 buffer.\<close>
+  by (simp add: Let_def other_def)
 
 lemma join_out_Val1:
   assumes "length v = length (attrs 1)" "distinct (attrs 1)" "distinct (attrs 2)"
@@ -347,10 +343,8 @@ qed
 
 section \<open>Spec-level verdict law\<close>
 
-text \<open>The congruence step the two \<open>smt\<close> calls below were reconstructing: a
-  \<^const>\<open>map_upds\<close> valuation restricted to a subformula's free variables IS that
-  subformula's own witness, so \<open>ooomon_cong\<close> applies.  Stated once here
-  rather than rebuilt at each site.\<close>
+text \<open>A \<^const>\<open>map_upds\<close> valuation restricted to a subformula's free variables agrees with
+  that subformula's own witness, so \<open>ooomon_cong\<close> transfers satisfaction.\<close>
 
 lemma ooomon_agree_transfer:
   "ooomon \<pi> v' i \<alpha> \<Longrightarrow> \<forall>x \<in> FV_tra \<alpha>. w ! x = v' ! x \<Longrightarrow> ooomon \<pi> w i \<alpha>"
@@ -487,7 +481,6 @@ next
       and lv: "length v = length (attrs k)" and vo: "valid_inputs dn attrs is" by simp_all
     define B' where "B' = (if covered (dn (other k)) i then bufs else buf_add k i v bufs)"
     have M1: "M1 = join_op dn attrs B'" using s1 Val by (simp add: Let_def B'_def)
-    text \<open>Every joined tuple has the joint width, and carries the time-point the input carried.\<close>
     text \<open>The emitted set is one of the two singleton JOINs already characterised, and
       \<^const>\<open>JOIN\<close> pins both the width and the time-point of every element it contains.\<close>
     have o1J: "{(u, j). oVal j u \<in> set o1}
@@ -569,15 +562,9 @@ qed
 
 section \<open>The invariant a Join carries, and the assembly\<close>
 
-text \<open>Join needs no dedup history: a joined pair is emitted once, when the second of its two
-  tuples arrives.  What its invariant must say instead is that each buffer holds exactly that
-  channel's verdicts so far at the time-points the OTHER channel has not settled, since the batch
-  lemma's three cross joins are stated against the buffers.\<close>
-
-text \<open>Well-formedness in the prefix development's shape (\<open>wf_join\<close>).  Each buffer is cut at the
-  other channel's settled set, which is exactly what the operator collects.  Without the cut the
-  predicate would be unsatisfiable after any completion, because the operator has dropped entries
-  the specification still contains.\<close>
+text \<open>Each buffer is cut at the other channel's settled set, which is exactly what the operator
+  collects.  Without the cut the predicate would be unsatisfiable after a completion, since the
+  operator has dropped entries the specification still contains.\<close>
 
 definition wf_join ::
   "(Formula.name \<times> event_data list) rtrace \<Rightarrow> tra \<Rightarrow> tra \<Rightarrow>
@@ -662,15 +649,10 @@ proof -
     using join_op_legal_steps[OF legal d1' d2'] lb1 lb2 steps by blast
   show ?thesis unfolding step_ok_def
   proof (intro conjI)
-    text \<open>The three cross joins are exactly the delta.  JOIN distributes over unions in each
-      argument, so the FOUR products of \<open>(old \<union> new)\<close> against \<open>(old \<union> new)\<close> are the
-      three emitted here plus old-with-old, which was emitted before this batch.\<close>
-    text \<open>The three cross joins are exactly the delta.  This is NOT pure set algebra: a joined
-      tuple can in principle be re-derived from a different pair, so the step needs
-      \<open>JOIN_DiffL\<close> / \<open>JOIN_DiffR\<close>, which say the join distributes over set difference
-      once the tuples have the declared widths and the attribute lists are distinct.  Those are
-      the injectivity facts the prefix development already established, and they are what stops
-      the operator re-emitting an old verdict.\<close>
+    text \<open>The three cross joins are exactly the delta.  A joined tuple can arise from different
+      pairs, so this needs \<open>JOIN_DiffL\<close>/\<open>JOIN_DiffR\<close>: the join distributes over set
+      difference in an argument whose tuples have the declared width and whose attribute list is
+      duplicate-free, which stops the operator re-emitting an old verdict.\<close>
     show "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi>' (Join \<alpha> \<beta>) - oooverdicts \<pi> (Join \<alpha> \<beta>)"
     proof -
       have attrsE: "(\<lambda>k. if k = (1::2) then fv_tra \<alpha> else fv_tra \<beta>) = attrs"
@@ -755,11 +737,9 @@ qed
 
 section \<open>The state a batch leaves behind\<close>
 
-text \<open>Join's analogue of \<open>union_op_state_steps\<close>, tracking BOTH buffers.  Each final buffer is the
-  old one plus that channel's batch, minus the time-points the OTHER channel has settled by the
-  end of the batch.  A tuple that was never filed, or was dropped, sits at such a time-point, and
-  a filed tuple at a time-point the other channel settles later is dropped exactly then.  The
-  incoming buffers must already be cut.\<close>
+text \<open>A tuple that was never filed, or was dropped, sits at a time-point the other channel has
+  settled, and a filed tuple at a time-point the other channel settles later is dropped exactly
+  then.\<close>
 
 lemma join_op_state_steps:
   "valid_inputs dn attrs is \<Longrightarrow>
