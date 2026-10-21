@@ -4,11 +4,6 @@ begin
 
 section \<open>The abstract EXTEND set and its injectivity\<close>
 
-text \<open>The widening transform, the side condition that makes it total, and the recovery chain
-  \<open>ext_tuple_recover\<close> \<open>\<rightarrow>\<close> \<open>ext_tuple_inj\<close>
-  \<open>\<rightarrow>\<close> \<open>EXTEND_Diff\<close> that turns injectivity into the difference law
-  the batch theorem needs.\<close>
-
 definition "ext_tuple attrs out_attrs x t w =
   map (the \<circ> ((Map.empty(attrs [\<mapsto>] w))(x \<mapsto> eval_trm (Map.empty(attrs [\<mapsto>] w)) t))) out_attrs"
 
@@ -185,12 +180,6 @@ next
   qed
 qed
 
-text \<open>Exists is not a relay: it deduplicates, so its correctness statement subtracts what the
-  operator has ALREADY emitted, recorded in \<^const>\<open>emitted\<close>.  Over a batch the emitted set
-  is the child's image under EXISTS minus that history, and the buffer grows to absorb it.  The
-  key set identity is \<open>X \<union> (Y - rb - X) = X \<union> (Y - rb)\<close>, i.e. re-adding the freshly
-  emitted tuples to the tail's complement changes nothing.\<close>
-
 section \<open>Spec-level verdict law\<close>
 
 lemma oooverdicts_ExtendEq:
@@ -266,12 +255,10 @@ qed
 
 section \<open>Assembly: the composite obligation from the child's\<close>
 
-text \<open>Same shape as the FilterEq assembly, with one extra step: \<open>EXTEND_Diff\<close> is
-  conditional, because widening a tuple is only injective once the tuples all have the child's
-  width and the child's attributes are a sub-list of the output's.  Both conditions come for
-  free here: \<open>oooverdicts_length\<close> gives the widths, and the ExtendEq free-variable set is
-  the child's plus the bound variable.  This is where the ExtendEq assembly genuinely differs
-  from the FilterEq one, and the difference is a property of the transform, not of progress.\<close>
+text \<open>\<open>EXTEND_Diff\<close> is conditional: widening is injective only on tuples of the child's
+  width, and only when the child's attributes are distinct and among the output's.
+  \<open>oooverdicts_length\<close> gives the widths, and the free variables of \<open>ExtendEq\<close> are the
+  child's plus the bound variable.\<close>
 
 theorem extendeq_op_step_ok:
   assumes child: "step_ok \<pi> \<pi>' outs \<alpha>"
