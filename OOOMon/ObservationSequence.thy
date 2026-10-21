@@ -794,8 +794,8 @@ qed
 
 subsection \<open>The update as splitting the observation that contains the time-point\<close>
 
-text \<open>The paper presents \<^const>\<open>insert_into_obsseq\<close> as replacing the unique observation
-  that contains the new time-point by its split; a literal never needs splitting.\<close>
+text \<open>\<^const>\<open>insert_into_obsseq\<close> replaces the unique observation that contains the new
+  time-point by its split, \<open>split_obs\<close>; a literal never needs splitting.\<close>
 
 fun split_obs :: "tp \<Rightarrow> ts \<Rightarrow> obs \<Rightarrow> obs_seq" where
   "split_obs i t (Interval j u k u') =
