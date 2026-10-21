@@ -566,6 +566,338 @@ next
   show ?case unfolding ooomon_rt_NegUntil_box kleene_NegUntil_C using NegUntil.IH by simp
 qed
 
+section \<open>The family as two sets\<close>
+
+text \<open>A refutation excludes a confirmation, because a candidate with a certain window is
+  reachable.\<close>
+
+lemma kleene_Next_R:
+  "kleene \<pi> v i (Next I \<beta>) = Refuted \<longleftrightarrow>
+     kleene \<pi> v (Suc i) \<beta> = Refuted \<or> Suc i \<notin> nreach \<pi> I i"
+proof
+  assume "kleene \<pi> v i (Next I \<beta>) = Refuted"
+  thus "kleene \<pi> v (Suc i) \<beta> = Refuted \<or> Suc i \<notin> nreach \<pi> I i" by simp
+next
+  assume r: "kleene \<pi> v (Suc i) \<beta> = Refuted \<or> Suc i \<notin> nreach \<pi> I i"
+  have "\<not> (fbox \<pi> I i (Suc i) \<and> kleene \<pi> v (Suc i) \<beta> = Confirmed)"
+    using r fbox_nreach[of \<pi> I i "Suc i"] by auto
+  thus "kleene \<pi> v i (Next I \<beta>) = Refuted" using r by simp
+qed
+
+lemma kleene_Prev_R:
+  "kleene \<pi> v i (Prev I \<beta>) = Refuted \<longleftrightarrow>
+     (case i of 0 \<Rightarrow> True | Suc j \<Rightarrow> kleene \<pi> v j \<beta> = Refuted \<or> j \<notin> nreach_past \<pi> I i)"
+proof (cases i)
+  case 0 thus ?thesis by simp
+next
+  case (Suc j)
+  have "\<not> (pbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed)"
+    if "kleene \<pi> v j \<beta> = Refuted \<or> j \<notin> nreach_past \<pi> I i"
+    using that pbox_nreach_past[of \<pi> I i j] Suc by auto
+  thus ?thesis using Suc by auto
+qed
+
+lemma kleene_Since_R:
+  "kleene \<pi> v i (Since \<alpha> I \<beta>) = Refuted \<longleftrightarrow>
+     (\<forall>j \<in> nreach_past \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+        (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted))"
+proof
+  assume "kleene \<pi> v i (Since \<alpha> I \<beta>) = Refuted"
+  thus "\<forall>j \<in> nreach_past \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+          (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted)"
+    by (simp only: kleene.simps if3_simps) blast
+next
+  assume r: "\<forall>j \<in> nreach_past \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+               (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted)"
+  have nc: "\<not> (\<exists>j\<le>i. pbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+               (\<forall>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed))"
+  proof
+    assume "\<exists>j\<le>i. pbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+              (\<forall>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed)"
+    then obtain j where ji: "j \<le> i" and pb: "pbox \<pi> I i j"
+      and bj: "kleene \<pi> v j \<beta> = Confirmed" and ak: "\<forall>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed"
+      by blast
+    have "j \<in> nreach_past \<pi> I i" by (rule pbox_nreach_past[OF pb ji])
+    hence "kleene \<pi> v j \<beta> = Refuted \<or> (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted)"
+      using r by blast
+    thus False using bj ak by auto
+  qed
+  show "kleene \<pi> v i (Since \<alpha> I \<beta>) = Refuted"
+    using nc r by (simp only: kleene.simps if3_simps) blast
+qed
+
+lemma kleene_Until_R:
+  "kleene \<pi> v i (Until \<alpha> I \<beta>) = Refuted \<longleftrightarrow>
+     (\<forall>j \<in> nreach \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+        (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted))"
+proof
+  assume "kleene \<pi> v i (Until \<alpha> I \<beta>) = Refuted"
+  thus "\<forall>j \<in> nreach \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+          (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted)"
+    by (simp only: kleene.simps if3_simps) blast
+next
+  assume r: "\<forall>j \<in> nreach \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+               (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted)"
+  have nc: "\<not> (\<exists>j\<ge>i. fbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+               (\<forall>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed))"
+  proof
+    assume "\<exists>j\<ge>i. fbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+              (\<forall>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed)"
+    then obtain j where ij: "i \<le> j" and fb: "fbox \<pi> I i j"
+      and bj: "kleene \<pi> v j \<beta> = Confirmed" and ak: "\<forall>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed"
+      by blast
+    have "j \<in> nreach \<pi> I i" by (rule fbox_nreach[OF fb ij])
+    hence "kleene \<pi> v j \<beta> = Refuted \<or> (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted)"
+      using r by blast
+    thus False using bj ak by auto
+  qed
+  show "kleene \<pi> v i (Until \<alpha> I \<beta>) = Refuted"
+    using nc r by (simp only: kleene.simps if3_simps) blast
+qed
+
+lemma kleene_NegSince_R:
+  "kleene \<pi> v i (NegSince \<alpha> I \<beta>) = Refuted \<longleftrightarrow>
+     (\<forall>j \<in> nreach_past \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+        (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed))"
+proof
+  assume "kleene \<pi> v i (NegSince \<alpha> I \<beta>) = Refuted"
+  thus "\<forall>j \<in> nreach_past \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+          (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed)"
+    by (simp only: kleene.simps if3_simps) blast
+next
+  assume r: "\<forall>j \<in> nreach_past \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+               (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed)"
+  have nc: "\<not> (\<exists>j\<le>i. pbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+               (\<forall>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted))"
+  proof
+    assume "\<exists>j\<le>i. pbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+              (\<forall>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted)"
+    then obtain j where ji: "j \<le> i" and pb: "pbox \<pi> I i j"
+      and bj: "kleene \<pi> v j \<beta> = Confirmed" and ak: "\<forall>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Refuted"
+      by blast
+    have "j \<in> nreach_past \<pi> I i" by (rule pbox_nreach_past[OF pb ji])
+    hence "kleene \<pi> v j \<beta> = Refuted \<or> (\<exists>k \<in> {j<..i}. kleene \<pi> v k \<alpha> = Confirmed)"
+      using r by blast
+    thus False using bj ak by auto
+  qed
+  show "kleene \<pi> v i (NegSince \<alpha> I \<beta>) = Refuted"
+    using nc r by (simp only: kleene.simps if3_simps) blast
+qed
+
+lemma kleene_NegUntil_R:
+  "kleene \<pi> v i (NegUntil \<alpha> I \<beta>) = Refuted \<longleftrightarrow>
+     (\<forall>j \<in> nreach \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+        (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed))"
+proof
+  assume "kleene \<pi> v i (NegUntil \<alpha> I \<beta>) = Refuted"
+  thus "\<forall>j \<in> nreach \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+          (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed)"
+    by (simp only: kleene.simps if3_simps) blast
+next
+  assume r: "\<forall>j \<in> nreach \<pi> I i. kleene \<pi> v j \<beta> = Refuted \<or>
+               (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed)"
+  have nc: "\<not> (\<exists>j\<ge>i. fbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+               (\<forall>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted))"
+  proof
+    assume "\<exists>j\<ge>i. fbox \<pi> I i j \<and> kleene \<pi> v j \<beta> = Confirmed \<and>
+              (\<forall>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted)"
+    then obtain j where ij: "i \<le> j" and fb: "fbox \<pi> I i j"
+      and bj: "kleene \<pi> v j \<beta> = Confirmed" and ak: "\<forall>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Refuted"
+      by blast
+    have "j \<in> nreach \<pi> I i" by (rule fbox_nreach[OF fb ij])
+    hence "kleene \<pi> v j \<beta> = Refuted \<or> (\<exists>k \<in> {i..<j}. kleene \<pi> v k \<alpha> = Confirmed)"
+      using r by blast
+    thus False using bj ak by auto
+  qed
+  show "kleene \<pi> v i (NegUntil \<alpha> I \<beta>) = Refuted"
+    using nc r by (simp only: kleene.simps if3_simps) blast
+qed
+
+text \<open>The pairs at which a formula is surely true and those at which it is surely false are
+  defined by recursion on the formula, without the three values.  The flag selects the side.\<close>
+
+primrec sure :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> bool \<Rightarrow> event_data settled" where
+  "sure \<pi> b (Pred r ts) =
+     (if b then {(v, i). (r, map (Formula.eval_trm v) ts) \<in> r\<Gamma> \<pi> i}
+      else {(v, i). ((r, map (Formula.eval_trm v) ts), i) \<in> rsettled \<pi> \<and>
+                    (r, map (Formula.eval_trm v) ts) \<notin> r\<Gamma> \<pi> i})"
+| "sure \<pi> b (ExtendEq \<alpha> x t) =
+     (if b then sure \<pi> True \<alpha> \<inter> {(v, i). v ! x = Formula.eval_trm v t}
+      else sure \<pi> False \<alpha> \<union> {(v, i). v ! x \<noteq> Formula.eval_trm v t})"
+| "sure \<pi> b (FilterEq \<alpha> n t1 t2) =
+     (if b then sure \<pi> True \<alpha> \<inter>
+                {(v, i). (if n then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2)}
+      else sure \<pi> False \<alpha> \<union>
+                {(v, i). \<not> (if n then Not else id) (Formula.eval_trm v t1 = Formula.eval_trm v t2)})"
+| "sure \<pi> b (Equality t1 t2) =
+     (if b then {(v, i). Formula.eval_trm v t1 = Formula.eval_trm v t2 \<and> known \<pi> i}
+      else {(v, i). Formula.eval_trm v t1 \<noteq> Formula.eval_trm v t2})"
+| "sure \<pi> b (tra.Union \<alpha> \<beta>) =
+     (if b then sure \<pi> True \<alpha> \<union> sure \<pi> True \<beta> else sure \<pi> False \<alpha> \<inter> sure \<pi> False \<beta>)"
+| "sure \<pi> b (Join \<alpha> \<beta>) =
+     (if b then sure \<pi> True \<alpha> \<inter> sure \<pi> True \<beta> else sure \<pi> False \<alpha> \<union> sure \<pi> False \<beta>)"
+| "sure \<pi> b (AntiJoin \<alpha> \<beta>) =
+     (if b then sure \<pi> True \<alpha> \<inter> sure \<pi> False \<beta> else sure \<pi> False \<alpha> \<union> sure \<pi> True \<beta>)"
+| "sure \<pi> b (Exists \<alpha>) =
+     (if b then {(v, i). \<exists>z. (z # v, i) \<in> sure \<pi> True \<alpha>}
+      else {(v, i). \<forall>z. (z # v, i) \<in> sure \<pi> False \<alpha>})"
+| "sure \<pi> b (Next I \<beta>) =
+     (if b then {(v, i). fbox \<pi> I i (Suc i) \<and> (v, Suc i) \<in> sure \<pi> True \<beta>}
+      else {(v, i). (v, Suc i) \<in> sure \<pi> False \<beta> \<or> Suc i \<notin> nreach \<pi> I i})"
+| "sure \<pi> b (Prev I \<beta>) =
+     (if b then {(v, i). \<exists>j. i = Suc j \<and> pbox \<pi> I i j \<and> (v, j) \<in> sure \<pi> True \<beta>}
+      else {(v, i). case i of 0 \<Rightarrow> True
+                     | Suc j \<Rightarrow> (v, j) \<in> sure \<pi> False \<beta> \<or> j \<notin> nreach_past \<pi> I i})"
+| "sure \<pi> b (Since \<alpha> I \<beta>) =
+     (if b then {(v, i). \<exists>j\<le>i. pbox \<pi> I i j \<and> (v, j) \<in> sure \<pi> True \<beta> \<and>
+                   (\<forall>k \<in> {j<..i}. (v, k) \<in> sure \<pi> True \<alpha>)}
+      else {(v, i). \<forall>j \<in> nreach_past \<pi> I i. (v, j) \<in> sure \<pi> False \<beta> \<or>
+                   (\<exists>k \<in> {j<..i}. (v, k) \<in> sure \<pi> False \<alpha>)})"
+| "sure \<pi> b (Until \<alpha> I \<beta>) =
+     (if b then {(v, i). \<exists>j\<ge>i. fbox \<pi> I i j \<and> (v, j) \<in> sure \<pi> True \<beta> \<and>
+                   (\<forall>k \<in> {i..<j}. (v, k) \<in> sure \<pi> True \<alpha>)}
+      else {(v, i). \<forall>j \<in> nreach \<pi> I i. (v, j) \<in> sure \<pi> False \<beta> \<or>
+                   (\<exists>k \<in> {i..<j}. (v, k) \<in> sure \<pi> False \<alpha>)})"
+| "sure \<pi> b (NegSince \<alpha> I \<beta>) =
+     (if b then {(v, i). \<exists>j\<le>i. pbox \<pi> I i j \<and> (v, j) \<in> sure \<pi> True \<beta> \<and>
+                   (\<forall>k \<in> {j<..i}. (v, k) \<in> sure \<pi> False \<alpha>)}
+      else {(v, i). \<forall>j \<in> nreach_past \<pi> I i. (v, j) \<in> sure \<pi> False \<beta> \<or>
+                   (\<exists>k \<in> {j<..i}. (v, k) \<in> sure \<pi> True \<alpha>)})"
+| "sure \<pi> b (NegUntil \<alpha> I \<beta>) =
+     (if b then {(v, i). \<exists>j\<ge>i. fbox \<pi> I i j \<and> (v, j) \<in> sure \<pi> True \<beta> \<and>
+                   (\<forall>k \<in> {i..<j}. (v, k) \<in> sure \<pi> False \<alpha>)}
+      else {(v, i). \<forall>j \<in> nreach \<pi> I i. (v, j) \<in> sure \<pi> False \<beta> \<or>
+                   (\<exists>k \<in> {i..<j}. (v, k) \<in> sure \<pi> True \<alpha>)})"
+
+definition sure_settled :: "(Formula.name \<times> event_data list) rtrace \<Rightarrow> event_data settled" where
+  "sure_settled \<pi> \<alpha> = sure \<pi> True \<alpha> \<union> sure \<pi> False \<alpha>"
+
+text \<open>The surely true pairs are the confirmed ones and the surely false pairs the refuted ones.\<close>
+
+theorem sure_kleene:
+  "((v, i) \<in> sure \<pi> True \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Confirmed) \<and>
+   ((v, i) \<in> sure \<pi> False \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Refuted)"
+proof (induction \<alpha> arbitrary: v i)
+  case (Pred r ts)
+  show ?case by auto
+next
+  case (ExtendEq \<alpha> x t)
+  show ?case using ExtendEq.IH[of v i] by auto
+next
+  case (FilterEq \<alpha> n t1 t2)
+  show ?case using FilterEq.IH[of v i] by auto
+next
+  case (Equality t1 t2)
+  show ?case by auto
+next
+  case (Union \<alpha> \<beta>)
+  show ?case using Union.IH(1)[of v i] Union.IH(2)[of v i] by auto
+next
+  case (Join \<alpha> \<beta>)
+  show ?case using Join.IH(1)[of v i] Join.IH(2)[of v i] by auto
+next
+  case (AntiJoin \<alpha> \<beta>)
+  show ?case using AntiJoin.IH(1)[of v i] AntiJoin.IH(2)[of v i] by auto
+next
+  case (Exists \<alpha>)
+  have C: "\<And>z. (z # v, i) \<in> sure \<pi> True \<alpha> \<longleftrightarrow> kleene \<pi> (z # v) i \<alpha> = Confirmed"
+    using Exists.IH by blast
+  have R: "\<And>z. (z # v, i) \<in> sure \<pi> False \<alpha> \<longleftrightarrow> kleene \<pi> (z # v) i \<alpha> = Refuted"
+    using Exists.IH by blast
+  show ?case by (auto simp: C R)
+next
+  case (Next I \<beta>)
+  have C: "\<And>v i. (v, i) \<in> sure \<pi> True \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Confirmed"
+    using Next.IH by blast
+  have R: "\<And>v i. (v, i) \<in> sure \<pi> False \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Refuted"
+    using Next.IH by blast
+  show ?case unfolding kleene_Next_C kleene_Next_R by (simp add: C R)
+next
+  case (Prev I \<beta>)
+  have C: "\<And>v i. (v, i) \<in> sure \<pi> True \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Confirmed"
+    using Prev.IH by blast
+  have R: "\<And>v i. (v, i) \<in> sure \<pi> False \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Refuted"
+    using Prev.IH by blast
+  show ?case unfolding kleene_Prev_C kleene_Prev_R by (simp add: C R split: nat.splits)
+next
+  case (Since \<alpha> I \<beta>)
+  have Ca: "\<And>v i. (v, i) \<in> sure \<pi> True \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Confirmed"
+    using Since.IH(1) by blast
+  have Ra: "\<And>v i. (v, i) \<in> sure \<pi> False \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Refuted"
+    using Since.IH(1) by blast
+  have Cb: "\<And>v i. (v, i) \<in> sure \<pi> True \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Confirmed"
+    using Since.IH(2) by blast
+  have Rb: "\<And>v i. (v, i) \<in> sure \<pi> False \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Refuted"
+    using Since.IH(2) by blast
+  show ?case unfolding kleene_Since_C kleene_Since_R by (simp add: Ca Ra Cb Rb)
+next
+  case (Until \<alpha> I \<beta>)
+  have Ca: "\<And>v i. (v, i) \<in> sure \<pi> True \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Confirmed"
+    using Until.IH(1) by blast
+  have Ra: "\<And>v i. (v, i) \<in> sure \<pi> False \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Refuted"
+    using Until.IH(1) by blast
+  have Cb: "\<And>v i. (v, i) \<in> sure \<pi> True \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Confirmed"
+    using Until.IH(2) by blast
+  have Rb: "\<And>v i. (v, i) \<in> sure \<pi> False \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Refuted"
+    using Until.IH(2) by blast
+  show ?case unfolding kleene_Until_C kleene_Until_R by (simp add: Ca Ra Cb Rb)
+next
+  case (NegSince \<alpha> I \<beta>)
+  have Ca: "\<And>v i. (v, i) \<in> sure \<pi> True \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Confirmed"
+    using NegSince.IH(1) by blast
+  have Ra: "\<And>v i. (v, i) \<in> sure \<pi> False \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Refuted"
+    using NegSince.IH(1) by blast
+  have Cb: "\<And>v i. (v, i) \<in> sure \<pi> True \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Confirmed"
+    using NegSince.IH(2) by blast
+  have Rb: "\<And>v i. (v, i) \<in> sure \<pi> False \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Refuted"
+    using NegSince.IH(2) by blast
+  show ?case unfolding kleene_NegSince_C kleene_NegSince_R by (simp add: Ca Ra Cb Rb)
+next
+  case (NegUntil \<alpha> I \<beta>)
+  have Ca: "\<And>v i. (v, i) \<in> sure \<pi> True \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Confirmed"
+    using NegUntil.IH(1) by blast
+  have Ra: "\<And>v i. (v, i) \<in> sure \<pi> False \<alpha> \<longleftrightarrow> kleene \<pi> v i \<alpha> = Refuted"
+    using NegUntil.IH(1) by blast
+  have Cb: "\<And>v i. (v, i) \<in> sure \<pi> True \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Confirmed"
+    using NegUntil.IH(2) by blast
+  have Rb: "\<And>v i. (v, i) \<in> sure \<pi> False \<beta> \<longleftrightarrow> kleene \<pi> v i \<beta> = Refuted"
+    using NegUntil.IH(2) by blast
+  show ?case unfolding kleene_NegUntil_C kleene_NegUntil_R by (simp add: Ca Ra Cb Rb)
+qed
+
+corollary sure_settled_kleene: "sure_settled \<pi> = kleene_settled \<pi>"
+proof (intro ext set_eqI)
+  fix \<alpha> and p :: "event_data list \<times> nat"
+  obtain v i where vi: "p = (v, i)" by (cases p)
+  show "p \<in> sure_settled \<pi> \<alpha> \<longleftrightarrow> p \<in> kleene_settled \<pi> \<alpha>"
+    unfolding vi sure_settled_def using sure_kleene[of v i \<pi> \<alpha>]
+    by (auto simp: verdict3_not_Open)
+qed
+
+corollary sure_settled_reports: "ooomon_rt (sure_settled \<pi>) \<pi> v i \<alpha> \<longleftrightarrow> (v, i) \<in> sure \<pi> True \<alpha>"
+  unfolding sure_settled_kleene kleene_adequate using sure_kleene[of v i \<pi> \<alpha>] by blast
+
+text \<open>The family settles exactly the pairs the semantics under it reports and the pairs that are
+  surely false.  The greatest valid family has the same shape, with the pairs every completion
+  refutes in place of the surely false ones (@{thm [source] top_rt_iff}).\<close>
+
+theorem kleene_settled_reported:
+  "(v, i) \<in> kleene_settled \<pi> \<alpha> \<longleftrightarrow>
+     ooomon_rt (kleene_settled \<pi>) \<pi> v i \<alpha> \<or> kleene \<pi> v i \<alpha> = Refuted"
+  by (auto simp: kleene_adequate verdict3_not_Open)
+
+corollary sure_settled_fixpoint:
+  "sure_settled \<pi> \<alpha> = {(v, i). ooomon_rt (sure_settled \<pi>) \<pi> v i \<alpha>} \<union> sure \<pi> False \<alpha>"
+proof (intro set_eqI)
+  fix p :: "event_data list \<times> nat"
+  obtain v i where vi: "p = (v, i)" by (cases p)
+  have r: "ooomon_rt (sure_settled \<pi>) \<pi> v i \<alpha> \<longleftrightarrow> (v, i) \<in> sure \<pi> True \<alpha>"
+    by (rule sure_settled_reports)
+  show "p \<in> sure_settled \<pi> \<alpha> \<longleftrightarrow>
+          p \<in> {(v, i). ooomon_rt (sure_settled \<pi>) \<pi> v i \<alpha>} \<union> sure \<pi> False \<alpha>"
+    unfolding vi using r unfolding sure_settled_def by auto
+qed
+
 section \<open>Coherence relative to the evaluator\<close>
 
 text \<open>A family is coherent relative to the evaluator when it settles only decided pairs and the
