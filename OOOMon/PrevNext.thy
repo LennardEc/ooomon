@@ -1,16 +1,10 @@
-(*  Prev and Next as ONE mode-parametric operator.
+(*  Prev and Next as one operator, selected by the flag past: Prev at i reads i-1, Next at i
+    reads i+1, so a verdict arriving at tp is destined for tp+1 (Prev) or tp-1 (Next), and the
+    pending list, interval test and collection are shared.
 
-    They differ only in which neighbour they read: Prev at i reads i-1, Next at i reads i+1.  So a
-    verdict arriving at time-point tp is destined for tp+1 (Prev) or tp-1 (Next), and everything
-    else -- the pending list, the interval test, the garbage collection -- is shared.  The prefix
-    development made the same choice (a single special_op) and splitting them here
-    would duplicate every lemma for nothing.
-
-    GC IS LOAD-BEARING, not an optimisation.  A pending verdict fires only when both timestamps are
-    known AND the interval test holds; one whose test FAILS never fires.  Without the collection on
-    Stl every such verdict would sit in the pending list forever.  This is exactly the collection
-    the prefix operator does on Adv, retriggered on Stl and driven by the child's completed set
-    instead of a watermark.
+    The collection on Stl is not an optimisation: a pending verdict fires only once its interval
+    test is determined to hold, so one whose test is determined to fail would otherwise stay
+    pending forever.
 *)
 
 theory PrevNext
@@ -31,41 +25,20 @@ text \<open>The two time-points whose timestamps the interval test reads, in ord
 definition tlo :: "bool \<Rightarrow> tp \<Rightarrow> tp" where "tlo past tp = (if past then tp else tp - 1)"
 definition thi :: "bool \<Rightarrow> tp \<Rightarrow> tp" where "thi past tp = (if past then Suc tp else tp)"
 
-text \<open>The interval test is the PROVEN one: \<^const>\<open>tp_qualifies\<close> over an
-  \<open>obs_seq\<close>, which is what the prefix operator uses.  It is stated on
-  \<^const>\<open>approximate_ts\<close> BOUNDS, so it says the test is DETERMINED by what is known, not
-  that two exact timestamps happen to satisfy it.
-
-  Carrying an \<open>obs_seq\<close> rather than a plain \<open>tp \<rightharpoonup> nat\<close> map is
-  what makes this well behaved: \<^const>\<open>insert_into_obsseq\<close> SPLITS an interval at the
-  inserted point instead of overwriting a map entry, and \<open>insert_into_obsseq_refines\<close>
-  says the ts bounds only ever narrow.  Note that \<open>approximate_ts_mono_wf\<close> is a DIFFERENT
-  statement -- monotonicity in the time-point index, not under insertion -- and does not give this.
-
-  The refinement lemma carries hypotheses (the sequence well formed, the point not already a
-  \<open>Literal\<close>, the timestamp inside the current bounds), so a decision is stable only for
-  CONSISTENT insertions.  The batch statements below sidestep this entirely rather than assuming it:
-  the wire hands this operator at most ONE timestamp per event and hands it FIRST
-  (\<open>ii\<close> yields \<open>[TS i t]\<close> or \<open>[]\<close>, and \<open>oi\<close> never yields a
-  TS at all), so the relayed batch that follows carries a CONSTANT observation sequence.\<close>
+text \<open>\<^const>\<open>tp_qualifies\<close> is stated on \<^const>\<open>approximate_ts\<close> bounds, so it says that what
+  is known determines the test to hold, not that two exact timestamps satisfy it.  An event hands
+  this operator at most one timestamp, before the relayed child batch, so that batch is processed
+  against a constant observation sequence.\<close>
 
 definition qualifies :: "bool \<Rightarrow> \<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> bool" where
   "qualifies past I obs tp = tp_qualifies I obs (tlo past tp) (thi past tp)"
 
 section \<open>The operator's observation sequence against the trace\<close>
 
-text \<open>The operator tests intervals on its own \<open>obs_seq\<close>; the specification tests them on
-  the trace's \<^const>\<open>lower\<close> and \<^const>\<open>upper\<close>.  This is the clause that ties the
-  two together, and it is the range analogue of \<open>obs_reflects_trace\<close>
-  (\<open>Temporal.thy\<close>) with the two \<^const>\<open>Literal\<close> clauses dropped: the bridge below
-  reads only the bounds.
-
-  It is stated as an EQUALITY rather than the containment the bridge strictly needs, because it IS
-  an equality: the wire relays an \<open>TS\<close> for exactly the timestamps the trace records
-  (\<open>ii (pTS i t) = [TS i t]\<close>), so the operator's observation sequence knows neither more
-  nor less than the trace does.  The \<open>< rlength\<close> restriction in
-  \<^const>\<open>upper\<close> removes nothing, since a time-point beyond the recorded prefix has no
-  timestamp to contribute.\<close>
+text \<open>Ties the operator's observation sequence to the bounds \<^const>\<open>lower\<close> and
+  \<^const>\<open>upper\<close> on which the specification tests intervals.  The bound clause can be an
+  equality because the operator receives a \<open>TS\<close> for exactly the timestamps the trace
+  records.\<close>
 
 definition obs_reflects :: "'a rtrace \<Rightarrow> obs_seq \<Rightarrow> bool" where
   "obs_reflects \<pi> obs \<longleftrightarrow>
@@ -73,14 +46,10 @@ definition obs_reflects :: "'a rtrace \<Rightarrow> obs_seq \<Rightarrow> bool" 
      (\<forall>k t. find (inside_tp k) obs = Some (Literal k t) \<longrightarrow> r\<tau> \<pi> k = Some t) \<and>
      (\<forall>k. approximate_ts k obs = (lower \<pi> k, upper \<pi> k))"
 
-text \<open>The bridge, an IFF.  Transferred from \<open>tp_qualifies_window\<close>
-  (\<open>Temporal.thy\<close>), whose proof reads only two things: that
-  \<^const>\<open>approximate_ts\<close> IS the bound pair, and that the bounds are non-empty
-  (\<open>lower_le_upper\<close>).  Both hold here, so the argument carries over unchanged.
-
-  Left to right is what SOUNDNESS of the operator needs -- an emitted verdict really does satisfy
-  the specification's condition.  Right to left is what COMPLETENESS needs -- a time-point the
-  specification decides is one the operator does fire on, rather than leaving pending forever.\<close>
+text \<open>Left to right gives soundness: an emitted verdict satisfies the specification's interval
+  condition.  Right to left gives completeness: a time-point the specification decides is one the
+  operator fires on.  The proof needs only that \<^const>\<open>approximate_ts\<close> is the bound pair and
+  that the bounds are non-empty (\<open>lower_le_upper\<close>).\<close>
 
 lemma tp_qualifies_window:
   assumes refl: "obs_reflects \<pi> obs"
@@ -197,17 +166,9 @@ proof -
   qed
 qed
 
-text \<open>Preservation across a timestamp, PORTED VERBATIM from
-  \<open>the prefix development,296\<close> rather than re-proved.  That development already
-  states this over \<^const>\<open>lower\<close>/\<^const>\<open>upper\<close> on the same
-  \<open>'a rtrace\<close>, so only the hypothesis plumbing changes: where it reads the bounds and the
-  freshness off its own \<open>extend_rt\<close>, this reads them off the
-  \<^const>\<open>r\<tau>\<close> equation, \<open>lower_add_ts\<close>/\<open>upper_add_ts\<close> and
-  \<open>new_ts_within_bounds\<close>.
-
-  This is why \<^const>\<open>obs_reflects\<close> keeps the two \<^const>\<open>Literal\<close> clauses
-  above even though the interval bridge reads only the third: the \<open>notlit\<close> side condition
-  of the insertion lemmas is derived FROM them.  Dropping them would make this unprovable.\<close>
+text \<open>The side conditions of the observation-sequence insertion lemmas, derived from
+  \<^const>\<open>obs_reflects\<close>.  \<open>notlit\<close> comes from its \<^const>\<open>Literal\<close> clauses, which is
+  why they are kept although \<open>tp_qualifies_window\<close> reads only the third.\<close>
 
 lemma obs_reflects_TS_conditions:
   assumes refl: "obs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
@@ -422,12 +383,6 @@ proof -
   show ?thesis unfolding obs_reflects_def using A' B' C' by blast
 qed
 
-text \<open>Well-formedness of the observation sequence is preserved by the same insertion, and by
-  the same three side conditions -- \<open>wf_obs_seq_insert_into_obsseq\<close> asks for exactly the
-  \<open>notlit\<close>/\<open>tslo\<close>/\<open>tshi\<close> triple that
-  \<open>obs_reflects_TS_conditions\<close> already produces.  So carrying \<^const>\<open>wf_obs_seq\<close>
-  in the invariant costs nothing beyond this reuse.\<close>
-
 lemma wf_obs_seq_TS:
   assumes refl: "obs_reflects \<pi> obs" and wfobs: "wf_obs_seq obs"
       and tau: "\<And>j. r\<tau> \<pi>' j = (if j = tp then Some t else r\<tau> \<pi> j)"
@@ -506,10 +461,8 @@ lemma special_op_Val_Next_zero:
      ([], special_op past I dnc obs pend)"
   using assms by simp
 
-text \<open>The timestamp branch, which had no step equation of its own even though it is the only
-  branch that can FIRE a pending entry.  \<^const>\<open>List.partition\<close> splits the pending list on
-  the test evaluated at the UPDATED observation sequence: what passes is emitted, retargeted, and
-  what fails stays pending.\<close>
+text \<open>The timestamp branch is the only one that fires pending entries, testing them at the
+  updated observation sequence.\<close>
 
 lemma special_op_TS:
   "step (special_op past I dnc obs pend) (TS i t) =
@@ -519,19 +472,14 @@ lemma special_op_TS:
         (filter (\<lambda>x. \<not> qualifies past I (insert_into_obsseq i t obs) (snd x)) pend))"
   by (simp add: Let_def split_beta o_def)
 
-text \<open>So the verdicts a timestamp releases are exactly the pending entries the new observation
-  sequence now decides, at their destinations.  This is the emission set the \<^const>\<open>pTS\<close>
-  case of the step obligation has to account for, alongside the child's own new verdicts.\<close>
-
 lemma special_op_TS_verdicts:
   "{(u, j). oVal j u \<in> set (fst (step (special_op past I dnc obs pend) (TS i t)))}
      = {(u, tgt past tp) | u tp. (u, tp) \<in> set pend
            \<and> qualifies past I (insert_into_obsseq i t obs) tp}"
   unfolding special_op_TS by (force simp: image_iff)
 
-text \<open>A timestamp TOKEN announces no completion: it carries no claim.  This is a fact about the
-  token alone and says nothing about the BATCH a timestamp event produces, which continues with the
-  child's relay and so may announce.\<close>
+text \<open>A \<^const>\<open>TS\<close> token alone announces nothing; the rest of a timestamp event's batch, the
+  child's relay, may announce.\<close>
 
 lemma special_op_TS_announced:
   "announced (fst (step (special_op past I dnc obs pend) (TS i t))) = {}"
@@ -543,13 +491,6 @@ lemma special_op_Stl:
       special_op past I (tps_insert c dnc) obs
         [x \<leftarrow> pend. \<not> special_ok past (tps_insert c dnc) (tgt past (snd x))])"
   by (simp add: Let_def)
-
-text \<open>With the interval test back in its \<^const>\<open>tp_qualifies\<close> form the collection on
-  \<^const>\<open>Stl\<close> is LOAD-BEARING again, exactly as in the prefix operator: an entry fires only
-  when the test is determined to HOLD, so one determined to FAIL never fires and is removed only
-  here.  My earlier splitting of the test into "both timestamps known" and "and the test holds"
-  made the collection redundant, but it did so by inventing a construct that admits arbitrary
-  timestamp overwrites.  The proven shape is the one that needs the collection.\<close>
 
 lemma special_op_gc_subset:
   "set [x \<leftarrow> pend. \<not> special_ok past t (tgt past (snd x))] \<subseteq> set pend"
@@ -570,7 +511,7 @@ lemma newly_special_fresh:
   "newly_special past c t \<inter> {i. special_ok past t i} = {}"
   unfolding newly_special_def by blast
 
-section \<open>What a batch leaves behind\<close>
+section \<open>The completed set and observation sequence after a batch\<close>
 
 text \<open>The unary analogues of \<^const>\<open>final_dn\<close>: the completed set and the observation
   sequence the batch ends with.\<close>
@@ -599,9 +540,6 @@ next
   qed (simp_all add: Cons.hyps)
 qed
 
-text \<open>A batch without claims leaves the completed set exactly where it found it.  That is what
-  lets the timestamp and fact preservation lemmas keep reading their conclusion off \<open>dnc\<close>.\<close>
-
 lemma final_dnc_no_Stl:
   "(\<forall>k c. Stl k c \<notin> set ins) \<Longrightarrow> final_dnc dnc ins = dnc"
 proof (induct ins arbitrary: dnc)
@@ -612,8 +550,8 @@ next
   show ?case using Cons.prems by (cases a) (auto simp: Cons.hyps[OF IH])
 qed
 
-text \<open>And the form the caller has the hypothesis in: the child's completion delta is empty on a
-  timestamp and on a fact, so it relays no claim token at all.\<close>
+text \<open>A child batch that announces nothing relays no \<^const>\<open>Stl\<close> token; on a fact event the
+  child announces nothing by \<open>compl_set_pVal\<close>.\<close>
 
 lemma announced_oStl: "oStl c \<in> set os \<Longrightarrow> c \<in> announced os"
   by (induct os rule: announced.induct) auto
@@ -630,10 +568,9 @@ proof (intro allI notI)
 qed
 section \<open>The invariant\<close>
 
-text \<open>The pending list holds exactly the child verdicts that are neither decided by the interval
-  test nor already collected.  The third conjunct is what makes the collection on
-  \<^const>\<open>Stl\<close> LOAD-BEARING: an entry whose test is determined to FAIL never fires, so it
-  leaves the list only by being collected.\<close>
+text \<open>The pending list holds exactly the child verdicts that have a destination, whose interval
+  test is not determined to hold, and whose destination is not yet decided.  An entry whose test
+  is determined to fail leaves only by the collection on \<^const>\<open>Stl\<close>.\<close>
 
 definition pend_ok :: "bool \<Rightarrow> tp \<Rightarrow> bool" where
   "pend_ok past tp = (past \<or> tp \<noteq> 0)"
@@ -658,11 +595,6 @@ lemma wf_specialD_obs:
 lemma wf_specialD_wf:
   "wf_special \<pi> past I \<beta> dnc obs pend \<Longrightarrow> wf_obs_seq obs"
   unfolding wf_special_def by simp
-
-text \<open>With the bridge in hand the operator's test and the specification's condition are
-  interchangeable under the invariant.  This is the form the verdict and legality obligations use:
-  \<^const>\<open>qualifies\<close> is what the operator branches on, the right-hand side is what
-  \<^const>\<open>ooomon\<close> requires.\<close>
 
 lemma wf_special_qualifies:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -799,31 +731,10 @@ qed
 
 section \<open>Legality of what a batch emits\<close>
 
-text \<open>\<^bold>\<open>DEFECT: the lemma below is UNUSABLE as stated, and both sentences of its
-  former justification were false.\<close>  Recorded here rather than silently patched, because the
-  same reasoning error would recur.
-
-  It claimed \<^const>\<open>valid_inputs\<close> was "typed to the BINARY channel, so a unary operator
-  cannot use it".  Its body never mentions anything binary -- \<open>k\<close> is only an index -- and it
-  is now typed \<open>('k \<Rightarrow> tpset) \<Rightarrow> ...\<close> (Base.thy).  Widening it
-  broke nothing.
-
-  It then claimed freshness had to be stated against the completed set the batch ENDS with, since
-  "the final form implies the initial one throughout".  That implication is real but it points the
-  wrong way: it makes the FINAL form the STRONGER assumption, hence the lemma weaker.  Concretely,
-  hypothesis (1) demands \<open>\<not> covered (final_dnc dnc ins) tp\<close> for every arriving
-  tuple, and the batch \<open>[oVal 5 v, oStl 5 6]\<close> -- which \<open>antijoin_op\<close>
-  really does emit -- makes \<open>covered\<close> TRUE at 5, so the hypothesis is FALSE for a batch a
-  legal child produces.  Nothing downstream can ever discharge it.  The child's contract yields
-  freshness against the set current AT THAT POINT in the batch, not against the final one.
-
-  The fix is the THREADED form every other operator already uses: \<^const>\<open>valid_outputs\<close>
-  threads \<open>D\<close> through its \<open>oStl\<close> clause and \<^const>\<open>valid_inputs\<close>
-  threads \<open>dn\<close> through its \<^const>\<open>Stl\<close> clause, in each case updating it exactly as
-  this operator updates \<open>dnc\<close>.  So the induction still goes through, with the flat per-token
-  hypothesis replaced by \<open>valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins\<close>,
-  which also subsumes the \<^const>\<open>Stl\<close> hypothesis (3) and correctly skips the
-  \<^const>\<open>TS\<close> tokens the wire broadcasts.\<close>
+text \<open>\<open>special_op_legal_steps\<close> requires freshness against the completed set current at each
+  token, as threaded by \<^const>\<open>valid_inputs\<close>, not against the set the batch ends with: a
+  legal child batch may emit a verdict at a time-point and settle that time-point later in the same
+  batch.\<close>
 
 lemma special_ok_tgt_fresh:
   assumes "\<not> covered t tp" and "pend_ok past tp"
@@ -854,9 +765,6 @@ next
   show ?case
   proof (cases a)
     case (Val k tp v)
-    text \<open>Freshness now arrives DIRECTLY from the threaded contract, at the \<open>dnc\<close> current
-      at this point in the batch.  The old statement had to walk it back from the batch's final set
-      through \<open>final_dnc_mono\<close>, which is exactly the step that made it unusable.\<close>
     from Cons.prems(1) Val LA have fr: "\<not> covered dnc tp" and lv: "length v = n"
       and tail: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins" by simp_all
     show ?thesis
@@ -890,8 +798,6 @@ next
     qed
   next
     case (TS i t)
-    text \<open>\<^const>\<open>valid_inputs\<close> skips a timestamp token, which is right: the wire broadcasts
-      it and it carries no completion claim, so \<open>dnc\<close> is unchanged across it.\<close>
     from Cons.prems(1) TS have tail: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins"
       by simp
     define pend1 where
@@ -944,14 +850,8 @@ qed
 
 section \<open>The verdicts a relayed batch emits\<close>
 
-text \<open>Stated for a batch with no TS token, which is exactly what the wire relays after the
-  broadcast: \<^const>\<open>oi\<close> maps a child verdict to \<open>Val\<close> and a child claim to
-  \<open>Stl\<close>, never to a TS.  The observation sequence is therefore fixed throughout, so the
-  test is evaluated against one and the same sequence for every tuple and no monotonicity argument
-  is needed.
-
-  With no timestamp arriving, a PENDING entry cannot fire -- the pending list is only ever consulted
-  on a TS.  So the emitted verdicts are exactly the arriving tuples whose test already holds.\<close>
+text \<open>For a batch without timestamps, such as \<^const>\<open>oi\<close> makes of a child's outputs, the
+  observation sequence stays fixed and no pending entry fires, as only a timestamp fires them.\<close>
 
 lemma special_op_verdict_steps:
   "(\<And>i t. TS i t \<notin> set ins) \<Longrightarrow>
@@ -1005,7 +905,6 @@ next
     qed
   next
     case (TS i t)
-    text \<open>Excluded by hypothesis: this batch carries no timestamp.\<close>
     have "TS i t \<in> set (a # ins)" unfolding TS by simp
     with Cons.prems(1) show ?thesis by blast
   next
@@ -1026,11 +925,8 @@ qed
 
 section \<open>Re-establishing the invariant across a timestamp\<close>
 
-text \<open>The two observation-sequence conjuncts of \<^const>\<open>wf_special\<close> travel together and
-  need the same hypotheses, so package them once.  These two say nothing about the completed set,
-  which a timestamp event does move: the relay segment carries the child's own claim, so the first
-  conjunct of \<^const>\<open>wf_special\<close> has to be re-established at
-  \<^const>\<open>final_dnc\<close> and is handled separately by \<open>wf_special_step_dnc\<close>.\<close>
+text \<open>The two observation-sequence conjuncts of \<^const>\<open>wf_special\<close> after a timestamp.  The
+  completed-set conjunct, which the relayed claims move, is \<open>wf_special_step_dnc\<close>.\<close>
 
 lemma wf_special_obs_TS:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -1045,15 +941,9 @@ lemma wf_special_obs_TS:
 
 section \<open>The two segments of a timestamp event, composed\<close>
 
-text \<open>\<open>comp_op\<close> feeds the operator \<open>ii ev\<close> FIRST and the child's relayed
-  outputs SECOND, so on an \<open>pTS\<close> event the batch is \<open>TS i t # ins\<close> with
-  \<open>ins\<close> timestamp-free.  The halves emit for different reasons: the leading timestamp releases
-  PENDING entries whose bounds have just narrowed, the relay carries the child's genuinely NEW
-  verdicts.  \<^bold>\<open>The relay is evaluated at the UPDATED observation sequence\<close>, not the one
-  the invariant names, which is the trap in composing these.
-
-  Stated with the leading segment left as \<open>fst (step ...)\<close> so that this lemma does only the
-  composition; \<open>special_op_TS_verdicts\<close> resolves that half separately.\<close>
+text \<open>On a timestamp event the batch is \<open>TS i t # ins\<close> with \<open>ins\<close> timestamp-free.  The
+  timestamp releases pending entries and \<open>ins\<close> carries the child's new verdicts, which are
+  tested at the updated observation sequence rather than the one the invariant names.\<close>
 
 lemma special_op_TS_batch_verdicts:
   assumes nts: "\<And>j u. TS j u \<notin> set ins"
@@ -1169,11 +1059,6 @@ qed
 
 section \<open>The set the operator announces IS the specification's completed set\<close>
 
-text \<open>\<^const>\<open>special_ok\<close> and the \<^const>\<open>Prev\<close>/\<^const>\<open>Next\<close> clauses
-  of \<^const>\<open>compl_set\<close> were written to say the same thing; this records that they do.
-  It is what turns \<open>special_op_announced_steps\<close>, which speaks of
-  \<^const>\<open>special_ok\<close>, into the completion-delta half of \<open>step_ok\<close>.\<close>
-
 lemma special_ok_compl_set_Prev:
   assumes "set_of dnc = compl_set \<pi> \<beta>"
   shows "{i. special_ok True dnc i} = compl_set \<pi> (Prev I \<beta>)"
@@ -1184,17 +1069,12 @@ lemma special_ok_compl_set_Next:
   shows "{i. special_ok False dnc i} = compl_set \<pi> (Next I \<beta>)"
   using assms unfolding special_ok_def covered_def by auto
 
-section \<open>Collecting a pending entry loses nothing\<close>
+section \<open>Frozen interval tests, the verdict delta and the step obligation per event kind\<close>
 
-text \<open>The GC drops a pending entry once its DESTINATION is decided.  That is only sound if such
-  an entry can never fire afterwards, and \<^const>\<open>bnd\<close> is NOT antitone -- the bounds
-  narrow as the trace grows, so an interval test can become true later.  The justification is
-  therefore not monotonicity but FROZENNESS: a decided destination means the child has completed
-  both neighbouring time-points, so both timestamps are known, so the bounds are already pinched to
-  points and the test cannot change value again.
-
-  This is the same fact the converse half of \<open>ooomon_mono_rev\<close> rests on, reused here at the
-  operator level.\<close>
+text \<open>Collecting an entry once its destination is decided is sound although an interval test can
+  become true as the bounds narrow: a decided destination means both neighbouring time-points are
+  completed, hence timestamped, so the bounds are pinched and the test is frozen
+  (\<open>bnd_frozen\<close>).\<close>
 
 lemma special_ok_covers_both:
   assumes ok: "special_ok past t (tgt past tp)" and pk: "pend_ok past tp"
@@ -1244,11 +1124,6 @@ proof -
     unfolding bnd_collapse_known[OF s u] bnd_collapse_known[OF s' u'] by simp
 qed
 
-text \<open>And the interval test the operator will apply after the insertion is exactly the
-  specification's condition at the EXTENDED trace.  This is \<open>wf_special_qualifies_bnd\<close>
-  moved across the timestamp, and it is what lets the verdict delta be stated purely in terms of
-  \<^const>\<open>bnd\<close> at \<open>\<pi>'\<close>.\<close>
-
 lemma qualifies_TS_bnd:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
       and tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
@@ -1257,15 +1132,6 @@ lemma qualifies_TS_bnd:
   shows "qualifies past I (insert_into_obsseq i t obs) tp = bnd \<pi>' I past tp"
   unfolding qualifies_def bnd_def
   by (rule tp_qualifies_window[OF wf_special_obs_TS(1)[OF wf tau vnone len]])
-
-
-
-text \<open>The batch's emission set, now stated ENTIRELY on the specification side: both halves are
-  gated by \<^const>\<open>bnd\<close> at the extended trace rather than by the operator's
-  \<^const>\<open>qualifies\<close> against its observation sequence.  This is the form the verdict
-  conjunct of \<open>step_ok\<close> needs -- what is left is to identify the two halves with
-  \<open>oooverdicts \<pi>' \<phi> - oooverdicts \<pi> \<phi>\<close>, using the invariant's characterisation of
-  the pending list for the first and the child's own step delta for the second.\<close>
 
 lemma special_op_TS_batch_verdicts_spec:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -1336,15 +1202,9 @@ lemma tgt_inj:
 
 
 
-text \<open>The delta identity, as PURE set algebra: \<^const>\<open>bnd\<close> is opaque here and no
-  operator appears.  An emitted verdict is new for exactly one of two reasons -- its time-point is a
-  child verdict that was already present but whose interval test was UNDECIDED before and is decided
-  now, or it is a child verdict that has only just arrived.  The first family is what the pending
-  list exists to hold.
-
-  \<open>tgt_inj\<close> is what makes this a DIFFERENCE rather than merely a union: without it two
-  distinct source time-points could collide on one destination and an old verdict could mask a new
-  one.\<close>
+text \<open>A new parent verdict has one of two sources: a child verdict already present whose interval
+  test holds now but did not before, which is what the pending list holds, or a child verdict that
+  has just arrived.\<close>
 
 lemma retarget_delta:
   assumes sub: "V \<subseteq> V'"
@@ -1402,29 +1262,9 @@ next
   show "x \<in> retarget past \<pi>' I V' - retarget past \<pi> I V" using inn outt by simp
 qed
 
-
-text \<open>\<^bold>\<open>Why the garbage collection is compatible with COMPLETENESS.\<close>  The pending
-  list deliberately drops entries whose destination the child has decided, so those entries can never
-  fire afterwards.  That would lose verdicts if such an entry could still be NEW -- but it cannot:
-  by \<open>bnd_frozen\<close> its interval test is already frozen, so if the test holds at the extended
-  trace it held before, and the verdict was therefore emitted at the earlier step.  A collected entry
-  is thus never part of the delta, which is exactly what the reconciliation needs.\<close>
-
-
-text \<open>Contrapositive, in the form the delta uses it: nothing the collection dropped appears in
-  the difference.\<close>
-
-
-
-text \<open>\<^bold>\<open>The pending list IS the delta's old-verdict source.\<close>  This is where the
-  invariant earns its keep, and it closes the verdict conjunct: the entries the operator holds
-  pending, once the interval test decides them, are exactly the already-known child verdicts that
-  become parent verdicts now and were not parent verdicts before.
-
-  The forward inclusion is the invariant read off directly.  The converse is where the GC could have
-  lost something: an old child verdict newly decided must be FOUND in the pending list, and the only
-  way it could be missing is if it had been collected -- which \<open>bnd_frozen\<close> rules out,
-  since a collected entry has a frozen test and so cannot go from undecided to decided.\<close>
+text \<open>The pending entries whose interval test holds at the extended trace are, retargeted, exactly
+  the old child verdicts whose test holds now but did not before.  The converse inclusion uses
+  \<open>bnd_frozen\<close>: a collected entry has a frozen test, so it cannot go from false to true.\<close>
 
 lemma pend_is_delta_source:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -1470,15 +1310,9 @@ proof -
 qed
 
 
-text \<open>\<^bold>\<open>The verdict conjunct of the step obligation, for a timestamp event.\<close>  Every
-  piece is now in place and the proof is a chain of four rewrites: the operator's batch splits into
-  its two segments and moves to the specification side; the pending half is identified with the
-  old-verdicts-newly-decided family; the relayed half is the child's own delta; and the
-  specification side decomposes the same way by \<open>retarget_delta\<close>.
-
-  \<open>vnone\<close> is what \<open>valid (pTS i t)\<close> supplies -- a timestamp may only be recorded
-  where none is -- and is taken as a hypothesis here rather than unfolded, so this lemma does not
-  depend on the shape of the input contract.\<close>
+text \<open>\<^bold>\<open>The verdict conjunct for a timestamp event.\<close>  \<open>vnone\<close>, which
+  \<open>valid (pTS i t)\<close> supplies, is taken as a hypothesis rather than unfolded from \<open>ext\<close>,
+  so the lemma does not depend on the shape of the input contract.\<close>
 
 lemma special_op_TS_verdict_delta_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
@@ -1518,13 +1352,6 @@ proof -
   show ?thesis unfolding L L2 P R by simp
 qed
 
-
-text \<open>A batch carrying no claim announces nothing: the operator emits an
-  \<^const>\<open>oStl\<close> only on the \<^const>\<open>Stl\<close> branch.  This serves the FACT path:
-  on a fact event the child's completion delta is empty by \<open>compl_set_pVal\<close>, so no
-  \<^const>\<open>Stl\<close> reaches this operator and the whole batch is claim-free.  It does NOT
-  serve the timestamp path, where the relay may carry a genuine claim.\<close>
-
 lemma special_op_no_claim_steps:
   "(\<forall>k c. Stl k c \<notin> set ins) \<Longrightarrow>
    steps (special_op past I dnc obs pend) ins = (out, M) \<Longrightarrow>
@@ -1562,12 +1389,6 @@ next
   show ?case unfolding outM announced_append A1 A2 by simp
 qed
 
-
-text \<open>Relaying a child's batch grows this operator's completed set by exactly what the child
-  announced: \<^const>\<open>oi\<close> turns each \<^const>\<open>oStl\<close> into an
-  \<^const>\<open>Stl\<close> and \<^const>\<open>final_dnc\<close> absorbs it, while verdicts pass through
-  untouched.  The unary analogue of the binary \<open>set_of_final_dn_map_oi_same\<close>.\<close>
-
 lemma set_of_final_dnc_map_oi:
   "set_of (final_dnc dnc (map (oi k) outs)) = set_of dnc \<union> announced outs"
 proof (induct outs arbitrary: dnc)
@@ -1589,15 +1410,8 @@ next
   qed
 qed
 
-text \<open>A legal output batch never re-announces: what it claims is disjoint from what was already
-  announced.  This is what turns a UNION equation into a DIFFERENCE.\<close>
-
-text \<open>The \<open>dnc\<close> conjunct of invariant preservation, standalone.  The timestamp TOKEN
-  contributes nothing to the completed set, so the batch's effect is entirely the relay's -- but the
-  relay is NOT claim-free: on a timestamp event the wire feeds the timestamp first and the child's
-  relay after, and that relay carries whatever the child announced.  So the set the batch ends with
-  is \<open>dnc\<close> grown by the child's announcement, which by the child's own step obligation is
-  the specification's new completed set.\<close>
+text \<open>The timestamp token adds nothing to the completed set, but the relayed child batch may carry
+  claims, so the set the batch ends with is \<open>dnc\<close> grown by the child's announcement.\<close>
 
 lemma wf_special_step_dnc:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -1618,16 +1432,9 @@ proof -
 qed
 
 
-text \<open>\<^bold>\<open>The completion conjunct for a timestamp event.\<close>  It is NOT vacuous.  The
-  timestamp token announces nothing of its own, but the batch is \<open>TS i t # relay\<close> and the
-  relay may carry a genuine claim, which the operator processes through its ordinary
-  \<^const>\<open>Stl\<close> branch.  So this is the SAME computation as on a claim event, run over a
-  batch with a timestamp in front: \<^const>\<open>final_dnc\<close> steps over the timestamp, what the
-  batch ends with is the child's announcement absorbed into \<open>dnc\<close>, and legality supplies
-  the disjointness that turns the union into a difference.  Nothing here appeals to a timestamp
-  leaving the specification's completed set unmoved, so the argument survives a completion set that
-  a timestamp CAN move.  The price is that the statement is now per-constructor: the old vacuous
-  form could be stated for an arbitrary \<open>\<phi>\<close> only because both sides were empty.\<close>
+text \<open>\<^bold>\<open>The completion conjunct for a timestamp event.\<close>  It is not vacuous, since the
+  relay may carry claims; legality gives the disjointness that turns the union into a
+  difference.\<close>
 
 lemma special_op_TS_completion_delta_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
@@ -1684,14 +1491,10 @@ proof -
 qed
 
 
-text \<open>\<^bold>\<open>The step obligation itself, for a timestamp event and the Prev mode.\<close>  All
-  three conjuncts of \<^const>\<open>step_ok\<close> at once.  The arity side conditions the legality
-  lemma needs are not assumed: they follow from the invariant, since a pending entry is a child
-  verdict and \<^const>\<open>oooverdicts\<close> fixes tuple length.
-
-  Legality is computed BEFORE the completion conjunct, because the latter consumes it: disjointness
-  of what is announced from what was already announced is exactly the freshness half of
-  \<^const>\<open>valid_outputs\<close>.  This is the same order the claim-event twin uses.\<close>
+text \<open>\<^bold>\<open>The step obligation for a timestamp event, Prev mode.\<close>  The arity side conditions
+  of \<open>special_op_legal_steps\<close> follow from the invariant, since pending entries are child
+  verdicts and \<^const>\<open>oooverdicts\<close> fixes tuple length.  Legality comes first because the
+  completion conjunct needs its freshness half.\<close>
 
 lemma special_op_TS_step_ok_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
@@ -1817,11 +1620,10 @@ qed
 
 
 
-text \<open>\<^bold>\<open>The verdict conjunct for a FACT event.\<close>  Here \<open>ii ev = []\<close>, so the
-  batch is just the child's relay and carries no timestamp; the observation sequence never moves and
-  no pending entry can fire.  Correspondingly the first family of \<open>retarget_delta\<close> --
-  old verdicts newly decided -- is EMPTY, because \<open>bnd_pVal\<close> says the interval test cannot
-  change value.  So the whole delta is the child's own new verdicts, filtered by the test.\<close>
+text \<open>\<^bold>\<open>The verdict conjunct for a fact event.\<close>  The batch carries no timestamp, so no
+  pending entry fires, and the first family of \<open>retarget_delta\<close> is empty because
+  \<open>bnd_pVal\<close> freezes the interval test.  The delta is the child's new verdicts, filtered by
+  the test.\<close>
 
 lemma special_op_Val_verdict_delta_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
@@ -1906,12 +1708,6 @@ qed
 text \<open>The \<^const>\<open>Next\<close> twins of the two fact-event lemmas, by the same
   substitution.\<close>
 
-text \<open>\<^bold>\<open>The verdict conjunct for a FACT event.\<close>  Here \<open>ii ev = []\<close>, so the
-  batch is just the child's relay and carries no timestamp; the observation sequence never moves and
-  no pending entry can fire.  Correspondingly the first family of \<open>retarget_delta\<close> --
-  old verdicts newly decided -- is EMPTY, because \<open>bnd_pVal\<close> says the interval test cannot
-  change value.  So the whole delta is the child's own new verdicts, filtered by the test.\<close>
-
 lemma special_op_Val_verdict_delta_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
       and ext: "extends (pVal p j0 w) \<pi> \<pi>'"
@@ -1946,12 +1742,6 @@ proof -
     unfolding oooverdicts_Next_retarget by (rule retarget_delta[OF sub])
   show ?thesis unfolding L L2 R E by simp
 qed
-
-
-text \<open>\<^bold>\<open>The step obligation for a FACT event.\<close>  Shorter than the timestamp case:
-  no insertion, no pending entry fires, and both completion sides are empty -- the operator emits no
-  claim because none reached it, and \<open>compl_set_pVal\<close> says a fact cannot move any
-  completed set.\<close>
 
 lemma special_op_Val_step_ok_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
@@ -2068,20 +1858,9 @@ proof -
   show ?thesis unfolding L L2 R E by simp
 qed
 
-
-text \<open>Four small facts the claim case needs, each proved on its own.  Monotonicity of the
-  completed set in the child's is stated per constructor rather than left to a simplifier: unfolding
-  the \<^const>\<open>Prev\<close> clause produces a set comprehension with a side condition, and turning
-  \<open>auto\<close> loose on that does not terminate.\<close>
-
-
-
-text \<open>\<^bold>\<open>The completion conjunct for a CLAIM event\<close> -- the only event where the
-  completed set actually moves.  What the operator announces is exactly the specification's
-  completion delta, because the child's announcement drives both sides: it grows \<open>dnc\<close>
-  through the relay, and it grows \<open>compl_set \<pi> \<beta>\<close> by the child's own step
-  obligation.  Disjointness is what turns the resulting UNION equation into a DIFFERENCE, and it
-  comes from legality -- a legal batch never re-announces.\<close>
+text \<open>\<^bold>\<open>The completion conjunct for a claim event.\<close>  The child's announcement grows
+  both \<open>dnc\<close>, through the relay, and \<open>compl_set \<pi> \<beta>\<close>, by the child's step
+  obligation.\<close>
 
 lemma special_op_Stl_completion_delta_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
@@ -2117,10 +1896,7 @@ proof -
 qed
 
 
-text \<open>\<^bold>\<open>The step obligation for a CLAIM event\<close>, completing the operator's step
-  obligation across all three event kinds.  Legality is computed first, because the completion
-  conjunct consumes it: disjointness of what is announced from what was already announced is exactly
-  the freshness half of \<^const>\<open>valid_outputs\<close>.\<close>
+text \<open>\<^bold>\<open>The step obligation for a claim event.\<close>\<close>
 
 lemma special_op_Stl_step_ok_Prev:
   assumes wf: "wf_special \<pi> True I \<beta> dnc obs pend"
@@ -2159,15 +1935,7 @@ proof -
   show ?thesis unfolding step_ok_def using V A L[unfolded S] by simp
 qed
 
-text \<open>The \<^const>\<open>Next\<close> twins of the claim-event pair, by the same substitution.
-  With these the step obligation is discharged for every event kind in both modes.\<close>
-
-text \<open>\<^bold>\<open>The completion conjunct for a CLAIM event\<close> -- the only event where the
-  completed set actually moves.  What the operator announces is exactly the specification's
-  completion delta, because the child's announcement drives both sides: it grows \<open>dnc\<close>
-  through the relay, and it grows \<open>compl_set \<pi> \<beta>\<close> by the child's own step
-  obligation.  Disjointness is what turns the resulting UNION equation into a DIFFERENCE, and it
-  comes from legality -- a legal batch never re-announces.\<close>
+text \<open>The \<^const>\<open>Next\<close> twins of the claim-event pair, by the same substitution.\<close>
 
 lemma special_op_Stl_completion_delta_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
@@ -2201,12 +1969,6 @@ proof -
     using announced_fresh[OF leg] unfolding S0 .
   show ?thesis using U D by blast
 qed
-
-
-text \<open>\<^bold>\<open>The step obligation for a CLAIM event\<close>, completing the operator's step
-  obligation across all three event kinds.  Legality is computed first, because the completion
-  conjunct consumes it: disjointness of what is announced from what was already announced is exactly
-  the freshness half of \<^const>\<open>valid_outputs\<close>.\<close>
 
 lemma special_op_Stl_step_ok_Next:
   assumes wf: "wf_special \<pi> False I \<beta> dnc obs pend"
@@ -2246,22 +2008,14 @@ proof -
 qed
 
 
-text \<open>\<^bold>\<open>The interval test is MONOTONE along the trace.\<close>  Bounds only narrow as the
-  trace grows, so a condition holding for every admissible pair keeps holding for the fewer that
-  remain.  This is \<open>all_gaps_mono\<close> (Spec), the same narrowing argument as the forward
-  half of \<open>ooomon_mono_rev\<close>, read at the operator layer.
-
-  It is what lets the pending list be re-characterised after an insertion WITHOUT
-  \<open>approximation_obs_mono\<close> and its four side conditions: composed with
-  \<open>wf_special_qualifies_bnd\<close> and \<open>qualifies_TS_bnd\<close> it says
-  \<open>qualifies obs tp \<longrightarrow> qualifies obs' tp\<close> directly.\<close>
+text \<open>Bounds only narrow as the trace grows, so a condition holding for every admissible pair keeps
+  holding (\<open>all_gaps_mono\<close>).  With \<open>wf_special_qualifies_bnd\<close> and
+  \<open>qualifies_TS_bnd\<close> this gives \<open>qualifies obs tp \<longrightarrow> qualifies obs' tp\<close>.\<close>
 
 lemma bnd_mono:
   assumes ext: "extends ev \<pi> \<pi>'" and b: "bnd \<pi> I past tp"
   shows "bnd \<pi>' I past tp"
   using all_gaps_mono[OF ext] b unfolding bnd_def .
-text \<open>Hence, under the invariant, an entry the operator was holding pending cannot have been
-  decidable before the insertion if it is still undecidable after it.\<close>
 
 lemma qualifies_mono_TS:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -2363,17 +2117,10 @@ next
 qed
 
 
-text \<open>\<^bold>\<open>What a relayed batch leaves in the pending list when it may carry claims.\<close>
-  The companion of \<open>special_op_pend_vals\<close> for the CLAIM event, where the relay is
-  \<open>map (oi k) outs\<close> and so may contain \<^const>\<open>Stl\<close> tokens.  Two things change
-  relative to that lemma: the completed set MOVES, from \<open>dnc\<close> to
-  \<^const>\<open>final_dnc\<close>, and each claim COLLECTS entries whose destination it decides.
-
-  The characterisation is nevertheless readable off the FINAL completed set alone.  An arriving
-  tuple is fresh against the set current AT ITS ARRIVAL -- that is the threaded
-  \<^const>\<open>valid_inputs\<close> contract -- so its destination is not yet decided when it joins.
-  Any claim that decides that destination therefore comes LATER in the batch, and so does collect
-  it.  Nothing slips through by arriving after the claim that would have removed it.\<close>
+text \<open>\<^bold>\<open>The pending list after a timestamp-free batch that may carry claims\<close>,
+  characterised at the final completed set.  An arriving tuple is fresh against the set current at
+  its arrival (threaded \<^const>\<open>valid_inputs\<close>), so any claim deciding its destination comes
+  later in the batch and collects it.\<close>
 
 lemma special_op_pend_batch:
   "(\<And>j u. TS j u \<notin> set ins) \<Longrightarrow>
@@ -2403,8 +2150,6 @@ next
   show ?case
   proof (cases a)
     case (Val k tp v)
-    text \<open>Freshness at the CURRENT set is what makes the new entry survivable at the final one:
-      it is undecided now, so whatever decides it is still ahead in the batch.\<close>
     from Cons.prems(2) Val have fr: "\<not> covered dnc tp"
       and tail: "valid_inputs (\<lambda>_::1. dnc) (\<lambda>_::1. attrs) ins" by simp_all
     show ?thesis
@@ -2518,13 +2263,6 @@ next
   qed
 qed
 
-
-text \<open>The form the two preservation lemmas below actually use: with no claim in the batch
-  the completed set does not move, so the characterisation can be read at \<open>dnc\<close>
-  itself rather than at the batch's final set.  This REPLACES the old
-  \<open>special_op_pend_vals\<close> in both, and it is a strictly better fit: its third conjunct is
-  one of the invariant's own, which the union-shaped conclusion had to re-derive.\<close>
-
 lemma special_op_pend_no_Stl:
   assumes nts: "\<And>j u. TS j u \<notin> set ins"
       and degen: "\<forall>k c. Stl k c \<notin> set ins"
@@ -2545,21 +2283,12 @@ qed
 
 section \<open>The invariant survives a step\<close>
 
-text \<open>\<^bold>\<open>Invariant preservation across a timestamp event.\<close>  The batch is
-  \<open>TS i t # map (oi k) outs\<close>: the wire hands over the timestamp FIRST and the child's
-  relay after, and that relay is NOT claim-free -- whatever the child announced arrives here as a
-  \<^const>\<open>Stl\<close> and is processed by the operator's ordinary claim branch.  So the completed
-  set MOVES, from \<open>dnc\<close> to \<^const>\<open>final_dnc\<close>, exactly as on a claim event, and
-  the invariant is re-established there rather than at \<open>dnc\<close>.
-
-  The pending conjunct is the whole content.  Three things change at once and each lands on one
-  clause of the target: the timestamp FIRES the entries whose test it decides -- and those leave by
-  exactly the filter \<open>\<not> qualifies obs'\<close>; the relay's new tuples JOIN under the same
-  filter; and an arriving claim COLLECTS the entries whose destination it decides.  Two non-formal
-  steps: a surviving entry's OLD undecidedness is implied by its new one, which is
-  \<open>qualifies_mono_TS\<close> -- the bounds only narrow, so a test once decided stays decided;
-  and an entry still uncollected at the FINAL completed set was uncollected at the initial one,
-  which is \<open>special_ok_mono\<close> along \<open>final_dnc_mono\<close>.\<close>
+text \<open>\<^bold>\<open>Invariant preservation across a timestamp event\<close>, re-established at
+  \<^const>\<open>final_dnc\<close> because the relay may carry claims.  The timestamp fires the entries
+  whose test it decides, relayed tuples whose test is not decided join, and claims collect the
+  entries whose destination they decide.  A surviving old entry was undecided before by
+  \<open>qualifies_mono_TS\<close>, and uncollected before by \<open>special_ok_mono\<close> along
+  \<open>final_dnc_mono\<close>.\<close>
 
 lemma wf_special_step:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -2615,11 +2344,6 @@ proof -
     pe: "set pend' = {(v, tp). ((v, tp) \<in> set ?p1 \<or> (\<exists>k'. Val k' tp v \<in> set ?ins))
             \<and> pend_ok past tp \<and> \<not> qualifies past I ?obs' tp
             \<and> \<not> special_ok past ?dnf (tgt past tp)}" by blast
-  text \<open>The four invariant conjuncts.  The completed one is now the same computation as on a
-    claim event: the timestamp token contributes nothing to \<^const>\<open>final_dnc\<close>, and what
-    the relay contributes is the child's announcement, which by the child's own step obligation is
-    the specification's completion delta.  No appeal to a timestamp leaving
-    \<^const>\<open>compl_set\<close> unmoved.\<close>
   have c1: "set_of ?dnf = compl_set \<pi>' \<beta>"
   proof -
     have "set_of (final_dnc dnc (TS i t # ?ins)) = compl_set \<pi>' \<beta>"
@@ -2680,10 +2404,9 @@ proof -
 qed
 
 
-text \<open>Invariant preservation across a FACT event.  Simpler than the timestamp case: the wire
-  relays nothing of its own (\<open>ii ev = []\<close>), so the observation sequence never moves, no
-  pending entry fires, and no claim arrives to collect.  The pending list only GROWS, by exactly the
-  arrivals whose test does not already hold.\<close>
+text \<open>Invariant preservation across a fact event.  The batch carries no timestamp and no claim, so
+  the observation sequence and the completed set are fixed, and the pending list only grows, by
+  exactly the arrivals whose test does not already hold.\<close>
 
 lemma wf_special_step_Val:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
@@ -2772,12 +2495,9 @@ proof -
 qed
 
 
-text \<open>Invariant preservation across a CLAIM event.  The mirror of
-  \<open>wf_special_step_Val\<close>, but at the completed set the batch ENDS with rather than the one
-  it starts from: a claim is the only event that moves that set.  The observation sequence is still
-  fixed -- a claim records no timestamp -- so no monotonicity argument on the interval test is
-  needed, and the whole content is again the pending conjunct, now supplied by
-  \<open>special_op_pend_batch\<close>.\<close>
+text \<open>Invariant preservation across a claim event, re-established at the completed set the batch
+  ends with.  A claim records no timestamp, so the observation sequence is fixed, and the pending
+  conjunct comes from \<open>special_op_pend_batch\<close>.\<close>
 
 lemma wf_special_step_Stl:
   assumes wf: "wf_special \<pi> past I \<beta> dnc obs pend"
