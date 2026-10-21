@@ -2,7 +2,7 @@ theory Export
   imports Payoff "HOL-Library.Code_Target_Nat" "HOL-Library.Multiset"
 begin
 
-section \<open>F6 at the equation level: stable mergesort as the code for sort_key\<close>
+section \<open>Stable mergesort as the code for \<^const>\<open>sort_key\<close>\<close>
 
 fun merge_key :: "('a \<Rightarrow> 'k::linorder) \<Rightarrow> 'a list \<Rightarrow> 'a list \<Rightarrow> 'a list" where
   "merge_key f [] ys = ys"
@@ -98,7 +98,7 @@ lemma sort_key_msort_key [code]:
   by (rule properties_for_sort_key)
      (simp_all add: mset_msort_key sorted_msort_key msort_key_stable)
 
-section \<open>F3 without touching the state type: a certified pointer walk over obs\<close>
+section \<open>A certified pointer walk over the observation sequence\<close>
 
 text \<open>A piece is DEAD for time-point j if it can cover neither j nor any later
   time-point.  Dead pieces may be dropped from the front of the sequence without
@@ -210,11 +210,12 @@ proof -
     using since_ok_code[of dn obs I i] by (simp add: Let_def)
 qed
 
-section \<open>F3 continued: the band scans through the pointer walk\<close>
+section \<open>The band scans through the pointer walk\<close>
 
 text \<open>One ascending pass over the scanned span, walking the observation pieces in
-  lockstep, returning the FIRST and LAST qualifying time-point.  Unconditionally
-  equal to the two @{const List.find}s of the current band equations.\<close>
+  lockstep, that returns the first and the last qualifying time-point; for every
+  observation sequence it equals the two @{const List.find}s of \<open>qual_band_code\<close> and
+  \<open>qual_band_fut_code\<close>.\<close>
 
 fun walk_scan :: "(nat \<Rightarrow> nat \<times> enat \<Rightarrow> bool) \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> nat option \<times> nat option" where
   "walk_scan P rest j 0 = (None, None)"
@@ -383,7 +384,7 @@ next
   qed
 qed
 
-section \<open>F6 fast paths: already-sorted and strictly-descending inputs\<close>
+section \<open>Sorting fast paths: already sorted and strictly descending inputs\<close>
 
 fun strict_desc :: "('a \<Rightarrow> 'k::linorder) \<Rightarrow> 'a list \<Rightarrow> bool" where
   "strict_desc f [] = True"
@@ -470,13 +471,10 @@ qed
 
 section \<open>The future window in one walk\<close>
 
-text \<open>A profile of the exported monitor on the Nokia case study put most of the time of every
-  future policy in \<^const>\<open>newly_until\<close>, through \<^const>\<open>until_set\<close> and
-  \<^const>\<open>until_ok\<close>: a membership test on a carrier list for every covered query, a
-  linear \<^const>\<open>List.find\<close> over the observation sequence for every box, and the inner
-  prefix quantifier recomputed for every candidate.  The equations below replace them by one
-  walk, each proved equal to the equation it replaces.  The one invariant they use is the
-  typedef invariant of \<^typ>\<open>tpset\<close>: the carrier list is sorted.\<close>
+text \<open>Code equations for \<^const>\<open>until_ok\<close>, \<^const>\<open>newly_until\<close> and \<^const>\<open>wm_until_op\<close>
+  that replace a membership test on a carrier list per covered query, a \<^const>\<open>List.find\<close>
+  over the observation sequence per box, and the prefix quantifier per candidate by walks.  The
+  only invariant they use is that the carrier list of a \<^typ>\<open>tpset\<close> is sorted.\<close>
 
 subsection \<open>Membership on the sorted carrier, walked\<close>
 
@@ -664,10 +662,9 @@ lemma newly_until_code [code]:
 
 subsection \<open>wm_until_op\<close>
 
-text \<open>The least-witness scan of \<^const>\<open>wm_until_op\<close> tested every candidate against every
-  \<open>l < m_in\<close>, with a \<^const>\<open>List.find\<close> over the observation sequence per box.  The
-  quantifier over \<open>l\<close> does not depend on the candidate: it is one maximum, computed by one
-  walk, and the candidates are scanned by a second walk that stops at the first witness.\<close>
+text \<open>In the least-witness scan of \<^const>\<open>wm_until_op\<close>, the quantifier over \<open>l < m_in\<close> does not
+  depend on the candidate: it is one maximum, computed by one walk, and a second walk scans the
+  candidates up to the first witness.\<close>
 
 fun walk_find :: "(nat \<Rightarrow> nat \<times> enat \<Rightarrow> bool) \<Rightarrow> obs_seq \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> nat option" where
   "walk_find P rest j 0 = None"
@@ -910,8 +907,8 @@ lemma get_pseq_code [code]:
 
 subsection \<open>tps_top\<close>
 
-text \<open>\<^const>\<open>tps_top\<close> went through \<^const>\<open>set_of\<close>, which builds a fresh set from the
-  carrier on every call.  On the sorted carrier the top is a fold.\<close>
+text \<open>\<^const>\<open>tps_top\<close> is defined through \<^const>\<open>set_of\<close>, which builds a fresh set from the
+  carrier on every call; on the carrier list the top is a fold.\<close>
 
 lemma tps_top_code [code]: "tps_top t = fold max (Rep_tpset t) 0"
 proof -
@@ -962,10 +959,9 @@ qed
 
 section \<open>since_ok in one walk\<close>
 
-text \<open>\<^const>\<open>since_ok\<close> still tested the suffix \<open>(j, i]\<close> by membership for every
-  \<open>j\<close>.  The suffix property holds exactly from the last hole of the first channel at or
-  below the anchor on, which is one run length; the second channel is walked along its
-  sorted carrier in lockstep with the boxes.\<close>
+text \<open>The suffix condition of \<^const>\<open>since_ok\<close>, that the first channel covers \<open>(j, i]\<close>,
+  holds exactly from the last hole of the first channel at or below \<open>i\<close> on, which is one run
+  length; the second channel is walked along its sorted carrier in lockstep with the boxes.\<close>
 
 fun since_walk :: "\<I> \<Rightarrow> nat \<Rightarrow> nat \<times> enat \<Rightarrow> nat \<Rightarrow> obs_seq \<Rightarrow> nat list \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
   "since_walk I i bi c rest cb j 0 = True"
@@ -1067,20 +1063,15 @@ qed
 
 section \<open>The closed-pair liveness in one sweep\<close>
 
-text \<open>The settlement-based clean-up asks \<^const>\<open>live_pt\<close> of every stored alpha time-point
-  and \<^const>\<open>keep_wit\<close> of every stored witness, per key, at every step.  The equations of
-  \<^const>\<open>live_pt_l\<close> and \<^const>\<open>keep_wit_l\<close> answer one query by testing all pairs below the
-  bound, building the three sets anew for every pair, and the operators rebuilt the stored set of
-  the key for every settled time-point.  The equations below answer all queries of a key from two
-  sets computed once: one sweep over the time-points below the bound finds, for every time-point
-  \<open>i\<close>, the farthest \<open>j\<close> with \<open>pair_open j i\<close>, walking away from \<open>i\<close> and
-  keeping the chain conditions as running flags; the live points and the kept witnesses follow by
-  one more pass each.  A walk stops at the first breaker and at the first pair whose interval test
-  fails for being too far apart, which then fails for every farther pair, and no walk starts where
-  every pair is closed or too far from the first time-point not settled for both children.  That
-  needs the boxes of the observations to grow with the time-point below the bound, and the
-  equations check it at run time, with every box covered.  When the check fails, or for a query
-  above the bound, the previous equations answer.\<close>
+text \<open>All \<^const>\<open>live_pt\<close> and \<^const>\<open>keep_wit\<close> queries of a key are answered from two sets
+  computed once.  One sweep over the time-points below the bound finds, for every \<open>i\<close>, the
+  farthest \<open>j\<close> with \<open>pair_open j i\<close>, keeping the chain conditions as running flags; one more
+  pass each yields the live points and the kept witnesses.  A walk stops at the first breaker and
+  at the first pair too far apart for the interval test, after which every farther pair fails
+  too, and no walk starts where every pair is closed or too far from the first time-point not
+  settled for both children.  This needs every box covered and the boxes to grow with the
+  time-point below the bound, which the equations check at run time; when the check fails, or
+  above the bound, the equations of \<^const>\<open>live_pt_l\<close> and \<^const>\<open>keep_wit_l\<close> answer.\<close>
 
 datatype tpi = TPI (tpi_k: nat) (tpi_box: "nat \<times> enat") (tpi_s1: bool) (tpi_s2: bool) (tpi_bk: bool)
 
@@ -2446,8 +2437,7 @@ text \<open>The interface a frontend needs: \<^const>\<open>wf_tra\<close> to ga
   compile a policy into an operator, \<^const>\<open>step\<close> to feed one token and collect the
   outputs, \<^const>\<open>steps\<close> for batch runs, \<^const>\<open>interval\<close> and \<^const>\<open>enat\<close>
   to assemble windows, the datatype constructors to assemble policies and tokens, and the
-  integer conversions of the target mapping.  The pattern is Monitor\_Code of the
-  MFODL entry, which VeriMon's frontend consumes.\<close>
+  integer conversions of the target mapping.\<close>
 
 text \<open>Executability smoke tests: the well-formedness gate runs, and accepts the two
   witness formulas.\<close>
@@ -2461,20 +2451,13 @@ lemma wf_gate_phiC: "wf_tra (phiC (STR ''p'') (STR ''q''))"
 export_code build step steps wf_tra fv_tra checking OCaml?
 
 export_code
-  (* conversions of the target mapping *)
   nat_of_integer integer_of_nat
-  (* window assembly *)
   enat interval
-  (* event data *)
   EInt EFloat EString
-  (* terms *)
   Formula.Var Formula.Const
-  (* policy constructors *)
   tra.Pred Equality FilterEq ExtendEq Exists tra.Union Join AntiJoin
   Prev Next Since Until NegSince NegUntil
-  (* tokens and outputs *)
   pVal pTS pStl oVal oStl
-  (* the monitor *)
   wf_tra fv_tra build step steps
   in OCaml module_name OOOMon file_prefix "ooomon"
 
