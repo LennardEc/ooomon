@@ -1,22 +1,13 @@
-(*  THE WITNESS: a legal event sequence, the gapped trace it builds, and the verdict the real
-    monitor emits at a formula whose completion gate was unsatisfiable before the window
-    campaign.
-
-    Everything here is INSTANTIATION.  No lemma of the development is weakened, restated or
-    given an extra hypothesis; nothing in OOOMon is touched.  The auxiliary facts about
-    lower/upper/all_gaps are reproved from the definitions rather than cited.
-
-    The one hypothesis nobody had ever discharged is
-        extends_list evs rempty \<pi>
-    and it is discharged here, for a seven-token sequence that delivers timestamps OUT OF ORDER
-    and leaves two interior time-points undated and two dated ones undecided.
+(*  A legal token sequence evsW, the gapped trace wtr it builds from rempty, and the verdicts
+    the monitor emits on it.  The seven tokens deliver timestamps out of order and leave two
+    interior time-points undated and two dated ones undecided.
 *)
 
 theory Payoff
   imports EndToEnd
 begin
 
-section \<open>Interval helpers\<close>
+section \<open>The bounds of \<^const>\<open>interval\<close>\<close>
 
 lemma rep_interval: "enat l \<le> r \<Longrightarrow> Rep_\<I> (interval l r) = (l, r)"
   unfolding interval_def using Abs_\<I>_inverse by simp
@@ -285,7 +276,7 @@ lemma ok_B5c [simp]: "ok_otrace (B5 p) {4}" by (simp add: ok_otrace_def B5_def)
 lemma ok_B5d [simp]: "ok_otrace (B5 p) {4, 5}" by (simp add: ok_otrace_def B5_def)
 
 
-subsection \<open>Step by step\<close>
+subsection \<open>Each token extends the trace\<close>
 
 lemma ext1: "extends (pTS 0 0) rempty (otrace B1 {})"
   by (rule extends_pTS_grow[where n = 6]) (simp_all add: ball6 B1_def ok_otrace_def)
@@ -310,7 +301,7 @@ lemma ext7: "extends (pStl 5) (otrace (B5 p) {4}) (wtr p)"
   by (rule extends_pStl_otrace) (simp_all add: B5_def ok_otrace_def insert_commute)
 
 
-subsection \<open>THE HYPOTHESIS NOBODY HAD DISCHARGED\<close>
+subsection \<open>The token sequence builds \<^const>\<open>wtr\<close> from \<^const>\<open>rempty\<close>\<close>
 
 lemma extends_list_NilI: "extends_list [] \<pi> \<pi>" by simp
 
@@ -356,8 +347,8 @@ theorem witness_trace_is_gapped:
    \<and> dset (wtr p) = {4, 5}"
   using wtr_tau by simp
 
-text \<open>Undatedness FORCES undecidedness, so the first half above is not a choice; the second
-  half, a DATED but UNDECIDED time-point, is the one that is genuinely a choice of the input.\<close>
+text \<open>An undated time-point is necessarily undecided; a dated but undecided time-point, such as
+  \<open>0\<close> or \<open>3\<close>, is a genuine choice of the input.\<close>
 
 theorem undated_forces_undecided: "r\<tau> \<pi> i = None \<Longrightarrow> i \<notin> dset \<pi>"
   using dset_complete_has_ts by blast
@@ -465,11 +456,9 @@ lemma wtr_test44: "all_gaps (wtr p) 4 4 (\<lambda>d. mem d JW)"
 
 subsection \<open>A second interval, with the degenerate witness designed out\<close>
 
-text \<open>\<open>JW1\<close> keeps the right bound of \<open>JW\<close> but raises the left bound to
-  \<open>1\<close>.  Any witness \<open>j = i\<close> must pass \<open>mem (t - t) JW1 = mem 0 JW1\<close>,
-  which FAILS for every trace and every time-point, so the interval itself rules the
-  degenerate self-witness out.  The prefix cut only ever used \<open>right JW\<close>, so its
-  \<open>JW1\<close> twins are verbatim ports.\<close>
+text \<open>With left bound \<open>1\<close>, a self-witness \<open>j = i\<close> would need \<open>mem 0 JW1\<close>, which fails, so
+  \<open>JW1\<close> rules it out on every trace.  \<open>wtr_prefix_dead5\<close> uses only the right bound, so its
+  \<open>JW1\<close> version has the same proof.\<close>
 
 abbreviation JW1 :: \<I> where "JW1 \<equiv> interval 1 (enat 5)"
 
@@ -548,9 +537,6 @@ proof -
   thus ?thesis by auto
 qed
 
-text \<open>Sparse: \<open>4\<close> and \<open>5\<close> are decided by a temporal formula while the DATED
-  time-point \<open>3\<close> below them is not decided at all.\<close>
-
 theorem temporal_completion_is_sparse:
   "4 \<in> compl_set (wtr p) (SQ q) \<and> 5 \<in> compl_set (wtr p) (SQ q)
    \<and> (\<forall>i<4. i \<notin> compl_set (wtr p) (SQ q))
@@ -600,8 +586,8 @@ lemma wtr_no_q_Since:
   assumes pq: "q \<noteq> p" shows "\<not> ooomon (wtr p) v i (SQ q)"
   using ooomon_Since_witness wtr_no_q[OF pq] by blast
 
-text \<open>The demo predicate now carries an argument, so satisfaction at \<open>4\<close> FORCES the
-  valuation: the payload of the one recorded fact is the only value the variable can take.\<close>
+text \<open>The predicate carries an argument, so satisfaction at \<open>4\<close> forces the valuation: the
+  payload of the one recorded fact is the only value the variable can take.\<close>
 
 lemma wtr_p4: "ooomon (wtr p) v 4 (Pred p [Formula.Var 0]) \<longleftrightarrow> v ! 0 = EInt 7"
   by (simp add: wtr_gamma)
@@ -626,17 +612,10 @@ abbreviation phiA :: "Formula.name \<Rightarrow> Formula.name \<Rightarrow> tra"
 abbreviation phiC :: "Formula.name \<Rightarrow> Formula.name \<Rightarrow> tra" where
   "phiC p q \<equiv> NegSince (SQ q) JW1 (Pred p [Formula.Var 0])"
 
-text \<open>Both formulas are OPEN: they share the one free variable \<open>0\<close>, so every verdict
-  below carries a genuine data value and the valuation-agreement hypothesis of the trace-level
-  soundness capstone does real work.  The free-variable side conditions of \<^const>\<open>wf_tra\<close>
-  hold on the nose: \<^const>\<open>AntiJoin\<close> needs the right child's variables inside the left
-  child's, the \<^const>\<open>Since\<close> inside \<open>SQ\<close> and the \<^const>\<open>NegSince\<close> need
-  the left child's inside the right child's, and all four sets are \<open>{0}\<close>.
-
-  \<open>phiC\<close> takes the OUTER interval \<open>JW1\<close>: the left bound \<open>1\<close> is what
-  makes the before/after contrast at the end of this file clean, killing the degenerate
-  \<open>j = i\<close> witness of the pre-campaign semantics for the whole formula class rather than
-  merely on this trace.  The INNER interval of \<open>SQ\<close> stays \<open>JW\<close>.\<close>
+text \<open>Both formulas have the one free variable \<open>0\<close>, so every verdict carries a data value; the
+  free-variable conditions of \<^const>\<open>wf_tra\<close> hold because \<^const>\<open>fv_tra\<close> is \<open>[0]\<close> on every
+  subformula.  \<open>phiC\<close> takes \<open>JW1\<close>, whose left bound \<open>1\<close> excludes the self-witness \<open>j = i\<close> on
+  every trace.\<close>
 
 lemma fv_demo [simp]:
   "fv_tra (Pred r [Formula.Var 0]) = [0]"
@@ -664,9 +643,7 @@ theorem wf_phiC: "wf_tra (phiC p q)" by (auto simp: trm.is_Var_def)
 section \<open>The completion gates, discharged on the reachable trace\<close>
 
 text \<open>\<^const>\<open>ooomon\<close>'s \<^const>\<open>AntiJoin\<close> clause carries
-  \<open>i \<in> compl_set \<pi> \<beta>\<close> as a CONJUNCT, so there is no way to satisfy it
-  degenerately.  Before the window campaign this conjunct was unsatisfiable for every trace
-  whenever \<open>\<beta>\<close> was temporal.\<close>
+  \<open>i \<in> compl_set \<pi> \<beta>\<close> as a conjunct, so no verdict bypasses this gate.\<close>
 
 theorem gate_phiA_4: "4 \<in> compl_set (wtr p) (phiA p q)"
   using wtr_Since_complete4 by simp
@@ -728,12 +705,9 @@ proof -
   thus ?thesis using wtr_test54_JW1 m4 w by (subst ooomon.simps) blast
 qed
 
-text \<open>\<^bold>\<open>The verdict at 5 is NOT degenerate.\<close>  The only witness the semantics can
-  use is \<open>j = 4\<close>, whose window \<open>{4 <.. 5} = {5}\<close> is non-empty, so the verdict
-  genuinely passes through the per-window-point completion gate.  The timestamp difference of the
-  witness is \<open>31 - 30 = 1\<close>, inside \<open>JW1\<close>; a degenerate \<open>j = i\<close> witness
-  would need \<open>mem 0 JW1\<close>, which the left bound \<open>1\<close> refutes outright
-  (\<open>wtr_no_test55_JW1\<close>).\<close>
+text \<open>The verdict at \<open>5\<close> is not degenerate: its only witness is \<open>j = 4\<close>, with the timestamp
+  difference \<open>31 - 30 = 1\<close> inside \<open>JW1\<close> and the non-empty window \<open>{4 <.. 5} = {5}\<close>; the
+  self-witness fails \<open>JW1\<close> (\<open>wtr_no_test55_JW1\<close>).\<close>
 
 theorem negsince_witness_must_be_4:
   assumes j: "j \<le> 5" and it: "all_gaps (wtr p) 5 j (\<lambda>d. mem d JW1)"
@@ -836,12 +810,7 @@ proof -
 qed
 
 
-section \<open>The counterfactual: what the SAME run would have produced before the campaign\<close>
-
-text \<open>Not a claim about a hypothetical development: this is proved from the INSTALLED
-  definitions, conditional on the temporal child's completed set being empty, which is exactly
-  the pre-campaign situation.  It says the monitor emits NO verdict at all, on ANY legal token
-  sequence, for an \<^const>\<open>AntiJoin\<close> whose right child is undecided everywhere.\<close>
+section \<open>Verdicts when a child is undecided everywhere\<close>
 
 theorem antijoin_emits_nothing_if_child_undecided:
   assumes wf: "wf_tra (AntiJoin \<alpha> \<beta>)"
@@ -857,11 +826,9 @@ proof -
   thus ?thesis by blast
 qed
 
-text \<open>And the corresponding collapse on the negated side: with an undecided
-  \<open>\<alpha>\<close> the only witness a \<^const>\<open>NegSince\<close> verdict can use is the degenerate
-  \<open>j = i\<close>, whose window is empty.  On the reachable trace above that witness does not
-  exist (\<open>negsince_witness_must_be_4\<close>), so the verdict at \<open>5\<close> could not have been
-  produced before the campaign.\<close>
+text \<open>With \<open>\<alpha>\<close> undecided everywhere, a \<^const>\<open>NegSince\<close> verdict can only use the witness
+  \<open>j = i\<close>, whose window is empty.  The verdict of \<open>phiC\<close> at \<open>5\<close> on \<^const>\<open>wtr\<close> has only the
+  witness \<open>4\<close> (\<open>negsince_witness_must_be_4\<close>), so it needs \<open>\<alpha>\<close> decided at \<open>5\<close>.\<close>
 
 theorem negsince_collapses_if_alpha_undecided:
   assumes e: "compl_set \<pi> \<alpha> = {}" and m: "ooomon \<pi> v i (NegSince \<alpha> I \<beta>)"
@@ -958,10 +925,10 @@ proof -
   thus ?thesis unfolding ooosat_def by simp
 qed
 
-text \<open>The soundness capstone's valuation-agreement hypothesis is no longer vacuous: with
-  \<open>fv_tra = [0]\<close> and the emitted tuple \<open>[EInt 7]\<close> it says exactly
-  \<open>v ! 0 = EInt 7\<close>, and the conclusion holds for every valuation agreeing with the
-  verdict tuple on the free variable, not for every valuation outright.\<close>
+text \<open>With \<open>fv_tra = [0]\<close> and the emitted tuple \<open>[EInt 7]\<close>, the valuation-agreement
+  hypothesis of \<open>monitor_sound_wrt_trace_build\<close> says exactly \<open>v ! 0 = EInt 7\<close>: the
+  conclusion holds for the valuations that agree with the verdict tuple on the free variable,
+  not for every valuation.\<close>
 
 theorem monitor_sound_end_to_end_phiA:
   assumes pq: "q \<noteq> p"
@@ -1026,9 +993,6 @@ qed
 
 section \<open>Controls that must NOT hold\<close>
 
-text \<open>Positive proofs of the falsity of the four sanity checks, so that the negative controls
-  run against this file are grounded rather than merely unproved.\<close>
-
 theorem control_no_verdict_at_5_for_antijoin:
   "\<not> ooomon (wtr p) v 5 (phiA p q)"
   using wtr_not_p5 by simp
@@ -1062,9 +1026,8 @@ theorem control_claim_needs_a_timestamp:
 
 section \<open>The token sequence is load-bearing, unconditionally\<close>
 
-text \<open>The two facts a reader will suspect of being accidents of the particular proof: that the
-  ORDER of the tokens matters, and that the completion claim is what decides anything.  Both are
-  established here as theorems about EVERY legal run, not as failed proof attempts.\<close>
+text \<open>The order of the tokens matters, and only the claims decide time-points; both facts hold
+  for every target trace, not only for \<^const>\<open>wtr\<close>.\<close>
 
 lemma extends_valid_of: "extends ev \<pi> \<pi>' \<Longrightarrow> valid ev \<pi>"
   unfolding extends_def by simp
@@ -1132,17 +1095,14 @@ theorem the_claim_token_is_load_bearing:
   using without_the_claim_nothing_is_decided by fastforce
 
 
-section \<open>The pre-campaign completion set, replayed\<close>
+section \<open>Completed sets with empty temporal clauses\<close>
 
-text \<open>The counterfactual above is conditional on \<open>compl_set \<pi> \<beta> = {}\<close>.  This section
-  removes the condition by replaying the PRE-CAMPAIGN definition here and comparing.  Ten clauses
-  of \<open>compl_setPRE\<close> below are character-identical to the installed
-  \<^const>\<open>compl_set\<close>; the four temporal ones were \<open>{}\<close>.  The pre-campaign
-  \<^const>\<open>ooomon\<close> was character-identical to the then-installed one; the later
-  heard-of rework of the Equality clause postdates the campaign and is independent of the
-  gated positions, so \<open>monPRE\<close> below, which replays the campaign-era clauses and
-  differs from them only by reading \<open>compl_setPRE\<close> at the three gated positions,
-  still reconstructs the pre-campaign semantics exactly.\<close>
+text \<open>\<open>compl_setPRE\<close> agrees with \<^const>\<open>compl_set\<close> except that its \<^const>\<open>Since\<close>,
+  \<^const>\<open>Until\<close>, \<^const>\<open>NegSince\<close> and \<^const>\<open>NegUntil\<close> clauses are \<open>{}\<close>, and \<open>monPRE\<close>
+  reads it at the three gated positions: the \<^const>\<open>AntiJoin\<close> right child and the window
+  points of \<^const>\<open>NegSince\<close> and \<^const>\<open>NegUntil\<close>.  So for a child built by one of these four
+  operators, the emptiness that \<open>antijoin_emits_nothing_if_child_undecided\<close> assumes holds by
+  definition.\<close>
 
 primrec compl_setPRE :: "(Formula.name \<times> 'a list) rtrace \<Rightarrow> tra \<Rightarrow> nat set" where
   "compl_setPRE \<pi> (Pred _ _) = dset \<pi>"
@@ -1162,10 +1122,8 @@ primrec compl_setPRE :: "(Formula.name \<times> 'a list) rtrace \<Rightarrow> tr
 | "compl_setPRE \<pi> (NegSince _ _ _) = {}"
 | "compl_setPRE \<pi> (NegUntil _ _ _) = {}"
 
-text \<open>The campaign only ever ENLARGED the completed set: nothing decided before became
-  undecided.  Note that this does NOT lift to \<^const>\<open>ooomon\<close>, which is antitone in its
-  \<^const>\<open>AntiJoin\<close> right child, so no blanket "everything that fired before still fires"
-  claim is made here.\<close>
+text \<open>The inclusion below does not lift to \<^const>\<open>ooomon\<close>, which is antitone in its
+  \<^const>\<open>AntiJoin\<close> right child.\<close>
 
 theorem compl_setPRE_subset: "compl_setPRE \<pi> \<phi> \<subseteq> compl_set \<pi> \<phi>"
   by (induct \<phi>) auto
@@ -1214,9 +1172,6 @@ definition verdictsPRE ::
   "verdictsPRE \<pi> \<alpha> =
      {(map (nth v) (fv_tra \<alpha>), i) | v i. monPRE \<pi> v i \<alpha>}"
 
-text \<open>Under the pre-campaign clause the \<^const>\<open>AntiJoin\<close> of the demo licensed NO verdict,
-  at any time-point, on any trace whatsoever.\<close>
-
 theorem PRE_antijoin_over_Since_never_holds:
   "\<not> monPRE \<pi> v i (AntiJoin \<alpha> (Since \<beta>\<^sub>1 I \<beta>\<^sub>2))"
   by simp
@@ -1224,13 +1179,9 @@ theorem PRE_antijoin_over_Since_never_holds:
 theorem PRE_verdicts_phiA_empty: "verdictsPRE \<pi> (phiA p q) = {}"
   unfolding verdictsPRE_def by simp
 
-text \<open>The \<^const>\<open>NegSince\<close> side is where the outer interval \<open>JW1\<close> earns its
-  keep.  Under the pre-campaign clause the ONLY witness a \<^const>\<open>NegSince\<close> verdict
-  could use was the degenerate \<open>j = i\<close> with an empty window, because the window gate
-  \<open>k \<in> compl_setPRE\<close> was unsatisfiable at every window point.  That witness must pass
-  \<open>mem 0 I\<close>, so a left bound of \<open>1\<close> kills it for EVERY trace, EVERY valuation
-  and EVERY time-point: the old semantics is provably SILENT on the whole formula class, not
-  merely short of one verdict on this trace.\<close>
+text \<open>If \<open>compl_setPRE \<pi> \<alpha> = {}\<close>, a \<^const>\<open>NegSince\<close> verdict of \<open>monPRE\<close> can only use the
+  witness \<open>j = i\<close>, which needs \<open>mem 0 I\<close>; a left bound of at least \<open>1\<close> therefore excludes
+  every verdict on every trace.\<close>
 
 theorem PRE_negsince_silent:
   assumes l: "1 \<le> left I" and e: "compl_setPRE \<pi> \<alpha> = {}"
@@ -1258,10 +1209,8 @@ proof -
   thus ?thesis unfolding verdictsPRE_def by simp
 qed
 
-text \<open>The left bound is LOAD-BEARING, and this relic proves it: with the original outer
-  interval \<open>JW\<close> the old semantics was NOT silent at this formula shape, firing at
-  \<open>4\<close> through exactly the degenerate self-witness that \<open>JW1\<close> rules out.
-  This is why the demo gives the outer \<^const>\<open>NegSince\<close> the interval \<open>JW1\<close>.\<close>
+text \<open>With \<open>JW\<close> in place of \<open>JW1\<close>, \<open>monPRE\<close> holds at \<open>4\<close> through the self-witness
+  \<open>j = i\<close>, so \<open>PRE_verdicts_phiC_empty\<close> needs the left bound of \<open>JW1\<close>.\<close>
 
 theorem PRE_phiC0_not_silent:
   "monPRE (wtr p) [EInt 7] 4 (NegSince (SQ q) JW (Pred p [Formula.Var 0]))"
@@ -1287,10 +1236,7 @@ proof -
 qed
 
 
-section \<open>Exactly what the monitor emits, and the before/after contrast\<close>
-
-text \<open>Not merely "the output contains a verdict": the verdict CONTENT of the run is pinned
-  exactly, so nothing spurious is being read as the payoff.\<close>
+section \<open>Exactly what the monitor emits, contrasted with \<open>verdictsPRE\<close>\<close>
 
 theorem oooverdicts_phiA_exact:
   assumes pq: "q \<noteq> p" shows "oooverdicts (wtr p) (phiA p q) = {([EInt 7], 4)}"
@@ -1380,9 +1326,6 @@ proof -
   thus ?thesis using oooverdicts_phiC_exact[OF pq] by simp
 qed
 
-text \<open>Two payload controls, in the positive-falsity style of the controls section: a verdict
-  with the WRONG data value is provably absent from the run's output, for both formulas.\<close>
-
 theorem control_wrong_data_value_antijoin:
   assumes pq: "q \<noteq> p"
       and run: "steps (build (phiA p q)) (evsW p) = (out, M')"
@@ -1406,10 +1349,6 @@ proof
     using monitor_output_is_exactly_one_verdict_negsince[OF pq run] by simp
   thus False by simp
 qed
-
-text \<open>\<^bold>\<open>The two headline statements.\<close>  Each pairs what the REAL monitor emits on the
-  legal token sequence \<^const>\<open>evsW\<close> -- the EXACT verdict set, data value included -- with
-  the silence of the PRE-CAMPAIGN semantics at the same formula on EVERY trace whatsoever.\<close>
 
 theorem payoff_contrast_antijoin:
   assumes pq: "q \<noteq> p"
@@ -1455,12 +1394,9 @@ declare tps_insert.rep_eq [code abstract]
 declare set_of.rep_eq [code]
 declare tps_min_uncovered.rep_eq [code]
 
-text \<open>Scalability refinements (2026-08-13): [code]-equation replacements
-  from the audit in SCALABILITY_AUDIT.md.  Each is proved against the UNCHANGED
-  definition; no operator proof is touched.  (F4) membership on the sorted carrier
-  instead of an RBT rebuild; (F5a) the overlap of two ranges in four comparisons; helpers for
-  (F2) dead-anchor short-circuiting and (F5b) endpoint-seeking band scans.  (The former F9,
-  range insertion as one sorted merge, went with the range claims.)\<close>
+text \<open>Faster code equations, each proved against the definition: membership on the sorted
+  carrier list, the overlap of two ranges in four comparisons, and helpers for dead-anchor
+  short-circuiting and endpoint-seeking band scans.\<close>
 
 declare covered_def [code del]
 
@@ -1931,9 +1867,6 @@ proof -
     thus ?thesis using NTF by (simp add: Let_def J0_def)
   qed
 qed
-
-text \<open>With \<^const>\<open>until_ok\<close> executable, the abort fence on
-  \<^const>\<open>until_set\<close> is replaced by the same anchor filter the Past twin uses.\<close>
 
 lemma until_set_code [code]:
   "until_set dn obs I = Set.filter (until_ok dn obs I) (set_of (dn 1) \<union> set_of (dn 2))"
@@ -2466,7 +2399,7 @@ definition payoff_out_C_unb :: "event_data output list" where
 
 value "payoff_out_C_unb"
 
-section \<open>Experiments\<close>
+section \<open>Example run of \<open>simple_since_overlap\<close>\<close>
 
 definition simple_since_overlap :: "tra" where
   "simple_since_overlap = Since (Pred STR ''a'' [Formula.Var 0] ) (interval 0 5) (Pred STR ''b'' [Formula.Var 0, Formula.Var 1])"
