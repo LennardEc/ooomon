@@ -1,11 +1,6 @@
-(*  The monitor network as a concrete function of the formula, and its invariant at start-up.
-
-    step_correct is conditional on wf_state, so on its own it says nothing about any PARTICULAR
-    monitor.  This file supplies the missing half: a build function, and a proof that what it
-    builds satisfies the invariant at the empty trace.  Only then does the step theorem apply to
-    something one can actually run.
-
-    Range analogue of wf_rstate_build_r in Progress/EndToEndRefined.thy.
+(*  build constructs the monitor network of a formula, and wf_state_build shows that the network
+    satisfies wf_state at the empty trace, which discharges the hypothesis of step_correct.  The
+    end-to-end statements about a run follow.
 *)
 
 theory EndToEnd
@@ -38,16 +33,9 @@ lemma buf_set_empty [simp]: "buf_set (\<lambda>_. Map.empty) k = {}"
 
 section \<open>The build function\<close>
 
-text \<open>One clause per covered constructor, each matching the corresponding
-  \<^const>\<open>wf_state\<close> constructor exactly: the same operator, the same attribute lists, and
-  empty completed sets and buffers.  \<^const>\<open>Since\<close> carries three empty stores rather than
-  one -- the completed sets, the back-index and the satisfaction mapping -- plus the same start-up
-  observation sequence \<^const>\<open>Prev\<close> and \<^const>\<open>Next\<close> use, and its projection is the
-  one \<open>wf_temporal_gc Temporal.Past\<close> pins, from \<open>\<beta>\<close>-tuples down to \<open>\<alpha>\<close>-keys.
-  \<^const>\<open>Until\<close> is initialised identically -- the two operators differ in their mode
-  argument and their collector, not in what they start with.  The two remaining constructors are
-  given the stateless \<^const>\<open>pred_op\<close> on an impossible predicate as a placeholder; nothing
-  is claimed about them and \<open>wf_state\<close> has no constructor to claim it with.\<close>
+text \<open>Each clause builds the operator of the matching \<^const>\<open>wf_state\<close> constructor, with empty
+  completed sets and buffers; the binary temporal operators project \<open>\<beta>\<close>-tuples to
+  \<open>\<alpha>\<close>-keys, as their invariants pin.\<close>
 
 fun build :: "tra \<Rightarrow> event_data poperator" where
   "build (Pred p ts) = pred_op p ts"
@@ -96,19 +84,15 @@ fun build :: "tra \<Rightarrow> event_data poperator" where
           [InfInterval 0 0] (\<lambda>k. if k = (1 :: 2) then fv_tra \<alpha> else fv_tra \<beta>)
           [] Map.empty)"
 
-text \<open>The two start-up facts about the initial observation sequence, which nothing needed
-  before: \<^const>\<open>special_op\<close> is the first operator to carry one.  A single unbounded
-  interval starting at time-point 0 says exactly "nothing is known", which is what
-  \<^const>\<open>rempty\<close> records: every bound is trivial and no \<^const>\<open>Literal\<close> is
-  present, so both \<^const>\<open>Literal\<close> clauses of \<^const>\<open>obs_reflects\<close> are
-  vacuous.\<close>
+text \<open>\<open>[InfInterval 0 0]\<close> says that nothing is known, as \<^const>\<open>rempty\<close> does: every bound is
+  trivial and no \<^const>\<open>Literal\<close> is present, so both \<^const>\<open>Literal\<close> clauses of
+  \<^const>\<open>obs_reflects\<close> are vacuous.\<close>
 
 lemma wf_obs_seq_start: "wf_obs_seq [InfInterval 0 0]"
   unfolding wf_obs_seq_def by simp
 
-text \<open>Extract the shared step rather than leaving \<open>simp\<close> to rediscover it inside each
-  bound: no time-point carries a timestamp, so every collection the bounds are taken over is
-  empty, and both bounds fall back on the trivial element they are seeded with.\<close>
+text \<open>No time-point of \<^const>\<open>rempty\<close> carries a timestamp, so both bounds fall back on the
+  element they are seeded with.\<close>
 
 text \<open>Stated on the CONSTANT function rather than on \<open>r\<tau> rempty\<close>: \<open>simp\<close>
   rewrites the latter to the former on its way in, so a rule phrased the other way never matches.\<close>
@@ -127,25 +111,15 @@ lemma obs_reflects_start: "obs_reflects rempty [InfInterval 0 0]"
 
 section \<open>The temporal invariant at the empty state\<close>
 
-text \<open>\<^const>\<open>Since\<close> is the first constructor whose bundled invariant is not a one-line
-  set equation, so its start-up case is extracted.  Everything the big conjunct of
-  \<open>wf_temporal_gc Temporal.Past\<close> demands of the stored sequences is vacuous when nothing is stored: the
-  back-index is empty, the satisfaction mapping is \<^const>\<open>Map.empty\<close>, so only the
-  \<open>None\<close> branch is ever taken, and both verdict sets are empty so the sets it must equal are
-  empty too.  What is NOT vacuous is the pair of shape conditions, and they come from
-  \<open>wf_tra\<close>: the free variables of \<open>\<alpha>\<close> are among those of \<open>\<beta>\<close>,
-  hence its attribute list is no longer -- a \<^const>\<open>Since\<close> verdict is stored at
-  \<open>\<beta>\<close> arity and read back at \<open>\<alpha>\<close> arity.\<close>
+text \<open>When nothing is stored, every demand of \<^const>\<open>wf_temporal_gc\<close> on the stored sequences is
+  vacuous: the back-index is empty and the satisfaction mapping is \<^const>\<open>Map.empty\<close>, so only
+  the \<open>None\<close> branch is taken.\<close>
 
 lemma wf_temporal_gc_empty:
   assumes at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
   shows "wf_temporal_gc mode LB LA {} {} \<alpha> \<beta> (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
            [InfInterval 0 0] attrs [] Map.empty"
   unfolding wf_temporal_gc_def using at1 at2 by (simp add: back_index_all_\<alpha>_def)
-
-text \<open>And the bundled invariant itself.  The two channel couplings are the empty-set equations,
-  the observation-sequence pair is the start-up fact above, and the cover is vacuous for the same
-  reason the big \<^const>\<open>wf_temporal_gc\<close> conjunct is: nothing is stored.\<close>
 
 lemma wf_since_start:
   assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
@@ -154,9 +128,6 @@ lemma wf_since_start:
   unfolding wf_since_def wf_temporal_shape_def
   using fv obs_reflects_start wf_obs_seq_start
   by (simp add: wf_temporal_gc_empty since_cover_def sats_cover_def)
-
-text \<open>The negated twin of \<open>wf_temporal_gc_empty\<close>, for both modes at once: nothing is
-  stored, so every cell is \<open>None\<close>, and no alpha verdict has arrived to be stored.\<close>
 
 lemma wf_neg_gc_empty:
   assumes at1: "attrs (1 :: 2) = fv_tra \<alpha>" and at2: "attrs (2 :: 2) = fv_tra \<beta>"
@@ -180,8 +151,6 @@ lemma wf_NegUntil_start:
   using fv obs_reflects_start wf_obs_seq_start
   by (simp add: wf_neg_gc_empty until_cover_def sats_cover_fut_def)
 
-text \<open>\<^const>\<open>Until\<close>'s start-up case is the same argument on the Future invariant.\<close>
-
 lemma wf_until_start:
   assumes fv: "FV_tra \<alpha> \<subseteq> FV_tra \<beta>"
   shows "wf_until rempty \<alpha> \<beta> (\<lambda>_. tps_empty) (perm_tuple (fv_tra \<beta>) (fv_tra \<alpha>)) I
@@ -190,16 +159,12 @@ lemma wf_until_start:
   using fv obs_reflects_start wf_obs_seq_start
   by (simp add: wf_temporal_gc_empty until_cover_def sats_cover_fut_def)
 
-section \<open>The fragment the range layer covers\<close>
+section \<open>The fragment predicate\<close>
 
-text \<open>The fragment covered, STRUCTURALLY: a formula is in it when it and every subformula is.
-  Historically the predicate carried \<open>False\<close> clauses for the operators that had no
-  \<^const>\<open>wf_state\<close> constructor yet; the window-completion campaign gave every
-  constructor one, so today every clause is \<open>True\<close> or a conjunction of recursive
-  calls, and the predicate is provably vacuous (\<open>fragment_True\<close> below).  It is
-  deliberately retained: the function is defined by exhaustive pattern matching over the
-  formula datatype, so a future 15th constructor raises a pattern-completeness warning
-  HERE, at exactly the place where its coverage by the build theorem must be decided.\<close>
+text \<open>Every clause is \<open>True\<close> or a conjunction of recursive calls, so the predicate holds of every
+  formula (\<open>fragment_True\<close>).  It is kept because its exhaustive pattern match makes a new
+  formula constructor raise a pattern-completeness warning here, where its coverage by
+  \<open>wf_state_build\<close> must be decided.\<close>
 
 fun fragment :: "tra \<Rightarrow> bool" where
   "fragment (Pred _ _) = True"
@@ -217,20 +182,14 @@ fun fragment :: "tra \<Rightarrow> bool" where
 | "fragment (NegSince \<alpha> _ \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
 | "fragment (NegUntil \<alpha> _ \<beta>) = (fragment \<alpha> \<and> fragment \<beta>)"
 
-text \<open>The vacuity, made a theorem.  Because \<^const>\<open>fragment\<close> holds of every formula,
-  the build theorem and the three capstones below carry no structural hypothesis at all.\<close>
-
 lemma fragment_True: "fragment \<phi>"
   by (induct \<phi>) auto
 
 section \<open>What is built satisfies the invariant\<close>
 
-text \<open>Induction over the formula.  Each case picks the matching \<^const>\<open>wf_state\<close> constructor
-  and discharges its bundled invariant, which at \<^const>\<open>rempty\<close> is entirely a matter of the
-  simp lemmas above: the completed sets are empty on both sides, and so are the buffers.  The
-  \<open>wf_tra\<close> hypothesis supplies exactly the side conditions the constructors carry --
-  the term restrictions at the leaves, the free-variable agreement at Union, and the containment
-  at AntiJoin.\<close>
+text \<open>The \<open>wf_tra\<close> hypothesis supplies the side conditions of the constructors: the term
+  restrictions at the leaves, the free-variable agreement at Union, and the free-variable
+  containments at AntiJoin and the binary temporal constructors.\<close>
 
 theorem wf_state_build:
   "wf_tra \<phi> \<Longrightarrow> wf_state rempty (build \<phi>) \<phi>"
@@ -319,23 +278,17 @@ next
   from a b w show ?case by (auto intro!: wf_state.rwf_NegUntil)
 qed
 
-(*  The range development, end to end: from a formula to a claim about satisfaction.
+(*  From a formula to a claim about satisfaction, combining
 
-    Three layers meet here and none of them mentions the others' internals:
       step_correct (Correct.thy)   what a run of the network emits, in terms of verdicts
       Spec.thy                     what verdicts mean, in terms of the semantics
-      wf_state_build (above)       that the network one actually builds satisfies the invariant
-
-    Range analogue of the monitor_*_build_r corollaries in Progress/EndToEndRefined.thy.
+      wf_state_build (above)       that the built network satisfies the invariant
 *)
-
-section \<open>The end-to-end theorem: from a formula to a correct run\<close>
 
 section \<open>What a run emits\<close>
 
-text \<open>The batch theorem with the verdict half projected out.  Starting from \<^const>\<open>rempty\<close> the
-  subtracted set is empty, so the emitted tuples are exactly the verdict set of the trace the run
-  has observed.\<close>
+text \<open>The verdict half of \<open>steps_correct\<close>.  From \<^const>\<open>rempty\<close> the subtracted set is empty, so
+  the emitted tuples are exactly the verdicts of the observed trace.\<close>
 
 theorem monitor_correct_range:
   assumes wf: "wf_state \<pi> M \<phi>"
@@ -351,15 +304,10 @@ corollary monitor_correct_range_rempty:
   shows "{(v, i). oVal i v \<in> set out} = oooverdicts \<pi> \<phi>"
   using monitor_correct_range[OF wf leg run] by simp
 
-text \<open>The three facts a running monitor is usually asked for, stated where they belong: between
-  an ARBITRARY pair of observations rather than from the empty one.  Each is a consequence of
-  @{thm [source] monitor_correct_range}, whose right-hand side names only the two observations
-  and the formula, so none of them needs an induction of its own.  The \<^const>\<open>rempty\<close> forms at
-  the end of this file are their specialisations.\<close>
+text \<open>Corollaries between an arbitrary pair of observations rather than from \<^const>\<open>rempty\<close>; the
+  \<^const>\<open>rempty\<close> forms at the end of this file specialise them.\<close>
 
-text \<open>(1) Output is append-only.  No invariant appears, because none is needed: this is a fact
-  about \<^const>\<open>steps\<close> and holds of ANY operator, correct or not.  It is the plumbing half of
-  "no verdict is retracted" and carries none of the meaning.\<close>
+text \<open>(1) Output is append-only, for any operator.\<close>
 
 corollary steps_output_append_only:
   assumes run:  "steps M xs = (out, M1)"
@@ -372,12 +320,9 @@ proof -
   thus ?thesis using run' by auto
 qed
 
-text \<open>(2) Verdicts accumulate, in resumable form.  An operator state carries no record of what
-  it has already emitted, so "everything emitted so far" is not expressible from a mid-run state;
-  it has to be carried as a hypothesis.  Doing so is what generalises the statement away from
-  \<^const>\<open>rempty\<close>, which is simply the case where nothing has been emitted and
-  @{thm [source] oooverdicts_rempty} discharges the hypothesis.  The content is the specification's
-  own monotonicity: the batch emits the difference, and the difference closes the gap exactly.\<close>
+text \<open>(2) Verdicts accumulate.  An operator state does not record what it has emitted, so the
+  earlier output \<open>as\<close> is a hypothesis; from \<^const>\<open>rempty\<close> it is discharged by
+  @{thm [source] oooverdicts_rempty}.\<close>
 
 corollary monitor_verdicts_accumulate:
   assumes wf:  "wf_state \<pi> M \<phi>"
@@ -399,12 +344,8 @@ proof -
   finally show ?thesis .
 qed
 
-text \<open>(2') The same fact without the history.  A verdict emitted by a batch is a verdict of every
-  later observation, however the run continues.  This is the semantic content of "no verdict is
-  ever retracted" stated from a mid-run state, where the cumulative output is not available; the
-  later batch's output does not even appear.  The \<^const>\<open>rempty\<close> form at the end of this file
-  compares two cumulative outputs instead, which it can because from the empty observation the
-  cumulative output is pinned exactly.\<close>
+text \<open>(2') A verdict emitted by a batch is a verdict of every later observation, however the run
+  continues.\<close>
 
 corollary monitor_verdicts_stable_range:
   assumes wf:  "wf_state \<pi> M \<phi>"
@@ -420,11 +361,8 @@ proof -
   finally show ?thesis .
 qed
 
-text \<open>(3) Consecutive batches partition the new verdicts.  This is the statement a chain
-  \<open>\<pi> \<rightarrow> \<pi>' \<rightarrow> \<pi>''\<close> actually needs, and it is stronger than a stability inclusion: nothing is
-  emitted twice across the two batches, and together they emit precisely what the composite step
-  owes.  Because the obligations telescope, no three-point statement has to be proved separately;
-  it falls out of the two-point one applied twice.\<close>
+text \<open>(3) Consecutive batches partition the new verdicts: nothing is emitted twice, and together
+  they emit the composite delta.\<close>
 
 corollary monitor_batches_partition:
   assumes wf: "wf_state \<pi> M \<phi>"
@@ -466,13 +404,8 @@ corollary monitor_route_insensitive:
   shows "{(v, i). oVal i v \<in> set out} = {(v, i). oVal i v \<in> set out'}"
   using monitor_correct_range[OF wfM e1 r1] monitor_correct_range[OF wfN e2 r2] by simp
 
-text \<open>(5) A run of any number of batches.  The two-batch statement telescopes, and a consumer of the
-  stream sees many batches, so the run form is stated once.  A run cut into batches is described
-  by two functions, one collecting the outputs batch by batch, one threading the observation from
-  each batch to the next.  The corollary is the partition over the whole run: the batches emit
-  pairwise disjoint verdict sets, and together they emit exactly the composite delta.  Pairwise
-  is stated on positions rather than on the set of emitted sets, so that two batches emitting the
-  same non-empty set would be a violation and not an identification.\<close>
+text \<open>(5) The partition over a run cut into batches.  Disjointness is stated on positions rather
+  than on the set of emitted sets, so two batches emitting the same non-empty set violate it.\<close>
 
 fun steps_batches ::
   "('a pinput, 'a output) op \<Rightarrow> 'a pinput list list
@@ -592,19 +525,13 @@ corollary monitor_run_partition_build:
 
 section \<open>Sound and complete against satisfaction\<close>
 
-text \<open>The two statements the development exists to make.  Soundness is unconditional: anything the
-  monitor reports is true of any trace the observation embeds in.  Completeness is conditional on
-  the time-point being COMPLETE for the formula, which is the honest statement -- an out-of-order
-  monitor cannot report what it has not yet been told, and \<^const>\<open>compl_set\<close> is exactly the
-  record of what it has been told.\<close>
+text \<open>Soundness is unconditional: everything the monitor reports holds on every trace the
+  observation embeds in.  Completeness holds at time-points in \<^const>\<open>compl_set\<close>, the record of
+  what the monitor has been told.\<close>
 
-text \<open>First from any coupled state.  Soundness needs no history: a verdict a batch emits is a
-  verdict of the observation the batch reaches, and therefore holds on every trace that
-  observation embeds into.  Completeness does need the history, because the verdict owed at a
-  settled time-point may have been emitted before the batch began, and a state carries no record
-  of that.  The honest mid-run statement is therefore a disjunction, already a verdict of the
-  observation the batch started from, or emitted by the batch.  From the empty observation the
-  first disjunct vanishes, which gives the forms that follow.\<close>
+text \<open>From any well-formed state completeness is a disjunction: the verdict owed at a completed
+  time-point may have been emitted before the batch, and a state does not record that.  From
+  \<^const>\<open>rempty\<close> the first disjunct vanishes.\<close>
 
 theorem monitor_sound_wrt_trace_from:
   assumes wf:  "wf_state \<pi> M \<phi>"
@@ -657,11 +584,8 @@ theorem monitor_complete_wrt_trace_range:
 
 section \<open>For the network the build function produces\<close>
 
-text \<open>The same three statements with the invariant discharged, so the only hypotheses left are
-  about the formula and the input: it is well formed, and the token sequence is a legal
-  observation.  No structural hypothesis remains: the range track is total, so the fragment
-  predicate is vacuous and appears in no statement.  This is the form in which the development
-  can be read as a claim about a monitor one can run.\<close>
+text \<open>Correctness, soundness and completeness for \<^const>\<open>build\<close>: \<open>wf_state_build\<close> replaces
+  the invariant hypothesis by \<open>wf_tra\<close>.\<close>
 
 corollary monitor_correct_build:
   assumes wf: "wf_tra \<phi>"
@@ -691,12 +615,10 @@ corollary monitor_complete_wrt_trace_build:
   by (rule monitor_complete_wrt_trace_range[OF wf_state_build[OF wf] leg run emb cov sat])
 
 
-section \<open>Streaming consequences of the capstone\<close>
+section \<open>Streaming consequences of \<open>monitor_correct_build\<close>\<close>
 
-text \<open>A helper the development does not have: legality composes along concatenation.
-  Needed because \<^const>\<open>extends_list\<close> is a RELATION, not the option-returning function the
-  earlier design used, so the trace reached by a longer run cannot simply be computed from the
-  shorter one; it has to be threaded.\<close>
+text \<open>Legality composes along concatenation.  As \<^const>\<open>extends_list\<close> is a relation, the trace a
+  longer run reaches has to be threaded through rather than computed.\<close>
 
 lemma extends_list_append:
   "extends_list xs \<pi> \<pi>' \<Longrightarrow> extends_list ys \<pi>' \<pi>'' \<Longrightarrow>
@@ -710,10 +632,8 @@ next
   from Cons.hyps[OF r Cons.prems(2)] e show ?case by auto
 qed
 
-text \<open>(1) The output is append-only.  Note what this does NOT say: it is a property of
-  \<^const>\<open>steps\<close> alone and holds of ANY operator, correct or not.  It is the plumbing
-  half of "no verdict is retracted"; the semantic half is \<open>monitor_verdicts_stable\<close> below,
-  and that is the one that carries the meaning.\<close>
+text \<open>(1) The output is append-only, a property of \<^const>\<open>steps\<close> alone; that verdicts persist is
+  \<open>monitor_verdicts_stable\<close>.\<close>
 
 corollary monitor_never_retracts:
   assumes run:  "steps (build \<phi>) xs = (out, M)"
@@ -726,12 +646,7 @@ proof -
   thus ?thesis using run' by auto
 qed
 
-text \<open>(2) The statement the phrase "no verdict is ever retracted" actually needs: a verdict
-  emitted on a shorter run is still a verdict of the longer run's trace.  This does NOT follow
-  from append-only output; it needs the verdict set to grow under trace extension
-  (\<^const>\<open>oooverdicts\<close> monotonicity) together with the capstone pinning the emitted set
-  exactly.  Together: at every point the output is exactly what the prefix determines, and what
-  the prefix determines only ever grows.\<close>
+text \<open>(2) A verdict emitted on a shorter run is emitted on every legal extension of it.\<close>
 
 corollary monitor_verdicts_stable:
   assumes wf:   "wf_tra \<phi>"
@@ -752,12 +667,8 @@ proof -
   thus ?thesis unfolding a b .
 qed
 
-text \<open>(3) Arrival order is immaterial.  Two legal inputs that reach the SAME trace emit the same
-  verdicts, however they were ordered or interleaved.  Immediate from the capstone, which pins the
-  emitted set to an expression naming only the trace and the formula.  Note the hypothesis is not
-  that \<open>xs\<close> and \<open>ys\<close> are permutations of one another, which is both stronger than
-  needed and not sufficient (a permutation of a legal sequence need not be legal), but only that
-  they reach the same trace.\<close>
+text \<open>(3) Two legal inputs that reach the same trace emit the same verdicts.  Being permutations
+  of each other would not suffice, as a permutation of a legal sequence need not be legal.\<close>
 
 corollary monitor_order_insensitive:
   assumes wf:   "wf_tra \<phi>"
