@@ -1,11 +1,10 @@
-(*  NegUntil on the range wire.
+(*  NegUntil: Until over the absent set of its alpha child.
 
-    The operator is Until over the absent set of its alpha child (NegTemporal), and so is
-    everything proved here: its records are Until records over absent (set_of (dn 1)) A, its
-    liveness is until_LA / until_LB at that set, and its cover is until_cover.  Each event is cited
-    from Until.thy at that set.  The one event Until does not have is the alpha child settling a
-    time-point: it adds an absent point for every key at once, and each key's records take it as
-    Until takes an arriving alpha verdict.  The file is NegSince.thy with the pairs read forward.
+    Its records are Until records over absent (set_of (dn 1)) A, its liveness is until_LA /
+    until_LB at that set and its cover is until_cover, so each event is cited from Until at that
+    set.  The one event Until lacks is the alpha child settling a time-point: it adds an absent
+    point for every key at once, and each key's records take it as Until takes an arriving alpha
+    verdict.
 *)
 
 theory NegUntil
@@ -456,8 +455,9 @@ lemma neg_until_op_Stl:
 
 section \<open>The per-event step lemmas\<close>
 
-text \<open>The operator's state moves as the four mapping-level lemmas above say, and what it emits is
-  the growth of \<^const>\<open>UNTIL\<close> at the absent set.  An alpha verdict lands at an unsettled
+text \<open>The state moves as \<open>neg_until_insert_beta\<close>, \<open>neg_until_dead_beta\<close>,
+  \<open>neg_until_insert_time\<close> and \<open>neg_until_settle_alpha\<close> say, and the emission is the
+  growth of \<^const>\<open>UNTIL\<close> at the absent set.  An alpha verdict lands at an unsettled
   time-point, which is not absent, so it changes no verdict.\<close>
 
 lemma neg_until_op_step_Val:
@@ -1223,9 +1223,8 @@ lemma until_set_compl_set_NegUntil:
 
 section \<open>The \<open>step_ok\<close> obligation\<close>
 
-text \<open>One hypothesis more than \<open>until_op_step_ok\<close> needs: the specification of a negated
-  operator reads the alpha child's completed set, so the batch's claims must bring it up to
-  \<open>compl_set \<pi>' \<alpha>\<close> (\<open>mergeC\<close>).\<close>
+text \<open>The specification of a negated operator reads the alpha child's completed set, so the
+  batch's claims must bring it up to \<open>compl_set \<pi>' \<alpha>\<close> (\<open>mergeC\<close>).\<close>
 
 theorem neg_until_op_step_ok:
   assumes wf:      "wf_NegUntil \<pi> \<alpha> \<beta> dn proj I obs attrs back_index sats"
