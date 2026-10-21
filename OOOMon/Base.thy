@@ -23,7 +23,7 @@ by(simp add: card_UNIV card_UNIV'_def)
 
 end
 
-(*Eval setup for double: stolen from VeriMon devel*)
+(*Eval code setup for double, adapted from VeriMon*)
 ML \<open>
 if Real.precision <> 53 then
   error "SML real type must be double precision for Eval code adaptation"
@@ -89,7 +89,7 @@ code_printing
   | constant "integer_of_double :: double \<Rightarrow> integer" \<rightharpoonup> (Eval) "RealUtil.toInt"
   | constant "Code_Evaluation.term_of :: double \<Rightarrow> term" \<rightharpoonup> (Eval) "RealUtil.toTerm"
 
-section \<open>Out-of-Order Traces\<close>
+section \<open>Formulas, free variables and term evaluation\<close>
 
 definition enat_sub :: "nat \<Rightarrow> enat \<Rightarrow> nat" where "enat_sub n m = (case m of enat m \<Rightarrow> n - m | \<infinity> \<Rightarrow> 0)"
 
@@ -257,11 +257,9 @@ lemma eval_trm_cong: "(\<forall>x \<in> fv_trm t. v x = v' x) \<Longrightarrow> 
 
 section \<open>Finite sets of time-points\<close>
 
-text \<open>The operators of the prefix development carry progress as one number.  Under gapped
-  progress the operator state holds a finite set of completed time-points, and it must be
-  executable.  A sorted duplicate-free list is the simplest faithful carrier; the interval
-  compression an implementation would use refines this representation and changes nothing
-  proved against the abstraction to a set of naturals.\<close>
+text \<open>Operator state holds a finite, executable set of completed time-points, carried as a sorted
+  duplicate-free list.  An interval-compressed representation would refine it without affecting
+  anything proved through \<open>set_of\<close>.\<close>
 
 typedef tpset = "{xs :: nat list. sorted xs \<and> distinct xs}"
   by (rule exI[of _ "[]"]) auto
@@ -270,10 +268,8 @@ setup_lifting type_definition_tpset
 
 lift_definition set_of :: "tpset \<Rightarrow> nat set" is set .
 
-text \<open>The carrier is a LIST, so a completed set is finite by construction.  Stated here, beside
-  the type, because it is what makes every announcement expressible: a claim batch is a finite
-  list of tokens, so an operator may only announce a finite delta, and the delta of a temporal
-  operator is bounded by its channels' completed sets rather than by the incoming claim's range.\<close>
+text \<open>Finiteness makes every announcement expressible: a claim batch is a finite list of tokens,
+  so an operator may only announce a finite delta.\<close>
 
 lemma finite_set_of [simp]: "finite (set_of t)"
   by transfer simp
@@ -290,8 +286,8 @@ lemma set_of_tps_empty [simp]: "set_of tps_empty = {}"
 lemma set_of_tps_insert [simp]: "set_of (tps_insert i t) = insert i (set_of t)"
   by transfer (auto simp: set_insort_key)
 
-text \<open>The recovered watermark: the least time-point not in the set, computed by a scan.  On a
-  gap-free set this is exactly the old frontier, which is what the suffix cleaners will cut at.\<close>
+text \<open>On a sorted duplicate-free list, \<open>min_unc xs n\<close> is the least time-point at or above
+  \<open>n\<close> not in \<open>xs\<close>, found in one scan.\<close>
 
 fun min_unc :: "nat list \<Rightarrow> nat \<Rightarrow> nat" where
   "min_unc [] n = n"
@@ -376,7 +372,7 @@ proof -
   show ?thesis using lo hi by simp
 qed
 
-section \<open>The settling algebra\<close>
+section \<open>Settling deltas, operators, and auxiliary lemmas\<close>
 
 definition valid_Stl :: "nat set \<Rightarrow> nat set \<Rightarrow> nat set \<Rightarrow> bool" where
   "valid_Stl A D D' \<longleftrightarrow> D \<subseteq> D' \<and> A = D' - D"
@@ -1024,22 +1020,10 @@ proof -
   finally show ?thesis .
 qed
 
-(*  One progress token settling ONE time-point.
-
-    The deleted prefix development had two tokens: an ADV, moving a frontier (a bulk claim
-    about [f k, i)), and a point completion.  Both are claims that time-points are settled,
-    differing only in how many at once.  Here there is ONE token, Stl k i, meaning "time-point
-    i is settled on channel k".  A bulk claim is a sequence of such tokens; batching them into
-    ranges is an optimisation of the wire and out of scope for this development.
-
-    Nothing in the token says whether a claim extends a prefix or lands above a gap.  The
-    receiver decides that, by choosing which VIEW of its settled set it reads:
-
-      covered dn k i  -- membership, for licensing a negative conclusion
-      hull dn k       -- least unsettled time-point, for garbage collection
-
-    This material (formerly theory Tokens) is additive over the Base content above: it
-    introduces a parallel wire, so no existing development is touched.
+(*  One token, Stl k i, settles time-point i on channel k; a bulk claim is a sequence of such
+    tokens.  Whether a claim extends a prefix or lands above a gap is decided by the receiver,
+    by choosing which view of its settled set it reads: covered t i (membership, licensing a
+    negative conclusion) or hull_of t (least unsettled time-point, for garbage collection).
 *)
 
 section \<open>The two views of a settled set\<close>
@@ -1072,7 +1056,7 @@ qed
 lemma tps_insert_mono: "set_of t \<subseteq> set_of (tps_insert i t)"
   by auto
 
-section \<open>The wire\<close>
+section \<open>Input and output tokens\<close>
 
 datatype ('k, 'a) input =
     Val (inp: 'k) (tp_of: tp) "'a list"
@@ -1092,11 +1076,8 @@ fun oi :: "'k \<Rightarrow> 'a output \<Rightarrow> ('k, 'a) input" where
 
 section \<open>Legality of a token stream\<close>
 
-text \<open>Two obligations, and both matter.  A fact may only arrive at a time-point that is not
-  yet settled: this is what makes settling irrevocable, and without it a settled time-point
-  could be re-opened and no per-time-point conclusion would be stable.  A settling claim must be
-  fresh: it announces exactly what it adds, which is the exactness half of the old valid_Adv
-  algebra restated on sets.\<close>
+text \<open>A fact may only arrive at a time-point its channel has not settled, which makes settling
+  irrevocable; a settling claim must be fresh, so it announces exactly what it adds.\<close>
 
 fun valid_inputs :: "('k \<Rightarrow> tpset) \<Rightarrow> ('k \<Rightarrow> 'b list) \<Rightarrow> ('k, 'a) input list \<Rightarrow> bool" where
   "valid_inputs dn attrs [] = True"
@@ -1106,22 +1087,13 @@ fun valid_inputs :: "('k \<Rightarrow> tpset) \<Rightarrow> ('k \<Rightarrow> 'b
 | "valid_inputs dn attrs (Stl k i # is) =
      (i \<notin> set_of (dn k) \<and> valid_inputs (dn(k := tps_insert i (dn k))) attrs is)"
 
-text \<open>A settling claim on the output side is legal exactly when it is fresh with respect to
-  what has already been announced, so the announced set grows and the claims are its deltas.\<close>
-
-text \<open>Both halves of the output contract mirror the input contract exactly.  A verdict may only
-  be reported at a time-point this stream has NOT yet declared settled: that is what makes
-  settling irrevocable on the output side, and it is what lets a downstream buffered operator
-  collect state below its floor.  Without it a stream could re-open a time-point it had closed,
-  and a consumer that had already discarded its bookkeeping there would re-emit.\<close>
+text \<open>A verdict may only be reported at a time-point the stream has not declared settled, so a
+  consumer can discard its state at a settled time-point without ever re-emitting there.\<close>
 
 fun valid_outputs :: "nat set \<Rightarrow> nat \<Rightarrow> 'a output list \<Rightarrow> bool" where
   "valid_outputs D n [] = True"
 | "valid_outputs D n (oVal i v # os) = (i \<notin> D \<and> length v = n \<and> valid_outputs D n os)"
 | "valid_outputs D n (oStl i # os) = (i \<notin> D \<and> valid_outputs (insert i D) n os)"
-
-text \<open>The freshness half, in the form a consumer uses it: a verdict token never lands inside the
-  set already announced, so a consumer may treat everything below its floor as settled.\<close>
 
 lemma valid_outputs_Val_fresh:
   "valid_outputs D n os \<Longrightarrow> oVal i v \<in> set os \<Longrightarrow> i \<notin> D"
@@ -1148,8 +1120,6 @@ next
     from Cons.hyps[OF this inos] show ?thesis by blast
   qed
 qed
-
-text \<open>The announced set of an output batch, and the fact that it is exactly the delta.\<close>
 
 fun announced :: "'a output list \<Rightarrow> nat set" where
   "announced [] = {}"
@@ -1188,19 +1158,9 @@ lemma announced_valid_Stl:
 lemma valid_outputs_mono: "valid_outputs D n os \<Longrightarrow> D \<subseteq> D \<union> announced os"
   by blast
 
-(*  The trace and the reference semantics for the settling wire.
-
-    Written fresh rather than migrated.  The prefix development stores progress twice: a
-    contiguous "complete" list plus, since the gapped extension, a set of completions above
-    it.  That duplication is what forced two tokens.  Here the trace stores ONE completed
-    set, and the prefix is recovered as a view (rhull) when a consumer wants it.
-
-    Consequences that fall out rather than being arranged:
-      - one token suffices (Stl), because there is one thing to claim about;
-      - "nothing changes at a completed time-point" is provable directly from the input
-        contract, which is what every per-time-point conclusion rests on;
-      - the AntiJoin guard is a membership test, so a verdict is available as soon as its
-        own time-point is complete, whatever happened at earlier ones.
+(*  The trace stores its progress as one set of completed time-points; the completed prefix is
+    a derived view (rhull).  So a single kind of settling token suffices, and "nothing changes
+    at a completed time-point" follows directly from the input contract.
 *)
 
 section \<open>A trace whose progress is a set\<close>
@@ -1232,29 +1192,17 @@ lemma r\<Gamma>_rempty [simp]: "r\<Gamma> rempty i = {}" by transfer simp
 lemma r\<tau>_rempty [simp]: "r\<tau> rempty i = None" by transfer simp
 lemma dset_rempty [simp]: "dset rempty = {}" by transfer simp
 
-text \<open>The completed set is the progress, full stop.  The prefix is a derived view.\<close>
-
 definition rhull :: "'a rtrace \<Rightarrow> nat" where
   "rhull \<pi> = (LEAST n. n \<notin> dset \<pi>)"
 
-text \<open>\<^bold>\<open>No consumer.\<close>  \<^const>\<open>rhull\<close> is kept deliberately: it is the only place in
-  this session where the recoverability claim made in the design note above is actually written
-  down as a function, so deleting it would leave that note asserting a property with nothing
-  behind it.  It is a design claim, not dead code awaiting removal.\<close>
-
-text \<open>The timestamp BOUNDS a time-point can still take, given what the trace records: the
-  largest timestamp known at or before it, and the smallest known at or after it.  Transferred
-  verbatim from the refined development -- they read only \<^const>\<open>r\<tau>\<close> and
-  \<^const>\<open>rlength\<close>.\<close>
+text \<open>The timestamp bounds a time-point can still take: the largest known timestamp at or before
+  it, and the smallest known at or after it.\<close>
 
 definition lower :: "'a rtrace \<Rightarrow> nat \<Rightarrow> nat" where
   "lower \<pi> tp = Max (insert 0 (Option.these (r\<tau> \<pi> ` {x. x \<le> tp})))"
 
 definition upper :: "'a rtrace \<Rightarrow> nat \<Rightarrow> enat" where
   "upper \<pi> tp = Min (insert \<infinity> (enat ` (Option.these (r\<tau> \<pi> ` {x. x \<ge> tp \<and> x < rlength \<pi>}))))"
-
-text \<open>A completed time-point lies within the recorded prefix -- part of the type invariant,
-  and what \<open>rembed_rupper_eq\<close> needs to pinch the upper bound at a completed point.\<close>
 
 lemma dset_lt_rlength: "i \<in> dset \<pi> \<Longrightarrow> i < rlength \<pi>"
   by transfer auto
@@ -1267,11 +1215,8 @@ lemma r\<tau>_rlength: "r\<tau> \<pi> i \<noteq> None \<Longrightarrow> i < rlen
 
 subsection \<open>Known timestamps are sorted, and the bounds pinch where they are known\<close>
 
-text \<open>The typedef invariant says the timestamps that ARE recorded appear in time-point order.
-  Reading it back off a pair of time-points is the one place that invariant is used, and it goes
-  through \<^const>\<open>reindex\<close>, the general list machinery Base.thy uses for the same step on the
-  prefix trace (\<open>ooo\<tau>_Some_mono\<close>).  The range trace is the easier case: one list, so
-  only the last branch of that proof survives.\<close>
+text \<open>Recorded timestamps appear in time-point order.  The typedef states this on the list of
+  recorded timestamps only; \<^const>\<open>reindex\<close> maps a time-point to its position there.\<close>
 
 lemma r\<tau>_Some_mono:
   assumes "r\<tau> \<pi> a = Some s" and "r\<tau> \<pi> b = Some t" and "a \<le> b"
@@ -1303,10 +1248,8 @@ proof (transfer fixing: a b, goal_cases)
   from S r_le r_len e1 e2 show ?case by (metis length_map sorted_nth_mono)
 qed
 
-text \<open>Consequently the bounds PINCH at a time-point whose timestamp is recorded: nothing at or
-  before it can exceed that timestamp, and nothing at or after it can undercut it.  Note this is
-  intrinsic to the trace -- it needs no embedding into a concrete trace, so it is available to the
-  correctness layer, which has no \<open>\<sigma>\<close> to appeal to.\<close>
+text \<open>The bounds pinch at a time-point whose timestamp is recorded: nothing at or before it
+  exceeds that timestamp, and nothing at or after it undercuts it.\<close>
 
 lemma lower_eq_known:
   assumes t: "r\<tau> \<pi> i = Some s"
@@ -1408,16 +1351,9 @@ lemma bounds_collapse:
 
 subsection \<open>What ONE new timestamp does to the bounds\<close>
 
-text \<open>Recording a single timestamp moves the bounds in exactly one way: at or after the new
-  point only the lower bound can rise, at or before it only the upper bound can drop.  Everything
-  else is untouched.
-
-  This is the TRACE half of keeping an operator's observation sequence in step with the trace, and
-  it is worth having separately because it is cheap -- it reads only the definitions -- whereas the
-  matching statement about \<open>insert_into_obsseq\<close> is where the real work lives.  Stated on
-  the \<^const>\<open>r\<tau>\<close> equation rather than on \<open>extends\<close> so that it does not drag
-  the token datatype in; the \<open>pTS\<close> case of \<open>extends\<close> supplies exactly
-  these hypotheses.\<close>
+text \<open>Recording one timestamp can only raise the lower bound at or after the new point and lower
+  the upper bound at or before it.  Stated on the \<^const>\<open>r\<tau>\<close> equation that recording a
+  \<open>pTS\<close> event yields, so as not to depend on the event datatype.\<close>
 
 lemma lower_add_ts:
   assumes tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
@@ -1592,11 +1528,9 @@ proof -
   thus ?thesis unfolding upper_def by simp
 qed
 
-text \<open>A newly recorded timestamp necessarily lies INSIDE the bounds the trace already had for
-  that time-point.  This is not an extra assumption on the input: it falls out of sortedness,
-  because the extended trace is itself a legal trace.  It is what discharges the
-  "timestamp within the current range" side conditions that the observation-sequence insertion
-  lemmas carry, so it saves strengthening the trace-input contract to demand them.\<close>
+text \<open>A newly recorded timestamp lies inside the bounds the trace already had at that time-point,
+  by sortedness of the extended trace.  This discharges the in-range side conditions of the
+  observation-sequence insertion lemmas without strengthening the input contract.\<close>
 
 lemma new_ts_within_bounds:
   assumes tau: "\<And>j. r\<tau> \<pi>' j = (if j = i then Some t else r\<tau> \<pi> j)"
@@ -1618,12 +1552,10 @@ proof -
   show ?thesis using lo hi by simp
 qed
 
-section \<open>Extending the trace with one token\<close>
+section \<open>Trace input events and their validity\<close>
 
-text \<open>Three events.  A fact may only arrive at a time-point that is not yet settled; a
-  timestamp only where there is none; a settling claim only for a time-point that has a
-  timestamp and is not already settled.  The last two conjuncts of the Val case and the
-  freshness of the Stl case are what make settling irrevocable.\<close>
+text \<open>The conjunct \<open>i \<notin> dset \<pi>\<close>, required for every event, is what makes settling
+  irrevocable.\<close>
 
 datatype 'a pinput =
     pVal Formula.name (ptp_of: tp) "'a list"
