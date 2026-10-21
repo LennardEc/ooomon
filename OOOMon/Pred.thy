@@ -2,18 +2,10 @@ theory Pred
   imports OpsCommon
 begin
 
-text \<open>The predicate leaf.  Its completed set IS the trace's, so it must relay a claim verbatim;
-  swallowing one would leave every ancestor unable to decide anything.  It is stateless, so there
-  is no buffer and no GC question.  The operator itself is defined below, where it is
-  used to state the obligations.\<close>
+text \<open>The predicate operator is stateless.  Its completed set is the trace's, so it must relay
+  every claim verbatim.\<close>
 
-section \<open>The leaf, forced by the obligations\<close>
-
-text \<open>For a predicate the completed set IS the trace's completed set (Spec.compl_set),
-  so the completion obligation reads: announce exactly what the trace just settled.  There
-  is no freedom here.  A Val changes no completions and adds the matching tuples at its own
-  time-point; a TS changes neither; a Stl must be relayed verbatim.  In particular the
-  leaf may NOT swallow a settling claim, which is what a conservative handler would do.\<close>
+section \<open>The predicate operator\<close>
 
 primcorec pred_op :: "Formula.name \<Rightarrow> Formula.trm list \<Rightarrow> event_data poperator" where
   "pred_op p ts = Op (\<lambda>ev. case ev of
@@ -27,8 +19,6 @@ lemma pred_op_Stl:
 
 lemma pred_op_TS: "step (pred_op p ts) (pTS i t) = ([], pred_op p ts)"
   by simp
-
-text \<open>The completion half of the leaf's obligation, which is the interesting one.\<close>
 
 lemma pred_op_Stl_delta:
   assumes "extends (pStl c) \<pi> \<pi>'"
@@ -208,9 +198,8 @@ proof -
   thus ?thesis by simp
 qed
 
-text \<open>Legality now has a freshness half, and the leaf discharges it from the input contract:
-  a fact may only arrive at a time-point the trace has not completed, and that is precisely the
-  time-point the emitted verdicts carry.\<close>
+text \<open>The freshness half of legality follows from the input contract: a fact only arrives at a
+  time-point the trace has not completed, and the emitted verdicts carry that time-point.\<close>
 
 lemma pred_op_legal_Val:
   assumes ext: "extends (pVal q i v) \<pi> \<pi>'"
