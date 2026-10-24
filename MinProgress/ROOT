@@ -1,8 +1,0 @@
-session MinProgress = MFODL_Monitor_Optimized +
-  theories
-    Correctness
-    PerTimePoint
-    Validity
-    Hierarchy
-    Watermark
-    Evaluator

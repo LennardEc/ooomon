@@ -1,6 +1,0 @@
-claimcore.ml
-claimmon
-*.cmi
-*.cmo
-*.cmx
-*.o

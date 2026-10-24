@@ -1,9 +1,0 @@
-session MinCore = MFODL_Monitor_Optimized +
-  theories
-    Members
-    Persistence
-    Gain
-    Convergence
-    Optimality
-    Exactness
-    WindowOptimality

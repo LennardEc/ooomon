@@ -1,2 +1,0 @@
-edit(string)
-del(string)

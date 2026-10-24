@@ -1,7 +1,0 @@
-p, tp=0, ts=0, x=1
-q, tp=1, ts=1, x=1
-p, tp=2, ts=2, x=2
-watermark 3
-q, tp=7, ts=61, x=9
-p, tp=6, ts=60, x=9
-watermark 8
