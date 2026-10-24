@@ -472,11 +472,16 @@ lemma special_op_TS:
         (filter (\<lambda>x. \<not> qualifies past I (insert_into_obsseq i t obs) (snd x)) pend))"
   by (simp add: Let_def split_beta o_def)
 
+lemma oVal_set_map_filter:
+  "{(u, j). oVal j u \<in> set (map (\<lambda>(v, tp). oVal (f tp) v) (filter (\<lambda>(v, tp). P tp) xs))}
+     = {(u, f tp) | u tp. (u, tp) \<in> set xs \<and> P tp}"
+  by (auto simp: image_iff)
+
 lemma special_op_TS_verdicts:
   "{(u, j). oVal j u \<in> set (fst (step (special_op past I dnc obs pend) (TS i t)))}
      = {(u, tgt past tp) | u tp. (u, tp) \<in> set pend
            \<and> qualifies past I (insert_into_obsseq i t obs) tp}"
-  unfolding special_op_TS by (force simp: image_iff)
+  unfolding special_op_TS fst_conv by (rule oVal_set_map_filter)
 
 text \<open>A \<^const>\<open>TS\<close> token alone announces nothing; the rest of a timestamp event's batch, the
   child's relay, may announce.\<close>
