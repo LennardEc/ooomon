@@ -3510,7 +3510,8 @@ proof -
   have one: "\<And>a b. sat_ordered mode a \<Longrightarrow> sat_ordered mode b \<Longrightarrow>
       is_connected mode a b = (lowest_out a \<le> highest_out b \<and> lowest_out b \<le> highest_out a + 1)"
     by (cases mode) (auto simp: sat_ordered_def is_connected_def past_overlap_pair_def future_overlap_pair_def wf_overlapping_def min_def max_def)
-  show ?thesis using one[OF uf xf] one[OF xf uf] sat_ordered_out_le[OF uf] sat_ordered_out_le[OF xf] by (auto; linarith)
+  show ?thesis unfolding one[OF uf xf] one[OF xf uf]
+    using sat_ordered_out_le[OF uf] sat_ordered_out_le[OF xf] by linarith
 qed
 
 lemma conn_convex:

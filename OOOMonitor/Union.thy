@@ -615,7 +615,7 @@ next
       unfolding dn1_def using Stl by simp
     show ?thesis
     proof (intro exI conjI)
-      show "M = union_op (final_dn dn (a # is)) attrs X'" unfolding Meq ih fin by rule
+      show "M = union_op (final_dn dn (a # is)) attrs X'" unfolding Meq ih fin by (rule refl)
       show "emitted X'
           = {(w, j) \<in> emitted X \<union> UNION attrs {(v, i). Val (1::2) i v \<in> set (a # is)}
                                        {(v, i). Val 2 i v \<in> set (a # is)}.

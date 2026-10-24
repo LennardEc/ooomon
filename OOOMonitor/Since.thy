@@ -2774,7 +2774,7 @@ proof -
   have a1': "\<forall>s\<in>set ?new_active. wf_Sat Temporal.Past proj I obs ooov\<alpha>' ooov\<beta> v s" using a1 by blast
   show ?thesis unfolding result_eq
     by (simp only: wf_Sats_Past_iff_guarded Sats.sel)
-       (intro conjI; (rule a1' | rule a2 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule alive_new | rule alive_stillp))
+       (intro conjI a1' a2 a4 a6 p7 p8 C5 a9 alive_new alive_stillp)
 qed
 
 lemma wf_Sats_update_sats_time:
@@ -2977,7 +2977,7 @@ proof -
   have a1': "\<forall>s\<in>set ?new_active. wf_Sat Temporal.Past proj I obs' ooov\<alpha> ooov\<beta> v s" using a1 by blast
   show ?thesis unfolding result_eq
     by (simp only: wf_Sats_Past_iff_guarded Sats.sel)
-       (intro conjI; (rule a1' | rule a2 | rule a4 | rule a6 | rule p7 | rule p8 | rule C5 | rule a9 | rule alive_new | rule alive_stillp))
+       (intro conjI a1' a2 a4 a6 p7 p8 C5 a9 alive_new alive_stillp)
 qed
 
 lemma back_index_add_\<alpha>_proj:
@@ -8010,8 +8010,8 @@ proof -
     unfolding maps_oVal_set PD ..
   show ?thesis unfolding obs'_def[symmetric]
     by (intro exI[where x = bi'] exI[where x = ss'] exI[where x = "List.maps (\<lambda>(v, is). map (\<lambda>i. oVal i
-            (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp"] conjI)
-       (rule Meq, rule wf', rule sm', rule outeq, rule outeq')
+            (perm_tuple (attrs 2) (sane_union (attrs 1) (attrs 2)) v)) is) outp"] conjI
+       Meq wf' sm' outeq outeq')
 qed
 
 lemma since_op_step_Stl:

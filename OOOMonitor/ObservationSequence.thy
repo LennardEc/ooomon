@@ -370,9 +370,7 @@ next
   have "adj P (x # xs) = ((xs \<noteq> [] \<longrightarrow> P x (hd xs)) \<and> (\<forall>i. Suc i < length xs \<longrightarrow> P (xs!i) (xs!Suc i)))"
     by (simp add: adj_Cons Cons.hyps)
   also have "\<dots> = (\<forall>i. Suc i < length (x#xs) \<longrightarrow> P ((x#xs)!i) ((x#xs)!Suc i))"
-    by (auto; (metis One_nat_def Suc_pred hd_conv_nth length_greater_0_conv
-        linorder_neqE_nat not_less_zero nth_Cons'
-      | use hd_conv_nth in fastforce))
+    by (cases xs) (simp_all add: All_less_Suc2)
   finally show ?case .
 qed
 
