@@ -8,7 +8,7 @@ theory Until
   imports TemporalCommon
 begin
 
-section \<open>PART I: the Until state machine\<close>
+section \<open>The Until state machine\<close>
 
 definition wm_until_op :: "Interval.\<I> \<Rightarrow> obs_seq \<Rightarrow> tp \<Rightarrow> tp" where
   "wm_until_op I obs m_in = Inf {i. \<forall>l < m_in. enat (fst (approximate_ts l obs)) \<le> snd (approximate_ts i obs) + right I}"
@@ -6406,7 +6406,7 @@ proof -
     by (rule wf_temporal_gc_FutureI[OF S3 S5 S6 BI1 DBA PK' NEW'])
 qed
 
-section \<open>PART 0: verdicts and the outputs of active records\<close>
+section \<open>Verdicts and the outputs of active records\<close>
 
 lemma active_out_imp_seq_gc_fut:
   assumes wf: "wf_Sats Temporal.Future L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -6451,7 +6451,7 @@ proof -
   thus ?thesis using s by auto
 qed
 
-section \<open>PART 1: the outputs of \<^const>\<open>insert_beta\<close>\<close>
+section \<open>The outputs of \<^const>\<open>insert_beta\<close>\<close>
 
 text \<open>\<^bold>\<open>No verdict twice.\<close>  A verdict the new witness produces may already be a verdict of an old
   witness; the old witness is then still live (\<open>dedup\<close>), so its record still holds the verdict
@@ -6630,7 +6630,7 @@ proof -
   qed
 qed
 
-section \<open>PART 2: the outputs of \<^const>\<open>insert_alpha\<close>\<close>
+section \<open>The outputs of \<^const>\<open>insert_alpha\<close>\<close>
 
 lemma update_alpha_out_gc_fut:
   assumes wfobs: "wf_obs_seq obs"
@@ -7098,7 +7098,7 @@ proof -
   qed
 qed
 
-section \<open>PART 3: the outputs of \<^const>\<open>insert_time\<close>\<close>
+section \<open>The outputs of \<^const>\<open>insert_time\<close>\<close>
 
 lemma update_time_out_gc_fut:
   assumes wfobs:  "wf_obs_seq obs"
@@ -7490,7 +7490,7 @@ proof -
   show ?thesis unfolding to_maps lhs_eq lhsD by (rule RHS_eq[symmetric])
 qed
 
-section \<open>PART 4: the cover, event by event\<close>
+section \<open>The cover, event by event\<close>
 
 text \<open>The cover of a record only gets easier as its run end moves down, so it is closed under every
   reshaping of the actives; firing a parked record keeps its run end, and a record that stays parked
@@ -7950,7 +7950,7 @@ proof -
   qed
 qed
 
-section \<open>PART II: the operator \<open>until_op\<close>\<close>
+section \<open>The operator \<open>until_op\<close>\<close>
 
 section \<open>The completed set this operator can announce\<close>
 

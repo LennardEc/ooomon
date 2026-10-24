@@ -16,7 +16,7 @@ theory Since
   imports TemporalCommon
 begin
 
-section \<open>PART I: the Since state machine\<close>
+section \<open>The Since state machine\<close>
 
 text \<open>The buffers, the satisfaction records and their invariants.  They read time only through
   \<^const>\<open>approximate_ts\<close> on the observation sequence.\<close>
@@ -4587,7 +4587,7 @@ proof (intro allI impI)
     using sc' pn' by blast
 qed
 
-section \<open>PART 0: the outputs of active records and of record updates\<close>
+section \<open>The outputs of active records and of record updates\<close>
 
 lemma seq_imp_active_out_gc:
   assumes wf:  "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -5433,7 +5433,7 @@ proof -
   qed
 qed
 
-section \<open>PART 3: the verdicts emitted on a timestamp\<close>
+section \<open>The verdicts emitted on a timestamp\<close>
 lemma update_time_emit_anchored:
   assumes wfobs:  "wf_obs_seq obs"
       and wf:     "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -5969,7 +5969,7 @@ proof -
   show ?thesis unfolding to_maps lhs_eq lhsD by (rule RHS_eq[symmetric])
 qed
 
-section \<open>PART 4: the cover, event by event\<close>
+section \<open>The cover, event by event\<close>
 
 text \<open>The cover of a record only gets easier as its run end grows, so it is closed under every
   reshaping of the actives; firing a parked record keeps its run end, and a record that stays parked
@@ -6432,7 +6432,7 @@ proof -
 qed
 
 
-section \<open>PART II: the Since operator\<close>
+section \<open>The Since operator\<close>
 
 section \<open>The completed set this operator can announce\<close>
 

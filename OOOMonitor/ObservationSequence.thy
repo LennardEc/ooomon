@@ -2,6 +2,8 @@ theory ObservationSequence
   imports "HOL-Library.Extended_Nat"
 begin
 
+section \<open>Observation sequences\<close>
+
 type_synonym tp = "nat"
 type_synonym ts = "nat"
 

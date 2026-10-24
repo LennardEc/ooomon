@@ -788,7 +788,7 @@ lemma final_dn_append:
   "final_dn dn (xs @ ys) = final_dn (final_dn dn xs) ys"
   by (induct xs arbitrary: dn) (auto split: input.splits)
 
-section \<open>A child's legal OUTPUT batch is a legal INPUT batch on its channel\<close>
+section \<open>A child's legal output batch is a legal input batch on its channel\<close>
 
 text \<open>\<^const>\<open>valid_outputs\<close> threads a set and \<^const>\<open>valid_inputs\<close> the per-channel
   \<open>dn\<close> in the same way, so relaying a child's batch onto its channel preserves legality.\<close>

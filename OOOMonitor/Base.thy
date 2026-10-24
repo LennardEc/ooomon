@@ -1349,7 +1349,7 @@ lemma bounds_collapse:
             lower_eq_known[OF b] upper_eq_known[OF b]
   by auto
 
-subsection \<open>What ONE new timestamp does to the bounds\<close>
+subsection \<open>What one new timestamp does to the bounds\<close>
 
 text \<open>Recording one timestamp can only raise the lower bound at or after the new point and lower
   the upper bound at or before it.  Stated on the \<^const>\<open>r\<tau>\<close> equation that recording a

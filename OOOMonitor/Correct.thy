@@ -2040,7 +2040,7 @@ next
   qed
 qed
 
-section \<open>The batch theorem, DERIVED from the step theorem\<close>
+section \<open>The batch theorem, derived from the step theorem\<close>
 
 text \<open>\<^const>\<open>step_ok\<close> is phrased as a delta so that \<open>step_ok_trans\<close> concatenates steps;
   the batch theorem then follows by list induction.\<close>

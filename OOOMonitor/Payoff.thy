@@ -748,7 +748,7 @@ proof -
 qed
 
 
-section \<open>END TO END: what the monitor built by \<^const>\<open>build\<close> emits\<close>
+section \<open>What the monitor built by \<^const>\<open>build\<close> emits\<close>
 
 text \<open>Every hypothesis of \<open>monitor_correct_build\<close> is discharged: the formula is well
   formed, the token sequence is a LEGAL extension of \<^const>\<open>rempty\<close>
@@ -843,7 +843,7 @@ proof -
 qed
 
 
-section \<open>A concrete completion, and the two TRACE-level capstones\<close>
+section \<open>A concrete completion, and the two trace-level capstones\<close>
 
 text \<open>\<open>monitor_sound_wrt_trace_build\<close> and \<open>monitor_complete_wrt_trace_build\<close>
   additionally need a genuine \<^type>\<open>Formula.trace\<close> that the gapped trace embeds into.
@@ -991,7 +991,7 @@ proof -
 qed
 
 
-section \<open>Controls that must NOT hold\<close>
+section \<open>Controls that must not hold\<close>
 
 theorem control_no_verdict_at_5_for_antijoin:
   "\<not> ooomon (wtr p) v 5 (phiA p q)"

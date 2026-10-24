@@ -2,6 +2,8 @@ theory Temporal
   imports Base
 begin
 
+section \<open>Satisfaction records shared by the temporal operators\<close>
+
 datatype Sat = Sat (lowest_tp: nat) (highest_tp: nat) (seq: nat) (lowest_out: nat) (highest_out: nat)
 datatype Seq = Seq (beta_tp: nat) (sequence: nat)
 datatype Sats = Sats (active: "Sat list") (parked: "Seq list")
