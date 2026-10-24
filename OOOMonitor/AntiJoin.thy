@@ -158,24 +158,23 @@ lemma oooverdicts_AntiJoin:
   assumes "FV_tra \<beta> \<subseteq> FV_tra \<alpha>"
   shows "oooverdicts \<pi> (AntiJoin \<alpha> \<beta>) =
     {(v,i) \<in> ANTIJOIN (perm_tuple (fv_tra \<alpha>) (fv_tra \<beta>)) (oooverdicts \<pi> \<alpha>) (oooverdicts \<pi> \<beta>). i \<in> compl_set \<pi> \<beta>}"
-  unfolding oooverdicts_def ANTIJOIN_def
-  using assms
-proof (auto simp: sane_union_absorb perm_tuple_map perm_tuple_restrict map_upds_map_conv, goal_cases)
-  case (1 v i va)
-  have "ooomon \<pi> va i \<beta> = ooomon \<pi> v i \<beta>"
-  proof (rule ooomon_cong)
-    show "\<forall>x \<in> FV_tra \<beta>. va ! x = v ! x" using 1 by fastforce
-  qed
-  then show ?case using 1 by simp
-next
-  case (2 b v)
-  have "\<not> ooomon \<pi> v b \<beta>"
+proof -
+  have mem_beta: "(map (nth v) (fv_tra \<beta>), i) \<in> oooverdicts \<pi> \<beta> \<longleftrightarrow> ooomon \<pi> v i \<beta>" for v i
   proof
-    assume "ooomon \<pi> v b \<beta>"
-    with 2 have "map (nth v) (fv_tra \<beta>) \<noteq> map (nth v) (fv_tra \<beta>)" by blast
-    then show False by simp
+    assume "(map (nth v) (fv_tra \<beta>), i) \<in> oooverdicts \<pi> \<beta>"
+    then obtain u where eq: "map (nth v) (fv_tra \<beta>) = map (nth u) (fv_tra \<beta>)" and u: "ooomon \<pi> u i \<beta>"
+      unfolding oooverdicts_def by blast
+    from eq have "\<forall>x \<in> FV_tra \<beta>. v ! x = u ! x" by simp
+    with u show "ooomon \<pi> v i \<beta>" using ooomon_cong[of \<beta> v u \<pi> i] by simp
+  next
+    assume "ooomon \<pi> v i \<beta>"
+    then show "(map (nth v) (fv_tra \<beta>), i) \<in> oooverdicts \<pi> \<beta>" unfolding oooverdicts_def by blast
   qed
-  with 2 show ?case by blast
+  then have no_beta: "(\<forall>w. (w, i) \<in> oooverdicts \<pi> \<beta> \<longrightarrow> w \<noteq> map (nth v) (fv_tra \<beta>)) \<longleftrightarrow> \<not> ooomon \<pi> v i \<beta>" for v i
+    by blast
+  show ?thesis
+    unfolding oooverdicts_def[of \<pi> "AntiJoin \<alpha> \<beta>"] oooverdicts_def[of \<pi> \<alpha>] ANTIJOIN_def
+    using assms by (auto simp: sane_union_absorb perm_tuple_map perm_tuple_restrict map_upds_map_conv mem_beta no_beta)
 qed
 
 section \<open>Completion over a whole batch: the announcements telescope\<close>

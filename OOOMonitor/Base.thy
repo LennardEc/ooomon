@@ -800,18 +800,20 @@ lemma match_NoneD: "Monitor.match ts v = None \<Longrightarrow>
   length ts \<noteq> length v \<or> (\<forall>f. FV_tra (Pred STR '''' ts) \<subseteq> dom f \<longrightarrow> map (eval_trm f) ts \<noteq> v)"
 proof (induction ts v rule: match.induct)
   case (3 x ts y ys)
-  then show ?case
-  proof (auto split: if_splits option.splits, goal_cases)
-    case (1 x2 x2a f)
-    from 1 have meq: "map (eval_trm x2) ts = map (eval_trm f) ts"
-      and domx2: "dom x2 = FV_tra (Pred STR '''' ts)" by (auto dest!: match_SomeD)
-    from 1 have "x \<in> dom x2" by auto
-    then have "x \<in> set (fv_tra (Pred STR '''' ts))" using domx2 by simp
+  have agree: "g x = f x"
+    if m: "Monitor.match ts (map (eval_trm f) ts) = Some g" and gx: "x \<in> dom g" and fx: "x \<in> dom f"
+    for f g
+  proof -
+    from "3.prems"(2) have vc: "\<forall>t\<in>set ts. Formula.is_Var t \<or> Formula.is_Const t" by simp
+    from m vc have meq: "map (eval_trm g) ts = map (eval_trm f) ts"
+      and domg: "dom g = FV_tra (Pred STR '''' ts)" by (auto dest!: match_SomeD)
+    from gx have "x \<in> set (fv_tra (Pred STR '''' ts))" using domg by simp
     then obtain t where t: "t \<in> set ts" "x \<in> fv_trm t" by (auto simp: fv_tra_def)
-    with 1 have "t = trm.Var x" by (cases t) auto
-    with t meq have "eval_trm x2 (trm.Var x) = eval_trm f (trm.Var x)" by (metis map_eq_conv)
-    then show ?case using 1 by simp
+    with vc have "t = trm.Var x" by (cases t) auto
+    with t meq have "eval_trm g (trm.Var x) = eval_trm f (trm.Var x)" by (metis map_eq_conv)
+    with gx fx show ?thesis by auto
   qed
+  from 3 show ?case by (auto split: if_splits option.splits dest: agree)
 qed (auto split: if_splits option.splits)
 
 lemma enum_2': "(enum :: 2 list) = [2, 1]"
