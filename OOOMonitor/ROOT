@@ -1,4 +1,7 @@
+chapter AFP
+
 session OOOMonitor = MFODL_Monitor_Optimized +
+  options [timeout = 1200]
   sessions
     "List-Index"
   theories
@@ -24,4 +27,6 @@ session OOOMonitor = MFODL_Monitor_Optimized +
     Translation
     Payoff
     Export
-  export_files (in "generated") "OOOMonitor.Export:code/ooomon.ocaml"
+  document_files
+    "root.bib"
+    "root.tex"

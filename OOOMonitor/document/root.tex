@@ -1,0 +1,45 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{isabelle,isabellesym}
+\usepackage{amssymb}
+\usepackage{pdfsetup}
+
+\urlstyle{rm}
+\isabellestyle{it}
+
+\begin{document}
+
+\title{A Verified Out-of-Order Monitor for Metric First-Order Temporal Logic}
+\author{Lennard Reese and Dmitriy Traytel}
+\maketitle
+
+\begin{abstract}
+A runtime monitor decides, from a stream of time-stamped events, at which time-points a policy
+is satisfied. We formalize a monitor for a fragment of metric first-order temporal logic whose
+input may arrive out of order: events, timestamps and announcements that a time-point is complete
+can arrive in any order. The monitor is a network of operators, one per subformula, that relay
+verdicts and completion announcements. Its correctness is stated against a reference semantics on
+partially observed traces. Every verdict the monitor emits holds in every complete trace
+consistent with the observations, and every verdict that holds at a time-point the observations
+decide is emitted, whatever the order of arrival. A verdict at a time-point does not wait for the
+time-points before it to be complete. The monitor is executable, and its code is exported to
+OCaml.
+\end{abstract}
+
+\tableofcontents
+
+\parindent 0pt\parskip 0.5ex
+
+\section*{Sources}
+
+The formula language and its semantics are those of the AFP entry
+\cite{MFODL_Monitor_Optimized-AFP} on which the verified monitor VeriMon
+\cite{DBLP:conf/rv/0001BKT19,DBLP:conf/ictac/BasinDHHMKKMRST22} is built. The code setup for
+floating-point event data in theory \isa{Base} is adapted from VeriMon.
+
+\input{session}
+
+\bibliographystyle{abbrv}
+\bibliography{root}
+
+\end{document}
