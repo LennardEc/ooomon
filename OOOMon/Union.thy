@@ -83,10 +83,21 @@ lemma union_op_val_verdict:
      = {((if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v), i)} - emitted X"
   by (auto simp: Let_def emitted_def split: option.splits if_splits)
 
+lemma emitted_dedup_insert:
+  "emitted (if w \<in> (case X i of Some s \<Rightarrow> s | None \<Rightarrow> {}) then X
+            else X(i \<mapsto> (case X i of Some s \<Rightarrow> insert w s | None \<Rightarrow> {w})))
+   = insert (w, i) (emitted X)"
+  by (cases "X i") (auto simp: emitted_def)
+
 lemma union_op_val_emitted:
   "emitted (union_next_X attrs X k i v)
      = emitted X \<union> {(u, j). oVal j u \<in> set (fst (step (union_op dn attrs X) (Val k i v)))}"
-    by (auto simp: union_next_X_def emitted_def Let_def split: option.splits if_splits)
+proof -
+  have "emitted (union_next_X attrs X k i v) =
+        insert ((if k = 1 then v else perm_tuple (attrs 2) (attrs 1) v), i) (emitted X)"
+    unfolding union_next_X_def Let_def by (rule emitted_dedup_insert)
+  then show ?thesis unfolding union_op_val_verdict by auto
+qed
 
 lemma UNION_insert_val:
   "UNION attrs {(u, j). Val (1::2) j u \<in> set (Val k i v # is)}
