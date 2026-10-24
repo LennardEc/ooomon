@@ -88,7 +88,7 @@ proof -
   show ?thesis unfolding completion_ok_def using d fresh by auto
 qed
 
-section \<open>Verdicts and step_ok in full\<close>
+section \<open>Verdicts and \<^const>\<open>step_ok\<close> in full\<close>
 
 lemma oooverdicts_Equality_cong:
   assumes "\<forall>j. known \<pi>' j = known \<pi> j"

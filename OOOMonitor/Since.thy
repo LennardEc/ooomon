@@ -4639,7 +4639,7 @@ next
   qed
 qed
 
-section \<open>PART 1: the verdicts emitted on a \<beta> input\<close>
+section \<open>The verdicts emitted on a \<open>\<beta>\<close> input\<close>
 lemma compute_sat_Inr_newreach_alive:
   assumes cs:   "compute_sat Temporal.Past i I obs pseq = (Inr lone, ov)"
       and wfobs: "wf_obs_seq obs"
@@ -4847,7 +4847,7 @@ proof -
   qed
 qed
 
-section \<open>PART 2: the verdicts emitted on an \<alpha> input\<close>
+section \<open>The verdicts emitted on an \<open>\<alpha>\<close> input\<close>
 lemma update_alpha_emit_anchored:
   assumes wfobs: "wf_obs_seq obs"
       and wf:    "wf_Sats Temporal.Past L proj I obs ooov\<alpha> ooov\<beta> v sats"
@@ -5571,7 +5571,7 @@ proof -
     show ?thesis
       using cases
     proof (elim disjE exE conjE)
-      \<comment> \<open>LOWER side: anchored at lowest_tp s0, which satisfies L by newts.\<close>
+      \<comment> \<open>Lower side: anchored at \<open>lowest_tp s0\<close>, which satisfies \<open>L\<close> by \<open>newts\<close>.\<close>
       fix aa bb assume prE: "qual_band I obs' (lowest_tp s0) (Ranges.Range (lowest_tp s0) (seq s0)) = Ranges.Range aa bb"
         and aam: "aa \<le> m" and mlo: "m < lowest_out s0"
       have bandmono: "aa \<le> a1 \<and> b1 \<le> bb"
@@ -5601,7 +5601,7 @@ proof -
       have alt: "L (lowest_tp s0)" by (rule newts[OF seqm qm' nq])
       show ?thesis using seqm qm' alt by blast
     next
-      \<comment> \<open>UPPER side: anchored at the alive highest_tp s0.\<close>
+      \<comment> \<open>Upper side: anchored at the alive \<open>highest_tp s0\<close>.\<close>
       fix cc dd assume crE: "qual_band I obs' (highest_tp s0) (Ranges.Range (lowest_tp s0) (seq s0)) = Ranges.Range cc dd"
         and hom: "highest_out s0 < m" and mdd: "m \<le> dd"
       have bandmono: "cc \<le> a2 \<and> b2 \<le> dd"

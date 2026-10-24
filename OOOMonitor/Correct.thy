@@ -312,7 +312,7 @@ lemma equality_op_state:
                                 | pTS i t \<Rightarrow> max n (Suc i))"
   by (cases ev) simp_all
 
-section \<open>The step theorem, by induction over wf_state\<close>
+section \<open>The step theorem, by induction over \<^const>\<open>wf_state\<close>\<close>
 
 text \<open>The first conjunct, preservation of \<^const>\<open>wf_state\<close>, makes the second usable over a run;
   it is also the preservation statement of every operator's invariant.\<close>

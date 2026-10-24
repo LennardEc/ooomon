@@ -182,7 +182,7 @@ lemma list_all_zip_map:
   "list_all (\<lambda>(x, y). P x y) (zip xs (map f xs)) \<longleftrightarrow> (\<forall>x \<in> set xs. P x (f x))"
   by (induction xs) auto
 
-subsection \<open>since_ok with one box pass\<close>
+subsection \<open>\<^const>\<open>since_ok\<close> with one box pass\<close>
 
 declare since_ok_code [code del]
 
@@ -527,7 +527,7 @@ proof (intro allI impI)
     unfolding mem_dropWhile_less[OF jk] using assms jk by blast
 qed
 
-subsection \<open>until_ok\<close>
+subsection \<open>\<^const>\<open>until_ok\<close>\<close>
 
 lemma ball_upt_shift:
   "(\<forall>j' \<in> set [Suc j ..< m]. Q j' \<longrightarrow> R j' \<and> (acc \<and> P j) \<and> (\<forall>k \<in> set [Suc j ..< j']. P k))
@@ -660,7 +660,7 @@ lemma newly_until_code [code]:
   using until_set_subset[of dn' obs' I]
   unfolding newly_until_def until_set_def by auto
 
-subsection \<open>wm_until_op\<close>
+subsection \<open>\<^const>\<open>wm_until_op\<close>\<close>
 
 text \<open>In the least-witness scan of \<^const>\<open>wm_until_op\<close>, the quantifier over \<open>l < m_in\<close> does not
   depend on the candidate: it is one maximum, computed by one walk, and a second walk scans the
@@ -878,7 +878,7 @@ next
   qed
 qed
 
-subsection \<open>get_pseq\<close>
+subsection \<open>\<^const>\<open>get_pseq\<close>\<close>
 
 text \<open>\<^const>\<open>get_pseq\<close> uses only the length of the run that \<^const>\<open>collect_seq\<close> builds
   with \<open>acc @ [x]\<close>; the run is counted instead.\<close>
@@ -905,7 +905,7 @@ lemma get_pseq_code [code]:
             tp)"
   unfolding get_pseq_def Let_def length_collect_seq by simp
 
-subsection \<open>tps_top\<close>
+subsection \<open>\<^const>\<open>tps_top\<close>\<close>
 
 text \<open>\<^const>\<open>tps_top\<close> is defined through \<^const>\<open>set_of\<close>, which builds a fresh set from the
   carrier on every call; on the carrier list the top is a fold.\<close>
@@ -957,7 +957,7 @@ next
     unfolding holes_walk.simps Let_def ys_def[symmetric] m tail upt by simp
 qed
 
-section \<open>since_ok in one walk\<close>
+section \<open>\<^const>\<open>since_ok\<close> in one walk\<close>
 
 text \<open>The suffix condition of \<^const>\<open>since_ok\<close>, that the first channel covers \<open>(j, i]\<close>,
   holds exactly from the last hole of the first channel at or below \<open>i\<close> on, which is one run

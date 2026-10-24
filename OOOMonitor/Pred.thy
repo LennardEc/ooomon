@@ -187,7 +187,7 @@ proof -
   qed
 qed
 
-section \<open>Legality, and step_ok in full\<close>
+section \<open>Legality, and \<^const>\<open>step_ok\<close> in full\<close>
 
 lemma pred_op_legal_Stl:
   assumes "extends (pStl c) \<pi> \<pi>'"
