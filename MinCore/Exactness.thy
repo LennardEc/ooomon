@@ -535,4 +535,21 @@ next
   qed
 qed
 
+text \<open>There an open pair is one on which the completions disagree.  The extreme completions
+  witness both sides, the one that adds every unsettled fact of the predicates occurring
+  positively and the one that adds every unsettled fact of those occurring negatively.\<close>
+
+corollary eval_rt_open_disagree:
+  assumes u: "unate \<alpha>" and ns: "nosplit \<pi> \<alpha> i" and o: "eval_rt \<pi> v i \<alpha> = Open"
+  shows "(\<exists>\<sigma>. rembed \<pi> \<sigma> \<and> ooosat \<sigma> v i \<alpha>) \<and>
+         (\<exists>\<sigma>. rembed \<pi> \<sigma> \<and> \<not> ooosat \<sigma> v i \<alpha>)"
+proof -
+  have e: "(eval_rt \<pi> v i \<alpha> = Confirmed \<longleftrightarrow> (\<forall>\<sigma>. rembed \<pi> \<sigma> \<longrightarrow> ooosat \<sigma> v i \<alpha>)) \<and>
+           (eval_rt \<pi> v i \<alpha> = Refuted \<longleftrightarrow> (\<forall>\<sigma>. rembed \<pi> \<sigma> \<longrightarrow> \<not> ooosat \<sigma> v i \<alpha>))"
+    by (rule eval_rt_exact[OF u ns])
+  have nc: "eval_rt \<pi> v i \<alpha> \<noteq> Confirmed" and nr: "eval_rt \<pi> v i \<alpha> \<noteq> Refuted"
+    using o by simp_all
+  show ?thesis using e nc nr by blast
+qed
+
 end
