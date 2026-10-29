@@ -681,4 +681,30 @@ corollary progress_member:
   shows "grounded_rt (rt_of_ctrace \<pi>) (tp_settled (progress_set \<sigma> j))"
   by (rule tp_coherent_grounded_rt[OF progress_tp_coherent[OF assms]])
 
+section \<open>Agreement at settled pairs\<close>
+
+text \<open>A grounded notion and S report the same verdicts at every pair the notion settles.  S
+  reports only confirmed pairs, and a grounded notion reports every confirmed pair it settles.\<close>
+
+lemma grounded_rt_agree:
+  assumes kc: "grounded_rt \<pi> T" and s: "(v, i) \<in> T \<alpha>"
+  shows "ooomon_rt T \<pi> v i \<alpha> \<longleftrightarrow> ooomon_rt (S \<pi>) \<pi> v i \<alpha>"
+proof
+  assume "ooomon_rt T \<pi> v i \<alpha>"
+  thus "ooomon_rt (S \<pi>) \<pi> v i \<alpha>" using grounded_rt_member[OF kc] by blast
+next
+  assume "ooomon_rt (S \<pi>) \<pi> v i \<alpha>"
+  hence "eval_rt \<pi> v i \<alpha> = Confirmed" by (simp add: S_adequate)
+  thus "ooomon_rt T \<pi> v i \<alpha>" using kc s unfolding grounded_rt_def by blast
+qed
+
+text \<open>At the time-points the decided set settles, its notion reports exactly the verdicts S
+  reports.\<close>
+
+corollary compl_set_agree:
+  assumes "i \<in> compl_set \<pi> \<alpha>"
+  shows "ooomon_rt (tp_settled (compl_set \<pi>)) (rt_of_ctrace \<pi>) v i \<alpha> \<longleftrightarrow>
+         ooomon_rt (S (rt_of_ctrace \<pi>)) (rt_of_ctrace \<pi>) v i \<alpha>"
+  using grounded_rt_agree[OF compl_set_member] assms by simp
+
 end
