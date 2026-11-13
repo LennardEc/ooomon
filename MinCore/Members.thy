@@ -4,8 +4,8 @@ begin
 
 text \<open>The decided set of a per-time-point trace and the progress of VeriMon are existing members.
   Both meet the conditions on time-points, and every notion that meets them is grounded.  It is
-  therefore valid, it settles only pairs S settles, and every verdict under it is a verdict
-  under S.\<close>
+  therefore valid, it settles only pairs S_ev settles, and every verdict under it is a verdict
+  under S_ev.\<close>
 
 section \<open>Notions induced by time-points\<close>
 
@@ -649,18 +649,18 @@ proof -
   qed
 qed
 
-corollary tp_coherent_grounded_rt:
+corollary tp_coherent_grounded:
   assumes c: "tp_coherent \<pi> D"
-  shows "grounded_rt \<pi> (tp_settled D)"
-  unfolding grounded_rt_def
+  shows "grounded \<pi> (tp_settled D)"
+  unfolding grounded_def
 proof (intro conjI allI impI)
-  fix \<alpha> show "tp_settled D \<alpha> \<subseteq> S \<pi> \<alpha>"
+  fix \<alpha> show "tp_settled D \<alpha> \<subseteq> S_ev \<pi> \<alpha>"
   proof
     fix p assume p: "p \<in> tp_settled D \<alpha>"
     obtain v i where vi: "p = (v, i)" by (cases p)
     have "i \<in> D \<alpha>" using p vi by simp
     hence "eval_rt \<pi> v i \<alpha> \<noteq> Open" using tp_coherent_eval_rt[OF c, of v i \<alpha>] by blast
-    thus "p \<in> S \<pi> \<alpha>" using vi by simp
+    thus "p \<in> S_ev \<pi> \<alpha>" using vi by simp
   qed
 next
   fix \<alpha> v i assume s: "(v, i) \<in> tp_settled D \<alpha>" and k: "eval_rt \<pi> v i \<alpha> = Confirmed"
@@ -670,41 +670,47 @@ qed
 
 section \<open>The decided set and the watermark\<close>
 
-text \<open>Both existing notions are members.  By @{thm [source] grounded_rt_member} each is
-  valid, settles only pairs S settles, and reports only verdicts S reports.\<close>
+abbreviation S_tp :: "(Formula.name \<times> event_data list) ctrace \<Rightarrow> event_data settled" where
+  "S_tp \<pi> \<equiv> tp_settled (compl_set \<pi>)"
 
-corollary compl_set_member: "grounded_rt (rt_of_ctrace \<pi>) (tp_settled (compl_set \<pi>))"
-  by (rule tp_coherent_grounded_rt[OF compl_set_tp_coherent])
+abbreviation S_pg :: "Formula.trace \<Rightarrow> nat \<Rightarrow> event_data settled" where
+  "S_pg \<sigma> j \<equiv> tp_settled (progress_set \<sigma> j)"
+
+text \<open>Both existing notions are members.  By @{thm [source] grounded_member} each is
+  valid, settles only pairs S_ev settles, and reports only verdicts S_ev reports.\<close>
+
+corollary compl_set_member: "grounded (rt_of_ctrace \<pi>) (S_tp \<pi>)"
+  by (rule tp_coherent_grounded[OF compl_set_tp_coherent])
 
 corollary progress_member:
   assumes "cdset \<pi> = {..<j}" and "rembed (rt_of_ctrace \<pi>) \<sigma>"
-  shows "grounded_rt (rt_of_ctrace \<pi>) (tp_settled (progress_set \<sigma> j))"
-  by (rule tp_coherent_grounded_rt[OF progress_tp_coherent[OF assms]])
+  shows "grounded (rt_of_ctrace \<pi>) (S_pg \<sigma> j)"
+  by (rule tp_coherent_grounded[OF progress_tp_coherent[OF assms]])
 
 section \<open>Agreement at settled pairs\<close>
 
-text \<open>A grounded notion and S report the same verdicts at every pair the notion settles.  S
+text \<open>A grounded notion and S_ev report the same verdicts at every pair the notion settles.  S_ev
   reports only confirmed pairs, and a grounded notion reports every confirmed pair it settles.\<close>
 
-lemma grounded_rt_agree:
-  assumes kc: "grounded_rt \<pi> T" and s: "(v, i) \<in> T \<alpha>"
-  shows "ooomon_rt T \<pi> v i \<alpha> \<longleftrightarrow> ooomon_rt (S \<pi>) \<pi> v i \<alpha>"
+lemma grounded_agree:
+  assumes kc: "grounded \<pi> T" and s: "(v, i) \<in> T \<alpha>"
+  shows "ooomon_rt T \<pi> v i \<alpha> \<longleftrightarrow> ooomon_rt (S_ev \<pi>) \<pi> v i \<alpha>"
 proof
   assume "ooomon_rt T \<pi> v i \<alpha>"
-  thus "ooomon_rt (S \<pi>) \<pi> v i \<alpha>" using grounded_rt_member[OF kc] by blast
+  thus "ooomon_rt (S_ev \<pi>) \<pi> v i \<alpha>" using grounded_member[OF kc] by blast
 next
-  assume "ooomon_rt (S \<pi>) \<pi> v i \<alpha>"
-  hence "eval_rt \<pi> v i \<alpha> = Confirmed" by (simp add: S_adequate)
-  thus "ooomon_rt T \<pi> v i \<alpha>" using kc s unfolding grounded_rt_def by blast
+  assume "ooomon_rt (S_ev \<pi>) \<pi> v i \<alpha>"
+  hence "eval_rt \<pi> v i \<alpha> = Confirmed" by (simp add: S_ev_adequate)
+  thus "ooomon_rt T \<pi> v i \<alpha>" using kc s unfolding grounded_def by blast
 qed
 
-text \<open>At the time-points the decided set settles, its notion reports exactly the verdicts S
+text \<open>At the time-points the decided set settles, its notion reports exactly the verdicts S_ev
   reports.\<close>
 
 corollary compl_set_agree:
   assumes "i \<in> compl_set \<pi> \<alpha>"
-  shows "ooomon_rt (tp_settled (compl_set \<pi>)) (rt_of_ctrace \<pi>) v i \<alpha> \<longleftrightarrow>
-         ooomon_rt (S (rt_of_ctrace \<pi>)) (rt_of_ctrace \<pi>) v i \<alpha>"
-  using grounded_rt_agree[OF compl_set_member] assms by simp
+  shows "ooomon_rt (S_tp \<pi>) (rt_of_ctrace \<pi>) v i \<alpha> \<longleftrightarrow>
+         ooomon_rt (S_ev (rt_of_ctrace \<pi>)) (rt_of_ctrace \<pi>) v i \<alpha>"
+  using grounded_agree[OF compl_set_member] assms by simp
 
 end

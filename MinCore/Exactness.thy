@@ -506,14 +506,14 @@ proof -
   qed
 qed
 
-text \<open>There the notion S settles exactly the pairs on which all completions agree.\<close>
+text \<open>There the notion S_ev settles exactly the pairs on which all completions agree.\<close>
 
-corollary S_exact:
+corollary S_ev_exact:
   assumes "unate \<alpha>" and "nosplit \<pi> \<alpha> i"
-  shows "(v, i) \<in> S \<pi> \<alpha> \<longleftrightarrow>
+  shows "(v, i) \<in> S_ev \<pi> \<alpha> \<longleftrightarrow>
            (\<forall>\<sigma> \<sigma>'. rembed \<pi> \<sigma> \<longrightarrow> rembed \<pi> \<sigma>' \<longrightarrow> (ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v i \<alpha>))"
 proof
-  assume "(v, i) \<in> S \<pi> \<alpha>"
+  assume "(v, i) \<in> S_ev \<pi> \<alpha>"
   hence "eval_rt \<pi> v i \<alpha> = Confirmed \<or> eval_rt \<pi> v i \<alpha> = Refuted"
     by (cases "eval_rt \<pi> v i \<alpha>") simp_all
   thus "\<forall>\<sigma> \<sigma>'. rembed \<pi> \<sigma> \<longrightarrow> rembed \<pi> \<sigma>' \<longrightarrow> (ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v i \<alpha>)"
@@ -521,7 +521,7 @@ proof
 next
   assume agree: "\<forall>\<sigma> \<sigma>'. rembed \<pi> \<sigma> \<longrightarrow> rembed \<pi> \<sigma>' \<longrightarrow> (ooosat \<sigma> v i \<alpha> \<longleftrightarrow> ooosat \<sigma>' v i \<alpha>)"
   obtain \<sigma>0 where e0: "rembed \<pi> \<sigma>0" using rembed_exists by blast
-  show "(v, i) \<in> S \<pi> \<alpha>"
+  show "(v, i) \<in> S_ev \<pi> \<alpha>"
   proof (cases "ooosat \<sigma>0 v i \<alpha>")
     case True
     hence "\<forall>\<sigma>. rembed \<pi> \<sigma> \<longrightarrow> ooosat \<sigma> v i \<alpha>" using agree e0 by blast

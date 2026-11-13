@@ -2,9 +2,9 @@ theory Gain
   imports Members
 begin
 
-text \<open>On a per-time-point trace S reports a verdict that neither the decided set nor the watermark
-  reports.  Both are members, so by @{thm [source] grounded_rt_member} every verdict under them
-  is a verdict under S, and on this trace the inclusion is strict.\<close>
+text \<open>On a per-time-point trace S_ev reports a verdict that neither the decided set nor the watermark
+  reports.  Both are members, so by @{thm [source] grounded_member} every verdict under them
+  is a verdict under S_ev, and on this trace the inclusion is strict.\<close>
 
 section \<open>The trace\<close>
 
@@ -51,14 +51,14 @@ qed
 
 section \<open>The gain\<close>
 
-lemma S_reports_gain: "ooomon_rt (S gain_rt) gain_rt [EInt 0] 1 gain_\<alpha>"
-  unfolding S_adequate by (rule eval_rt_gain)
+lemma S_ev_reports_gain: "ooomon_rt (S_ev gain_rt) gain_rt [EInt 0] 1 gain_\<alpha>"
+  unfolding S_ev_adequate by (rule eval_rt_gain)
 
 text \<open>The decided set does not settle the negated argument at time-point 1, because time-point 1
   is not decided.\<close>
 
 lemma compl_set_misses_gain:
-  "\<not> ooomon_rt (tp_settled (compl_set gain_ct)) gain_rt [EInt 0] 1 gain_\<alpha>"
+  "\<not> ooomon_rt (S_tp gain_ct) gain_rt [EInt 0] 1 gain_\<alpha>"
   by (simp add: cdset_gain)
 
 text \<open>The watermark of the decided prefix, of length 1, settles no pair at time-point 1, whatever
@@ -68,23 +68,23 @@ lemma progress_set_le: "j \<notin> progress_set \<sigma> j \<beta>"
   unfolding progress_set_def by (simp add: not_less progress_le)
 
 lemma progress_misses_gain:
-  "\<not> ooomon_rt (tp_settled (progress_set \<sigma> 1)) gain_rt [EInt 0] 1 gain_\<alpha>"
+  "\<not> ooomon_rt (S_pg \<sigma> 1) gain_rt [EInt 0] 1 gain_\<alpha>"
   using progress_set_le[of 1 \<sigma> "Prev (point 1) gain_p"] by simp
 
-text \<open>Both existing notions are members on this trace, and S reports a verdict neither of them
+text \<open>Both existing notions are members on this trace, and S_ev reports a verdict neither of them
   reports.\<close>
 
-theorem S_strict_gain:
+theorem S_ev_strict_gain:
   assumes emb: "rembed gain_rt \<sigma>"
-  shows "grounded_rt gain_rt (tp_settled (compl_set gain_ct)) \<and>
-         grounded_rt gain_rt (tp_settled (progress_set \<sigma> 1)) \<and>
-         ooomon_rt (S gain_rt) gain_rt [EInt 0] 1 gain_\<alpha> \<and>
-         \<not> ooomon_rt (tp_settled (compl_set gain_ct)) gain_rt [EInt 0] 1 gain_\<alpha> \<and>
-         \<not> ooomon_rt (tp_settled (progress_set \<sigma> 1)) gain_rt [EInt 0] 1 gain_\<alpha>"
+  shows "grounded gain_rt (S_tp gain_ct) \<and>
+         grounded gain_rt (S_pg \<sigma> 1) \<and>
+         ooomon_rt (S_ev gain_rt) gain_rt [EInt 0] 1 gain_\<alpha> \<and>
+         \<not> ooomon_rt (S_tp gain_ct) gain_rt [EInt 0] 1 gain_\<alpha> \<and>
+         \<not> ooomon_rt (S_pg \<sigma> 1) gain_rt [EInt 0] 1 gain_\<alpha>"
 proof (intro conjI)
-  show "grounded_rt gain_rt (tp_settled (compl_set gain_ct))" by (rule compl_set_member)
+  show "grounded gain_rt (tp_settled (compl_set gain_ct))" by (rule compl_set_member)
   have "cdset gain_ct = {..<1}" by (auto simp: cdset_gain)
-  thus "grounded_rt gain_rt (tp_settled (progress_set \<sigma> 1))" by (rule progress_member[OF _ emb])
-qed (rule S_reports_gain compl_set_misses_gain progress_misses_gain)+
+  thus "grounded gain_rt (tp_settled (progress_set \<sigma> 1))" by (rule progress_member[OF _ emb])
+qed (rule S_ev_reports_gain compl_set_misses_gain progress_misses_gain)+
 
 end

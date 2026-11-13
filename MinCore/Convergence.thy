@@ -3,8 +3,8 @@ theory Convergence
 begin
 
 text \<open>If the facts of every time-point are eventually settled and its time-stamp eventually known,
-  then S eventually settles every pair of a formula with bounded future windows, and the verdict
-  the semantics reports under S is then the truth in the complete trace the data come from.  A
+  then S_ev eventually settles every pair of a formula with bounded future windows, and the verdict
+  the semantics reports under S_ev is then the truth in the complete trace the data come from.  A
   pair of such a formula depends on finitely many time-points, its horizon, and the evaluator
   decides it once they are all complete and dated.\<close>
 
@@ -454,35 +454,35 @@ section \<open>Convergence along growing prefixes\<close>
 
 text \<open>The prefixes grow, all are prefixes of one complete trace, and every time-point eventually
   has all its facts settled and its time-stamp known.  Then for every time-point and every
-  formula with bounded future windows there is a prefix from which on S settles the pair at
-  every valuation, and the semantics under S reports it exactly when it holds.\<close>
+  formula with bounded future windows there is a prefix from which on S_ev settles the pair at
+  every valuation, and the semantics under S_ev reports it exactly when it holds.\<close>
 
-lemma tp_complete_rext: "rext \<pi> \<pi>' \<Longrightarrow> tp_complete \<pi> k \<Longrightarrow> tp_complete \<pi>' k"
-  unfolding rext_def tp_complete_def by blast
+lemma tp_complete_extends: "extends \<pi> \<pi>' \<Longrightarrow> tp_complete \<pi> k \<Longrightarrow> tp_complete \<pi>' k"
+  unfolding extends_def tp_complete_def by blast
 
-theorem S_converges:
+theorem S_ev_converges:
   fixes \<pi>s :: "nat \<Rightarrow> (Formula.name \<times> event_data list) rtrace"
   assumes emb: "\<And>n. rembed (\<pi>s n) \<sigma>"
-      and grow: "\<And>n. rext (\<pi>s n) (\<pi>s (Suc n))"
+      and grow: "\<And>n. extends (\<pi>s n) (\<pi>s (Suc n))"
       and facts: "\<And>k. \<exists>n. tp_complete (\<pi>s n) k"
       and stamps: "\<And>k. \<exists>n. r\<tau> (\<pi>s n) k \<noteq> None"
       and bf: "bounded_future \<alpha>"
-  shows "\<exists>n. \<forall>m \<ge> n. \<forall>v. (v, i) \<in> S (\<pi>s m) \<alpha> \<and>
-           (ooomon_rt (S (\<pi>s m)) (\<pi>s m) v i \<alpha> \<longleftrightarrow> ooosat \<sigma> v i \<alpha>)"
+  shows "\<exists>n. \<forall>m \<ge> n. \<forall>v. (v, i) \<in> S_ev (\<pi>s m) \<alpha> \<and>
+           (ooomon_rt (S_ev (\<pi>s m)) (\<pi>s m) v i \<alpha> \<longleftrightarrow> ooosat \<sigma> v i \<alpha>)"
 proof -
-  have chain: "rext (\<pi>s n) (\<pi>s m)" if "n \<le> m" for n m
+  have chain: "extends (\<pi>s n) (\<pi>s m)" if "n \<le> m" for n m
     using that
   proof (induction m)
-    case 0 thus ?case using rext_refl by simp
+    case 0 thus ?case using extends_refl by simp
   next
     case (Suc m)
     show ?case
     proof (cases "n = Suc m")
-      case True thus ?thesis using rext_refl by simp
+      case True thus ?thesis using extends_refl by simp
     next
       case False
       hence "n \<le> m" using Suc.prems by simp
-      thus ?thesis using Suc.IH grow rext_trans by blast
+      thus ?thesis using Suc.IH grow extends_trans by blast
     qed
   qed
   obtain F where F: "\<And>k. tp_complete (\<pi>s (F k)) k" using facts by metis
@@ -495,17 +495,17 @@ proof -
     fix k assume k: "k \<le> h"
     have "F k \<le> N" unfolding N_def by (rule Max_ge) (use k in auto)
     hence "F k \<le> m" using m by linarith
-    hence "rext (\<pi>s (F k)) (\<pi>s m)" by (rule chain)
-    thus "tp_complete (\<pi>s m) k" using F[of k] by (rule tp_complete_rext)
+    hence "extends (\<pi>s (F k)) (\<pi>s m)" by (rule chain)
+    thus "tp_complete (\<pi>s m) k" using F[of k] by (rule tp_complete_extends)
     have "G k \<le> N" unfolding N_def by (rule Max_ge) (use k in auto)
     hence "G k \<le> m" using m by linarith
-    hence x: "rext (\<pi>s (G k)) (\<pi>s m)" by (rule chain)
+    hence x: "extends (\<pi>s (G k)) (\<pi>s m)" by (rule chain)
     obtain u where "r\<tau> (\<pi>s (G k)) k = Some u" using G[of k] by auto
-    hence "r\<tau> (\<pi>s m) k = Some u" by (rule rext_r\<tau>[OF x])
+    hence "r\<tau> (\<pi>s m) k = Some u" by (rule extends_r\<tau>[OF x])
     thus "r\<tau> (\<pi>s m) k \<noteq> None" by simp
   qed
-  have "\<forall>m \<ge> N. \<forall>v. (v, i) \<in> S (\<pi>s m) \<alpha> \<and>
-          (ooomon_rt (S (\<pi>s m)) (\<pi>s m) v i \<alpha> \<longleftrightarrow> ooosat \<sigma> v i \<alpha>)"
+  have "\<forall>m \<ge> N. \<forall>v. (v, i) \<in> S_ev (\<pi>s m) \<alpha> \<and>
+          (ooomon_rt (S_ev (\<pi>s m)) (\<pi>s m) v i \<alpha> \<longleftrightarrow> ooosat \<sigma> v i \<alpha>)"
   proof (intro allI impI)
     fix m v assume m: "N \<le> m"
     have d: "eval_rt (\<pi>s m) v i \<alpha> \<noteq> Open"
@@ -513,8 +513,8 @@ proof -
     have s: "(eval_rt (\<pi>s m) v i \<alpha> = Confirmed \<longrightarrow> ooosat \<sigma> v i \<alpha>) \<and>
              (eval_rt (\<pi>s m) v i \<alpha> = Refuted \<longrightarrow> \<not> ooosat \<sigma> v i \<alpha>)"
       by (rule eval_rt_sound[OF emb])
-    show "(v, i) \<in> S (\<pi>s m) \<alpha> \<and> (ooomon_rt (S (\<pi>s m)) (\<pi>s m) v i \<alpha> \<longleftrightarrow> ooosat \<sigma> v i \<alpha>)"
-      using d s by (cases "eval_rt (\<pi>s m) v i \<alpha>") (simp_all add: S_adequate)
+    show "(v, i) \<in> S_ev (\<pi>s m) \<alpha> \<and> (ooomon_rt (S_ev (\<pi>s m)) (\<pi>s m) v i \<alpha> \<longleftrightarrow> ooosat \<sigma> v i \<alpha>)"
+      using d s by (cases "eval_rt (\<pi>s m) v i \<alpha>") (simp_all add: S_ev_adequate)
   qed
   thus ?thesis by blast
 qed

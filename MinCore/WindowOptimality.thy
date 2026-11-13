@@ -1813,11 +1813,11 @@ lemma restamp:
   shows "rembed (wpi (skel n T) n A B) (wsig (skel n (\<lambda>k. Some (F k))) n A B a b)"
     and "\<forall>k<n. \<tau> (wsig (skel n (\<lambda>k. Some (F k))) n A B a b) k = F k"
 proof -
-  have x: "rext (wpi (skel n T) n A B) (wpi (skel n (\<lambda>k. Some (F k))) n A B)"
-    unfolding rext_def using dT dF ext
+  have x: "extends (wpi (skel n T) n A B) (wpi (skel n (\<lambda>k. Some (F k))) n A B)"
+    unfolding extends_def using dT dF ext
     by (auto simp: r\<Gamma>_reface rsettled_reface rlength_skel r\<tau>_skel split: if_splits)
   show "rembed (wpi (skel n T) n A B) (wsig (skel n (\<lambda>k. Some (F k))) n A B a b)"
-    by (rule rext_rembed[OF x rembed_wsig[OF ca cb]])
+    by (rule extends_rembed[OF x rembed_wsig[OF ca cb]])
   show "\<forall>k<n. \<tau> (wsig (skel n (\<lambda>k. Some (F k))) n A B a b) k = F k"
   proof (intro allI impI)
     fix k assume k: "k < n"
@@ -2882,11 +2882,11 @@ lemma restamp2:
   shows "rembed (wpi (skel n T) n A B) (wsig (skel n2 (\<lambda>k. Some (F k))) n2 A B a b)"
     and "\<forall>k<n2. \<tau> (wsig (skel n2 (\<lambda>k. Some (F k))) n2 A B a b) k = F k"
 proof -
-  have x: "rext (wpi (skel n T) n A B) (wpi (skel n2 (\<lambda>k. Some (F k))) n2 A B)"
-    unfolding rext_def using dT dF ext nn
+  have x: "extends (wpi (skel n T) n A B) (wpi (skel n2 (\<lambda>k. Some (F k))) n2 A B)"
+    unfolding extends_def using dT dF ext nn
     by (auto simp: r\<Gamma>_reface rsettled_reface rlength_skel r\<tau>_skel split: if_splits)
   show "rembed (wpi (skel n T) n A B) (wsig (skel n2 (\<lambda>k. Some (F k))) n2 A B a b)"
-    by (rule rext_rembed[OF x rembed_wsig[OF ca cb]])
+    by (rule extends_rembed[OF x rembed_wsig[OF ca cb]])
   show "\<forall>k<n2. \<tau> (wsig (skel n2 (\<lambda>k. Some (F k))) n2 A B a b) k = F k"
   proof (intro allI impI)
     fix k assume k: "k < n2"

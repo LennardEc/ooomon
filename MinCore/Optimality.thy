@@ -439,8 +439,8 @@ lemma rsettled_ww: "rsettled (ww w y) = {(x, k). x = (STR ''q'', []) \<and> k < 
 lemma rlength_ww: "rlength (ww w y) = 2"
   by transfer simp
 
-lemma ww_rext: "rext (ww Open y) (ww w y)"
-  unfolding rext_def by (auto simp: rlength_ww r\<Gamma>_ww rsettled_ww r\<tau>_ww split: if_splits)
+lemma ww_extends: "extends (ww Open y) (ww w y)"
+  unfolding extends_def by (auto simp: rlength_ww r\<Gamma>_ww rsettled_ww r\<tau>_ww split: if_splits)
 
 lemma eval_rt_ww: "k < 2 \<Longrightarrow> eval_rt (ww w y) [] k (Pred (STR ''q'') []) = y"
   by (cases y) (simp_all add: r\<Gamma>_ww rsettled_ww)
@@ -479,7 +479,7 @@ proof -
   have e: "rembed (ww ?w y) ?\<sigma>" by (rule rembed_wwc[OF cb])
   have e': "rembed (ww w y) ?\<sigma>"
   proof (cases w)
-    case Open thus ?thesis using rext_rembed[OF ww_rext e] by simp
+    case Open thus ?thesis using extends_rembed[OF ww_extends e] by simp
   next
     case Confirmed thus ?thesis using ca e by simp
   next
