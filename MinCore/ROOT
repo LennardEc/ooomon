@@ -1,6 +1,7 @@
 session MinCore = MFODL_Monitor_Optimized +
   theories
     Members
+    ProgressLe
     Persistence
     Gain
     Convergence
