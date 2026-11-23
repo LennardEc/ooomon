@@ -184,7 +184,7 @@ lemma list_all_zip_map:
 
 subsection \<open>since_ok with one box pass\<close>
 
-declare since_ok_code [code del]
+declare since_ok_code [code drop]
 
 lemma since_ok_code3 [code]:
   "since_ok dn obs I i \<longleftrightarrow>
@@ -312,7 +312,7 @@ lemma tq_bx_fut_eq:
 
 subsection \<open>The bands through the walk\<close>
 
-declare qual_band_code [code del]
+declare qual_band_code [code drop]
 
 lemma qual_band_code4 [code]:
   "qual_band I obs j r = (case r of Ranges.Empty \<Rightarrow> Ranges.Empty
@@ -348,7 +348,7 @@ next
   qed
 qed
 
-declare qual_band_fut_code [code del]
+declare qual_band_fut_code [code drop]
 
 lemma qual_band_fut_code4 [code]:
   "qual_band_fut I obs j r = (case r of Ranges.Empty \<Rightarrow> Ranges.Empty
@@ -435,7 +435,7 @@ proof (induction xs)
   qed
 qed simp
 
-declare sort_key_msort_key [code del]
+declare sort_key_msort_key [code drop]
 
 lemma sort_key_fast [code]:
   "sort_key f xs =
@@ -612,7 +612,7 @@ next
     by auto
 qed
 
-declare until_ok_code [code del]
+declare until_ok_code [code drop]
 
 lemma until_ok_code5 [code]:
   "until_ok dn obs I i =
@@ -713,7 +713,7 @@ next
   thus ?thesis by simp
 qed
 
-declare wm_until_op_code [code del]
+declare wm_until_op_code [code drop]
 
 lemma wm_until_op_code5 [code]:
   "wm_until_op I obs m_in =
@@ -1015,7 +1015,7 @@ next
     by auto
 qed
 
-declare since_ok_code3 [code del]
+declare since_ok_code3 [code drop]
 
 lemma since_ok_code5 [code]:
   "since_ok dn obs I i \<longleftrightarrow>
@@ -2187,7 +2187,7 @@ lemma keep_l_fast:
 
 subsection \<open>The code equations\<close>
 
-declare op_LA_code [code del]
+declare op_LA_code [code drop]
 
 lemma op_LA_fast [code]:
   "op_LA I dn obs sats =
@@ -2224,7 +2224,7 @@ proof (intro ext)
     unfolding base by (cases "liv_prep dn obs") (auto simp: Let_def fast)
 qed
 
-declare op_LB_code [code del]
+declare op_LB_code [code drop]
 
 lemma op_LB_fast [code]:
   "op_LB I dn obs sats =
@@ -2261,7 +2261,7 @@ proof (intro ext)
     unfolding base by (cases "liv_prep dn obs") (auto simp: Let_def fast)
 qed
 
-declare op_LA_fut_code [code del]
+declare op_LA_fut_code [code drop]
 
 lemma op_LA_fut_fast [code]:
   "op_LA_fut I dn obs sats =
@@ -2298,7 +2298,7 @@ proof (intro ext)
     unfolding base by (cases "liv_prep dn obs") (auto simp: Let_def fast)
 qed
 
-declare op_LB_fut_code [code del]
+declare op_LB_fut_code [code drop]
 
 lemma op_LB_fut_fast [code]:
   "op_LB_fut I dn obs sats =
@@ -2335,7 +2335,7 @@ proof (intro ext)
     unfolding base by (cases "liv_prep dn obs") (auto simp: Let_def fast)
 qed
 
-declare op_LB_neg_code [code del]
+declare op_LB_neg_code [code drop]
 
 lemma op_LB_neg_fast [code]:
   "op_LB_neg mode I dn obs sats =
@@ -2372,7 +2372,7 @@ proof (intro ext)
     unfolding base by (cases "liv_prep dn obs") (auto simp: Let_def fast)
 qed
 
-declare neg_LP_code [code del]
+declare neg_LP_code [code drop]
 
 lemma neg_LP_fast [code]:
   "neg_LP mode I dn obs =
@@ -2403,7 +2403,7 @@ proof (intro ext)
     unfolding base by (cases "liv_prep dn obs") (auto simp: Let_def fast)
 qed
 
-declare neg_run_code [code del]
+declare neg_run_code [code drop]
 
 lemma neg_run_fast [code]:
   "neg_run mode I dn obs P t =

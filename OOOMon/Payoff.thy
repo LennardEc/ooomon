@@ -1398,13 +1398,13 @@ text \<open>Faster code equations, each proved against the definition: membershi
   carrier list, the overlap of two ranges in four comparisons, and helpers for dead-anchor
   short-circuiting and endpoint-seeking band scans.\<close>
 
-declare covered_def [code del]
+declare covered_def [code drop]
 
 lemma covered_code [code]:
   "covered t i \<longleftrightarrow> List.member (Rep_tpset t) i"
   by (simp add: covered_def set_of.rep_eq member_def)
 
-declare overlapping_def [code del]
+declare overlapping_def [code drop]
 
 lemma overlapping_code [code]:
   "overlapping l r = (case (l, r) of
